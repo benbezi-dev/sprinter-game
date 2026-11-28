@@ -8,9 +8,9 @@ apply plugin: 'com.android.application'
  * depot : les secrets sont lus depuis `android/keystore.properties`, ignore par
  * git, et le trousseau lui-meme est range hors du projet.
  *
- * Sans ce fichier, rien ne casse — le build de debogage continue de tourner et
- * `bundleRelease` produit simplement un paquet non signe. C'est voulu : un
- * clone frais doit compiler sans avoir a fabriquer une cle d'abord.
+ * Sans ce fichier, le build de debogage continue de tourner, mais une release
+ * s'arrete (voir plus bas) : les vc38, 39 et 40 sont sorties non signees d'un
+ * arbre sans ce fichier, et personne ne l'a vu avant Play.
  */
 def fichierCles = rootProject.file('keystore.properties')
 def cles = new Properties()
@@ -50,14 +50,25 @@ def signaturePrete = fichierCles.exists() && manques.isEmpty()
  * rempli, et lui seul, qui est traite comme une erreur.
  */
 gradle.taskGraph.whenReady { graphe ->
-    if (fichierCles.exists() && !signaturePrete &&
-            graphe.allTasks.any { it.name.toLowerCase().contains('release') }) {
+    if (!graphe.allTasks.any { it.name.toLowerCase().contains('release') }) return
+    if (fichierCles.exists() && !signaturePrete) {
         throw new GradleException(
             "Sprinter : android/keystore.properties est present mais inutilisable — " +
             manques.join(', ') + ".\n" +
             "Un paquet de publication non signe est refuse par Play : on s'arrete ici " +
-            "plutot que d'en fabriquer un. Completer le fichier, ou le retirer pour " +
-            "produire volontairement un paquet non signe.")
+            "plutot que d'en fabriquer un.")
+    }
+    // 28/11/2026 : vc38, 39 et 40 sont sorties d'un arbre sans keystore.properties
+    // ni google-services.json — non signees, sans notifications. Une release les
+    // exige donc tous les deux ; SPRINTER_PAQUET_NON_SIGNE=1 pour un paquet d'essai.
+    if (System.getenv('SPRINTER_PAQUET_NON_SIGNE') == '1') return
+    def absents = []
+    if (!fichierCles.exists()) absents << "android/keystore.properties (signature)"
+    if (!file('google-services.json').exists()) absents << "android/app/google-services.json (Firebase)"
+    if (absents) {
+        throw new GradleException(
+            "Sprinter : release impossible, il manque " + absents.join(' et ') + ".\n" +
+            "Copies maitresses : BENBEZI/cles/. Paquet d'essai volontaire : SPRINTER_PAQUET_NON_SIGNE=1.")
     }
 }
 
