@@ -200,6 +200,43 @@ function VueVote({ t, fr, voter }: { t: TableauEq; fr: boolean; voter: (k: strin
         );
       })}
       {!t.candidats.length && <p className="text-xs text-muted-foreground text-center">{fr ? 'Pas encore de candidats.' : 'No candidates yet.'}</p>}
+      <CommentCaMarche t={t} fr={fr} />
+    </div>
+  );
+}
+
+/** Les regles du jeu, en clair, pendant le vote (worker/src/noel-equipes.js fait foi). */
+function CommentCaMarche({ t, fr }: { t: TableauEq; fr: boolean }) {
+  const R = t.regles;
+  const epreuves = R.epreuves.map(ep => NOM_EPREUVE[ep]?.[fr ? 'fr' : 'en'] ?? ep).join(' · ');
+  const points = fr
+    ? [
+        `${R.chefs} chefs, ${R.chefs} équipes. Après le vote, tu rejoins une équipe : la moins nombreuse, pour que les forces restent égales.`,
+        `Épreuves en salle : ${epreuves}. Ton meilleur chrono du jour dans chaque épreuve rapporte ses points FFA à ton équipe.`,
+        `Bats le fantôme d’un joueur adverse : +${R.duel} pour ton équipe. S’il te bat, la sienne prend +${R.defense}. Même absent, tu défends ton équipe.`,
+        'Trois manches, points remis à zéro à chaque manche. À la fin des manches 1 et 2, la dernière équipe est éliminée et ses joueurs sont répartis dans les autres.',
+        'La manche 3 est la finale : la meilleure équipe gagne Noël. Pendant le championnat de France, rien ne compte.',
+      ]
+    : [
+        `${R.chefs} captains, ${R.chefs} teams. After the vote, you join a team: the smallest one, so the sides stay even.`,
+        `Indoor events: ${epreuves}. Your best time of the day in each event gives its FFA points to your team.`,
+        `Beat a rival player's ghost: +${R.duel} for your team. If it beats you, theirs takes +${R.defense}. Even when you're away, you defend your team.`,
+        'Three rounds, points reset each round. At the end of rounds 1 and 2, the last team is out and its players are shared among the others.',
+        'Round 3 is the final: the best team wins Christmas. During the French championship, nothing counts.',
+      ];
+  return (
+    <div className="w-full rounded-2xl border border-white/12 bg-card/60 px-3 py-3 mt-2">
+      <h3 className="text-[11px] font-black tracking-[0.2em] uppercase mb-2" style={{ color: GLACE }}>
+        {fr ? 'Comment ça marche' : 'How it works'}
+      </h3>
+      <ol className="flex flex-col gap-1.5">
+        {points.map((l, i) => (
+          <li key={i} className="flex gap-2 text-xs text-foreground/85 leading-snug">
+            <span className="shrink-0 w-4 text-center font-black tabular-nums" style={{ color: GLACE }}>{i + 1}</span>
+            <span>{l}</span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
