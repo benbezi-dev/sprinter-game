@@ -29,7 +29,8 @@ export * from '${join(process.cwd(), 'src/game/athlete/telephone.ts')}';
 export * from '${join(process.cwd(), 'src/game/athlete/sante.ts')}';
 export * from '${join(process.cwd(), 'src/game/athlete/guide.ts')}';
 export * from '${join(process.cwd(), 'src/game/athlete/garde-robe.ts')}';
-export * from '${join(process.cwd(), 'src/game/athlete/vie.ts')}';`);
+export * from '${join(process.cwd(), 'src/game/athlete/vie.ts')}';
+export * from '${join(process.cwd(), 'src/game/athlete/lieux.ts')}';`);
 const sortie = join(dir, 'athlete.mjs');
 await build({ entryPoints: [entree], bundle: true, format: 'esm', platform: 'node', outfile: sortie, logLevel: 'silent' });
 const R = await import(sortie);
@@ -776,6 +777,33 @@ titre('l\'xp et les niveaux');
   const z = R.nouvelAthlete('Z', 'modeste', 'polyvalent', null);
   z.seances = 1000; const az = z.argent; R.suivreNiveau(z);
   ok('Elite : 500 euros, et les tenues', z.niveauXp === 6 && z.argent === az + 500 && z.garde.possede.includes('veste-jean'), `${z.niveauXp} ${z.argent - az}`);
+}
+
+titre('les lieux vivants');
+{
+  const a = R.nouvelAthlete('L', 'modeste', 'polyvalent', null);
+  a.jour = 1; a.heure = 8 * 60;
+  const p1 = R.phraseDuJour(a, 'stade');
+  ok('le stade a une phrase du matin', !!p1 && R.phraseDuJour(a, 'stade') === p1);
+  a.heure = 19 * 60;
+  ok('le soir, une autre phrase', !!R.phraseDuJour(a, 'stade') && R.phraseDuJour(a, 'stade') !== p1);
+  ok('un lieu sans phrase : null', R.phraseDuJour(a, 'maison') === null);
+  const soir = R.athletesPresents(a, 'stade'), nSoir = soir.reduce((n, g) => n + g.n, 0);
+  ok('du monde au stade le soir', nSoir >= 6 && nSoir <= 12, JSON.stringify(soir));
+  ok('le meme creneau dit la meme chose', JSON.stringify(R.athletesPresents(a, 'stade')) === JSON.stringify(soir));
+  a.heure = 10 * 60;
+  const matin = R.athletesPresents(a, 'stade').reduce((n, g) => n + g.n, 0);
+  ok('peu de monde un matin de semaine', matin <= 3, `${matin}`);
+  a.heure = 23 * 60;
+  ok('personne la nuit', R.athletesPresents(a, 'stade').length === 0);
+  ok('la maison : pas d\'athletes', R.athletesPresents(a, 'maison').length === 0);
+  let total = 0, bornes = true;
+  for (let s = 1; s < 60; s++) for (let j = 0; j < 7; j++) { a.semaine = s; a.jour = j; a.heure = 18 * 60; const g = R.athletesPresents(a, 'club_horizon'); const n = g.reduce((m, x) => m + x.n, 0); total += n; if (n > 10 || g.some(x => x.n <= 0)) bornes = false; }
+  ok('jamais plus que le maximum, jamais un groupe vide', bornes);
+  ok('les coins du stade existent et sont des coins', R.COINS.stade.every(id => R.action(id)?.coin));
+  a.semaine = 1; a.jour = 1; a.heure = 18 * 60; a.besoins = { energie: 80, faim: 80, hygiene: 80, social: 40, plaisir: 40 };
+  const st = { ...a.stats };
+  ok('un coin se fait, sans gagner de qualite', R.actionPossible(a, 'sautoir') === null && (R.faireUneAction(a, 'sautoir'), JSON.stringify(a.stats) === JSON.stringify(st)) && a.besoins.plaisir > 40);
 }
 
 console.log(e ? `\n${e} echec(s)\n` : '\nTout passe.\n');

@@ -40,6 +40,7 @@ import { lookDe, apparenceDe, lookDePersonne } from '@/game/athlete/apparence';
 import { type Personne, GENS, PERSONNES, ouEst, lienDe, etiquette, interactionsAvec, interagir, roleDe } from '@/game/athlete/gens';
 import { Ville, LIEUX, type Lieu } from '@/game/athlete/ville';
 import { Interieur, AMENAGEMENT, actionsDuMeuble, type Meuble } from '@/game/athlete/interieur';
+import { phraseDuJour, athletesPresents, COINS } from '@/game/athlete/lieux';
 import { Telephone, type App } from './TelephoneAthlete';
 import { type Mode, voyager, trajet, nonLus, messagesDuReveil, messagesDeBienvenue } from '@/game/athlete/telephone';
 import { SeanceJeu } from './SeancesAthlete';
@@ -639,6 +640,8 @@ const NOMS_ACTIONS: Record<string, [string, string]> = {
   telephone: ['Appeler un ami', 'Call a friend'], cours: ['Aller en cours', 'Go to class'], cours_lycee: ['Aller en cours', 'Go to class'],
   echauffement: ['S’échauffer : gammes, accélérations', 'Warm up: drills, strides'], travail: ['Aller travailler', 'Go to work'], manger_parents: ['Manger avec tes parents', 'Eat with your parents'], pizza: ['Manger une pizza', 'Eat a pizza'],
   fruits: ['Acheter des fruits', 'Buy fruit'], discuter_parc: ['Discuter sur un banc', 'Chat on a bench'], discuter_club: ['Discuter avec le groupe', 'Chat with the squad'],
+  couloirs: ['Les couloirs : foulées libres', 'The lanes: easy strides'], sautoir: ['Le sautoir : quelques sauts dans le sable', 'The pit: a few jumps in the sand'],
+  tribune: ['La tribune : regarder les autres', 'The stand: watch the others'], muscu: ['La salle de muscu : gainage', 'The weights room: core work'],
 };
 const RAISONS: Record<string, [string, string]> = {
   heure: ['Pas à cette heure', 'Not at this time'], argent: ['Pas assez d’argent', 'Not enough money'], fait: ['Déjà fait', 'Already done'],
@@ -653,15 +656,16 @@ function noterEpuise(a: Athlete) {
 }
 
 /** Les actions de la journee qu'on peut faire dans ce lieu. */
-function Actions({ a, lieu, ev, changer, ids }: { a: Athlete; lieu: string; ev: boolean; changer: (f: () => void) => void; ids?: string[] }) {
+function Actions({ a, lieu, ev, changer, ids, titre }: { a: Athlete; lieu: string; ev: boolean; changer: (f: () => void) => void; ids?: string[]; titre?: [string, string] }) {
   // ce qui ne concerne pas l'age (le college a 25 ans) n'apparait pas ; `ids` : celles d'un meuble (interieur.ts)
-  const liste = ACTIONS.filter(x => (ids ? ids.includes(x.id) : x.lieu === lieu) && actionPossible(a, x.id) !== 'etape');
+  // les coins (lieux.ts) ont leur carte a eux : hors d'un meuble, « FAIRE » ne les reprend pas
+  const liste = ACTIONS.filter(x => (ids ? ids.includes(x.id) : x.lieu === lieu && !x.coin) && actionPossible(a, x.id) !== 'etape');
   if (!liste.length) return null;
   // l'action que le guide conseille : en tete, cerclee d'or (24/11, « on ne sait pas quoi faire »)
   const vise = conseil(a, false).action;
   liste.sort((x, y) => (y.id === vise ? 1 : 0) - (x.id === vise ? 1 : 0));
   return (
-    <Carte titre={dans(['FAIRE', 'DO'])}>
+    <Carte titre={dans(titre || ['FAIRE', 'DO'])}>
       {liste.map(x => {
         const r = actionPossible(a, x.id);
         // fait aujourd'hui : la ligne se grise et se coche, on peut encore la refaire si elle se repete
@@ -1421,6 +1425,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
             </div>
           )}
           <Ici a={a} lieu={lieu} parler={p => { setLieu(null); setPersonne(p); }} />
+          <LieuVivant a={a} lieu={lieu} ev={!!ev} changer={changer} />
           <DansLeLieu lieu={lieu} a={a} ev={!!ev} leJour={leJour} changer={changer} aller={aller}
                       surSeance={j => setSeance(j)} onEffacer={onEffacer}
                       surApparence={ap => changer(() => { a.apparence = ap; ville.current?.habiller(lookDe(ap, true, tenueDuMoment(a, leJour).t)); })} />
@@ -1550,6 +1555,26 @@ function Piece({ figee, lieu, titre, look, nuit, gens, ouvrir, parler, sortir }:
       </div>
       <p className="absolute inset-x-0 bottom-3 text-center text-[11px] font-bold text-white/60 pointer-events-none">{dans(['Touche un meuble ou quelqu’un. La porte verte ramène en ville.', 'Tap furniture or someone. The green door takes you back to town.'])}</p>
     </div>
+  );
+}
+
+/** LE LIEU VIVANT (lieux.ts) : la phrase du jour, les athletes croises, les coins d'un toucher. */
+function LieuVivant({ a, lieu, ev, changer }: { a: Athlete; lieu: Lieu; ev: boolean; changer: (f: () => void) => void }) {
+  const phrase = phraseDuJour(a, lieu), la = athletesPresents(a, lieu);
+  const coins = (COINS[lieu] || []).filter(() => !lieu.startsWith('club_') || lieuDuClub(a) === lieu);
+  if (!phrase && !la.length && !coins.length) return null;
+  const total = la.reduce((n, g) => n + g.n, 0);
+  return (
+    <>
+      {phrase && <p className="text-xs italic text-white/75 leading-snug">« {dans(phrase)} »</p>}
+      {la.length > 0 && (
+        <p className="text-[11px] text-white/60 flex items-start gap-1.5">
+          <Users size={12} className="shrink-0 mt-0.5" />
+          <span>{dans([`${total} athlète${total > 1 ? 's' : ''} : `, `${total} athlete${total > 1 ? 's' : ''}: `])}{la.map(g => `${g.n} ${dans(g.quoi)}`).join(' · ')}</span>
+        </p>
+      )}
+      {coins.length > 0 && <Actions a={a} lieu={lieu} ids={coins} ev={ev} changer={changer} titre={['LES COINS', 'THE SPOTS']} />}
+    </>
   );
 }
 

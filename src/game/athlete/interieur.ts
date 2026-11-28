@@ -44,7 +44,7 @@ export function actionsDuMeuble(lieu: Lieu, m: Meuble): string[] {
   if (lieu === 'parents') return m === 'table' ? ['manger_parents'] : [];
   if (lieu === 'college' || lieu === 'lycee') return m === 'pupitres' ? [lieu === 'college' ? 'cours' : 'cours_lycee'] : [];
   if (lieu === 'travail') return m === 'bureau' ? ['travail'] : [];
-  if (lieu === 'club_quartier' || lieu === 'club_horizon') return m === 'casiers' ? ['discuter_club'] : [];
+  if (lieu === 'club_quartier' || lieu === 'club_horizon') return m === 'casiers' ? ['discuter_club'] : m === 'muscu' ? ['muscu'] : [];
   if (lieu === 'livraison') return m === 'comptoir' || m === 'table' ? ['pizza'] : [];
   if (lieu === 'gare') return m === 'canape' ? ['echauffement'] : [];
   return [];

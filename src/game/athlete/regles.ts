@@ -1178,6 +1178,8 @@ export type Action = {
   /** Debut et fin en minutes ; un debut apres la fin passe minuit. */
   quand?: [number, number];
   semaine?: boolean;
+  /** Un coin du lieu (lieux.ts, COINS) : on y va d'un toucher, sans seance ni gain de qualite. */
+  coin?: boolean;
 };
 
 export const ACTIONS: Action[] = [
@@ -1197,6 +1199,11 @@ export const ACTIONS: Action[] = [
   { id: 'fruits', lieu: 'marche', duree: 15, cout: 5, effets: { faim: 25, energie: 4 }, quand: [8 * 60, 13 * 60] },
   { id: 'discuter_parc', lieu: 'parc', duree: 30, effets: { social: 22, plaisir: 8 } },
   { id: 'discuter_club', lieu: 'club', duree: 30, effets: { social: 25 } },
+  // les coins (lieux.ts) : du plaisir et un peu de fatigue, jamais de qualites (le gain passe par les seances)
+  { id: 'couloirs', lieu: 'stade', duree: 20, effets: { plaisir: 10, energie: -4, hygiene: -10 }, coin: true, quand: [7 * 60, 21 * 60 + 30] },
+  { id: 'sautoir', lieu: 'stade', duree: 15, effets: { plaisir: 14, energie: -3, hygiene: -8 }, coin: true, quand: [7 * 60, 21 * 60 + 30] },
+  { id: 'tribune', lieu: 'stade', duree: 20, effets: { plaisir: 8, social: 8, energie: 3 }, coin: true, quand: [7 * 60, 21 * 60 + 30] },
+  { id: 'muscu', lieu: 'club', duree: 30, effets: { plaisir: 4, energie: -6, hygiene: -15 }, moral: 2, coin: true, quand: [9 * 60, 21 * 60 + 30] },
 ];
 export const action = (id: string) => ACTIONS.find(x => x.id === id);
 
