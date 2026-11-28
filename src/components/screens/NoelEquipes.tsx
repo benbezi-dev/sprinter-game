@@ -180,6 +180,7 @@ function VueVote({ t, fr, voter }: { t: TableauEq; fr: boolean; voter: (k: strin
         {fr ? `Les ${t.regles.candidats} premiers du 60 m sont candidats. Les ${t.regles.chefs} plus votés deviennent chefs. Une voix par appareil, tu peux changer d’avis jusqu’au ${date(t.calendrier.voteFin, fr)}.`
             : `The top ${t.regles.candidats} of the 60 m are candidates. The ${t.regles.chefs} most voted become captains. One vote per device, you can change it until ${date(t.calendrier.voteFin, fr)}.`}
       </p>
+      <CommentCaMarche t={t} fr={fr} />
       {t.candidats.map(c => {
         const mien = t.mon_vote === c.key;
         return (
@@ -200,7 +201,6 @@ function VueVote({ t, fr, voter }: { t: TableauEq; fr: boolean; voter: (k: strin
         );
       })}
       {!t.candidats.length && <p className="text-xs text-muted-foreground text-center">{fr ? 'Pas encore de candidats.' : 'No candidates yet.'}</p>}
-      <CommentCaMarche t={t} fr={fr} />
     </div>
   );
 }
@@ -225,7 +225,7 @@ function CommentCaMarche({ t, fr }: { t: TableauEq; fr: boolean }) {
         'Round 3 is the final: the best team wins Christmas. During the French championship, nothing counts.',
       ];
   return (
-    <div className="w-full rounded-2xl border border-white/12 bg-card/60 px-3 py-3 mt-2">
+    <div className="w-full rounded-2xl border border-white/12 bg-card/60 px-3 py-3">
       <h3 className="text-[11px] font-black tracking-[0.2em] uppercase mb-2" style={{ color: GLACE }}>
         {fr ? 'Comment ça marche' : 'How it works'}
       </h3>
