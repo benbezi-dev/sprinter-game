@@ -28,6 +28,7 @@ import {
   meetingPossible, meetingDe, coutDuMeeting, prixDuMateriel, statutDe, STATUTS, PART_DE_TA_POCHE, revenuDuSport, sponsor, sponsorisable, KINE, type Statut,
 } from '@/game/athlete/regles';
 import { evenement, repondre } from '@/game/athlete/recit';
+import { ASPIRATIONS, aspiration, suivreAspiration, peutRaccrocher, raccrocher, bilan, ranger, vitrine, AGE_FIN, type AspirationId, type Trophee } from '@/game/athlete/vie';
 import {
   charger, sauver, semaineSuivante, passerLaSemaine, siLaSemaineATourne, partirALaCompetition, conclureLaCourse,
   chargerCalendrier, jourDeLAthlete, forfait, agir,
@@ -127,7 +128,7 @@ export function PanneauAthlete() {
 
   // le premier matin, le telephone a deja ses messages (telephone.ts)
   const cree = (n: Athlete) => { messagesDeBienvenue(n); messagesDuReveil(n); courant = n; sauver(n); setA(n); setCreation(false); setOuvert(true); };
-  const efface = () => { courant = null; sauver(null); setA(null); setOuvert(false); };
+  const efface = (nouvelle = false) => { courant = null; sauver(null); setA(null); setOuvert(false); if (nouvelle === true) setCreation(true); };
   // la carriere reprise du serveur (profil.ts) remplace celle de la visite
   useEffect(() => {
     const relire = () => { courant = charger(); setA(courant); if (!courant) setOuvert(false); };
@@ -218,6 +219,103 @@ function CarteStatut({ a }: { a: Athlete }) {
           : ['Aucun sponsor sans un vrai chrono (10"80 au 100 m, 11"90 pour une femme), sauf avec 20 000 abonnés ou très jeune.', 'No sponsor without a real time (10.80 in the 100 m, 11.90 for women), unless you have 20,000 followers or are very young.'])}</p>
       )}
       <p className="text-[11px] text-white/55 leading-snug">{dans(['Matériel, déplacements, soins, kiné : ta part suit ta catégorie. Les quatre catégories courent les mêmes compétitions.', 'Kit, travel, care, physio: your share follows your category. All four categories race the same meets.'])}{suite ? ` ${dans(suite)}` : ''}</p>
+    </Carte>
+  );
+}
+
+/** TON REVE (vie.ts) : l'aspiration et ses trois paliers ; une sauvegarde d'avant le choisit ici. */
+function CarteAspiration({ a, changer }: { a: Athlete; changer: (f: () => void) => void }) {
+  const asp = aspiration(a.aspiration);
+  if (!asp) return (
+    <Carte titre={dans(['CHOISIS TON RÊVE', 'PICK YOUR DREAM'])} icone={Star}>
+      {ASPIRATIONS.map(x => (
+        <Bouton key={x.id} className="text-left" onClick={() => changer(() => { a.aspiration = x.id; a.paliers = 0; suivreAspiration(a); })}>
+          <span className="block font-black">{dans(x.nom)}</span>
+          <span className="block text-[11px] text-white/60 font-normal">{x.paliers.map(p => dans(p.nom)).join(' › ')}</span>
+        </Bouton>
+      ))}
+    </Carte>
+  );
+  const n = a.paliers ?? 0;
+  return (
+    <Carte titre={`${dans(['TON RÊVE', 'YOUR DREAM'])} · ${dans(asp.nom).toUpperCase()}`} icone={Star}>
+      {asp.paliers.map((p, i) => (
+        <div key={i} className="flex items-center gap-2 text-xs">
+          <span className="w-6 h-6 shrink-0 rounded-full flex items-center justify-center border" style={i < n ? { background: VERT, borderColor: VERT, color: '#000' } : { borderColor: '#ffffff40' }}>
+            {i < n ? <Check size={14} /> : i + 1}
+          </span>
+          <span className={i < n ? 'font-black' : i === n ? 'text-white' : 'text-white/50'}>{dans(p.nom)}</span>
+        </div>
+      ))}
+      <p className="text-[11px] text-white/55">{n >= asp.paliers.length ? dans(['Rêve accompli.', 'Dream achieved.']) : dans(['Chaque palier : moral +15.', 'Each step: morale +15.'])}</p>
+    </Carte>
+  );
+}
+
+/** LA FIN DE CARRIERE (vie.ts) : a partir de 30 ans, raccrocher quand on veut ; a 40, le corps decide. */
+function CarteFin({ a, changer }: { a: Athlete; changer: (f: () => void) => void }) {
+  const [sur, setSur] = useState(false);
+  if (!peutRaccrocher(a)) return null;
+  return (
+    <Carte titre={dans(['FIN DE CARRIÈRE', 'RETIREMENT'])} icone={Flag}>
+      <p className="text-[11px] text-white/65 leading-snug">{dans([`Après 30 ans, le corps perd un peu chaque année. Tu peux raccrocher quand tu veux ; à ${AGE_FIN} ans, la carrière s’arrête.`,
+        `After 30, the body loses a little every year. You can retire whenever you like; at ${AGE_FIN}, your career ends.`])}</p>
+      {!sur ? <Bouton onClick={() => setSur(true)}>{dans(['Prendre ma retraite', 'Retire'])}</Bouton> : (
+        <div className="flex gap-2">
+          <Bouton plein className="flex-1" onClick={() => changer(() => raccrocher(a))}>{dans(['Oui, je raccroche', 'Yes, I retire'])}</Bouton>
+          <Bouton onClick={() => setSur(false)}>{mot('non')}</Bouton>
+        </div>
+      )}
+    </Carte>
+  );
+}
+
+/** Le bilan d'une carriere en quelques lignes : titres, Jeux, records, reve. */
+function LignesDuBilan({ t }: { t: Trophee }) {
+  const titres = Object.entries(t.titres).map(([n, k]) => [+n, k] as [number, number]).sort((x, y) => y[0] - x[0]);
+  const asp = aspiration(t.aspiration);
+  const recs = Object.entries(t.records || {}) as [Course, number][];
+  return (
+    <>
+      <p className="text-xs text-white/70">{dans([`${t.debut} → ${t.fin} ans · ${t.semaines} semaines · plus haut : ${mot(COMPETITIONS[t.sommet].cle)}`, `Age ${t.debut} → ${t.fin} · ${t.semaines} weeks · highest: ${mot(COMPETITIONS[t.sommet].cle)}`])}</p>
+      {titres.length > 0 && <p className="text-xs">{titres.map(([n, k]) => `${k}× ${mot(COMPETITIONS[n].cle)}`).join(' · ')}</p>}
+      {t.jeux > 0 && <p className="text-xs">{dans([`Grands Jeux : ${t.jeux} (${t.podiumsJeux} podium${t.podiumsJeux > 1 ? 's' : ''})`, `Games: ${t.jeux} (${t.podiumsJeux} podium${t.podiumsJeux === 1 ? '' : 's'})`])}</p>}
+      {recs.length > 0 && <p className="text-xs text-white/70 tabular-nums">{recs.map(([e, c]) => `${libelleEpreuve(e)} ${c.toFixed(2)}`).join(' · ')}</p>}
+      {asp && <p className="text-xs text-white/70">{dans(asp.nom)} : {t.paliers}/{asp.paliers.length}</p>}
+    </>
+  );
+}
+
+/** La ceremonie de fin : le bilan, puis la vitrine et une nouvelle carriere. */
+function Ceremonie({ a, onFermer, onNouvelle }: { a: Athlete; onFermer: () => void; onNouvelle: () => void }) {
+  const t = bilan(a);
+  return (
+    <Voile>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[10px] font-black tracking-[0.22em] text-white/60">{dans(['FIN DE CARRIÈRE', 'CAREER OVER'])}</p>
+          <h2 className="font-black font-display text-3xl tracking-wide truncate" style={{ color: VERT }}>{a.nom}</h2>
+        </div>
+        <button onClick={onFermer} aria-label={mot('fermer')} className="p-3 -m-1 text-white/70 hover:text-white"><X size={20} /></button>
+      </div>
+      <div className="mx-auto rounded-2xl bg-gradient-to-b from-[#BFE0F5] to-[#8DBF77]"><Apercu ap={apparenceDe(a)} haut={180} /></div>
+      <Carte titre={dans(['TA CARRIÈRE', 'YOUR CAREER'])} icone={Trophy}><LignesDuBilan t={t} /></Carte>
+      <p className="text-xs text-white/65 text-center">{dans(['Elle rejoint ta vitrine. La suivante repart de zéro.', 'It goes into your trophy cabinet. The next one starts from scratch.'])}</p>
+      <Bouton plein className="py-4 text-base" onClick={onNouvelle}>{dans(['UNE NOUVELLE CARRIÈRE', 'A NEW CAREER'])}</Bouton>
+    </Voile>
+  );
+}
+
+/** LA VITRINE : les carrieres finies (vie.ts), les plus recentes d'abord. */
+function Vitrine({ v }: { v: Trophee[] }) {
+  return (
+    <Carte titre={dans(['TA VITRINE', 'YOUR TROPHY CABINET'])} icone={Trophy}>
+      {v.slice(0, 5).map(t => (
+        <div key={t.nee} className="rounded-xl bg-white/5 p-2 flex flex-col gap-0.5">
+          <span className="font-black text-sm">{t.nom}</span>
+          <LignesDuBilan t={t} />
+        </div>
+      ))}
     </Carte>
   );
 }
@@ -355,6 +453,8 @@ function Creation({ onFini, onFermer }: { onFini: (a: Athlete) => void; onFermer
   const [spe, setSpe] = useState<Epreuve>('100');
   const [age, setAge] = useState(14);
   const [dep, setDep] = useState(DEPARTEMENT_DEFAUT);
+  const [asp, setAsp] = useState<AspirationId>('sommet');
+  const anciennes = vitrine();
   const vie = age <= 14 ? dans(['Collège · chez tes parents · compétition scolaire', 'Secondary school · living with parents · school meet'])
     : age <= 17 ? dans(['Lycée · chez tes parents', 'High school · living with parents'])
     : dans(['Vie active · ton appart, un loyer, un travail · départementaux d’entrée', 'Working life · your own flat, rent, a job · straight to county level']);
@@ -371,6 +471,7 @@ function Creation({ onFini, onFermer }: { onFini: (a: Athlete) => void; onFermer
       {etape === 'corps' ? (
         <>
           <Carte titre={dans(['TON ATHLÈTE', 'YOUR ATHLETE'])}><ChoixApparence ap={ap} onChange={setAp} /></Carte>
+          {anciennes.length > 0 && <Vitrine v={anciennes} />}
           <Bouton plein className="py-4 text-base" onClick={() => setEtape('vie')}>{dans(['SUIVANT', 'NEXT'])} ›</Bouton>
         </>
       ) : (
@@ -414,10 +515,18 @@ function Creation({ onFini, onFermer }: { onFini: (a: Athlete) => void; onFermer
               </div>
             )}
           </Carte>
+          <Carte titre={dans(['TON RÊVE', 'YOUR DREAM'])} icone={Star}>
+            {ASPIRATIONS.map(x => (
+              <button key={x.id} onClick={() => setAsp(x.id)} className={choix(asp === x.id)} style={asp === x.id ? { borderColor: VERT } : undefined}>
+                <span className="block font-black text-sm">{dans(x.nom)}</span>
+                <span className="block text-xs text-white/65 leading-snug">{dans(x.phrase)} {x.paliers.map(p => dans(p.nom)).join(' › ')}</span>
+              </button>
+            ))}
+          </Carte>
           <div className="flex gap-2">
             <Bouton onClick={() => setEtape('corps')}>‹</Bouton>
             <Bouton plein disabled={!origine || !voie} className="flex-1 py-4 text-base"
-                    onClick={() => origine && voie && onFini({ ...nouvelAthlete(getSavedName() || 'TOI', origine, voie, spe, ap, age), departement: dep })}>
+                    onClick={() => origine && voie && onFini({ ...nouvelAthlete(getSavedName() || 'TOI', origine, voie, spe, ap, age), departement: dep, aspiration: asp, paliers: 0 })}>
               {mot('lancer')}
             </Bouton>
           </div>
@@ -719,14 +828,16 @@ const lieuDuClub = (a: Athlete): Lieu | null => (a.club === 'horizon' ? 'club_ho
 // tableau est l'accueil ; « EN VILLE » ouvre Val-de-Reuil sur la meme sauvegarde, et la croix de
 // la ville ramene au tableau. ?ville=1 ouvre directement la ville.
 const VILLE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('ville');
-function TableauDeBord(p: { a: Athlete; onFermer: () => void; onEffacer: () => void }) {
+function TableauDeBord(p: { a: Athlete; onFermer: () => void; onEffacer: (nouvelle?: boolean) => void }) {
   const [enVille, setEnVille] = useState(VILLE);
+  // la carriere est finie (vie.ts) : la ceremonie remplace le tableau
+  if (p.a.retraite) return <Ceremonie a={p.a} onFermer={p.onFermer} onNouvelle={() => { ranger(p.a); p.onEffacer(true); }} />;
   return enVille
     ? <VieEnVille {...p} onFermer={() => { sauver(p.a); setEnVille(false); }} />
     : <Semaine {...p} onVille={() => { sauver(p.a); setEnVille(true); }} />;
 }
 
-function Semaine({ a, onFermer, onEffacer, onVille }: { a: Athlete; onFermer: () => void; onEffacer: () => void; onVille: () => void }) {
+function Semaine({ a, onFermer, onEffacer, onVille }: { a: Athlete; onFermer: () => void; onEffacer: (nouvelle?: boolean) => void; onVille: () => void }) {
   const [, maj] = useReducer((x: number) => x + 1, 0);
   const [seance, setSeance] = useState<Jour | null>(null);
   const [boutique, setBoutique] = useState(false);
@@ -735,6 +846,8 @@ function Semaine({ a, onFermer, onEffacer, onVille }: { a: Athlete; onFermer: ()
   const [epreuve, setEpreuve] = useState<Epreuve>(a.specialite || '100');
   const changer = (f: () => void) => { f(); sauver(a); maj(); };
   useEffect(() => { chargerCalendrier().then(maj).catch(() => {}); }, []);
+  // raccrocher (CarteFin) ou 40 ans passes : la ceremonie, tout de suite
+  if (a.retraite) return <Ceremonie a={a} onFermer={onFermer} onNouvelle={() => { ranger(a); onEffacer(true); }} />;
 
   const comp = COMPETITIONS[a.niveau];
   // ICI, PAS D'HEURE NI DE JOUR : la semaine se joue d'un bloc, et la course est son dimanche
@@ -917,6 +1030,8 @@ function Semaine({ a, onFermer, onEffacer, onVille }: { a: Athlete; onFermer: ()
       </Carte>
 
       <CarteStatut a={a} />
+      <CarteAspiration a={a} changer={changer} />
+      <CarteFin a={a} changer={changer} />
       <Carte titre={mot('boulots')} icone={Briefcase}>
         {(
           <div className="grid grid-cols-3 gap-2">
@@ -979,7 +1094,7 @@ function Semaine({ a, onFermer, onEffacer, onVille }: { a: Athlete; onFermer: ()
       <div className="flex items-center justify-center gap-2 pt-2 text-[11px] text-white/45">
         {!efface ? <button onClick={() => setEfface(true)} className="underline">{mot('recommencer')}</button> : <>
           <span>{mot('sur')}</span>
-          <button onClick={onEffacer} className="font-black text-red-400">{mot('oui')}</button>
+          <button onClick={() => onEffacer()} className="font-black text-red-400">{mot('oui')}</button>
           <button onClick={() => setEfface(false)} className="font-black text-white/70">{mot('non')}</button>
         </>}
       </div>

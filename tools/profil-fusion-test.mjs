@@ -78,6 +78,10 @@ console.log('\n── LA CARRIERE D\'ATHLETE ──');
   ok('un telephone neuf reprend la carriere', fusionnerCle('sprinter_athlete_v1', null, vieille) === vieille);
   ok('une sauvegarde d\'avant `nee` cede a une carriere datee', P(fusionnerCle('sprinter_athlete_v1', sansNee, vieille)).nom === 'ANCIENNE');
   ok('la carriere fait partie du profil', 'sprinter_athlete_v1' in fusionnerProfils({ sprinter_athlete_v1: vieille }, {}));
+  const v1 = J([{ nee: 3, nom: 'C' }, { nee: 1, nom: 'A' }]), v2 = J([{ nee: 2, nom: 'B' }, { nee: 1, nom: 'A' }]);
+  const v = P(fusionnerCle('sprinter_athlete_vitrine_v1', v1, v2));
+  ok('vitrine : l\'union des carrieres finies, sans doublon, les plus recentes d\'abord', J(v.map(t => t.nom)) === J(['C', 'B', 'A']));
+  ok('vitrine : 20 au plus', P(fusionnerCle('sprinter_athlete_vitrine_v1', J(Array.from({ length: 30 }, (_, i) => ({ nee: i }))), J([{ nee: 99 }]))).length === 20);
 }
 
 console.log('\n── CE QUI NE SE LIT PAS ──');

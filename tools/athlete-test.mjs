@@ -28,7 +28,8 @@ export * from '${join(process.cwd(), 'src/game/athlete/gens.ts')}';
 export * from '${join(process.cwd(), 'src/game/athlete/telephone.ts')}';
 export * from '${join(process.cwd(), 'src/game/athlete/sante.ts')}';
 export * from '${join(process.cwd(), 'src/game/athlete/guide.ts')}';
-export * from '${join(process.cwd(), 'src/game/athlete/garde-robe.ts')}';`);
+export * from '${join(process.cwd(), 'src/game/athlete/garde-robe.ts')}';
+export * from '${join(process.cwd(), 'src/game/athlete/vie.ts')}';`);
 const sortie = join(dir, 'athlete.mjs');
 await build({ entryPoints: [entree], bundle: true, format: 'esm', platform: 'node', outfile: sortie, logLevel: 'silent' });
 const R = await import(sortie);
@@ -650,6 +651,55 @@ titre('Materiel use, sponsors realistes (24/11)');
   const f = R.nouvelAthlete('F', 'modeste', 'polyvalent', null, { corps: 'f', peau: 'cacao', coiffure: 'braids', cheveux: 'noir', taille: 1.7, couleur: 1 }, 22);
   f.reputation = 40; f.records = { '100': 11.85 };
   ok('une femme en 11"85 est sponsorisable, un homme non', R.sponsorisable(f) && !R.sponsorisable({ ...f, apparence: { ...f.apparence, corps: 'm' } }));
+}
+
+titre('la vie : reve, envie, fin de carriere');
+{
+  const a = R.nouvelAthlete('T', 'modeste', 'polyvalent', null, undefined, 18);
+  a.aspiration = 'travail'; a.paliers = 0; a.moral = 50;
+  ok('pas de palier sans les seances', R.suivreAspiration(a) === 0 && a.paliers === 0);
+  a.assiduite.faites = 160;
+  ok('160 seances : deux paliers d\'un coup, moral +30', R.suivreAspiration(a) === 2 && a.paliers === 2 && a.moral === 80);
+  ok('un palier ne se gagne qu\'une fois', R.suivreAspiration(a) === 0);
+  const s = R.nouvelAthlete('S', 'aisee', 'polyvalent', null);
+  s.aspiration = 'sommet'; s.paliers = 0;
+  s.palmares.push({ s: 1, niveau: R.NATIONAL, epreuve: '100', place: 2, chrono: 11, meeting: 'Meeting' });
+  ok('un meeting ne compte pas pour un podium aux France', R.suivreAspiration(s) === 0);
+  s.palmares.push({ s: 2, niveau: R.NATIONAL, epreuve: '100', place: 3, chrono: 11 });
+  ok('un podium aux France : premier palier', R.suivreAspiration(s) === 1);
+
+  const e = R.nouvelAthlete('E', 'aisee', 'polyvalent', null);
+  e.besoins = { ...R.BESOINS_PLEINS }; e.jour = 1; e.heure = 12 * 60; e.argent = 100; e.moral = 50;
+  const envie = R.envieDuJour(e);
+  const autre = R.ENVIES.find(x => x.id !== envie.id && x.id !== 'fruits');
+  e.moral = 50; R.faireUneAction(e, autre.id); const apresAutre = e.moral;
+  ok('une autre action que l\'envie ne donne pas le bonus', apresAutre === 50, `moral ${apresAutre}`);
+  const avant = e.moral;
+  const r = R.faireUneAction(e, envie.id);
+  ok(`l'envie du jour (${envie.id}) faite : moral +${R.ENVIE_MORAL}`, r === null && e.moral === avant + R.ENVIE_MORAL, `r=${r} moral ${avant}→${e.moral}`);
+  ok('l\'envie change selon le jour, sans hasard', R.envieDuJour({ ...e, jour: 2 }).id !== envie.id && R.envieDuJour(e).id === envie.id);
+
+  const v = R.nouvelAthlete('V', 'aisee', 'polyvalent', null, undefined, 30);
+  v.stats = { vitesse: 80, force: 80, technique: 80, endurance: 80 };
+  v.age = 30; R.vieillir(v);
+  ok('a 30 ans, rien ne baisse', v.stats.vitesse === 80);
+  v.age = 33; R.vieillir(v);
+  ok('a 33 ans : -6 %', v.stats.vitesse === 75.2, `${v.stats.vitesse}`);
+  ok('on peut raccrocher apres 30 ans', R.peutRaccrocher(v) && !R.peutRaccrocher(R.nouvelAthlete('J', 'aisee', 'polyvalent', null)));
+  v.age = 40; R.vieillir(v);
+  ok('a 40 ans, la carriere s\'arrete', !!v.retraite && v.retraite.age === 40 && !R.peutRaccrocher(v));
+  v.palmares.push({ s: 9, niveau: R.MONDE, epreuve: '200', place: 1, chrono: 20 }, { s: 8, niveau: R.MONDE, epreuve: '200', place: 4, chrono: 20.5 });
+  v.semaine = 36 * 10 + 1;
+  const b = R.bilan(v);
+  ok('le bilan : titres, sommet, ages', b.titres[R.MONDE] === 1 && b.sommet === R.MONDE && b.fin === 40 && b.debut === 30, JSON.stringify(b));
+
+  // une saison entiere par le chemin du jeu : l'anniversaire passe 30 ans fait vieillir (carriere.ts, siLaSemaineATourne, simule ici)
+  const w = R.nouvelAthlete('W', 'aisee', 'polyvalent', null, undefined, 31);
+  w.stats = { vitesse: 50, force: 50, technique: 50, endurance: 50 };
+  w.semaine = R.SAISON; const avantS = w.semaine;
+  R.finirLaSemaine(w);
+  if (avantS % R.SAISON === 0) R.vieillir(w);
+  ok('l\'anniversaire de 32 ans : -4 %', w.age === 32 && w.stats.force === 48, `${w.age} ${w.stats.force}`);
 }
 
 console.log(e ? `\n${e} echec(s)\n` : '\nTout passe.\n');

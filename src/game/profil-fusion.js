@@ -20,6 +20,7 @@ export const CLES_PROFIL = [
   'sprinter_defis_vedettes',
   'halloween2026.v1',              // le carnet du molosse (pas celui du testeur)
   'sprinter_athlete_v1',           // la carriere d'athlete (canal de test)
+  'sprinter_athlete_vitrine_v1',   // ses carrieres finies (vie.ts)
   'sprinter.longueur.v1', 'sprinter.triple.v1', 'sprinter.hauteur.v1',
   ...Array.from({ length: 13 }, (_, i) => `sprinter_halloween_piece_${i + 1}_vue`),
 ];
@@ -95,6 +96,14 @@ const REGLES = {
   // Une vie d'athlete ne se decoupe pas : on la garde ENTIERE. Deux carrieres
   // differentes (nee ≠) : la plus recente, celle qu'on vient de recommencer.
   // La meme : la plus avancee dans le temps du jeu.
+  // les carrieres finies des deux appareils, une fois chacune (la meme `nee`), les plus recentes d'abord, 20 au plus
+  sprinter_athlete_vitrine_v1(a, b) {
+    const vus = new Set();
+    return [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])]
+      .filter(t => t && typeof t === 'object' && !vus.has(t.nee) && vus.add(t.nee))
+      .sort((x, y) => (nombre(y.nee) || 0) - (nombre(x.nee) || 0))
+      .slice(0, 20);
+  },
   sprinter_athlete_v1(a, b) {
     const na = nombre(a.nee) || 0, nb = nombre(b.nee) || 0;
     if (na !== nb) return nb > na ? b : a;
@@ -131,7 +140,7 @@ export function fusionnerCle(cle, ici, la) {
   const a = lire(ici), b = lire(la);
   const regle = REGLES[cle];
   if (!regle) return ici;
-  if (cle === 'sprinter_history') {
+  if (cle === 'sprinter_history' || cle === 'sprinter_athlete_vitrine_v1') {
     if (!Array.isArray(a)) return la;
     if (!Array.isArray(b)) return ici;
   } else {

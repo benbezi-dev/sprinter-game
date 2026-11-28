@@ -8,7 +8,7 @@
 
 import {
   type Athlete, type Jour, besoinsDe, heureDe, jourDe, etape, JOUR_DE,
-  exerciceDuJour, lieuDeLExercice, DIMANCHE,
+  exerciceDuJour, lieuDeLExercice, DIMANCHE, envieDuJour,
 } from './regles';
 
 export type Texte = [string, string];
@@ -65,5 +65,8 @@ export function journee(a: Athlete, competition: boolean): { texte: Texte; fait:
   const fait = new Set(a.faitAujourdhui || []);
   out.push({ texte: ['Manger', 'Eat'], fait: fait.has('manger') || fait.has('manger_parents') || fait.has('pizza') });
   out.push({ texte: ['Douche', 'Shower'], fait: fait.has('douche') });
+  // l'envie du jour (regles.ts) : un petit plaisir, moral en plus
+  const envie = envieDuJour(a);
+  out.push({ texte: [`Envie : ${envie.t[0].toLowerCase()}`, `Craving: ${envie.t[1].toLowerCase()}`], fait: fait.has(envie.id) });
   return out;
 }

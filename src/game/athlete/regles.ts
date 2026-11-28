@@ -157,6 +157,10 @@ export type Athlete = {
   apresJeux?: boolean;
   /** Les changements de discipline (la semaine, la nouvelle epreuve). */
   disciplines?: { s: number; epreuve: Epreuve }[];
+  /** LA VIE (vie.ts) : le reve choisi, les paliers atteints, la retraite (semaine, age). */
+  aspiration?: string | null;
+  paliers?: number;
+  retraite?: { s: number; age: number } | null;
 };
 
 /* ------------------------------------------------------------ les seances */
@@ -446,7 +450,7 @@ export const APPARENCE: Apparence = { corps: 'f', peau: 'miel', coiffure: 'ponyt
 
 /* ------------------------------------------------------------ outils */
 
-const borne = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+export const borne = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const rond = (v: number) => Math.round(v * 10) / 10;
 
 /**
@@ -1163,6 +1167,21 @@ export const ACTIONS: Action[] = [
 ];
 export const action = (id: string) => ACTIONS.find(x => x.id === id);
 
+/**
+ * L'ENVIE DU JOUR (docs/carriere-athlete.md, « envies ») : une petite chose qui fait plaisir,
+ * differente chaque jour sans hasard (la semaine et le jour la choisissent). La faire : moral +6.
+ */
+export const ENVIES: { id: string; t: [string, string] }[] = [
+  { id: 'pizza', t: ['Manger une pizza', 'Eat a pizza'] },
+  { id: 'discuter_parc', t: ['Voir du monde au parc', 'See people at the park'] },
+  { id: 'console', t: ['Jouer à la console', 'Play video games'] },
+  { id: 'telephone', t: ['Appeler un ami', 'Call a friend'] },
+  { id: 'fruits', t: ['Des fruits frais du marché', 'Fresh fruit from the market'] },
+  { id: 'discuter_club', t: ['Traîner avec le groupe au club', 'Hang out with the squad'] },
+];
+export const envieDuJour = (a: Athlete) => ENVIES[(a.semaine * 7 + jourDe(a)) % ENVIES.length];
+export const ENVIE_MORAL = 6;
+
 /** Peut-on faire cette action maintenant ? Rend la raison sinon. */
 export function actionPossible(a: Athlete, id: string): null | 'heure' | 'argent' | 'fait' | 'week-end' | 'etape' {
   const x = action(id); if (!x) return 'heure';
@@ -1186,6 +1205,8 @@ export function actionPossible(a: Athlete, id: string): null | 'heure' | 'argent
 export function faireUneAction(a: Athlete, id: string): null | string {
   const r = actionPossible(a, id); if (r) return r;
   const x = action(id)!;
+  // l'envie du jour, une fois
+  if (id === envieDuJour(a).id && !a.faitAujourdhui?.includes(id)) a.moral = borne(a.moral + ENVIE_MORAL, 0, 100);
   (a.faitAujourdhui ||= []).push(id);
   if (x.cout) payer(a, -x.cout, x.id === 'pizza' ? 'Pizzeria' : 'Marché', x.id === 'pizza' ? 'Pizzeria' : 'Market');
   if (x.duree === 'nuit') { dormir(a); return null; }

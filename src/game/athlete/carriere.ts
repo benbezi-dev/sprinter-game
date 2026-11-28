@@ -18,7 +18,7 @@ import {
   faireUneAction, avancer, heureDe, DIMANCHE, payer, tirerLeCorps, BLESSURES,
   type RendezVousReel, type Tour, apresLeTour, HEURE_DU_TOUR, SEMAINES_AVANT_FRANCE, rendezVousAvantFrance,
   conclureLeMeeting, meetingDe, coutDuMeeting, type Course, enSalle, libelleEpreuve, saisonEnSalle,
-  etape, SALAIRE, soulager, jourDe, REVEIL, BESOINS_PLEINS,
+  etape, SALAIRE, soulager, jourDe, REVEIL, BESOINS_PLEINS, SAISON,
 } from './regles';
 import { tirerLaSemaine } from './recit';
 import { MOTS } from './mots';
@@ -27,6 +27,7 @@ import { lookDe, apparenceDe } from './apparence';
 import { laSemainePasse } from './gens';
 import { messagesDuReveil, messagesDeCourse, envoyer } from './telephone';
 import { certificatRequis } from './sante';
+import { suivreAspiration, vieillir } from './vie';
 
 const CLE = 'sprinter_athlete_v1';
 
@@ -77,6 +78,9 @@ export function agir(a: Athlete, id: string): null | string {
 export function siLaSemaineATourne(a: Athlete, avant: number, alea: () => number = Math.random) {
   if (a.semaine === avant) return;
   laSemainePasse(a);
+  // un anniversaire vient de passer (regles.ts, finirLaSemaine) : apres 30 ans, le corps vieillit
+  if (avant % SAISON === 0) vieillir(a);
+  suivreAspiration(a);
   if (!a.evenement) a.evenement = tirerLaSemaine(a, alea);
 }
 
@@ -285,6 +289,7 @@ export function conclureLaCourse(a: Athlete): Resultat | null {
   const r = conclureLaCompetition(a, enCourse.epreuve as Epreuve, suite ? suite.placeFinale : place, moi, enCourse.vent);
   if (tour !== 'unique') r.tour = tour;
   messagesDeCourse(a, r);
+  suivreAspiration(a);
   // le corps a couru lui aussi : sans echauffement, les ischios en premier
   const corps = tirerLeCorps(a, 'course');
   if (corps.blessure) {
