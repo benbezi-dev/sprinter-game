@@ -147,3 +147,8 @@ content/instagram/gameplay/harnais/node_modules
 tools/blender/sortie/
 __pycache__/
 tools/blender/.makehuman/
+
+# Config Firebase de l appli iOS : hors depot (public). Copie maitre : BENBEZI/cles/.
+# Le projet Xcode la declare : sans elle, la construction echoue au lieu de livrer
+# une appli qui plante au lancement (builds 39 et 40).
+ios/App/App/GoogleService-Info.plist

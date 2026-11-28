@@ -18,6 +18,7 @@
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		5B1000042F00000000000004 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 5B1000012F00000000000001 /* InfoPlist.strings */; };
 		5B1000062F00000000000006 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5B1000052F00000000000005 /* PrivacyInfo.xcprivacy */; };
+		5B10000D2F0000000000000D /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 5B10000C2F0000000000000C /* GoogleService-Info.plist */; };
 		5B1000082F00000000000008 /* SessionAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B1000072F00000000000007 /* SessionAudio.swift */; };
 		5B10000A2F0000000000000A /* SessionAudioPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B1000092F00000000000009 /* SessionAudioPlugin.swift */; };
 /* End PBXBuildFile section */
@@ -37,6 +38,8 @@
 		5B1000022F00000000000002 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		5B1000032F00000000000003 /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		5B1000052F00000000000005 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		5B10000C2F0000000000000C /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
+		FA0A471030999B04001C4F15 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		5B1000072F00000000000007 /* SessionAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionAudio.swift; sourceTree = "<group>"; };
 		5B1000092F00000000000009 /* SessionAudioPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionAudioPlugin.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -84,6 +87,8 @@
 				504EC3131FED79650016851F /* Info.plist */,
 				5B1000012F00000000000001 /* InfoPlist.strings */,
 				5B1000052F00000000000005 /* PrivacyInfo.xcprivacy */,
+				5B10000C2F0000000000000C /* GoogleService-Info.plist */,
+				FA0A471030999B04001C4F15 /* App.entitlements */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
 			);
@@ -159,6 +164,7 @@
 				504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */,
 				5B1000042F00000000000004 /* InfoPlist.strings in Resources */,
 				5B1000062F00000000000006 /* PrivacyInfo.xcprivacy in Resources */,
+				5B10000D2F0000000000000D /* GoogleService-Info.plist in Resources */,
 				50B271D11FEDC1A000F3C39B /* public in Resources */,
 				504EC30F1FED79650016851F /* Assets.xcassets in Resources */,
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
@@ -327,14 +333,16 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 40;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
+				CURRENT_PROJECT_VERSION = 41;
+				DEVELOPMENT_TEAM = 35WHRUGNFA;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.21;
+				MARKETING_VERSION = 1.0.22;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.benbezi.sprinter;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -349,14 +357,16 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 40;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
+				CURRENT_PROJECT_VERSION = 41;
+				DEVELOPMENT_TEAM = 35WHRUGNFA;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.21;
+				MARKETING_VERSION = 1.0.22;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.benbezi.sprinter;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
