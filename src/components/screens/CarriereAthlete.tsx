@@ -1186,6 +1186,8 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   // le telephone : ferme (null), ou l'appli ouverte ; et le lieu a montrer sur la carte
   const [tel, setTel] = useState<App | null>(null);
   const [personne, setPersonne] = useState<Personne | null>(null);
+  // la personne a portee de voix (ville.ts, aPortee) : le bouton « Parler »
+  const [proche, setProche] = useState<Personne | null>(null);
   const [pret, setPret] = useState(false);
   // la vitesse du temps : minutes de jeu par seconde (0 : pause), comme les Sims
   const [vitesse, setVitesse] = useState(1);
@@ -1216,6 +1218,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
       surPret: () => setPret(true),
       surErreur: () => setErreurVille(true),
       surPersonne: id => { setLieu(null); setTel(null); setPersonne(id as Personne); },
+      surProche: id => setProche(id as Personne | null),
     });
     ville.current = v;
     return () => { sauver(a); v.detruire(); ville.current = null; };
@@ -1389,6 +1392,14 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
       {MESURE && pret && !lieu && !tel && <Mesure ville={ville} />}
       {/* le joystick : glisser pour marcher, pousser a fond pour courir */}
       {!lieu && !tel && !personne && !seance && pret && <Joystick surDirection={(x, y) => ville.current?.joystick(x, y)} />}
+      {/* a portee de voix (moins de 4 m) : parler sans viser la personne du doigt */}
+      <AnimatePresence>{proche && !lieu && !tel && !personne && !seance && !dedans && pret && (
+        <motion.button key="parler" initial={{ opacity: 0, y: 12, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: 0.9 }} transition={RESSORT.trophee}
+                       onClick={() => { setLieu(null); setTel(null); setPersonne(proche); }}
+                       className="absolute right-[max(env(safe-area-inset-right),0.75rem)] bottom-[calc(max(env(safe-area-inset-bottom),0.75rem)+8.75rem)] rounded-full bg-white text-[#0F2A1E] pl-3 pr-4 py-2 text-xs font-black shadow-xl flex items-center gap-1.5">
+          <MessageCircle size={15} /> {dans(['PARLER', 'TALK'])} · {dans(GENS[proche].nom(a))}
+        </motion.button>
+      )}</AnimatePresence>
 
       {/* les besoins, comme les jauges d'un Sim */}
       {!lieu && !tel && (

@@ -676,6 +676,8 @@ type Options = {
   adulte?: boolean;
   /** On a touche quelqu'un (gens.ts). */
   surPersonne?: (id: string) => void;
+  /** La personne la plus proche, a portee de voix (ou null) : le bouton « Parler » de l'ecran. */
+  surProche?: (id: string | null) => void;
 };
 
 /** Une personne du jeu dans la ville : ou elle est, a quoi elle ressemble. */
@@ -1510,6 +1512,117 @@ export class Ville {
     for (const [, g] of this.habitants) placer(g.el, g.p.pos, 2.5, 60);
     for (const { el, p } of this.etiquettes) placer(el, p, 0, 80);
     this.laFleche(l, h);
+    // la mini-carte et la personne a portee : une image sur six suffit
+    if (++this.compteMini % 6 === 0) { this.laMiniCarte(); this.aPortee(); }
+  }
+
+  /* ------------------------------------------------------------ la mini-carte, a portee de voix */
+
+  private compteMini = 0;
+  private mini: HTMLCanvasElement | null = null;
+  private fondMini: HTMLCanvasElement | null = null;
+  private boiteMini = { x0: 0, z0: 0, k: 1 };
+  private proche: string | null = null;
+  /** Le rayon montre autour du joueur, en metres ; le rayon de la mini-carte a l'ecran, en pixels. */
+  private static RAYON_MINI = 220;
+  private static TAILLE_MINI = 112;
+
+  /** Les rues dessinees une fois pour toutes (1 px = 2 m), la mini-carte n'en decoupe qu'un disque. */
+  private leFondMini() {
+    const r = this.pietons; if (!r || !r.xs.length) return null;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < r.xs.length; i++) { x0 = Math.min(x0, r.xs[i]); x1 = Math.max(x1, r.xs[i]); z0 = Math.min(z0, r.zs[i]); z1 = Math.max(z1, r.zs[i]); }
+    const k = 0.5, c = document.createElement('canvas');
+    c.width = Math.ceil((x1 - x0) * k) + 4; c.height = Math.ceil((z1 - z0) * k) + 4;
+    const g = c.getContext('2d')!;
+    g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 2.2; g.lineCap = 'round'; g.beginPath();
+    for (let i = 0; i < r.xs.length; i++) for (const j of r.adj[i]) if (j > i) {
+      g.moveTo((r.xs[i] - x0) * k + 2, (r.zs[i] - z0) * k + 2); g.lineTo((r.xs[j] - x0) * k + 2, (r.zs[j] - z0) * k + 2);
+    }
+    g.stroke();
+    this.boiteMini = { x0: x0 - 2 / k, z0: z0 - 2 / k, k };
+    return c;
+  }
+
+  /**
+   * LA MINI-CARTE (docs/carriere-athlete.md, tranche 5, point 3) : un disque en bas a gauche, tourne comme
+   * l'ecran (le haut de la carte = le haut de l'ecran, en vue de dessus comme derriere le joueur), le joueur
+   * au centre, les lieux, les gens, et le lieu du guide en or (au bord du disque s'il est loin).
+   */
+  private laMiniCarte() {
+    if (!this.moi) return;
+    if (!this.mini) {
+      const c = this.mini = document.createElement('canvas');
+      const T = Ville.TAILLE_MINI, dpr = Math.min(2, window.devicePixelRatio || 1);
+      c.width = c.height = T * dpr;
+      // au-dessus des besoins (CarriereAthlete : w-44, ~100 px de haut, en bas a gauche)
+      c.style.cssText = `position:absolute;left:max(env(safe-area-inset-left),0.5rem);bottom:calc(max(env(safe-area-inset-bottom),0.5rem) + 7rem);width:${T}px;height:${T}px;`
+        + 'border-radius:999px;pointer-events:none;z-index:2;box-shadow:0 4px 14px rgba(0,0,0,.45);border:2px solid rgba(255,255,255,.25)';
+      c.setAttribute('aria-hidden', 'true');
+      this.hote.appendChild(c);
+    }
+    this.fondMini ||= this.leFondMini();
+    const c = this.mini, g = c.getContext('2d')!, T = c.width, R = T / 2, m = R / Ville.RAYON_MINI;
+    // le haut de l'ecran, au sol : la direction ou regarde la camera
+    // (camera a la verticale : son « haut » fait le cap)
+    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(this.cam.quaternion).setY(0);
+    if (f.lengthSq() < 1e-6) f.set(0, 1, 0).applyQuaternion(this.cam.quaternion).setY(0);
+    f.normalize();
+    const angle = Math.atan2(f.x, -f.z);   // tourner le monde pour que `f` pointe vers le haut
+    const px = this.moi.pos.x, pz = this.moi.pos.z;
+    const ecran = (x: number, z: number): [number, number] => {
+      const dx = x - px, dz = z - pz, c_ = Math.cos(-angle), s_ = Math.sin(-angle);
+      return [R + (dx * c_ - dz * s_) * m, R + (dx * s_ + dz * c_) * m];
+    };
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, T, T);
+    g.save(); g.beginPath(); g.arc(R, R, R, 0, Math.PI * 2); g.clip();
+    g.fillStyle = 'rgba(10,22,16,0.82)'; g.fillRect(0, 0, T, T);
+    if (this.fondMini) {
+      const b = this.boiteMini, e = m / b.k;
+      g.translate(R, R); g.rotate(-angle); g.scale(e, e);
+      g.drawImage(this.fondMini, -(px - b.x0) * b.k, -(pz - b.z0) * b.k);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    for (const l of Object.keys(this.portes) as Lieu[]) {
+      const [x, y] = ecran(this.portes[l][0], this.portes[l][1]);
+      if ((x - R) ** 2 + (y - R) ** 2 > R * R || l === this.guideLieu) continue;
+      g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillRect(x - 2.5, y - 2.5, 5, 5);
+    }
+    g.fillStyle = '#7FC8FF';
+    for (const [, h] of this.habitants) {
+      const [x, y] = ecran(h.p.pos.x, h.p.pos.z);
+      g.beginPath(); g.arc(x, y, 3, 0, Math.PI * 2); g.fill();
+    }
+    // le lieu du guide : en or, ramene au bord s'il sort du disque
+    const vise = this.guideLieu && this.portes[this.guideLieu];
+    if (vise) {
+      let [x, y] = ecran(vise[0], vise[1]);
+      const d = Math.hypot(x - R, y - R), bord = R - 7;
+      if (d > bord) { x = R + (x - R) * bord / d; y = R + (y - R) * bord / d; }
+      g.fillStyle = '#F5C542'; g.strokeStyle = '#111'; g.lineWidth = 1.5;
+      g.beginPath(); g.arc(x, y, 6, 0, Math.PI * 2); g.fill(); g.stroke();
+    }
+    g.restore();
+    // le joueur : une pointe verte tournee vers sa marche
+    const dir = this.moi.dir, a = Math.atan2(dir.x, -dir.z) - angle;
+    g.save(); g.translate(R, R); g.rotate(a);
+    g.fillStyle = '#3DDC84'; g.strokeStyle = '#04120B'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(0, -9); g.lineTo(6.5, 7); g.lineTo(0, 3.5); g.lineTo(-6.5, 7); g.closePath(); g.fill(); g.stroke();
+    g.restore();
+  }
+
+  /** La personne la plus proche a moins de 4 m (ou personne) : prevenir l'ecran quand elle change. */
+  private aPortee() {
+    if (!this.moi || this.enPause) return;
+    let id: string | null = null, best = 4;
+    // celle a qui l'on allait parler le reste jusqu'a 5 m : le bouton ne saute pas d'une personne a l'autre
+    const dej = this.proche && this.habitants.get(this.proche);
+    if (dej && Math.hypot(dej.p.pos.x - this.moi.pos.x, dej.p.pos.z - this.moi.pos.z) < 5) return;
+    for (const [k, h] of this.habitants) {
+      const d = Math.hypot(h.p.pos.x - this.moi.pos.x, h.p.pos.z - this.moi.pos.z);
+      if (d < best) { best = d; id = k; }
+    }
+    if (id !== this.proche) { this.proche = id; this.o.surProche?.(id); }
   }
 
   /** La fleche du guide : au bord de l'ecran, tournee vers le lieu conseille, avec la distance. */
