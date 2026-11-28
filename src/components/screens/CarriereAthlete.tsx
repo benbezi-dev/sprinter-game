@@ -29,7 +29,7 @@ import {
 } from '@/game/athlete/regles';
 import { evenement, repondre } from '@/game/athlete/recit';
 import { ASPIRATIONS, aspiration, suivreAspiration, peutRaccrocher, raccrocher, bilan, ranger, vitrine, AGE_FIN, type AspirationId, type Trophee,
-  pointerLeJour, prochainCadeau, GELS_MAX } from '@/game/athlete/vie';
+  pointerLeJour, prochainCadeau, GELS_MAX, xpDe, xpDeLaSemaine, niveauXpDe, NIVEAUX_XP, deblocage, suivreNiveau } from '@/game/athlete/vie';
 import {
   charger, sauver, semaineSuivante, passerLaSemaine, siLaSemaineATourne, partirALaCompetition, conclureLaCourse,
   chargerCalendrier, jourDeLAthlete, forfait, agir,
@@ -263,6 +263,29 @@ export function PuceHumeur({ a, court = false }: { a: Athlete; court?: boolean }
       </span>
       {!court && <span className="text-white/60 leading-snug">{dans(h.dit)}</span>}
     </div>
+  );
+}
+
+/** LE NIVEAU (vie.ts) : l'XP lue dans les seances, courses, jours et paliers ; ce que le prochain niveau ouvre. */
+function CarteNiveau({ a }: { a: Athlete }) {
+  const xp = xpDe(a), i = niveauXpDe(xp), v = NIVEAUX_XP[i], suivant = NIVEAUX_XP[i + 1];
+  const d = suivant ? deblocage(i + 1) : null;
+  return (
+    <Carte titre={`${dans(['NIVEAU', 'LEVEL'])} · ${dans(v.nom).toUpperCase()}`} icone={Trophy}>
+      <div className="flex items-baseline justify-between text-xs">
+        <span className="font-black tabular-nums text-base">{xp} XP</span>
+        <span className="text-white/60 tabular-nums">{dans(['Cette semaine', 'This week'])} : +{xpDeLaSemaine(a)} XP</span>
+      </div>
+      {suivant ? (
+        <>
+          <Jauge v={((xp - v.xp) / (suivant.xp - v.xp)) * 100} couleur={VERT} />
+          <p className="text-[11px] text-white/55">
+            {dans([`${dans(suivant.nom)} à ${suivant.xp} XP (encore ${suivant.xp - xp})`, `${dans(suivant.nom)} at ${suivant.xp} XP (${suivant.xp - xp} to go)`])}{d && ` · ${dans(d)}`}
+          </p>
+        </>
+      ) : <p className="text-[11px] text-white/55">{dans(['Le plus haut niveau.', 'The highest level.'])}</p>}
+      <p className="text-[10px] text-white/40">{dans(['Séance +10 · course +20 (podium +15, victoire +30) · jour de série +5 · palier du rêve +50', 'Session +10 · race +20 (podium +15, win +30) · streak day +5 · dream step +50'])}</p>
+    </Carte>
   );
 }
 
@@ -869,7 +892,7 @@ const VILLE = typeof location !== 'undefined' && new URLSearchParams(location.se
 function TableauDeBord(p: { a: Athlete; onFermer: () => void; onEffacer: (nouvelle?: boolean) => void }) {
   const [enVille, setEnVille] = useState(VILLE);
   // la serie (vie.ts) : le jour reel compte a l'ouverture du tableau, une fois par jour
-  useState(() => { if (pointerLeJour(p.a)) sauver(p.a); return 0; });
+  useState(() => { const j = pointerLeJour(p.a); if (suivreNiveau(p.a).length || j) sauver(p.a); return 0; });
   // la carriere est finie (vie.ts) : la ceremonie remplace le tableau
   if (p.a.retraite) return <Ceremonie a={p.a} onFermer={p.onFermer} onNouvelle={() => { ranger(p.a); p.onEffacer(true); }} />;
   return enVille
@@ -1071,6 +1094,7 @@ function Semaine({ a, onFermer, onEffacer, onVille }: { a: Athlete; onFermer: ()
       </Carte>
 
       <CarteStatut a={a} />
+      <CarteNiveau a={a} />
       <CarteSerie a={a} />
       <CarteAspiration a={a} changer={changer} />
       <CarteFin a={a} changer={changer} />
@@ -1142,7 +1166,7 @@ function Semaine({ a, onFermer, onEffacer, onVille }: { a: Athlete; onFermer: ()
       </div>
 
       {ev && <Dialogue a={a} onRepondu={() => { sauver(a); maj(); }} />}
-      {seance && <SeanceJeu jour={seance} a={a} onFin={() => { setSeance(null); sauver(a); maj(); }} />}
+      {seance && <SeanceJeu jour={seance} a={a} onFin={() => { setSeance(null); suivreNiveau(a); sauver(a); maj(); }} />}
     </Voile>
   );
 }
@@ -1410,7 +1434,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
       )}
 
       {ev && <Dialogue a={a} onRepondu={() => { sauver(a); maj(); }} />}
-      {seance && <SeanceJeu jour={seance} a={a} onFin={() => { setSeance(null); sauver(a); maj(); }} />}
+      {seance && <SeanceJeu jour={seance} a={a} onFin={() => { setSeance(null); suivreNiveau(a); sauver(a); maj(); }} />}
     </div>,
     document.body,
   );

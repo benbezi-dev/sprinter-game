@@ -126,7 +126,7 @@ export type Athlete = {
   /** Les nuits dormies en ville cette semaine : le tableau ne les repare pas une seconde fois. */
   nuits?: number;
   /** LA SERIE (vie.ts) : les jours reels d'affilee ou l'on est venu, le dernier (AAAA-MM-JJ), les gels, le record, le dernier cadeau. */
-  serie?: { n: number; j: string; gels: number; record: number; gain?: [string, string] | null };
+  serie?: { n: number; j: string; gels: number; record: number; total?: number; gain?: [string, string] | null };
   /** La garde-robe (garde-robe.ts) : les tenues possedees, et celle de chaque moment. */
   garde?: import('./garde-robe').GardeRobe;
   /** La semaine du dernier meeting couru : un par dimanche. */
@@ -151,6 +151,11 @@ export type Athlete = {
   vus: string[];
   journal: Ligne[];
   palmares: { s: number; niveau: number; epreuve: Course; place: number; chrono: number | null; meeting?: string }[];
+  /** Toutes les seances faites (hors samedi) depuis le debut : `assiduite`, elle, repart a zero a chaque championnat. */
+  seances?: number;
+  /** L'XP (vie.ts) : le niveau deja fete, l'XP au debut de la semaine. */
+  niveauXp?: number;
+  xpDebut?: number;
   /** L'assiduite du cycle : seances proposees, seances faites. */
   assiduite: { proposees: number; faites: number };
   /** Les Grands Jeux courus (la semaine, l'epreuve, la place). */
@@ -552,6 +557,7 @@ export function nouvelAthlete(nom: string, origine: Origine, voie: Voie, special
     vus: [],
     journal: [],
     palmares: [],
+    seances: 0, niveauXp: 0, xpDebut: 0,
     assiduite: { proposees: 0, faites: 0 },
     jour: 0,
     heure: 7 * 60,
@@ -644,7 +650,7 @@ export type Seance = { gains: Partial<Record<Stat, number>>; blessure: boolean; 
 export function faireLaSeance(a: Athlete, j: Jour, score: number, alea: () => number, bonus = 0): Seance | null {
   if (seancePossible(a, j)) return null;
   a.faites.push(j);
-  if (j !== 'samedi') a.assiduite.faites += 1;
+  if (j !== 'samedi') { a.assiduite.faites += 1; a.seances = (a.seances ?? 0) + 1; }
   // le corps : la charge, la fatigue, l'energie decident du risque (voir « le corps »)
   const corps = tirerLeCorps(a, exerciceDuJour(a, j));
   if (corps.blessure) return { gains: {}, blessure: true, type: corps.blessure };

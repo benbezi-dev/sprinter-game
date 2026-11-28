@@ -28,9 +28,9 @@ export const ASPIRATIONS: Aspiration[] = [
     { nom: ['Champion·ne du monde', 'World champion'], atteint: a => podium(a, NATIONAL + 2, 1) },
   ] },
   { id: 'travail', nom: ['Le travail paie', 'Hard work pays'], phrase: ['Ne jamais rater une séance.', 'Never miss a session.'], paliers: [
-    { nom: ['50 séances', '50 sessions'], atteint: a => a.assiduite.faites >= 50 },
-    { nom: ['150 séances', '150 sessions'], atteint: a => a.assiduite.faites >= 150 },
-    { nom: ['400 séances', '400 sessions'], atteint: a => a.assiduite.faites >= 400 },
+    { nom: ['50 séances', '50 sessions'], atteint: a => (a.seances ?? 0) >= 50 },
+    { nom: ['150 séances', '150 sessions'], atteint: a => (a.seances ?? 0) >= 150 },
+    { nom: ['400 séances', '400 sessions'], atteint: a => (a.seances ?? 0) >= 400 },
   ] },
   { id: 'vivre', nom: ['Vivre de son sport', 'Live off your sport'], phrase: ['Que l’athlé paie les factures.', 'Let athletics pay the bills.'], paliers: [
     { nom: ['Un club ou un sponsor (catégorie 3)', 'A club or a sponsor (category 3)'], atteint: a => auMoins(a, 3) },
@@ -186,6 +186,69 @@ export function pointerLeJour(a: Athlete, j = aujourdhui()): null | { n: number;
   }
   if (perdue > 1) noter(a, `Série perdue après ${perdue} jours. On repart.`, `Streak lost after ${perdue} days. Starting over.`);
   if (utilises) noter(a, `Un gel a sauvé ta série (${utilises} jour${utilises > 1 ? 's' : ''} manqué${utilises > 1 ? 's' : ''}).`, `A freeze saved your streak (${utilises} missed day${utilises > 1 ? 's' : ''}).`);
-  a.serie = { n, j, gels, record: Math.max(s?.record ?? 0, n), gain: cadeau ? cadeau.texte : null };
+  a.serie = { n, j, gels, record: Math.max(s?.record ?? 0, n), total: (s?.total ?? s?.n ?? 0) + 1, gain: cadeau ? cadeau.texte : null };
   return { n, gels, perdue, cadeau };
+}
+
+/* ------------------------------------------------------------ l'XP et les niveaux */
+
+/**
+ * L'XP (docs/carriere-athlete.md, tranche 5, point 1) se LIT dans ce qui est deja garde : les seances,
+ * les courses, les jours de serie, les paliers du reve. Rien a synchroniser de plus, rien a tricher :
+ * deux telephones qui fusionnent la carriere (profil-fusion.js) tombent sur la meme XP.
+ * Chaque niveau ouvre une chose — une tenue, ou de l'argent —, jamais des qualites.
+ */
+export const XP = { seance: 10, course: 20, podium: 15, victoire: 30, jour: 5, palier: 50 };
+export function xpDe(a: Athlete): number {
+  let x = (a.seances ?? 0) * XP.seance + (a.serie?.total ?? a.serie?.n ?? 0) * XP.jour + (a.paliers ?? 0) * XP.palier;
+  for (const p of a.palmares) x += XP.course + (p.place === 1 ? XP.victoire : p.place <= 3 ? XP.podium : 0);
+  return x;
+}
+export type NiveauXp = { nom: Texte; xp: number; tenue?: string; argent?: number };
+export const NIVEAUX_XP: NiveauXp[] = [
+  { nom: ['Benjamin', 'Benjamin'], xp: 0 },
+  { nom: ['Minime', 'Minime'], xp: 150, tenue: 'polo-bermuda' },
+  { nom: ['Cadet', 'Cadet'], xp: 500, tenue: 'tshirt-cuissard' },
+  { nom: ['Junior', 'Junior'], xp: 1200, tenue: 'chemise-chino' },
+  { nom: ['Espoir', 'Espoir'], xp: 2500, tenue: 'wax' },
+  { nom: ['Senior', 'Senior'], xp: 5000, tenue: 'veste-jean' },
+  { nom: ['Élite', 'Elite'], xp: 10000, argent: 500 },
+];
+export const niveauXpDe = (xp: number) => NIVEAUX_XP.reduce((n, v, i) => (xp >= v.xp ? i : n), 0);
+/** L'XP gagnee depuis le debut de la semaine de jeu (remise a zero quand la semaine tourne : carriere.ts). */
+export const xpDeLaSemaine = (a: Athlete) => Math.max(0, xpDe(a) - (a.xpDebut ?? xpDe(a)));
+export const nouvelleSemaineXp = (a: Athlete) => { a.xpDebut = xpDe(a); };
+
+/** Ce que le niveau `i` ouvre, en clair. */
+export function deblocage(i: number): Texte | null {
+  const v = NIVEAUX_XP[i];
+  const t = v.tenue ? tenue(v.tenue) : null;
+  if (t) return [`Tenue offerte : ${t.nom[0]}`, `Free outfit: ${t.nom[1]}`];
+  if (v.argent) return [`${v.argent} € de prime`, `€${v.argent} bonus`];
+  return null;
+}
+
+/**
+ * Fêter les niveaux nouvellement atteints : la tenue (ou son prix si on l'a deja), le message du club.
+ * Une vieille sauvegarde (sans `niveauXp`) prend son niveau sans recevoir d'un coup tous les cadeaux.
+ * Rend les niveaux gagnes.
+ */
+export function suivreNiveau(a: Athlete): number[] {
+  const n = niveauXpDe(xpDe(a));
+  if (a.niveauXp === undefined) { a.niveauXp = n; return []; }
+  const gagnes: number[] = [];
+  while (a.niveauXp < n) {
+    const i = ++a.niveauXp, v = NIVEAUX_XP[i];
+    if (v.tenue && tenue(v.tenue)) {
+      const g = (a.garde ||= { possede: [...GARDE_ROBE_DE_DEPART.possede], porte: { ...GARDE_ROBE_DE_DEPART.porte } });
+      if (g.possede.includes(v.tenue)) a.argent += tenue(v.tenue)!.prix; else g.possede.push(v.tenue);
+    }
+    if (v.argent) a.argent += v.argent;
+    a.moral = borne(a.moral + 10, 0, 100);
+    const d = deblocage(i);
+    noter(a, `Niveau ${v.nom[0]} !${d ? ` ${d[0]}.` : ''}`, `Level ${v.nom[1]}!${d ? ` ${d[1]}.` : ''}`);
+    envoyer(a, 'club', [`Tu passes ${v.nom[0]}. Le club est fier de toi.`, `You reach ${v.nom[1]}. The club is proud of you.`]);
+    gagnes.push(i);
+  }
+  return gagnes;
 }

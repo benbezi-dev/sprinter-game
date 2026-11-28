@@ -658,7 +658,7 @@ titre('la vie : reve, envie, fin de carriere');
   const a = R.nouvelAthlete('T', 'modeste', 'polyvalent', null, undefined, 18);
   a.aspiration = 'travail'; a.paliers = 0; a.moral = 50;
   ok('pas de palier sans les seances', R.suivreAspiration(a) === 0 && a.paliers === 0);
-  a.assiduite.faites = 160;
+  a.seances = 160;
   ok('160 seances : deux paliers d\'un coup, moral +30', R.suivreAspiration(a) === 2 && a.paliers === 2 && a.moral === 80);
   ok('un palier ne se gagne qu\'une fois', R.suivreAspiration(a) === 0);
   const s = R.nouvelAthlete('S', 'aisee', 'polyvalent', null);
@@ -742,6 +742,40 @@ titre('les humeurs et la serie quotidienne');
   ok('J30 avec des pointes : leur prix', nb() === avant && q.argent === aq + 60, `${q.argent - aq}`);
   q.retraite = { s: 1, age: 30 };
   ok('a la retraite, plus de serie', R.pointerLeJour(q, '2026-12-03') === null);
+}
+
+titre('l\'xp et les niveaux');
+{
+  const a = R.nouvelAthlete('X', 'modeste', 'polyvalent', null);
+  ok('au depart : 0 XP, Benjamin, niveau deja note', R.xpDe(a) === 0 && R.niveauXpDe(0) === 0 && a.niveauXp === 0);
+  a.besoins = undefined; a.fatigue = 0;
+  R.faireLaSeance(a, 'lundi', 1, () => 0.99);
+  ok('une seance : +10 XP, compteur cumule', a.seances === 1 && R.xpDe(a) === 10, `${a.seances} ${R.xpDe(a)}`);
+  a.assiduite = { proposees: 0, faites: 0 };
+  ok('le championnat remet l\'assiduite a zero, pas l\'XP', R.xpDe(a) === 10);
+  a.palmares.push({ s: 1, niveau: 0, epreuve: '100', place: 1, chrono: 12 }, { s: 2, niveau: 0, epreuve: '100', place: 3, chrono: 12.3 }, { s: 3, niveau: 0, epreuve: '100', place: 6, chrono: 12.6 });
+  ok('courses : victoire 50, podium 35, sinon 20', R.xpDe(a) === 10 + 50 + 35 + 20, `${R.xpDe(a)}`);
+  a.seances = 14; a.serie = { n: 3, j: '2026-12-01', gels: 0, record: 3, total: 4 };
+  ok('jours de serie (total) et palier du reve', (a.paliers = 1, R.xpDe(a) === 140 + 105 + 20 + 50), `${R.xpDe(a)}`);
+  const argent = a.argent;
+  const g = R.suivreNiveau(a);
+  ok('315 XP : Minime, polo offert, message du club', g.join() === '1' && a.niveauXp === 1 && a.garde.possede.includes('polo-bermuda') && a.messages.some(m => m.de === 'club'), JSON.stringify(g));
+  ok('le meme niveau n\'est pas fete deux fois', R.suivreNiveau(a).length === 0);
+  a.seances = 120;
+  const g2 = R.suivreNiveau(a);
+  ok('deux niveaux d\'un coup : Cadet et Junior', g2.join() === '2,3' && a.garde.possede.includes('tshirt-cuissard') && a.garde.possede.includes('chemise-chino'), `${R.xpDe(a)} ${g2}`);
+  ok('aucune tenue payee en argent tant qu\'on ne l\'a pas', a.argent === argent);
+  const v = R.nouvelAthlete('V', 'modeste', 'polyvalent', null);
+  delete v.niveauXp; v.seances = 600;
+  ok('vieille sauvegarde : prend son niveau sans pluie de cadeaux', R.suivreNiveau(v).length === 0 && v.niveauXp === R.niveauXpDe(R.xpDe(v)));
+  const w = R.nouvelAthlete('W', 'modeste', 'polyvalent', null);
+  w.xpDebut = 0; w.seances = 3;
+  ok('XP de la semaine', R.xpDeLaSemaine(w) === 30);
+  R.nouvelleSemaineXp(w);
+  ok('la semaine tourne : remise a zero', R.xpDeLaSemaine(w) === 0 && R.xpDe(w) === 30);
+  const z = R.nouvelAthlete('Z', 'modeste', 'polyvalent', null);
+  z.seances = 1000; const az = z.argent; R.suivreNiveau(z);
+  ok('Elite : 500 euros, et les tenues', z.niveauXp === 6 && z.argent === az + 500 && z.garde.possede.includes('veste-jean'), `${z.niveauXp} ${z.argent - az}`);
 }
 
 console.log(e ? `\n${e} echec(s)\n` : '\nTout passe.\n');

@@ -27,7 +27,7 @@ import { lookDe, apparenceDe } from './apparence';
 import { laSemainePasse } from './gens';
 import { messagesDuReveil, messagesDeCourse, envoyer } from './telephone';
 import { certificatRequis } from './sante';
-import { suivreAspiration, vieillir } from './vie';
+import { suivreAspiration, vieillir, suivreNiveau, nouvelleSemaineXp } from './vie';
 
 const CLE = 'sprinter_athlete_v1';
 
@@ -81,6 +81,8 @@ export function siLaSemaineATourne(a: Athlete, avant: number, alea: () => number
   // un anniversaire vient de passer (regles.ts, finirLaSemaine) : apres 30 ans, le corps vieillit
   if (avant % SAISON === 0) vieillir(a);
   suivreAspiration(a);
+  suivreNiveau(a);
+  nouvelleSemaineXp(a);
   if (!a.evenement) a.evenement = tirerLaSemaine(a, alea);
 }
 
@@ -290,6 +292,7 @@ export function conclureLaCourse(a: Athlete): Resultat | null {
   if (tour !== 'unique') r.tour = tour;
   messagesDeCourse(a, r);
   suivreAspiration(a);
+  suivreNiveau(a);
   // le corps a couru lui aussi : sans echauffement, les ischios en premier
   const corps = tirerLeCorps(a, 'course');
   if (corps.blessure) {
