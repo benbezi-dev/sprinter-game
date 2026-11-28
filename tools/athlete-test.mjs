@@ -702,5 +702,47 @@ titre('la vie : reve, envie, fin de carriere');
   ok('l\'anniversaire de 32 ans : -4 %', w.age === 32 && w.stats.force === 48, `${w.age} ${w.stats.force}`);
 }
 
+titre('les humeurs et la serie quotidienne');
+{
+  const a = R.nouvelAthlete('H', 'aisee', 'polyvalent', null);
+  a.moral = 70; a.prochaine = a.semaine + 2;
+  ok('moral 70, pas de course : motive', R.humeurDe(a) === 'motive', R.humeurDe(a));
+  const base = R.gainDeSeance(a, 'lundi', 1).vitesse;
+  a.moral = 20;
+  ok('moral 20 : triste, et la seance rend moins', R.humeurDe(a) === 'triste' && R.gainDeSeance(a, 'lundi', 1).vitesse < base * 0.85 * (0.91 / 1.06) + 0.01);
+  a.moral = 70; a.prochaine = a.semaine;
+  ok('course cette semaine : stresse', R.humeurDe(a) === 'stresse');
+  a.moral = 90; a.prochaine = a.semaine + 2;
+  ok('moral 90 : inspire, la seance rend plus', R.humeurDe(a) === 'inspire' && R.gainDeSeance(a, 'lundi', 1).vitesse > base);
+  a.moral = 70; a.fatigue = 80;
+  ok('fatigue 80 : epuise', R.humeurDe(a) === 'epuise');
+
+  const s = R.nouvelAthlete('S', 'modeste', 'polyvalent', null);
+  const argent = s.argent;
+  ok('premier jour : serie 1', R.pointerLeJour(s, '2026-12-01').n === 1 && s.serie.n === 1);
+  ok('le meme jour ne compte pas deux fois', R.pointerLeJour(s, '2026-12-01') === null && s.serie.n === 1);
+  R.pointerLeJour(s, '2026-12-02'); R.pointerLeJour(s, '2026-12-03');
+  ok('J3 : 20 euros', s.serie.n === 3 && s.argent === argent + 20, `${s.serie.n} ${s.argent - argent}`);
+  for (let d = 4; d <= 7; d++) R.pointerLeJour(s, `2026-12-0${d}`);
+  ok('J7 : un gel et le survetement', s.serie.n === 7 && s.serie.gels === 1 && s.garde.possede.includes('survetement'), JSON.stringify(s.serie));
+  R.pointerLeJour(s, '2026-12-09');
+  ok('un jour manque : le gel sauve la serie', s.serie.n === 8 && s.serie.gels === 0, JSON.stringify(s.serie));
+  const r = R.pointerLeJour(s, '2026-12-12');
+  ok('deux jours manques sans gel : la serie repart', s.serie.n === 1 && r.perdue === 8 && s.serie.record === 8, JSON.stringify(s.serie));
+  ok('passage de mois et d\'annee', R.pointerLeJour(s, '2026-12-13').n === 2 && (() => { s.serie.j = '2026-12-31'; return R.pointerLeJour(s, '2027-01-01').n === 3; })());
+  ok('l\'horloge qui recule ne retire rien', R.pointerLeJour(s, '2026-11-30') === null && s.serie.n === 3);
+  const p = R.nouvelAthlete('P', 'modeste', 'polyvalent', null);
+  p.serie = { n: 29, j: '2026-12-01', gels: 0, record: 29 };
+  const av = p.argent; R.pointerLeJour(p, '2026-12-02');
+  ok('J30 : des pointes', p.materiel.includes('pointes1') && p.argent === av);
+  const q = R.nouvelAthlete('Q', 'aisee', 'polyvalent', null);
+  const nb = () => q.materiel.filter(m => m.startsWith('pointes')).length;
+  q.materiel.push('pointes2'); const avant = nb(); q.serie = { n: 29, j: '2026-12-01', gels: 0, record: 29 };
+  const aq = q.argent; R.pointerLeJour(q, '2026-12-02');
+  ok('J30 avec des pointes : leur prix', nb() === avant && q.argent === aq + 60, `${q.argent - aq}`);
+  q.retraite = { s: 1, age: 30 };
+  ok('a la retraite, plus de serie', R.pointerLeJour(q, '2026-12-03') === null);
+}
+
 console.log(e ? `\n${e} echec(s)\n` : '\nTout passe.\n');
 process.exit(e ? 1 : 0);

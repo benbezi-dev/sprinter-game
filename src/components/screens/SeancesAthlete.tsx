@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { SprinterApp, SprinterCore } from '@/game/engine';
 import {
   type Athlete, type Jour, type Exercice, type Stat, type Seance as ResultatSeance,
-  SEANCES, BLESSURES, exerciceDuJour, faireLaSeance,
+  SEANCES, BLESSURES, exerciceDuJour, faireLaSeance, humeurDe, HUMEURS,
 } from '@/game/athlete/regles';
 import { mot, dans, EXOS } from '@/game/athlete/mots';
 import { lookDe, apparenceDe } from '@/game/athlete/apparence';
@@ -1223,6 +1223,10 @@ function SeanceDessinee({ jour, a, onFin, ex }: { jour: Jour; a: Athlete; onFin:
         </span>
         <h2 className="font-black font-display text-2xl leading-tight">{dans(e.nom)}</h2>
         <p className="text-xs text-white/70">{dans(a.coach ? e.serie : e.seul)}</p>
+        {/* l'humeur teinte la seance (regles.ts, HUMEURS) : on le dit avant de jouer */}
+        {phase !== 'jeu' && HUMEURS[humeurDe(a)].seance !== 1 && (
+          <p className="text-[11px] font-black" style={{ color: HUMEURS[humeurDe(a)].couleur }}>{dans(HUMEURS[humeurDe(a)].nom)} · {dans(HUMEURS[humeurDe(a)].dit)}</p>
+        )}
       </div>
 
       {phase === 'jeu' ? <EnJeu ex={ex} fini={finir} couleur={couleur} scene={scene} /> : (

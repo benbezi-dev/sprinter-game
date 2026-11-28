@@ -125,6 +125,8 @@ export type Athlete = {
   faitAujourdhui?: string[];
   /** Les nuits dormies en ville cette semaine : le tableau ne les repare pas une seconde fois. */
   nuits?: number;
+  /** LA SERIE (vie.ts) : les jours reels d'affilee ou l'on est venu, le dernier (AAAA-MM-JJ), les gels, le record, le dernier cadeau. */
+  serie?: { n: number; j: string; gels: number; record: number; gain?: [string, string] | null };
   /** La garde-robe (garde-robe.ts) : les tenues possedees, et celle de chaque moment. */
   garde?: import('./garde-robe').GardeRobe;
   /** La semaine du dernier meeting couru : un par dimanche. */
@@ -575,6 +577,31 @@ export function seancePossible(a: Athlete, j: Jour): null | 'faite' | 'blesse' |
   return null;
 }
 
+/* ------------------------------------------------------------ l'humeur */
+
+/**
+ * L'HUMEUR (docs/carriere-athlete.md, tranche 3), comme les emotions des Sims : elle se lit dans l'etat
+ * de l'athlete, rien n'est tire au hasard ni garde. Elle teinte la seance (`seance`, un facteur du gain) ;
+ * jamais la course : le bonus de carriere reste <= 0,1 s.
+ */
+export type Humeur = 'triste' | 'epuise' | 'stresse' | 'inspire' | 'motive' | 'calme';
+export const HUMEURS: Record<Humeur, { nom: [string, string]; dit: [string, string]; seance: number; couleur: string }> = {
+  triste:  { nom: ['Triste', 'Sad'], dit: ['Le moral est bas : la séance rend moins (−15 %).', 'Morale is low: training gives less (−15%).'], seance: 0.85, couleur: '#7A8BA8' },
+  epuise:  { nom: ['Épuisé·e', 'Exhausted'], dit: ['Le corps demande du repos.', 'Your body needs rest.'], seance: 1, couleur: '#F5A623' },
+  stresse: { nom: ['Stressé·e', 'Nervous'], dit: ['Course dimanche : la tête est ailleurs (−5 %).', 'Race on Sunday: your mind is elsewhere (−5%).'], seance: 0.95, couleur: '#FF7A59' },
+  inspire: { nom: ['Inspiré·e', 'Inspired'], dit: ['Tout te réussit : la séance rend plus (+10 %).', 'Everything clicks: training gives more (+10%).'], seance: 1.1, couleur: '#FFD34D' },
+  motive:  { nom: ['Motivé·e', 'Motivated'], dit: ['Prêt·e à bosser.', 'Ready to work.'], seance: 1, couleur: '#3DDC84' },
+  calme:   { nom: ['Calme', 'Calm'], dit: ['Une journée comme les autres.', 'Just another day.'], seance: 1, couleur: '#9AA4B2' },
+};
+export function humeurDe(a: Athlete): Humeur {
+  if (a.moral < 30) return 'triste';
+  if (a.fatigue >= 75 || (a.besoins && a.besoins.energie < 15)) return 'epuise';
+  if (a.prochaine === a.semaine && a.blessure === 0 && a.moral < 80) return 'stresse';
+  if (a.moral >= 85) return 'inspire';
+  if (a.moral >= 55) return 'motive';
+  return 'calme';
+}
+
 /** Ce que rapporte une qualite a ce niveau : plus elle est haute, moins on y gagne. */
 // Plus on monte, plus chaque point coute : au-dessus de 50, le frein s'ajoute (15/11, carriere bouclee en une
 // semaine par un testeur : 100 partout en 106 semaines) ; a 77, un gain vaut le tiers d'avant, a 90 le cinquieme.
@@ -596,7 +623,7 @@ export function gainDeSeance(a: Athlete, j: Jour, score: number, bonus = 0): Par
   const moral = 0.85 + 0.3 * (a.moral / 100);
   // 2,5 (7 jusqu'au 15/11 : champion du monde en moins d'une saison) : avec le plafond par age
   // (niveauMaxDe), une carriere de 14 ans au sommet dure environ six saisons
-  const base = 2.5 * q * encadrement * forme * outil * moral * formeDuJour(a) * (1 + bonus);
+  const base = 2.5 * q * encadrement * forme * outil * moral * HUMEURS[humeurDe(a)].seance * formeDuJour(a) * (1 + bonus);
   const cles = a.specialite ? CLES_EPREUVE[a.specialite] : [];
   const spe = (st: Stat) => (a.voie === 'specialiste' && cles.includes(st) ? 1.2 : 1);
   // Le polyvalent gagne moins vite sur l'essentiel mais plus sur le reste.

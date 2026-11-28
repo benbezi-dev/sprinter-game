@@ -8,8 +8,9 @@
 // LA VITRINE garde le resume de chaque carriere finie, sous sa propre cle
 // (sprinter_athlete_vitrine_v1, sauvee avec le profil : profil-fusion.js).
 
-import { type Athlete, type Statut, statutDe, noter, borne, COMPETITIONS, NATIONAL } from './regles';
+import { type Athlete, type Statut, statutDe, noter, borne, piece, COMPETITIONS, NATIONAL } from './regles';
 import { envoyer } from './telephone';
+import { GARDE_ROBE_DE_DEPART, tenue } from './garde-robe';
 
 type Texte = [string, string];
 export type AspirationId = 'sommet' | 'travail' | 'vivre';
@@ -132,4 +133,59 @@ export function ranger(a: Athlete) {
   const t = bilan(a);
   const v = [t, ...vitrine().filter(x => x.nee !== t.nee)].slice(0, VITRINE_MAX);
   try { localStorage.setItem(CLE_VITRINE, JSON.stringify(v)); } catch { /* stockage plein : la carriere reste a l'ecran */ }
+}
+
+/* ------------------------------------------------------------ la serie quotidienne */
+
+/**
+ * LA SERIE (docs/carriere-athlete.md, tranche 5, point 1) : les jours REELS d'affilee ou l'on ouvre sa
+ * carriere. Un GEL (un tous les 7 jours de serie, 2 au plus) couvre un jour manque. Les paliers J3, J7,
+ * J30, J100, J365 donnent un cadeau : de l'argent, une tenue, des pointes — jamais des qualites.
+ */
+export const GELS_MAX = 2;
+type Cadeau = { argent?: number; tenue?: string; materiel?: string; texte: Texte };
+export const CADEAUX_SERIE: Record<number, Cadeau> = {
+  3: { argent: 20, texte: ['3 jours d’affilée : 20 € de côté.', '3 days in a row: €20 saved.'] },
+  7: { tenue: 'survetement', texte: ['Une semaine sans lâcher : un survêtement offert.', 'A week without quitting: a free tracksuit.'] },
+  30: { materiel: 'pointes1', texte: ['30 jours : des pointes offertes (ou leur prix si tu en as).', '30 days: free spikes (or their price if you have some).'] },
+  100: { tenue: 'veste-jean', argent: 100, texte: ['100 jours : une veste et 100 €.', '100 days: a jacket and €100.'] },
+  365: { argent: 365, texte: ['Un an, chaque jour. 365 € et le respect de tout le stade.', 'A year, every day. €365 and the whole stadium’s respect.'] },
+};
+/** Le prochain palier de cadeau apres `n` jours (null au-dela de 365). */
+export const prochainCadeau = (n: number) => Object.keys(CADEAUX_SERIE).map(Number).find(k => k > n) ?? null;
+
+/** Le jour local, AAAA-MM-JJ. */
+export const aujourdhui = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const ecartJours = (de: string, a: string) => Math.round((Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8, 10)) - Date.UTC(+de.slice(0, 4), +de.slice(5, 7) - 1, +de.slice(8, 10))) / 864e5);
+
+/**
+ * Pointer le jour `j` (a l'ouverture de la carriere). Rend ce qui s'est passe, ou null si le jour est deja
+ * compte (ou si l'horloge recule : on ne retire rien).
+ */
+export function pointerLeJour(a: Athlete, j = aujourdhui()): null | { n: number; gels: number; perdue: number; cadeau: Cadeau | null } {
+  if (a.retraite) return null;
+  const s = a.serie;
+  if (s && ecartJours(s.j, j) <= 0) return null;
+  const ecart = s ? ecartJours(s.j, j) : Infinity;
+  const manques = ecart - 1;
+  let n: number, gels = s?.gels ?? 0, perdue = 0, utilises = 0;
+  if (s && manques <= gels) { n = s.n + 1; gels -= manques; utilises = manques; }
+  else { perdue = s?.n ?? 0; n = 1; gels = 0; }
+  if (n % 7 === 0) gels = Math.min(GELS_MAX, gels + 1);
+  const cadeau = CADEAUX_SERIE[n] || null;
+  if (cadeau) {
+    if (cadeau.argent) a.argent += cadeau.argent;
+    if (cadeau.tenue && tenue(cadeau.tenue)) {
+      const g = (a.garde ||= { possede: [...GARDE_ROBE_DE_DEPART.possede], porte: { ...GARDE_ROBE_DE_DEPART.porte } });
+      if (!g.possede.includes(cadeau.tenue)) g.possede.push(cadeau.tenue);
+    }
+    // deja des pointes : leur prix, plutot qu'une paire moins bonne
+    if (cadeau.materiel) { if (a.materiel.some(m => m.startsWith('pointes'))) a.argent += piece(cadeau.materiel)?.prix ?? 0; else a.materiel.push(cadeau.materiel); }
+    a.moral = borne(a.moral + 5, 0, 100);
+    noter(a, `Série de ${n} jours : ${cadeau.texte[0]}`, `${n}-day streak: ${cadeau.texte[1]}`);
+  }
+  if (perdue > 1) noter(a, `Série perdue après ${perdue} jours. On repart.`, `Streak lost after ${perdue} days. Starting over.`);
+  if (utilises) noter(a, `Un gel a sauvé ta série (${utilises} jour${utilises > 1 ? 's' : ''} manqué${utilises > 1 ? 's' : ''}).`, `A freeze saved your streak (${utilises} missed day${utilises > 1 ? 's' : ''}).`);
+  a.serie = { n, j, gels, record: Math.max(s?.record ?? 0, n), gain: cadeau ? cadeau.texte : null };
+  return { n, gels, perdue, cadeau };
 }

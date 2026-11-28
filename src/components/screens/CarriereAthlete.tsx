@@ -7,7 +7,7 @@ import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import {
   Footprints, ChevronRight, ChevronLeft, X, Trophy, Wallet, HeartPulse, BatteryMedium,
   Briefcase, ShoppingBag, Users, BookOpen, Flag, Star, Smartphone, MapPin, RotateCcw, RotateCw,
-  Zap, Utensils, ShowerHead, MessageCircle, Smile, Pause, Play, FastForward, Check, Navigation, Video, Map as Plan,
+  Zap, Utensils, ShowerHead, MessageCircle, Smile, Pause, Play, FastForward, Check, Navigation, Video, Map as Plan, Flame, Snowflake,
 } from 'lucide-react';
 import { PANNEAU, RESSORT, DUREE, COURBE, TRANSITION } from '@/lib/mouvement';
 import { conseil, journee, seanceDuJourDe, heureSeance } from '@/game/athlete/guide';
@@ -25,10 +25,11 @@ import {
   exerciceDuJour, lieuDeLExercice, chezLeKine, prixDuKine, footingAuParc,
   type Besoin, BESOINS, ACTIONS, actionPossible, seanceMaintenant, besoinsDe, jourDe, heureDe, avancer, DIMANCHE,
   soulager, REVEIL, boulotFait, BOULOTS_PAR_SEMAINE, paieDu, etape, categorie, LOYER, SALAIRE, payer, BLESSURES, usureDe, SEUIL_BLESSURE, NOMS_ZONES, ZONES, SEUIL_GENE, type Zone, chargeDe,
-  meetingPossible, meetingDe, coutDuMeeting, prixDuMateriel, statutDe, STATUTS, PART_DE_TA_POCHE, revenuDuSport, sponsor, sponsorisable, KINE, type Statut,
+  meetingPossible, meetingDe, coutDuMeeting, prixDuMateriel, statutDe, STATUTS, PART_DE_TA_POCHE, revenuDuSport, sponsor, sponsorisable, KINE, type Statut, humeurDe, HUMEURS,
 } from '@/game/athlete/regles';
 import { evenement, repondre } from '@/game/athlete/recit';
-import { ASPIRATIONS, aspiration, suivreAspiration, peutRaccrocher, raccrocher, bilan, ranger, vitrine, AGE_FIN, type AspirationId, type Trophee } from '@/game/athlete/vie';
+import { ASPIRATIONS, aspiration, suivreAspiration, peutRaccrocher, raccrocher, bilan, ranger, vitrine, AGE_FIN, type AspirationId, type Trophee,
+  pointerLeJour, prochainCadeau, GELS_MAX } from '@/game/athlete/vie';
 import {
   charger, sauver, semaineSuivante, passerLaSemaine, siLaSemaineATourne, partirALaCompetition, conclureLaCourse,
   chargerCalendrier, jourDeLAthlete, forfait, agir,
@@ -248,6 +249,43 @@ function CarteAspiration({ a, changer }: { a: Athlete; changer: (f: () => void) 
         </div>
       ))}
       <p className="text-[11px] text-white/55">{n >= asp.paliers.length ? dans(['Rêve accompli.', 'Dream achieved.']) : dans(['Chaque palier : moral +15.', 'Each step: morale +15.'])}</p>
+    </Carte>
+  );
+}
+
+/** L'HUMEUR (regles.ts, humeurDe) : un mot et ce qu'elle fait a la seance. */
+export function PuceHumeur({ a, court = false }: { a: Athlete; court?: boolean }) {
+  const h = HUMEURS[humeurDe(a)];
+  return (
+    <div className={`flex items-center gap-2 ${court ? 'mt-1 text-[10px]' : 'text-xs'}`}>
+      <span className="shrink-0 rounded-full px-2 py-0.5 font-black" style={{ background: `${h.couleur}26`, color: h.couleur }}>
+        <Smile size={court ? 10 : 12} className="inline -mt-0.5 mr-1" />{dans(h.nom)}
+      </span>
+      {!court && <span className="text-white/60 leading-snug">{dans(h.dit)}</span>}
+    </div>
+  );
+}
+
+/** LA SERIE (vie.ts) : les jours d'affilee, les gels, le prochain cadeau. */
+function CarteSerie({ a }: { a: Athlete }) {
+  const s = a.serie;
+  if (!s) return null;
+  const k = prochainCadeau(s.n);
+  return (
+    <Carte titre={dans(['TA SÉRIE', 'YOUR STREAK'])} icone={Flame}>
+      <div className="flex items-baseline gap-3">
+        <span className="font-black font-display text-3xl tabular-nums" style={{ color: '#FF9F43' }}>{s.n}</span>
+        <span className="text-xs text-white/70">{dans([s.n > 1 ? 'jours d’affilée' : 'jour', s.n > 1 ? 'days in a row' : 'day'])}</span>
+        <span className="ml-auto flex items-center gap-1 text-xs text-sky-200" title={dans(['Un gel couvre un jour manqué', 'A freeze covers a missed day'])}>
+          {Array.from({ length: GELS_MAX }, (_, i) => <Snowflake key={i} size={14} className={i < s.gels ? '' : 'opacity-25'} />)}
+        </span>
+      </div>
+      {s.gain && <p className="text-xs font-black" style={{ color: VERT }}>{dans(s.gain)}</p>}
+      <p className="text-[11px] text-white/55">
+        {k ? dans([`Prochain cadeau à ${k} jours (encore ${k - s.n}).`, `Next gift at ${k} days (${k - s.n} to go).`]) : dans(['Tous les cadeaux sont à toi.', 'Every gift is yours.'])}
+        {' '}{dans(['Un gel tous les 7 jours, il couvre un jour manqué.', 'A freeze every 7 days covers a missed day.'])}
+        {s.record > s.n && dans([` Record : ${s.record}.`, ` Best: ${s.record}.`])}
+      </p>
     </Carte>
   );
 }
@@ -830,6 +868,8 @@ const lieuDuClub = (a: Athlete): Lieu | null => (a.club === 'horizon' ? 'club_ho
 const VILLE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('ville');
 function TableauDeBord(p: { a: Athlete; onFermer: () => void; onEffacer: (nouvelle?: boolean) => void }) {
   const [enVille, setEnVille] = useState(VILLE);
+  // la serie (vie.ts) : le jour reel compte a l'ouverture du tableau, une fois par jour
+  useState(() => { if (pointerLeJour(p.a)) sauver(p.a); return 0; });
   // la carriere est finie (vie.ts) : la ceremonie remplace le tableau
   if (p.a.retraite) return <Ceremonie a={p.a} onFermer={p.onFermer} onNouvelle={() => { ranger(p.a); p.onEffacer(true); }} />;
   return enVille
@@ -894,6 +934,7 @@ function Semaine({ a, onFermer, onEffacer, onVille }: { a: Athlete; onFermer: ()
           <Jauge v={a.moral} couleur="#C58BFF" />
         </div>
       </div>
+      <PuceHumeur a={a} />
 
       {/* l'athlete en 3D, et sa vie a Val-de-Reuil, sur la meme sauvegarde */}
       <div className="rounded-2xl border border-white/10 bg-gradient-to-b from-[#BFE0F5]/15 to-[#8DBF77]/15 p-2 flex items-center gap-2">
@@ -1030,6 +1071,7 @@ function Semaine({ a, onFermer, onEffacer, onVille }: { a: Athlete; onFermer: ()
       </Carte>
 
       <CarteStatut a={a} />
+      <CarteSerie a={a} />
       <CarteAspiration a={a} changer={changer} />
       <CarteFin a={a} changer={changer} />
       <Carte titre={mot('boulots')} icone={Briefcase}>
@@ -1277,6 +1319,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
               <span className="flex flex-col gap-0.5"><span className="flex items-center gap-1"><HeartPulse size={11} /> {Math.round(a.moral)}</span>
                 <Jauge v={a.moral} couleur="#C58BFF" /></span>
             </div>
+            <PuceHumeur a={a} court />
             {etatDeSante(a) && (
               <button onClick={() => aller('kine')} className={`mt-1.5 w-full rounded-lg px-2 py-1 text-[10px] font-black text-left truncate ${etatDeSante(a)!.grave ? 'bg-red-500/25 text-red-200' : 'bg-amber-400/20 text-amber-200'}`}>
                 {etatDeSante(a)!.grave ? '✚ ' : '⚠ '}{dans(etatDeSante(a)!.titre)}
