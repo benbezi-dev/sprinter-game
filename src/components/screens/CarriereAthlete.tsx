@@ -32,7 +32,7 @@ import { ASPIRATIONS, aspiration, suivreAspiration, peutRaccrocher, raccrocher, 
   pointerLeJour, prochainCadeau, GELS_MAX, xpDe, xpDeLaSemaine, niveauXpDe, NIVEAUX_XP, deblocage, suivreNiveau,
   ECHELONS_CLUB, conditionsClub, echelonClub, suivreFilieres } from '@/game/athlete/vie';
 import {
-  charger, sauver, semaineSuivante, passerLaSemaine, siLaSemaineATourne, partirALaCompetition, conclureLaCourse,
+  charger, sauver, semaineSuivante, siLaSemaineATourne, partirALaCompetition, conclureLaCourse,
   chargerCalendrier, jourDeLAthlete, forfait, agir,
   rangerLaCourse, aRouvrir, demanderReouverture, partirAuMeeting,
 } from '@/game/athlete/carriere';
@@ -937,58 +937,38 @@ const lieuDuClub = (a: Athlete): Lieu | null => (a.club === 'horizon' ? 'club_ho
 // LE MARIAGE DES DEUX (l'auteur, 26/10 : « fais en sorte que ca se marie avec le mode 3D ») : le
 // tableau est l'accueil ; « EN VILLE » ouvre Val-de-Reuil sur la meme sauvegarde, et la croix de
 // la ville ramene au tableau. ?ville=1 ouvre directement la ville.
-const VILLE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('ville');
 function TableauDeBord(p: { a: Athlete; onFermer: () => void; onEffacer: (nouvelle?: boolean) => void }) {
-  const [enVille, setEnVille] = useState(VILLE);
   // la serie (vie.ts) : le jour reel compte a l'ouverture du tableau, une fois par jour
   useState(() => { const j = pointerLeJour(p.a); if (suivreNiveau(p.a).length + suivreFilieres(p.a).length || j) sauver(p.a); return 0; });
   // la carriere est finie (vie.ts) : la ceremonie remplace le tableau
   if (p.a.retraite) return <Ceremonie a={p.a} onFermer={p.onFermer} onNouvelle={() => { ranger(p.a); p.onEffacer(true); }} />;
-  return enVille
-    ? <VieEnVille {...p} onFermer={() => { sauver(p.a); setEnVille(false); }} />
-    : <Semaine {...p} onVille={() => { sauver(p.a); setEnVille(true); }} />;
+  // UN SEUL JEU (29/11, l'auteur : « la ville et le tableau doivent etre le meme jeu ») : la carriere s'ouvre
+  // en ville — en 3D, ou dans la vue legere (ville-legere.ts) ; la semaine est une fiche de la ville (Semaine).
+  return <VieEnVille {...p} onFermer={() => { sauver(p.a); p.onFermer(); }} />;
 }
 
-function Semaine({ a, onFermer, onEffacer, onVille }: { a: Athlete; onFermer: () => void; onEffacer: (nouvelle?: boolean) => void; onVille: () => void }) {
-  const [, maj] = useReducer((x: number) => x + 1, 0);
-  const [seance, setSeance] = useState<Jour | null>(null);
-  const [boutique, setBoutique] = useState(false);
-  const [sante, setSante] = useState(false);
+/**
+ * MA SEMAINE (l'ancien tableau, 29/11) : une fiche de la ville. Elle dit ou l'on en est et ou aller ;
+ * chaque bouton mene au lieu ou la chose se fait (`vers`), a son heure : rien ne se fait a distance,
+ * et la semaine tourne en dormant le dimanche soir, comme en ville.
+ */
+function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffacer: (nouvelle?: boolean) => void; onFermer: () => void; vers: (l: Lieu) => void; changer: (f: () => void) => void }) {
   const [efface, setEfface] = useState(false);
-  const [epreuve, setEpreuve] = useState<Epreuve>(a.specialite || '100');
-  const changer = (f: () => void) => { f(); sauver(a); maj(); };
-  useEffect(() => { chargerCalendrier().then(maj).catch(() => {}); }, []);
-  // raccrocher (CarteFin) ou 40 ans passes : la ceremonie, tout de suite
+  // raccrocher (CarteFin) : la ceremonie, tout de suite
   if (a.retraite) return <Ceremonie a={a} onFermer={onFermer} onNouvelle={() => { ranger(a); onEffacer(true); }} />;
-
   const comp = COMPETITIONS[a.niveau];
-  // ICI, PAS D'HEURE NI DE JOUR : la semaine se joue d'un bloc, et la course est son dimanche
-  const dim = { ...a, jour: DIMANCHE } as Athlete;
-  const leJour = jourDeLAthlete(dim).jour;
-  const auDimanche = () => { a.jour = DIMANCHE; };
-  // les nuits de la semaine que la ville n'a pas dormies (a.nuits) reparent le corps comme son coucher : 6 points par nuit de 8 h
+  const leJour = jourDeLAthlete(a).jour;
   const cout = coutDuDeplacement(a, a.niveau), payable = a.argent >= cout;
   const sansCertificat = leJour && certificatRequis(a);
   const ev = evenement(a.evenement);
-  const ep = a.specialite || epreuve;
-  const courir = () => { auDimanche(); if (partirALaCompetition(a, ep)) demanderReouverture(); };
-  const choixEpreuve = !a.specialite && (
-    <div className="flex gap-2">{EPREUVES.map(e => <Bouton key={e} plein={epreuve === e} onClick={() => setEpreuve(e)} className="flex-1">{e} m</Bouton>)}</div>
-  );
 
   return (
-    <Voile>
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="font-black font-display text-2xl tracking-wide truncate" style={{ color: VERT }}>{a.nom}</h2>
-          <p className="text-[10px] font-bold tracking-widest text-white/60">
-            {mot('semaine', { n: a.semaine })}
-            {a.specialite ? ` · ${a.specialite} m` : ` · ${mot('polyvalent').toUpperCase()}`}
-            {a.club ? ` · ${nomDuClub(a.club, mot(a.club)).toUpperCase()}` : ''}
-          </p>
-        </div>
-        <button onClick={onFermer} aria-label={mot('fermer')} className="p-3 -m-1 text-white/70 hover:text-white"><X size={20} /></button>
-      </div>
+    <>
+      <p className="text-[10px] font-bold tracking-widest text-white/60">
+        {mot('semaine', { n: a.semaine })}
+        {a.specialite ? ` · ${a.specialite} m` : ` · ${mot('polyvalent').toUpperCase()}`}
+        {a.club ? ` · ${nomDuClub(a.club, mot(a.club)).toUpperCase()}` : ''}
+      </p>
 
       <div className="grid grid-cols-3 gap-2 text-xs">
         <div className="rounded-xl bg-white/[0.04] border border-white/10 p-2 flex flex-col gap-1">
@@ -1019,19 +999,6 @@ function Semaine({ a, onFermer, onEffacer, onVille }: { a: Athlete; onFermer: ()
             </div>
           );
         })}
-      </div>
-
-      {/* l'athlete en 3D, et sa vie a Val-de-Reuil, sur la meme sauvegarde */}
-      <div className="rounded-2xl border border-white/10 bg-gradient-to-b from-[#BFE0F5]/15 to-[#8DBF77]/15 p-2 flex items-center gap-2">
-        <div className="shrink-0 rounded-xl bg-gradient-to-b from-[#BFE0F5] to-[#8DBF77]"><Apercu ap={apparenceDe(a)} haut={150} /></div>
-        <div className="flex-1 min-w-0 flex flex-col gap-2">
-          <p className="text-xs text-white/75">{dans(etape(a) === 'adulte'
-            ? ['Vis ta semaine à Val-de-Reuil : le travail, le club, ton appart, les potes. Tes séances et ta course t’y suivent.', 'Live your week in Val-de-Reuil: work, club, your flat, friends. Your sessions and your race come with you.']
-            : etape(a) === 'lycee'
-              ? ['Vis ta semaine à Val-de-Reuil : le lycée, le club, la maison, les potes. Tes séances et ta course t’y suivent.', 'Live your week in Val-de-Reuil: high school, club, home, friends. Your sessions and your race come with you.']
-              : ['Vis ta semaine à Val-de-Reuil : le collège, le club, la maison, les potes. Tes séances et ta course t’y suivent.', 'Live your week in Val-de-Reuil: school, club, home, friends. Your sessions and your race come with you.'])}</p>
-          <Bouton plein className="py-3" disabled={!!ev} onClick={onVille}><span className="inline-flex items-center gap-1.5"><MapPin size={14} /> {dans(['EN VILLE', 'TO TOWN'])}</span></Bouton>
-        </div>
       </div>
 
       <Carte><Barres a={a} /></Carte>
@@ -1099,31 +1066,21 @@ function Semaine({ a, onFermer, onEffacer, onVille }: { a: Athlete; onFermer: ()
             {cout === 0 ? mot('paye') : mot('deplacement', { n: cout })}
             {!payable && <span className="text-red-400"> · {mot('pas_moyens')}</span>}
           </p>
-          {choixEpreuve}
-          <div className="flex gap-2">
-            <Bouton plein className="flex-1 py-3 text-sm" disabled={!payable || a.blessure > 0 || !!ev || sansCertificat} onClick={courir}>
-              {mot('courir')} · {ep} m
-            </Bouton>
-            <Bouton disabled={!!ev} onClick={() => changer(() => { auDimanche(); forfait(a); })}>{mot('forfait')}</Bouton>
-          </div>
+          {/* on court au depart de la gare, le jour J (DansLeLieu, gare) */}
+          <Bouton plein className="py-3 text-sm" disabled={!!ev} onClick={() => vers('gare')}>{dans(['ALLER À LA GARE', 'GO TO THE STATION'])}</Bouton>
         </> : a.niveau >= 1 && (() => {
-          const refus = meetingPossible(dim, false);
+          const refus = meetingPossible(a, false);
           return (
             <div className="rounded-xl bg-white/[0.05] p-2.5 flex flex-col gap-1.5">
               <span className="text-xs font-black">{dans(meetingDe(a))} · {dans(['meeting de club', 'club meet'])}</span>
-              <span className="text-[10px] text-white/55">{dans(['Ne qualifie pour rien, compte pour ton record.', 'Qualifies for nothing, counts for your record.'])}</span>
+              <span className="text-[10px] text-white/55">{dans(['Le dimanche, au départ de la gare. Ne qualifie pour rien, compte pour ton record.', 'On Sundays, from the station. Qualifies for nothing, counts for your record.'])}</span>
               {refus && <span className="text-[10px] text-amber-300/80">{dans(refus)}</span>}
-              {!refus && choixEpreuve}
-              <Bouton plein disabled={!!refus || !!ev} onClick={() => { auDimanche(); if (partirAuMeeting(a, ep)) demanderReouverture(); }}>{dans(['COURIR LE MEETING', 'RUN THE MEET'])}</Bouton>
+              <Bouton plein disabled={!!refus || !!ev} onClick={() => vers('gare')}>{dans(['ALLER À LA GARE', 'GO TO THE STATION'])}</Bouton>
               {/* LA PISTE COUVERTE DE VAL-DE-REUIL : le 60 m sur la ligne droite, le 200 et le 400 sur l'anneau releve */}
               <span className="text-xs font-black mt-1">{dans(['En salle · stade couvert Jesse Owens', 'Indoor · Jesse Owens hall'])}</span>
               <span className="text-[10px] text-white/55">{dans(['L’anneau de 200 m aux virages relevés : le 400 m, c’est deux tours.', 'The 200 m banked ring: the 400 m is two laps.'])}</span>
               {!saisonEnSalle(a) && <span className="text-[10px] text-amber-300/80">{dans([`Saison en salle dans ${semainesAvantLaSalle(a)} semaine${semainesAvantLaSalle(a) > 1 ? 's' : ''} (douze semaines d’hiver).`, `Indoor season in ${semainesAvantLaSalle(a)} week${semainesAvantLaSalle(a) > 1 ? 's' : ''} (twelve winter weeks).`])}</span>}
-              <div className="flex gap-2">{EPREUVES_SALLE.map(e => (
-                <Bouton key={e} className="flex-1" disabled={!!refus || !!ev || !saisonEnSalle(a)} onClick={() => { auDimanche(); if (partirAuMeeting(a, e)) demanderReouverture(); }}>
-                  {libelleEpreuve(e).replace(' salle', '')}
-                </Bouton>
-              ))}</div>
+              {saisonEnSalle(a) && <Bouton disabled={!!refus || !!ev} onClick={() => vers('stade')}>{dans(['ALLER AU STADE COUVERT', 'GO TO THE INDOOR HALL'])}</Bouton>}
             </div>
           );
         })()}
@@ -1133,17 +1090,18 @@ function Semaine({ a, onFermer, onEffacer, onVille }: { a: Athlete; onFermer: ()
       <Carte titre={mot('semaine', { n: a.semaine })} icone={Flag}>
         {!a.coach && <p className="text-[11px] text-white/50">{mot('seul')}</p>}
         {JOURS.map(j => {
-          const raison = seancePossible(a, j);
+          const raison = seancePossible(a, j), quand_ = seanceMaintenant(a, j), l = lieuDeLExercice(a, exerciceDuJour(a, j)) as Lieu;
           return (
             <div key={j} className="flex items-center gap-2">
               <span className="w-1 self-stretch rounded-full" style={{ background: COULEUR[SEANCES[j].stat] }} />
               <span className="flex-1 min-w-0 flex flex-col">
                 <span className="text-[10px] font-black tracking-widest text-white/70">{mot(j)} · {dans(EXOS[exerciceDuJour(a, j)].nom).toUpperCase()}</span>
-                <span className="text-xs text-white/80 truncate">{seanceDuJour(a, j)}</span>
+                <span className="text-xs text-white/80 truncate">{seanceDuJour(a, j)} · {nomLieu(l, a)}</span>
+                {!raison && quand_ && <span className="text-[10px] text-amber-300/80">{dans(RAISONS[quand_])}</span>}
               </span>
               {raison
                 ? <span className="text-[10px] font-black tracking-widest text-white/40">{raison === 'faite' ? mot('faite') : raison === 'blesse' ? mot('blesse') : mot('pris')}</span>
-                : <Bouton plein disabled={!!ev} onClick={() => setSeance(j)}>{mot('sentrainer')}</Bouton>}
+                : <Bouton plein={!quand_} disabled={!!ev} onClick={() => vers(l)}>{dans(['Y ALLER', 'GO'])}</Bouton>}
             </div>
           );
         })}
@@ -1151,12 +1109,12 @@ function Semaine({ a, onFermer, onEffacer, onVille }: { a: Athlete; onFermer: ()
           <span className="w-1 self-stretch rounded-full bg-white/20" />
           <span className="flex-1 text-[10px] font-black tracking-widest text-white/70">{mot('dimanche')} · {leJour ? mot('competition') : mot('repos').toUpperCase()}</span>
         </div>
-        <Bouton className="py-3 mt-1" disabled={leJour || !!ev} onClick={() => changer(() => { passerLaSemaine(a); })}>{mot('fin_semaine')}</Bouton>
+        <p className="text-[10px] text-white/45">{dans(['La semaine tourne quand tu te couches le dimanche soir.', 'The week turns when you go to bed on Sunday night.'])}</p>
       </Carte>
 
       {/* le corps : l'usure, les soins, le certificat (sante.ts) */}
       <Carte titre={dans(['SANTÉ', 'HEALTH'])} icone={HeartPulse}>
-        {!sante ? <Bouton onClick={() => setSante(true)}>{dans(['ESPACE SANTÉ', 'HEALTH SPACE'])} ›</Bouton> : <EspaceSante a={a} ev={!!ev} changer={changer} />}
+        <Bouton onClick={() => vers('kine')}>{dans(['ALLER À L’ESPACE SANTÉ', 'GO TO THE HEALTH CENTRE'])} ›</Bouton>
       </Carte>
 
       <CarteStatut a={a} />
@@ -1169,7 +1127,7 @@ function Semaine({ a, onFermer, onEffacer, onVille }: { a: Athlete; onFermer: ()
           <div className="grid grid-cols-3 gap-2">
             {BOULOTS.map(b => (
               <button key={b.id} disabled={!!ev || boulotFait(a, b.id) || (a.boulots?.length || 0) >= BOULOTS_PAR_SEMAINE || (!!b.prend && a.faites.includes(b.prend))}
-                      onClick={() => changer(() => { prendreUnBoulot(a, b.id); })}
+                      onClick={() => vers((Object.keys(BOULOT_DU_LIEU) as Lieu[]).find(l => BOULOT_DU_LIEU[l] === b.id)!)}
                       className="rounded-xl border border-white/15 bg-white/5 p-2 text-left disabled:opacity-35 hover:enabled:bg-white/10">
                 <span className="block text-xs font-black">{mot(b.id)}</span>
                 <span className="block text-[10px] text-white/60">+{paieDu(a, b)} € · {mot('fatigue').toLowerCase()} +{b.fatigue}</span>
@@ -1182,7 +1140,7 @@ function Semaine({ a, onFermer, onEffacer, onVille }: { a: Athlete; onFermer: ()
       </Carte>
 
       <Carte titre={mot('boutique')} icone={ShoppingBag}>
-        {!boutique ? <Bouton onClick={() => setBoutique(true)}>{mot('boutique')} ›</Bouton> : <ListeMateriel a={a} changer={changer} />}
+        <Bouton onClick={() => vers('boutique')}>{dans(['ALLER À LA BOUTIQUE', 'GO TO THE SHOP'])} ›</Bouton>
       </Carte>
 
       <Carte titre={mot('club')} icone={Users}>
@@ -1231,9 +1189,7 @@ function Semaine({ a, onFermer, onEffacer, onVille }: { a: Athlete; onFermer: ()
         </>}
       </div>
 
-      {ev && <Dialogue a={a} onRepondu={() => { sauver(a); maj(); }} />}
-      {seance && <SeanceJeu jour={seance} a={a} onFin={() => { setSeance(null); suivreNiveau(a); suivreFilieres(a); sauver(a); maj(); }} />}
-    </Voile>
+    </>
   );
 }
 
@@ -1266,6 +1222,8 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   const [leger, setLeger] = useState(vueLegere);
   // le lieu touche sur la carte de la vue legere (ses trajets s'affichent)
   const [vise, setVise] = useState<Lieu | null>(null);
+  // MA SEMAINE (Semaine) : l'ancien tableau, une fiche de la ville
+  const [semaine, setSemaine] = useState(false);
 
   // la ville : construite une fois, detruite en sortant ; reconstruite si son fichier n'a pas pu etre lu
   const [essai, setEssai] = useState(0);
@@ -1298,11 +1256,11 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
 
   const ev = evenement(a.evenement);
   // la ville se fige tant qu'un lieu, une seance, un dialogue ou le menu est ouvert
-  useEffect(() => { ville.current?.pause(!!(lieu || seance || ev || tel || personne || dedans)); }, [lieu, seance, ev, tel, personne, dedans]);
+  useEffect(() => { ville.current?.pause(!!(lieu || seance || ev || tel || personne || dedans || semaine)); }, [lieu, seance, ev, tel, personne, dedans, semaine]);
 
   // LE TEMPS QUI PASSE : une seconde, `vitesse` minutes ; rien ne bouge
   // pendant qu'un lieu, une seance, un dialogue ou le menu est ouvert.
-  const fige = !!(lieu || seance || ev || tel || personne);
+  const fige = !!(lieu || seance || ev || tel || personne || semaine);
   // l'heure, et qui est ou a cette heure-la (gens.ts)
   useEffect(() => {
     ville.current?.heure(heureDe(a));
@@ -1457,6 +1415,10 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
               <Smartphone size={18} />
               {nonLus(a) > 0 && <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center">{nonLus(a)}</span>}
             </button>
+            <button onClick={() => { setLieu(null); setTel(null); setPersonne(null); setSemaine(true); }} aria-label={dans(['Ma semaine', 'My week'])}
+                    className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex flex-col items-center justify-center">
+              <Flag size={16} /><span className="text-[7px] font-black leading-none mt-0.5">{dans(['SEMAINE', 'WEEK'])}</span>
+            </button>
             {!leger && <button onClick={() => { setLieu(null); setTel('carte'); }} aria-label={dans(['Carte', 'Map'])} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><MapPin size={18} /></button>}
             {/* 3D ou vue legere : le meme jeu, deux facons de le voir */}
             <button onClick={() => { const v = !leger; choisirVueLegere(v); setLieu(null); setTel(null); setDedans(null); setVise(null); setLeger(v); }}
@@ -1532,6 +1494,12 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
           <DansLeLieu lieu={lieu} a={a} ev={!!ev} leJour={leJour} changer={changer} aller={aller}
                       surSeance={j => setSeance(j)} onEffacer={onEffacer}
                       surApparence={ap => changer(() => { a.apparence = ap; ville.current?.habiller(lookDe(ap, true, tenueDuMoment(a, leJour).t)); })} />
+        </Feuille>
+      )}
+
+      {semaine && (
+        <Feuille titre={dans(['MA SEMAINE', 'MY WEEK'])} sous={a.nom} onFermer={() => { sauver(a); setSemaine(false); }}>
+          <Semaine a={a} onEffacer={onEffacer} onFermer={onFermer} changer={changer} vers={l => { setSemaine(false); allerVite(l); }} />
         </Feuille>
       )}
 

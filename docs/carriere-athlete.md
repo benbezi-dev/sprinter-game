@@ -259,6 +259,20 @@ y en a un ; le trajet coûte du temps de jeu et de l'argent selon le moyen
 distances, voiture une fois achetée). Les compétitions loin de chez soi
 (régionaux, France) deviennent de vrais voyages.
 
+## Un seul jeu : la ville (29/11)
+
+L'auteur, 29/11 : « il faudrait que la ville et le tableau soient le même
+jeu ». La carrière s'ouvre en ville. L'ancien tableau est la fiche « Ma
+semaine » de la ville : il dit où l'on en est, et chaque bouton mène au lieu
+où la chose se fait, à son heure (séance au stade, course et meeting à la
+gare, soins au kiné, boutique, petits boulots). « Finir la semaine » n'existe
+plus : la semaine tourne en se couchant le dimanche soir.
+
+La vue légère (ville-legere.ts), pour le téléphone le plus faible ou quand la
+3D ne démarre pas : la même ville sans 3D, la carte du téléphone tient lieu de
+rues. Mêmes lieux, mêmes distances, même horloge, mêmes jauges ; un trajet à
+pied s'y paie en temps comme le vélo ou le bus. Bouton 2D/3D en ville.
+
 ## Ce qui ne change pas
 
 - Le plafond : un athlète au sommet ne gagne jamais plus de 0,10 s sur un
