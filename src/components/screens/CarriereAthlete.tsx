@@ -25,7 +25,7 @@ import {
   exerciceDuJour, lieuDeLExercice, chezLeKine, prixDuKine, footingAuParc,
   type Besoin, BESOINS, ACTIONS, actionPossible, seanceMaintenant, besoinsDe, jourDe, heureDe, avancer, DIMANCHE,
   soulager, REVEIL, boulotFait, BOULOTS_PAR_SEMAINE, paieDu, etape, categorie, LOYER, METIERS, metierDe, salaireDe, payer, BLESSURES, usureDe, SEUIL_BLESSURE, NOMS_ZONES, ZONES, SEUIL_GENE, type Zone, chargeDe,
-  meetingPossible, meetingDe, coutDuMeeting, prixDuMateriel, statutDe, STATUTS, PART_DE_TA_POCHE, revenuDuSport, sponsor, sponsorisable, KINE, type Statut, humeurDe, HUMEURS,
+  meetingPossible, meetingDe, coutDuMeeting, prixDuMateriel, statutDe, STATUTS, PART_DE_TA_POCHE, revenuDuSport, sponsor, sponsorisable, KINE, type Statut, humeurDe, HUMEURS, causeHumeur,
 } from '@/game/athlete/regles';
 import { evenement, repondre } from '@/game/athlete/recit';
 import { ASPIRATIONS, aspiration, suivreAspiration, peutRaccrocher, raccrocher, bilan, ranger, vitrine, AGE_FIN, type AspirationId, type Trophee,
@@ -262,7 +262,7 @@ export function PuceHumeur({ a, court = false }: { a: Athlete; court?: boolean }
   return (
     <div className={`flex items-center gap-2 ${court ? 'mt-1 text-[10px]' : 'text-xs'}`}>
       <span className="shrink-0 rounded-full px-2 py-0.5 font-black" style={{ background: `${h.couleur}26`, color: h.couleur }}>
-        <Smile size={court ? 10 : 12} className="inline -mt-0.5 mr-1" />{dans(h.nom)}
+        <Smile size={court ? 10 : 12} className="inline -mt-0.5 mr-1" />{dans(h.nom)}{causeHumeur(a) && <span className="font-bold opacity-80"> · {dans(causeHumeur(a)!)}</span>}
       </span>
       {!court && <span className="text-white/60 leading-snug">{dans(h.dit)}</span>}
     </div>
@@ -1006,12 +1006,29 @@ function Semaine({ a, onFermer, onEffacer, onVille }: { a: Athlete; onFermer: ()
         </div>
       </div>
       <PuceHumeur a={a} />
+      {/* LES JAUGES DE LA VILLE (29/11) : la meme sauvegarde ; sans elles, l'humeur du tableau ne s'expliquait pas */}
+      <div className="grid grid-cols-5 gap-1.5">
+        {BESOINS.map(k => {
+          const v = Math.round(besoinsDe(a)[k]), I = ICONES_BESOINS[k];
+          return (
+            <div key={k} className="flex flex-col gap-0.5 min-w-0" title={dans(NOMS_BESOINS[k])}>
+              <span className="flex items-center gap-1 text-[9px] font-bold text-white/60 min-w-0"><I size={10} className="shrink-0" /><span className="truncate">{dans(NOMS_BESOINS[k])}</span>
+                <span className="ml-auto tabular-nums" style={{ color: v < 25 ? '#FF5A5F' : v < 50 ? '#F5A623' : undefined }}>{v}</span></span>
+              <Jauge v={v} couleur={v < 25 ? '#FF5A5F' : v < 50 ? '#F5A623' : VERT} />
+            </div>
+          );
+        })}
+      </div>
 
       {/* l'athlete en 3D, et sa vie a Val-de-Reuil, sur la meme sauvegarde */}
       <div className="rounded-2xl border border-white/10 bg-gradient-to-b from-[#BFE0F5]/15 to-[#8DBF77]/15 p-2 flex items-center gap-2">
         <div className="shrink-0 rounded-xl bg-gradient-to-b from-[#BFE0F5] to-[#8DBF77]"><Apercu ap={apparenceDe(a)} haut={150} /></div>
         <div className="flex-1 min-w-0 flex flex-col gap-2">
-          <p className="text-xs text-white/75">{dans(['Vis ta semaine à Val-de-Reuil : le collège, le club, la maison, les potes. Tes séances et ta course t’y suivent.', 'Live your week in Val-de-Reuil: school, club, home, friends. Your sessions and your race come with you.'])}</p>
+          <p className="text-xs text-white/75">{dans(etape(a) === 'adulte'
+            ? ['Vis ta semaine à Val-de-Reuil : le travail, le club, ton appart, les potes. Tes séances et ta course t’y suivent.', 'Live your week in Val-de-Reuil: work, club, your flat, friends. Your sessions and your race come with you.']
+            : etape(a) === 'lycee'
+              ? ['Vis ta semaine à Val-de-Reuil : le lycée, le club, la maison, les potes. Tes séances et ta course t’y suivent.', 'Live your week in Val-de-Reuil: high school, club, home, friends. Your sessions and your race come with you.']
+              : ['Vis ta semaine à Val-de-Reuil : le collège, le club, la maison, les potes. Tes séances et ta course t’y suivent.', 'Live your week in Val-de-Reuil: school, club, home, friends. Your sessions and your race come with you.'])}</p>
           <Bouton plein className="py-3" disabled={!!ev} onClick={onVille}><span className="inline-flex items-center gap-1.5"><MapPin size={14} /> {dans(['EN VILLE', 'TO TOWN'])}</span></Bouton>
         </div>
       </div>

@@ -903,5 +903,18 @@ titre('les vrais joueurs dans le classement');
   ok('ton rang en ville compte les vrais joueurs', avec.rang === c.moi.rang && c.lignes[0].nom === 'Rapide' && avec.total === 40, `${avec.rang} / ${c.moi.rang}`);
 }
 
+titre('la cause de l\'humeur');
+{
+  const a = R.nouvelAthlete('H', 'modeste', 'polyvalent', null);
+  a.prochaine = a.semaine + 3; a.moral = 70; a.fatigue = 40; a.besoins = { energie: 0, faim: 0, hygiene: 0, social: 40, plaisir: 34 };
+  ok('fatigue 40 mais energie 0 : epuise, a cause de l\'energie', R.humeurDe(a) === 'epuise' && R.causeHumeur(a)[0] === 'énergie 0');
+  a.fatigue = 80;
+  ok('fatigue 80 : la fatigue d\'abord', R.causeHumeur(a)[0] === 'fatigue 80');
+  a.fatigue = 10; a.besoins.energie = 80;
+  ok('motive : le moral', R.humeurDe(a) === 'motive' && R.causeHumeur(a)[0] === 'moral 70');
+  a.moral = 45;
+  ok('calme : rien a expliquer', R.humeurDe(a) === 'calme' && R.causeHumeur(a) === null);
+}
+
 console.log(e ? `\n${e} echec(s)\n` : '\nTout passe.\n');
 process.exit(e ? 1 : 0);

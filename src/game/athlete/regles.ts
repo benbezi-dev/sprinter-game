@@ -626,6 +626,22 @@ export function humeurDe(a: Athlete): Humeur {
   return 'calme';
 }
 
+/**
+ * CE QUI FAIT L'HUMEUR, en clair (29/11 : le tableau montrait « Épuisé·e » a cote d'une fatigue de 40, parce
+ * que c'est l'ENERGIE de la ville qui etait vide). La meme lecture que `humeurDe`, dans le meme ordre.
+ */
+export function causeHumeur(a: Athlete): [string, string] | null {
+  const h = humeurDe(a), m = Math.round(a.moral);
+  if (h === 'triste' || h === 'inspire' || h === 'motive') return [`moral ${m}`, `morale ${m}`];
+  if (h === 'epuise') {
+    if (a.fatigue >= 75) return [`fatigue ${Math.round(a.fatigue)}`, `fatigue ${Math.round(a.fatigue)}`];
+    const e = Math.round(a.besoins?.energie ?? 0);
+    return [`énergie ${e}`, `energy ${e}`];
+  }
+  if (h === 'stresse') return ['compétition cette semaine', 'race this week'];
+  return null;
+}
+
 /** Ce que rapporte une qualite a ce niveau : plus elle est haute, moins on y gagne. */
 // Plus on monte, plus chaque point coute : au-dessus de 50, le frein s'ajoute (15/11, carriere bouclee en une
 // semaine par un testeur : 100 partout en 106 semaines) ; a 77, un gain vaut le tiers d'avant, a 90 le cinquieme.
