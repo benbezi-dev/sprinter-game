@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Loader2, Crown, Ghost, RotateCcw, Swords, Vote, Trophy, Snowflake } from 'lucide-react';
+import { Loader2, Crown, Ghost, RotateCcw, Swords, Vote, Trophy, Snowflake, Users, Timer, Play } from 'lucide-react';
 import { MONTEE, useAnimationsReduites } from '@/lib/mouvement';
 import { SprinterApp } from '@/game/engine';
-import { getSavedName } from '@/game/leaderboard';
+import { getSavedName, fetchLeaderboard } from '@/game/leaderboard';
+import { EST_TEST } from '@/game/canal';
 import { useRetour } from '@/hooks/use-retour';
 import {
   fetchTableau, ecouterEq, voter, entrer, courir, courirDepartage, defier, secondes, EPREUVES_NOEL, NOM_EPREUVE,
@@ -131,7 +132,8 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
 
   return (
     <motion.div {...MONTEE} className="fixed inset-0 z-50 bg-background/95 backdrop-blur-xl overflow-y-auto">
-      <div className="max-w-xl mx-auto px-4 pt-10 pb-20 flex flex-col items-center gap-4">
+      {/* (sur le canal de test, le badge « VERSION DE TEST » est fixe en haut : le titre passe dessous) */}
+      <div className={`max-w-xl mx-auto px-4 ${EST_TEST ? 'pt-20' : 'pt-10'} pb-20 flex flex-col items-center gap-4`}>
         <div className="w-full flex items-start justify-between gap-3">
           <div className="flex flex-col min-w-0">
             <h2 className="font-display font-black text-2xl md:text-3xl leading-none" style={{ color: GLACE }}>
@@ -155,6 +157,9 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
         <AnimatePresence>{verdict && <Verdict v={verdict} fr={fr} onDone={() => setVerdict(null)} />}</AnimatePresence>
         {message && <button onClick={() => setMessage(null)} className="w-full text-xs text-center rounded-xl border border-white/15 px-3 py-2">{message}</button>}
 
+        {t && t.phase === 'avant' && (
+          <Presentation t={t} fr={fr} nom={nom} courir60={() => partir(() => (SprinterApp as any).startOneShot(['60'], { levelIdx: 4 }))} />
+        )}
         {t && t.phase === 'avant' && <Calendrier t={t} fr={fr} />}
         {t && t.phase === 'vote' && <VueVote t={t} fr={fr} voter={k => agir(voter(k))} />}
         {t && t.phase === 'departage' && (
@@ -167,6 +172,129 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
         {t && t.phase !== 'avant' && t.phase !== 'vote' && <Calendrier t={t} fr={fr} />}
       </div>
     </motion.div>
+  );
+}
+
+/* -------------------------------------------------------- la presentation */
+/* L'ECRAN D'AVANT L'OUVERTURE (l'auteur, 28/11 : « c'est ca la presentation de
+   l'evenement ? » — il n'y avait que le calendrier). Ce que c'est, comment ca
+   marche en quatre temps, et ce qu'on peut faire DES MAINTENANT : les 8 premiers
+   du 60 m au 7/12 sont les candidats chefs (worker/src/noel-equipes.js). */
+
+/** Le temps qui reste avant `cible`, a partir de l'heure du tableau (simulee sur le test). */
+function useRebours(maintenant: number, cible: number) {
+  const [depuis] = useState(() => Date.now());
+  const [ici, setIci] = useState(() => Date.now());
+  useEffect(() => { const id = setInterval(() => setIci(Date.now()), 1000); return () => clearInterval(id); }, []);
+  return Math.max(0, cible - (maintenant + (ici - depuis)));
+}
+
+/** Le rang du joueur au classement du 60 m (celui qui fait les candidats), ou null. */
+function useRang60(nom: string) {
+  const [rang, setRang] = useState<number | null | undefined>(undefined);
+  useEffect(() => {
+    let vivant = true;
+    const cle = (nom || '').trim().toLowerCase();
+    if (!cle) { setRang(null); return; }
+    fetchLeaderboard('60').then(l => {
+      if (!vivant) return;
+      const i = l.findIndex(e => (e.name || '').trim().toLowerCase() === cle);
+      setRang(i >= 0 ? i + 1 : null);
+    }).catch(() => { if (vivant) setRang(null); });
+    return () => { vivant = false; };
+  }, [nom]);
+  return rang;
+}
+
+function Presentation({ t, fr, nom, courir60 }: { t: TableauEq; fr: boolean; nom: string; courir60: () => void }) {
+  const reste = useRebours(t.maintenant, t.calendrier.vote);
+  const rang = useRang60(nom);
+  const R = t.regles || { candidats: 8, chefs: 4, duel: 5, defense: 3 };
+  const j = Math.floor(reste / 86_400_000), h = Math.floor(reste / 3_600_000) % 24,
+        m = Math.floor(reste / 60_000) % 60, sec = Math.floor(reste / 1000) % 60;
+  const cases: [number, string][] = [[j, fr ? 'jours' : 'days'], [h, fr ? 'heures' : 'hours'], [m, 'min'], [sec, 's']];
+  const etapes = [
+    { Icone: Vote, titre: fr ? 'On élit 4 chefs' : '4 captains are elected',
+      texte: fr ? `Le 7/12, les ${R.candidats} meilleurs du 60 m sont candidats. Tout le monde vote : les ${R.chefs} plus votés deviennent chefs d’équipe.`
+                : `On 7/12, the top ${R.candidats} of the 60 m are candidates. Everyone votes: the ${R.chefs} most voted become team captains.` },
+    { Icone: Users, titre: fr ? 'Tu rejoins une équipe' : 'You join a team',
+      texte: fr ? 'Rouge, Vert, Or ou Glace : chaque arrivant va dans l’équipe la moins nombreuse. Les forces restent équilibrées.'
+                : 'Red, Green, Gold or Ice: each newcomer joins the smallest team, so the forces stay even.' },
+    { Icone: Swords, titre: fr ? 'Tu marques pour elle' : 'You score for it',
+      texte: fr ? `Ton meilleur chrono du jour en salle (60, 200, 400, 60 haies) rapporte ses points FFA. Bats le fantôme d’un rival : +${R.duel}. Ton fantôme résiste : +${R.defense}, même quand tu n’es pas là.`
+                : `Your best indoor time of the day (60, 200, 400, 60 hurdles) earns its FFA points. Beat a rival’s ghost: +${R.duel}. Your ghost holds: +${R.defense}, even when you are away.` },
+    { Icone: Trophy, titre: fr ? 'Une équipe tombe à chaque manche' : 'One team falls each round',
+      texte: fr ? 'Les 15 et 22/12, la dernière équipe est éliminée et ses joueurs rejoignent les survivantes. Finale le 25 : une seule équipe gagne Noël.'
+                : 'On 15 and 22/12 the last team is out and its players join the survivors. Final on the 25th: one team wins Christmas.' },
+  ];
+  return (
+    <div className="w-full flex flex-col gap-4">
+      {/* L'accroche et le compte a rebours */}
+      <div className="w-full rounded-2xl border-2 px-4 py-4 flex flex-col items-center gap-3 text-center"
+        style={{ borderColor: GLACE, background: 'linear-gradient(135deg, rgba(255,90,90,0.18), rgba(74,222,128,0.12) 45%, rgba(255,212,38,0.16) 75%, rgba(191,230,255,0.14))' }}>
+        <div className="flex gap-1.5" aria-hidden>
+          {COULEURS.map(c => <span key={c} className="w-3 h-3 rounded-full" style={{ background: c, boxShadow: `0 0 10px ${c}` }} />)}
+        </div>
+        <div className="font-display font-black text-xl md:text-2xl leading-tight">
+          {fr ? '4 équipes. 3 manches. Une seule gagne Noël.' : '4 teams. 3 rounds. Only one wins Christmas.'}
+        </div>
+        <div className="text-xs text-foreground/75 max-w-sm">
+          {fr ? 'La battle royale de Noël : du 7 au 25 décembre, cours pour ton équipe, défends-la même absent, et survis aux éliminations.'
+              : 'The Christmas battle royale: from 7 to 25 December, run for your team, defend it even when away, and survive the eliminations.'}
+        </div>
+        <div className="flex flex-col items-center gap-1">
+          <span className="text-[10px] font-bold tracking-[0.2em] uppercase text-white/70">
+            {fr ? 'Ouverture du vote dans' : 'Vote opens in'}
+          </span>
+          <div className="flex gap-2">
+            {cases.map(([v, l]) => (
+              <div key={l} className="flex flex-col items-center rounded-xl bg-black/40 border border-white/10 px-2.5 py-1.5 min-w-[3.25rem]">
+                <span className="font-display font-black text-xl tabular-nums" style={{ color: GLACE }}>{String(v).padStart(2, '0')}</span>
+                <span className="text-[9px] uppercase tracking-wider text-white/60">{l}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Ce qu'on peut faire des maintenant */}
+      <div className="w-full rounded-2xl border px-3 py-3 flex items-center gap-3" style={{ borderColor: OR, background: 'rgba(255,212,38,0.08)' }}>
+        <Crown className="w-7 h-7 shrink-0" style={{ color: OR }} aria-hidden />
+        <div className="flex-1 min-w-0 flex flex-col">
+          <span className="font-black text-sm leading-tight">{fr ? 'Deviens candidat chef' : 'Become a captain candidate'}</span>
+          <span className="text-[11px] text-foreground/75 leading-snug">
+            {rang === undefined ? '…'
+              : rang && rang <= R.candidats ? (fr ? `Tu es ${rang}ᵉ au 60 m : tu serais candidat. Tiens ta place jusqu’au 7/12 !` : `You are #${rang} on the 60 m: you would be a candidate. Hold on until 7/12!`)
+              : rang ? (fr ? `Tu es ${rang}ᵉ au 60 m. Entre dans le top ${R.candidats} avant le 7/12.` : `You are #${rang} on the 60 m. Make the top ${R.candidats} before 7/12.`)
+              : (fr ? `Les ${R.candidats} premiers du 60 m le 7/12 seront candidats. Pose ton chrono !` : `The top ${R.candidats} of the 60 m on 7/12 will be candidates. Set your time!`)}
+          </span>
+        </div>
+        <button onClick={courir60} className="shrink-0 flex items-center gap-1 px-3 py-2 rounded-xl text-black text-xs font-black tracking-wider" style={{ background: OR }}>
+          <Play className="w-3.5 h-3.5" aria-hidden /> {fr ? '60 M' : '60 M'}
+        </button>
+      </div>
+
+      {/* Comment ca marche */}
+      <div className="w-full flex flex-col gap-2">
+        <h3 className="text-[11px] font-black tracking-[0.2em] uppercase text-white/80">{fr ? 'Comment ça marche' : 'How it works'}</h3>
+        {etapes.map(({ Icone, titre, texte }, i) => (
+          <div key={titre} className="flex gap-3 rounded-2xl border border-white/10 bg-card/40 px-3 py-2.5">
+            <div className="shrink-0 w-9 h-9 rounded-xl flex items-center justify-center font-black"
+              style={{ background: `${COULEURS[i]}26`, color: COULEURS[i] }}>
+              <Icone className="w-5 h-5" aria-hidden />
+            </div>
+            <div className="flex flex-col min-w-0">
+              <span className="font-black text-sm leading-tight">{i + 1}. {titre}</span>
+              <span className="text-[11px] text-foreground/75 leading-snug">{texte}</span>
+            </div>
+          </div>
+        ))}
+        <div className="flex items-center gap-2 text-[10px] text-muted-foreground px-1">
+          <Timer className="w-3.5 h-3.5 shrink-0" aria-hidden />
+          {fr ? 'Pause pendant le championnat de France (19-20/12) : rien ne compte.' : 'Break during the French championship (19-20/12): nothing counts.'}
+        </div>
+      </div>
+    </div>
   );
 }
 
