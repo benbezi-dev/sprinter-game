@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import {
   MessageCircle, CalendarDays, Trophy, ListOrdered, Wallet, Users, Map as Carte, ChevronLeft,
-  Footprints, Bike, Bus, Wifi, BatteryFull, Phone,
+  Footprints, Bike, Bus, Wifi, BatteryFull, Phone, Newspaper, Check,
 } from 'lucide-react';
 import {
   type Athlete, type Epreuve, COMPETITIONS, EPREUVES, libelleEpreuve, etape, categorie, jourDe, heureDe,
@@ -11,18 +11,19 @@ import {
 import { type Personne, GENS, PERSONNES, ouEst, lienDe, etiquette, interagir, roleDe } from '@/game/athlete/gens';
 import { type Mode, type Auteur, type Echelle, ECHELLES, toutLire, nonLus, classement, nomDeLEchelle, trajet, agenda } from '@/game/athlete/telephone';
 import { mot, dans } from '@/game/athlete/mots';
+import { aVenir, filDActus, troisChoses, type Actu } from '@/game/athlete/actus';
 import { chargerJoueurs, joueursEnCache } from '@/game/athlete/joueurs';
 import { nomDuClub } from '@/game/athlete/partenaires';
 import { type VueVille, type Lieu, type Donnees, LIEUX, chargerVille } from '@/game/athlete/ville';
 
 /* ---------------------------------------------------------------------------
    LE TELEPHONE — le centre de commande de la carriere, comme dans Lagos Life
-   (docs/carriere-athlete.md). Sept applis : Messages, Agenda, Carriere,
+   (docs/carriere-athlete.md). Huit applis : Messages, Actus, Agenda, Carriere,
    Classement, Banque, Contacts, Carte (avec les trajets a pied, a velo, en
    bus). La logique est dans game/athlete/telephone.ts ; ici, l'ecran.
 --------------------------------------------------------------------------- */
 
-export type App = 'accueil' | 'messages' | 'agenda' | 'carriere' | 'classement' | 'banque' | 'contacts' | 'carte';
+export type App = 'accueil' | 'messages' | 'actus' | 'agenda' | 'carriere' | 'classement' | 'banque' | 'contacts' | 'carte';
 
 const VERT = '#3DDC84';
 const JOURS: [string, string][] = [['Lundi', 'Monday'], ['Mardi', 'Tuesday'], ['Mercredi', 'Wednesday'], ['Jeudi', 'Thursday'], ['Vendredi', 'Friday'], ['Samedi', 'Saturday'], ['Dimanche', 'Sunday']];
@@ -30,6 +31,7 @@ const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${Stri
 
 const APPS: { id: Exclude<App, 'accueil'>; nom: [string, string]; icone: typeof Phone; fond: string }[] = [
   { id: 'messages', nom: ['Messages', 'Messages'], icone: MessageCircle, fond: 'linear-gradient(160deg,#4ADE80,#16A34A)' },
+  { id: 'actus', nom: ['Actus', 'News'], icone: Newspaper, fond: 'linear-gradient(160deg,#F9A8D4,#BE185D)' },
   { id: 'agenda', nom: ['Agenda', 'Calendar'], icone: CalendarDays, fond: 'linear-gradient(160deg,#FB7185,#E11D48)' },
   { id: 'carriere', nom: ['Carrière', 'Career'], icone: Trophy, fond: 'linear-gradient(160deg,#FCD34D,#D97706)' },
   { id: 'classement', nom: ['Classement', 'Rankings'], icone: ListOrdered, fond: 'linear-gradient(160deg,#60A5FA,#2563EB)' },
@@ -77,6 +79,7 @@ export function Telephone(p: Props) {
               </div>
               <div className="flex-1 min-h-0 overflow-y-auto">
                 {app === 'messages' && <Messages a={p.a} />}
+                {app === 'actus' && <ActusApp a={p.a} montrer={l => ouvrir('carte', l)} />}
                 {app === 'agenda' && <AgendaApp a={p.a} nom={p.nom} montrer={l => ouvrir('carte', l)} />}
                 {app === 'carriere' && <CarriereApp a={p.a} />}
                 {app === 'classement' && <ClassementApp a={p.a} />}
@@ -122,6 +125,18 @@ function Accueil({ a, ouvrir }: { a: Athlete; ouvrir: (x: App) => void }) {
           );
         })}
       </div>
+      {/* POUR COMMENCER (actus.ts, troisChoses) : trois choses, cochees a mesure, puis l'aide disparait */}
+      {troisChoses(a) && (
+        <div className="mt-6 rounded-2xl bg-white/15 backdrop-blur p-3 text-white flex flex-col gap-1.5">
+          <span className="text-[11px] font-bold text-white/60">{dans(['POUR COMMENCER · 3 CHOSES', 'TO START · 3 THINGS'])}</span>
+          {troisChoses(a)!.map((x, i) => (
+            <span key={i} className={`flex items-start gap-2 text-[12px] leading-snug ${x.fait ? 'text-white/45 line-through' : ''}`}>
+              <span className="w-4 h-4 mt-0.5 shrink-0 rounded-full flex items-center justify-center text-[10px] font-black" style={{ background: x.fait ? VERT : 'rgba(255,255,255,.2)', color: x.fait ? '#000' : '#fff' }}>{x.fait ? <Check size={10} /> : i + 1}</span>
+              {dans(x.texte)}
+            </span>
+          ))}
+        </div>
+      )}
       {n > 0 && (
         <button onClick={() => ouvrir('messages')} className="mt-auto mb-4 rounded-2xl bg-white/15 backdrop-blur p-3 text-left">
           <span className="text-[11px] font-bold text-white/60">{dans(['MESSAGES', 'MESSAGES'])}</span>
@@ -164,6 +179,45 @@ function Messages({ a }: { a: Athlete }) {
   );
 }
 const couleurAuteur = (d: Auteur) => ({ maman: '#E879F9', papa: '#60A5FA', prof: '#94A3B8', coach: '#F59E0B', amie: '#F472B6', rival: '#EF4444', partenaire: '#2DD4BF', club: '#22C55E', banque: '#0EA5E9' } as Record<string, string>)[d] || '#64748B';
+
+const PUCE_ACTU: Record<Actu['genre'], [string, [string, string]]> = {
+  resultat: ['#60A5FA', ['RÉSULTAT', 'RESULT']], record: ['#3DDC84', ['RECORD', 'PB']], rang: ['#FCD34D', ['CLASSEMENT', 'RANKING']],
+  rumeur: ['#F472B6', ['RUMEUR', 'RUMOUR']], rival: ['#94A3B8', ['LE DÉPARTEMENT', 'COUNTY']],
+};
+
+/** LES ACTUS (actus.ts) : ce qui vient, puis ce qui s'est passe. Une appli, pas cinquante. */
+function ActusApp({ a, montrer }: { a: Athlete; montrer: (l: Lieu) => void }) {
+  const fil = filDActus(a);
+  return (
+    <div className="flex flex-col gap-3 p-3 text-white">
+      <Bloc t={['À VENIR', 'COMING UP']}>
+        {aVenir(a).map((r, i) => (
+          <button key={i} onClick={() => montrer(r.ou)} className="flex items-start gap-2 py-1 text-left">
+            <span className="w-20 shrink-0 text-[11px] font-black" style={{ color: r.dans === 0 ? VERT : undefined }}>
+              {r.dans === 0 ? dans(['CETTE SEMAINE', 'THIS WEEK']) : dans([`DANS ${r.dans} SEM.`, `IN ${r.dans} WK`])}</span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-[13px] font-black">{dans(r.quoi)}</span>
+              <span className="block text-[11px] text-white/55 leading-snug">{dans(r.detail)}</span>
+            </span>
+            <span className="text-[11px] font-bold shrink-0" style={{ color: VERT }}>›</span>
+          </button>
+        ))}
+      </Bloc>
+      <Bloc t={['LE FIL', 'THE FEED']}>
+        {!fil.length && <span className="text-[12px] text-white/45">{dans(['Rien encore : cours une compétition.', 'Nothing yet: race a meet.'])}</span>}
+        {fil.map((x, i) => (
+          <div key={i} className="flex flex-col gap-0.5 py-1.5 border-b border-white/5 last:border-0">
+            <span className="flex items-center gap-2 text-[9px] font-black tracking-widest">
+              <span style={{ color: PUCE_ACTU[x.genre][0] }}>{dans(PUCE_ACTU[x.genre][1])}</span>
+              <span className="text-white/35">S{x.s}</span>
+            </span>
+            <span className="text-[13px] leading-snug">{dans(x.texte)}</span>
+          </div>
+        ))}
+      </Bloc>
+    </div>
+  );
+}
 
 function AgendaApp({ a, nom, montrer }: { a: Athlete; nom: (l: Lieu) => string; montrer: (l: Lieu) => void }) {
   const jours = agenda(a), auj = jourDe(a);

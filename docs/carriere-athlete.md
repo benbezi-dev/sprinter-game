@@ -237,9 +237,12 @@ Fait :
    comme un record du jeu, meilleur chrono des douze derniers mois). Chaque
    vrai joueur remplace un athlète inventé de son étage ; les inventés ne
    font que combler. Ces chronos ne vont jamais au classement du jeu.
-7. **Téléphone** : « Actus » (résultats, records, rumeurs de sélection),
-   « Événements » (meetings, stages), aide « 3 choses à faire d'abord ».
-   Pas 50 applis.
+7. ✓ **Téléphone** : une seule appli « Actus » (actus.ts) — « À venir »
+   (championnat du niveau, meetings du dimanche, saison en salle, Jeux) et
+   « Le fil » (résultats, records, rang au département, rumeurs de
+   sélection, la tête du bilan départemental) ; sur l'écran d'accueil,
+   « Pour commencer · 3 choses », cochées à mesure, puis l'aide disparaît.
+   Huit applis en tout. (Les stages restent des propositions du club.)
 8. **Rue vivante** : passants variés, bus qui roulent, devantures à enseigne,
    ciel de crépuscule, transition « je sors ».
 9. **Vie collective** (quand il y aura du monde en ligne) : capitaine du club

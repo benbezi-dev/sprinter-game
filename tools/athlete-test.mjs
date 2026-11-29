@@ -30,7 +30,8 @@ export * from '${join(process.cwd(), 'src/game/athlete/sante.ts')}';
 export * from '${join(process.cwd(), 'src/game/athlete/guide.ts')}';
 export * from '${join(process.cwd(), 'src/game/athlete/garde-robe.ts')}';
 export * from '${join(process.cwd(), 'src/game/athlete/vie.ts')}';
-export * from '${join(process.cwd(), 'src/game/athlete/lieux.ts')}';`);
+export * from '${join(process.cwd(), 'src/game/athlete/lieux.ts')}';
+export * from '${join(process.cwd(), 'src/game/athlete/actus.ts')}';`);
 const sortie = join(dir, 'athlete.mjs');
 await build({ entryPoints: [entree], bundle: true, format: 'esm', platform: 'node', outfile: sortie, logLevel: 'silent' });
 const R = await import(sortie);
@@ -925,6 +926,28 @@ titre('epuise en plein jour');
   ok('la sieste, elle, est possible et sort de l\'epuisement', R.actionPossible(a, 'sieste') === null && (R.faireUneAction(a, 'sieste'), a.besoins.energie > 0) && a.heure === 19 * 60);
   a.heure = 22 * 60; a.besoins.energie = 0;
   ok('a 22 h, on dort', R.actionPossible(a, 'dormir') === null);
+}
+
+titre('les actus du telephone');
+{
+  const a = R.nouvelAthlete('N', 'modeste', 'polyvalent', null);
+  a.evenement = null;
+  ok('pour commencer : trois choses, aucune faite', R.troisChoses(a)?.length === 3 && R.troisChoses(a).every(x => !x.fait));
+  ok('au debut, le fil est vide', R.filDActus(a).filter(x => x.genre !== 'rival').length === 0);
+  const v = R.aVenir(a);
+  ok('a venir : le championnat du niveau, au bon delai', v.some(r => r.quoi[0] === 'Compétition scolaire' && r.dans === a.prochaine - a.semaine));
+  ok('pas de meeting avant la fin du scolaire', !v.some(r => r.quoi[0] === 'Meeting de club'));
+  ok('a venir, du plus proche au plus lointain', v.every((r, i) => i === 0 || v[i - 1].dans <= r.dans));
+  a.niveau = 1; a.palmares = [{ s: 3, niveau: 0, epreuve: '100', place: 2, chrono: 12.41 }]; a.records = { '100': 12.41 }; a.semaine = 4; a.seances = 3;
+  const fil = R.filDActus(a);
+  ok('le resultat, le record, le rang', fil.some(x => x.genre === 'resultat' && x.texte[0].includes('2e en 12.41')) && fil.some(x => x.genre === 'record') && fil.some(x => x.genre === 'rang'));
+  ok('le plus recent d\'abord', fil.every((x, i) => i === 0 || fil[i - 1].s >= x.s));
+  ok('premier du departement : « 1er », et l\'autre est derriere toi', R.classement(a, '100').moi.rang !== 1 || (fil.some(x => x.texte[0].includes('tu es 1er')) && fil.some(x => x.genre === 'rival' && x.texte[0].includes('derrière toi'))));
+  ok('des le niveau 1 : les meetings du dimanche', R.aVenir(a).some(r => r.quoi[0] === 'Meeting de club'));
+  ok('tout est fait : l\'aide disparait', R.troisChoses(a) === null);
+  a.stats = { vitesse: 45, force: 45, technique: 45, endurance: 45 };
+  ok('le niveau atteint : la rumeur de selection', R.filDActus(a).some(x => x.genre === 'rumeur'));
+  ok('jamais deux fois la meme chose a la meme ouverture', JSON.stringify(R.filDActus(a)) === JSON.stringify(R.filDActus(a)));
 }
 
 console.log(e ? `\n${e} echec(s)\n` : '\nTout passe.\n');
