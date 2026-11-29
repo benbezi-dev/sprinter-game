@@ -13,7 +13,7 @@ import { type Mode, type Auteur, type Echelle, ECHELLES, toutLire, nonLus, class
 import { mot, dans } from '@/game/athlete/mots';
 import { chargerJoueurs, joueursEnCache } from '@/game/athlete/joueurs';
 import { nomDuClub } from '@/game/athlete/partenaires';
-import { type Ville, type Lieu, type Donnees, LIEUX, chargerVille } from '@/game/athlete/ville';
+import { type VueVille, type Lieu, type Donnees, LIEUX, chargerVille } from '@/game/athlete/ville';
 
 /* ---------------------------------------------------------------------------
    LE TELEPHONE — le centre de commande de la carriere, comme dans Lagos Life
@@ -40,7 +40,7 @@ const APPS: { id: Exclude<App, 'accueil'>; nom: [string, string]; icone: typeof 
 
 type Props = {
   a: Athlete;
-  ville: Ville | null;
+  ville: VueVille | null;
   depart?: App;
   /** Le lieu a montrer en ouvrant la carte. */
   vise?: Lieu | null;
@@ -344,8 +344,9 @@ function Contacts({ a, nom, changer }: { a: Athlete; nom: (l: Lieu) => string; c
 
 const COULEURS_CARTE: Record<string, string> = { herbe: '#2F5D3A', bois: '#244A2E', terrain: '#33653D', jeux: '#4A4636', champ: '#4C4A2E', ecole: '#2E3D33', dalle: '#3A3A3A' };
 
-function CarteApp({ a, ville, nom, vise, setVise, aller }: {
-  a: Athlete; ville: Ville | null; nom: (l: Lieu) => string; vise: Lieu | null; setVise: (l: Lieu | null) => void; aller: (l: Lieu, mode: Mode) => void;
+/** La carte de Val-de-Reuil : l'appli du telephone, et la ville elle-meme dans la vue legere (CarriereAthlete). */
+export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
+  a: Athlete; ville: VueVille | null; nom: (l: Lieu) => string; vise: Lieu | null; setVise: (l: Lieu | null) => void; aller: (l: Lieu, mode: Mode) => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [d, setD] = useState<Donnees | null>(null);

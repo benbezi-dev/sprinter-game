@@ -39,10 +39,11 @@ import {
 import { mot, dans, seanceDuJour, lang, EXOS } from '@/game/athlete/mots';
 import { lookDe, apparenceDe, lookDePersonne } from '@/game/athlete/apparence';
 import { type Personne, GENS, PERSONNES, ouEst, lienDe, etiquette, interactionsAvec, interagir, roleDe } from '@/game/athlete/gens';
-import { Ville, LIEUX, type Lieu } from '@/game/athlete/ville';
+import { Ville, LIEUX, type Lieu, type VueVille } from '@/game/athlete/ville';
+import { VilleLegere, vueLegere, choisirVueLegere } from '@/game/athlete/ville-legere';
 import { Interieur, AMENAGEMENT, actionsDuMeuble, type Meuble } from '@/game/athlete/interieur';
 import { phraseDuJour, athletesPresents, COINS } from '@/game/athlete/lieux';
-import { Telephone, type App } from './TelephoneAthlete';
+import { Telephone, CarteApp, type App } from './TelephoneAthlete';
 import { type Mode, voyager, trajet, nonLus, messagesDuReveil, messagesDeBienvenue, tonRang, nomDeLEchelle } from '@/game/athlete/telephone';
 import { chargerJoueurs, joueursEnCache } from '@/game/athlete/joueurs';
 import { SeanceJeu } from './SeancesAthlete';
@@ -1259,31 +1260,40 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   // la camera : de dessus (la ville entiere) ou derriere le joueur (« Eyes » de Lagos Life)
   const [vue, setVue] = useState<'dessus' | 'derriere'>('dessus');
   const hote = useRef<HTMLDivElement>(null);
-  const ville = useRef<Ville | null>(null);
+  const ville = useRef<VueVille | null>(null);
   const changer = (f: () => void) => { f(); sauver(a); maj(); };
+  // LA VUE LEGERE (ville-legere.ts) : la meme vie sans 3D, sur la carte ; choisie, ou d'office sans WebGL
+  const [leger, setLeger] = useState(vueLegere);
+  // le lieu touche sur la carte de la vue legere (ses trajets s'affichent)
+  const [vise, setVise] = useState<Lieu | null>(null);
 
   // la ville : construite une fois, detruite en sortant ; reconstruite si son fichier n'a pas pu etre lu
   const [essai, setEssai] = useState(0);
   const [erreurVille, setErreurVille] = useState(false);
   useEffect(() => {
     if (!hote.current) return;
-    const v = new Ville(hote.current, {
+    setPret(false);
+    const o: ConstructorParameters<typeof Ville>[1] = {
       look: lookDe(apparenceDe(a), true),
       depart: a.position || null,
       nom: l => nomLieu(l, a),
       adulte: etape(a) === 'adulte',
       // (24/11, l'auteur : « on ne sait pas quoi faire ni comment ») en entrant, ce qu'on fait ici s'ouvre tout de suite,
       // comme sur le tableau de la semaine : plus besoin de trouver le bon meuble
-      surLieu: l => { if (AMENAGEMENT[l]) setDedans(l); setLieu(l); },
+      // la vue legere n'a pas de piece en 3D : le panneau du lieu porte tout ce qu'on y fait
+      surLieu: l => { if (AMENAGEMENT[l] && !leger) setDedans(l); setVise(null); setLieu(l); },
       surPosition: p => { a.position = p; },
       surPret: () => setPret(true),
       surErreur: () => setErreurVille(true),
       surPersonne: id => { setLieu(null); setTel(null); setPersonne(id as Personne); },
       surProche: id => setProche(id as Personne | null),
-    });
+    };
+    let v: VueVille;
+    try { v = leger ? new VilleLegere(o) : new Ville(hote.current, o); }
+    catch { choisirVueLegere(true); setLeger(true); return; }   // la 3D refuse de demarrer : la vue legere
     ville.current = v;
     return () => { sauver(a); v.detruire(); ville.current = null; };
-  }, [essai]);
+  }, [essai, leger]);
   useEffect(() => { chargerCalendrier().then(maj); }, []);
 
   const ev = evenement(a.evenement);
@@ -1338,7 +1348,8 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   // le temps du trajet passe et le ticket se paie (telephone.ts, trajet)
   const aller = (l: Lieu, mode: Mode = 'pied') => {
     setLieu(null); setTel(null); setDedans(null);
-    if (mode === 'pied') { ville.current?.allerA(l); return; }
+    // a pied dans la vue legere : pas de rues a parcourir, la marche se paie en temps comme le bus
+    if (mode === 'pied' && !leger) { ville.current?.allerA(l); return; }
     if (voyager(a, mode, Math.round((ville.current?.distance(l) || 0) * 1.3))) return;
     sauver(a);
     ville.current?.filerA(l);
@@ -1358,6 +1369,12 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   return createPortal(
     <div className="fixed inset-0 z-[70] bg-[#A9D3F0] text-foreground select-none">
       <div ref={hote} className="absolute inset-0 overflow-hidden" />
+      {/* la vue legere : la carte du telephone est la ville */}
+      {leger && pret && (
+        <div className="absolute inset-0 bg-[#1B2620]">
+          <CarteApp a={a} ville={ville.current} nom={l => nomLieu(l, a)} vise={vise} setVise={setVise} aller={(l, m) => { aller(l, m); maj(); }} />
+        </div>
+      )}
       {dedans && (
         <Piece key={dedans} figee={!!seance} lieu={dedans} titre={nomLieu(dedans, a)} look={lookDe(apparenceDe(a), true, tenueVue)} nuit={heureDe(a) < 7 * 60 || heureDe(a) >= 20 * 60}
                gens={PERSONNES.flatMap(p => (ouEst(a, p) === dedans ? [{ id: p, nom: dans(GENS[p].nom(a)), lieu: dedans, look: lookDePersonne(a, p) }] : []))}
@@ -1382,7 +1399,10 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
         {erreurVille ? <>
           {dans(['Impossible de charger la ville. Vérifie ta connexion.', 'Couldn’t load the town. Check your connection.'])}
           <Bouton plein onClick={() => { setErreurVille(false); setEssai(n => n + 1); }}>{dans(['RÉESSAYER', 'TRY AGAIN'])}</Bouton>
-        </> : dans(['Val-de-Reuil se dessine…', 'Drawing Val-de-Reuil…'])}</div>}
+        </> : dans(['Val-de-Reuil se dessine…', 'Drawing Val-de-Reuil…'])}
+        {/* la 3D est longue ou absente sur ce telephone : la meme vie, sans 3D */}
+        {!leger && <button onClick={() => { choisirVueLegere(true); setErreurVille(false); setLeger(true); }} className="text-[11px] font-black tracking-widest text-white/60 underline">
+          {dans(['VUE LÉGÈRE (SANS 3D)', 'LIGHT VIEW (NO 3D)'])}</button>}</div>}
 
       {/* le bandeau du haut : qui, quand, combien */}
       <div className="absolute top-0 inset-x-0 px-[max(env(safe-area-inset-left),0.5rem)] pr-[max(env(safe-area-inset-right),0.5rem)] pt-[max(env(safe-area-inset-top),0.5rem)] pointer-events-none">
@@ -1437,8 +1457,12 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
               <Smartphone size={18} />
               {nonLus(a) > 0 && <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center">{nonLus(a)}</span>}
             </button>
-            <button onClick={() => { setLieu(null); setTel('carte'); }} aria-label={dans(['Carte', 'Map'])} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><MapPin size={18} /></button>
-            <motion.button whileTap={{ scale: 0.9 }} onClick={() => { const v = !course; setCourse(v); ville.current?.courir(v); }}
+            {!leger && <button onClick={() => { setLieu(null); setTel('carte'); }} aria-label={dans(['Carte', 'Map'])} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><MapPin size={18} /></button>}
+            {/* 3D ou vue legere : le meme jeu, deux facons de le voir */}
+            <button onClick={() => { const v = !leger; choisirVueLegere(v); setLieu(null); setTel(null); setDedans(null); setVise(null); setLeger(v); }}
+                    aria-label={leger ? dans(['Ville en 3D', '3D town']) : dans(['Vue légère', 'Light view'])}
+                    className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center text-[10px] font-black">{leger ? '3D' : '2D'}</button>
+            {!leger && <><motion.button whileTap={{ scale: 0.9 }} onClick={() => { const v = !course; setCourse(v); ville.current?.courir(v); }}
                            aria-label={dans(['Courir', 'Run'])} aria-pressed={course}
                            className={`w-11 h-11 rounded-xl flex flex-col items-center justify-center ${course ? 'text-black' : 'bg-[rgba(8,18,14,0.86)] text-white/80'}`}
                            style={course ? { background: VERT } : undefined}>
@@ -1452,15 +1476,16 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
             </motion.button>
             <button onClick={() => ville.current?.tourner(-1)} aria-label={dans(['Tourner à gauche', 'Rotate left'])} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><RotateCcw size={16} /></button>
             <button onClick={() => ville.current?.tourner(1)} aria-label={dans(['Tourner à droite', 'Rotate right'])} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><RotateCw size={16} /></button>
+            </>}
           </div>
         </div>
       </div>
 
-      {MESURE && pret && !lieu && !tel && <Mesure ville={ville} />}
+      {MESURE && pret && !leger && !lieu && !tel && <Mesure ville={ville as React.MutableRefObject<Ville | null>} />}
       {/* le joystick : glisser pour marcher, pousser a fond pour courir */}
-      {!lieu && !tel && !personne && !seance && pret && <Joystick surDirection={(x, y) => ville.current?.joystick(x, y)} />}
+      {!leger && !lieu && !tel && !personne && !seance && pret && <Joystick surDirection={(x, y) => ville.current?.joystick(x, y)} />}
       {/* a portee de voix (moins de 4 m) : parler sans viser la personne du doigt */}
-      <AnimatePresence>{proche && !lieu && !tel && !personne && !seance && !dedans && pret && (
+      <AnimatePresence>{proche && !leger && !lieu && !tel && !personne && !seance && !dedans && pret && (
         <motion.button key="parler" initial={{ opacity: 0, y: 12, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: 0.9 }} transition={RESSORT.trophee}
                        onClick={() => { setLieu(null); setTel(null); setPersonne(proche); }}
                        className="absolute right-[max(env(safe-area-inset-right),0.75rem)] bottom-[calc(max(env(safe-area-inset-bottom),0.75rem)+8.75rem)] rounded-full bg-white text-[#0F2A1E] pl-3 pr-4 py-2 text-xs font-black shadow-xl flex items-center gap-1.5">
@@ -1468,8 +1493,8 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
         </motion.button>
       )}</AnimatePresence>
 
-      {/* les besoins, comme les jauges d'un Sim */}
-      {!lieu && !tel && (
+      {/* les besoins, comme les jauges d'un Sim (la vue legere les cache le temps de choisir un trajet) */}
+      {!lieu && !tel && !(leger && vise) && (
         <div className="absolute left-[max(env(safe-area-inset-left),0.5rem)] bottom-[max(env(safe-area-inset-bottom),0.5rem)] w-44 rounded-2xl bg-[rgba(8,18,14,0.86)] backdrop-blur p-2 flex flex-col gap-1 shadow-xl">
           {BESOINS.map(k => {
             const v = besoinsDe(a)[k], I = ICONES_BESOINS[k];

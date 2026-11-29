@@ -95,7 +95,7 @@ export const LIEUX: Record<Lieu, { ll?: P2; xz?: P2; vrai?: string }> = {
   parents: { ll: [49.2722, 1.2088] },
 };
 /** L'appartement d'un athlete adulte (Options.adulte) : la ou la maison de l'enfance etait. */
-const APPARTEMENT: P2 = [49.2748, 1.2226];
+export const APPARTEMENT: P2 = [49.2748, 1.2226];
 
 /* ------------------------------------------------------------- le reseau */
 
@@ -661,6 +661,7 @@ const VITESSE = 4, VITESSE_COURSE = 8.5;
 const COULEURS_AUTO = ['#C0392B', '#2E86C1', '#F4F6F7', '#1C2833', '#F1C40F', '#7D8C8E', '#27AE60', '#8E44AD', '#D35400'];
 const VOITURES = new Set(['primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street', 'service', 'primary_link', 'secondary_link', 'tertiary_link']);
 
+export type OptionsVille = Options;
 type Options = {
   look: any;
   /** Ou l'on se tient (metres), ou null : devant la maison. */
@@ -682,6 +683,10 @@ type Options = {
 
 /** Une personne du jeu dans la ville : ou elle est, a quoi elle ressemble. */
 export type Habitant = { id: string; nom: string; lieu: Lieu; look: any };
+
+/** Ce que l'ecran de la carriere demande a une ville, en 3D (Ville) ou sans (ville-legere.ts, VilleLegere). */
+export type VueVille = Pick<Ville, 'position' | 'porte' | 'distance' | 'filerA' | 'allerA' | 'enMarche' | 'metresCourus' | 'heure' | 'gens'
+  | 'guider' | 'habiller' | 'pause' | 'courir' | 'changerDeVue' | 'tourner' | 'joystick' | 'detruire'>;
 
 export class Ville {
   private rendu: THREE.WebGLRenderer;
