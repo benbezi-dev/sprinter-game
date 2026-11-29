@@ -851,5 +851,31 @@ titre('les filieres a echelons');
   ok('le club ne donne jamais de qualites', JSON.stringify(d.stats) === sd);
 }
 
+titre('les classements');
+{
+  const a = R.nouvelAthlete('K', 'modeste', 'polyvalent', null);
+  a.departement = '27';
+  const dep = R.classement(a, '100', 'dep'), reg = R.classement(a, '100', 'region'), fr = R.classement(a, '100', 'france');
+  ok('departement 40, region 150, France 600', dep.total === 40 && reg.total === 150 && fr.total === 600, `${dep.total} ${reg.total} ${fr.total}`);
+  ok('la region contient le departement', dep.lignes.filter(l => !l.moi).every(l => reg.lignes.some(m => m.nom === l.nom && m.temps === l.temps)));
+  ok('le meilleur de France va plus vite', fr.lignes[0].temps < dep.lignes[0].temps);
+  ok('le nom des echelles', R.nomDeLEchelle(a, 'dep')[0] === 'Eure' && R.nomDeLEchelle(a, 'region')[0] === 'Normandie' && R.nomDeLEchelle(a, 'france')[0] === 'France');
+  ok('pas de record : pas de rang en ville', R.tonRang(a) === null);
+  let mono = true;
+  for (const t of [9.9, 10.6, 11.2, 11.8, 12.5, 14]) {
+    a.records = { '100': t };
+    const r = R.ECHELLES.map(z => R.classement(a, '100', z).moi.rang);
+    if (!(r[0] <= r[1] && r[1] <= r[2])) mono = false;
+  }
+  ok('ton rang ne baisse jamais en montant d\'echelle', mono);
+  a.records = { '100': 11.8, '200': 30 };
+  const t = R.tonRang(a);
+  ok('ton rang : la meilleure epreuve au departement', t && t.e === '100' && t.rang === R.classement(a, '100').moi.rang && t.total === 40, JSON.stringify(t));
+  const b = R.nouvelAthlete('K', 'modeste', 'polyvalent', null); b.departement = '13';
+  ok('un autre departement : d\'autres athletes', R.classement(b, '100').lignes[0].nom + R.classement(b, '100').lignes[0].temps !== dep.lignes[0].nom + dep.lignes[0].temps);
+  a.specialite = '200'; a.records = { '100': 11.0, '200': 30 };
+  ok('le specialiste : son epreuve d\'abord', R.tonRang(a).e === '200');
+}
+
 console.log(e ? `\n${e} echec(s)\n` : '\nTout passe.\n');
 process.exit(e ? 1 : 0);

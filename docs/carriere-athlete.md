@@ -227,8 +227,11 @@ Fait :
    encadrer, un podium pour le brassard ; primes 50, 80, 150 €) ; pour un
    adulte, le métier monte avec les jours travaillés (Intérimaire 65 €/jour
    → Responsable 120 €/jour). Jamais de qualités.
-6. **Classements** : podium par épreuve et par département, « ton rang »
-   toujours visible (rejoint les départementaux en direct).
+6. ✓ **Classements** : trois échelles emboîtées (le département déclaré,
+   sa région, la France : 40, 150, 600 athlètes inventés), podium par
+   épreuve, « ton rang » toujours visible en ville (un toucher ouvre le
+   classement). Reste : y mêler les vrais joueurs des départementaux en
+   direct.
 7. **Téléphone** : « Actus » (résultats, records, rumeurs de sélection),
    « Événements » (meetings, stages), aide « 3 choses à faire d'abord ».
    Pas 50 applis.

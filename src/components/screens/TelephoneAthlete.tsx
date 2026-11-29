@@ -9,7 +9,7 @@ import {
   type Athlete, type Epreuve, COMPETITIONS, EPREUVES, libelleEpreuve, etape, categorie, jourDe, heureDe,
 } from '@/game/athlete/regles';
 import { type Personne, GENS, PERSONNES, ouEst, lienDe, etiquette, interagir, roleDe } from '@/game/athlete/gens';
-import { type Mode, type Auteur, toutLire, nonLus, classement, trajet, agenda } from '@/game/athlete/telephone';
+import { type Mode, type Auteur, type Echelle, ECHELLES, toutLire, nonLus, classement, nomDeLEchelle, trajet, agenda } from '@/game/athlete/telephone';
 import { mot, dans } from '@/game/athlete/mots';
 import { nomDuClub } from '@/game/athlete/partenaires';
 import { type Ville, type Lieu, type Donnees, LIEUX, chargerVille } from '@/game/athlete/ville';
@@ -229,8 +229,10 @@ function CarriereApp({ a }: { a: Athlete }) {
 
 function ClassementApp({ a }: { a: Athlete }) {
   const [ep, setEp] = useState<Epreuve>(a.specialite || '100');
-  const c = classement(a, ep);
-  const top = c.lignes.slice(0, 10);
+  const [z, setZ] = useState<Echelle>('dep');
+  const c = classement(a, ep, z);
+  const top = c.lignes.slice(3, 10);
+  const MEDAILLES = ['#F5C542', '#C9D1D9', '#D08A4E'];
   return (
     <div className="flex flex-col gap-3 p-3 text-white">
       <div className="flex gap-2">
@@ -238,10 +240,28 @@ function ClassementApp({ a }: { a: Athlete }) {
           <button key={e} onClick={() => setEp(e)} className={`flex-1 rounded-xl py-2 text-sm font-black ${ep === e ? 'text-black' : 'bg-white/10 text-white'}`} style={ep === e ? { background: VERT } : undefined}>{e} m</button>
         ))}
       </div>
-      <div className="text-[12px] text-white/60">{dans(['Bilan de la saison', 'Season list'])} · {dans(c.categorie)} · {dans(['Val-de-Reuil et alentours', 'Val-de-Reuil and around'])}</div>
+      <div className="flex gap-1.5">
+        {ECHELLES.map(x => (
+          <button key={x} onClick={() => setZ(x)} className={`flex-1 truncate rounded-lg px-1 py-1.5 text-[11px] font-black ${z === x ? 'bg-white text-black' : 'bg-white/10 text-white/80'}`}>{dans(nomDeLEchelle(a, x))}</button>
+        ))}
+      </div>
+      <div className="text-[12px] text-white/60">{dans(['Bilan de la saison', 'Season list'])} · {dans(c.categorie)} · {dans(nomDeLEchelle(a, z))}</div>
       {c.moi.temps === null
         ? <div className="rounded-xl bg-white/5 p-3 text-[13px] text-white/70">{dans(['Cours une compétition sur cette épreuve pour entrer au classement.', 'Race this event in a meet to get on the list.'])}</div>
-        : <div className="rounded-xl p-3 font-black text-lg" style={{ background: `${VERT}22`, color: VERT }}>#{c.moi.rang} / {c.total} · {c.moi.temps!.toFixed(2)}</div>}
+        : <div className="rounded-xl p-3 flex flex-col gap-0.5" style={{ background: `${VERT}22`, color: VERT }}>
+            <span className="font-black text-lg">{dans(['Ton rang', 'Your rank'])} : #{c.moi.rang} / {c.total} · {c.moi.temps!.toFixed(2)}</span>
+            <span className="text-[11px] font-bold text-white/60">{ECHELLES.map(x => `${dans(nomDeLEchelle(a, x))} #${classement(a, ep, x).moi.rang}`).join(' · ')}</span>
+          </div>}
+      {/* le podium de l'epreuve, a cette echelle */}
+      <div className="grid grid-cols-3 items-end gap-1.5">
+        {[1, 0, 2].map(i => { const l = c.lignes[i]; return (
+          <div key={i} className="flex flex-col items-center gap-1 min-w-0">
+            <span className={`w-full truncate text-center text-[11px] ${l.moi ? 'font-black' : 'text-white/80'}`} style={l.moi ? { color: VERT } : undefined}>{l.nom}</span>
+            <span className="text-[10px] tabular-nums text-white/60">{l.temps?.toFixed(2) ?? '—'}</span>
+            <span className="w-full rounded-t-lg flex items-start justify-center pt-1 font-black text-black" style={{ height: [56, 40, 30][i], background: MEDAILLES[i] }}>{i + 1}</span>
+          </div>
+        ); })}
+      </div>
       <div className="rounded-2xl bg-white/5 overflow-hidden">
         {[...top, ...(c.moi.rang > 10 && c.moi.temps !== null ? [c.moi] : [])].map(l => (
           <div key={l.rang} className={`flex items-center gap-3 px-3 py-2 text-[13px] border-b border-white/5 ${l.moi ? 'font-black' : ''}`} style={l.moi ? { background: `${VERT}22`, color: VERT } : undefined}>
