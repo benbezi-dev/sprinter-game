@@ -18,7 +18,7 @@ import {
   faireUneAction, avancer, heureDe, DIMANCHE, payer, tirerLeCorps, BLESSURES,
   type RendezVousReel, type Tour, apresLeTour, HEURE_DU_TOUR, SEMAINES_AVANT_FRANCE, rendezVousAvantFrance,
   conclureLeMeeting, meetingDe, coutDuMeeting, type Course, enSalle, libelleEpreuve, saisonEnSalle,
-  etape, SALAIRE, soulager, jourDe, REVEIL, BESOINS_PLEINS, SAISON,
+  etape, salaireDe, soulager, jourDe, REVEIL, BESOINS_PLEINS, SAISON,
 } from './regles';
 import { tirerLaSemaine } from './recit';
 import { MOTS } from './mots';
@@ -27,7 +27,7 @@ import { lookDe, apparenceDe } from './apparence';
 import { laSemainePasse } from './gens';
 import { messagesDuReveil, messagesDeCourse, envoyer } from './telephone';
 import { certificatRequis } from './sante';
-import { suivreAspiration, vieillir, suivreNiveau, nouvelleSemaineXp } from './vie';
+import { suivreAspiration, vieillir, suivreNiveau, nouvelleSemaineXp, suivreFilieres } from './vie';
 
 const CLE = 'sprinter_athlete_v1';
 
@@ -62,7 +62,7 @@ export function sauver(a: Athlete | null) {
 export function agir(a: Athlete, id: string): null | string {
   const s = a.semaine;
   const r = faireUneAction(a, id);
-  if (!r) siLaSemaineATourne(a, s);
+  if (!r) { siLaSemaineATourne(a, s); suivreFilieres(a); }
   // au reveil, le telephone vibre : le coach, Ines, la famille (telephone.ts)
   if (!r && id === 'dormir') messagesDuReveil(a);
   sauver(a);
@@ -82,6 +82,7 @@ export function siLaSemaineATourne(a: Athlete, avant: number, alea: () => number
   if (avant % SAISON === 0) vieillir(a);
   suivreAspiration(a);
   suivreNiveau(a);
+  suivreFilieres(a);
   nouvelleSemaineXp(a);
   if (!a.evenement) a.evenement = tirerLaSemaine(a, alea);
 }
@@ -109,7 +110,7 @@ export function passerLaSemaine(a: Athlete) {
   if (etape(a) === 'adulte') {
     // du jour ou l'on est jusqu'au vendredi ; la journee deja travaillee ne se repaie pas
     const j = jourDe(a), restants = j < 5 ? 5 - j - (a.cours ? 1 : 0) : 0;
-    if (restants > 0) payer(a, SALAIRE * restants, 'Salaire', 'Wages');
+    if (restants > 0) { payer(a, salaireDe(a) * restants, 'Salaire', 'Wages'); a.metier = (a.metier ?? 0) + restants; }
   }
   semaineSuivante(a);
   a.jour = 0; a.heure = REVEIL; a.cours = false;
@@ -293,6 +294,7 @@ export function conclureLaCourse(a: Athlete): Resultat | null {
   messagesDeCourse(a, r);
   suivreAspiration(a);
   suivreNiveau(a);
+  suivreFilieres(a);
   // le corps a couru lui aussi : sans echauffement, les ischios en premier
   const corps = tirerLeCorps(a, 'course');
   if (corps.blessure) {

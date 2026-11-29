@@ -8,7 +8,7 @@
 // LA VITRINE garde le resume de chaque carriere finie, sous sa propre cle
 // (sprinter_athlete_vitrine_v1, sauvee avec le profil : profil-fusion.js).
 
-import { type Athlete, type Statut, statutDe, noter, borne, piece, COMPETITIONS, NATIONAL } from './regles';
+import { type Athlete, type Statut, statutDe, noter, borne, piece, COMPETITIONS, NATIONAL, METIERS, metierDe } from './regles';
 import { envoyer } from './telephone';
 import { GARDE_ROBE_DE_DEPART, tenue } from './garde-robe';
 
@@ -251,4 +251,53 @@ export function suivreNiveau(a: Athlete): number[] {
     gagnes.push(i);
   }
   return gagnes;
+}
+
+/* ------------------------------------------------------------ les filieres a echelons */
+
+/**
+ * LES FILIERES (docs/carriere-athlete.md, tranche 5, point 5), comme les carrieres de Lagos Life : au club, de la
+ * nouvelle recrue au capitaine ; pour un adulte, le metier (regles.ts, METIERS). On monte en faisant — des seances
+ * avec le groupe, du temps avec lui, des jours de travail —, jamais au hasard. Un echelon donne du moral, de
+ * l'argent, un titre ; jamais de qualites. Un echelon fete le reste, meme si le lien avec le club retombe.
+ */
+export type EchelonClub = { nom: Texte; seances: number; lien: number; age?: number; podium?: boolean; argent?: number; dit: Texte };
+export const ECHELONS_CLUB: EchelonClub[] = [
+  { nom: ['Nouvelle recrue', 'New recruit'], seances: 0, lien: -100, dit: ['La licence est signée. Tout reste à prouver.', 'Licence signed. Everything still to prove.'] },
+  { nom: ['Membre du groupe', 'Squad member'], seances: 15, lien: 10, dit: ['On te garde une place à l’échauffement.', 'They save you a spot in the warm-up.'] },
+  { nom: ['Pilier du groupe', 'Squad stalwart'], seances: 45, lien: 25, argent: 50, dit: ['Le groupe compte sur toi. Prime du club : 50 €.', 'The squad counts on you. Club bonus: €50.'] },
+  { nom: ['Mentor des jeunes', 'Youth mentor'], seances: 90, lien: 40, age: 16, argent: 80, dit: ['Les benjamins t’écoutent. Prime du club : 80 €.', 'The young ones listen to you. Club bonus: €80.'] },
+  { nom: ['Capitaine', 'Captain'], seances: 150, lien: 55, podium: true, argent: 150, dit: ['Le brassard est à toi. Prime du club : 150 €.', 'The armband is yours. Club bonus: €150.'] },
+];
+
+/** Ce qu'il faut pour l'echelon `i` du club : chaque condition, ou l'on en est, ce qu'il faut. */
+export function conditionsClub(a: Athlete, i: number): { t: Texte; v: number; max: number }[] {
+  const e = ECHELONS_CLUB[i];
+  const r: { t: Texte; v: number; max: number }[] = [{ t: ['Séances au club', 'Club sessions'], v: a.seancesClub ?? 0, max: e.seances }];
+  if (e.lien > -100) r.push({ t: ['Lien avec le club', 'Bond with the club'], v: a.relations.club, max: e.lien });
+  if (e.age) r.push({ t: ['Âge', 'Age'], v: a.age ?? 14, max: e.age });
+  if (e.podium) r.push({ t: ['Un podium', 'A podium'], v: a.palmares.some(p => p.place <= 3) ? 1 : 0, max: 1 });
+  return r;
+}
+export const echelonClub = (a: Athlete) => a.echelons?.club ?? 0;
+
+/** Fêter les echelons nouvellement atteints, au club et au travail. Rend ce qui a ete dit. */
+export function suivreFilieres(a: Athlete): Texte[] {
+  const e = (a.echelons ||= { club: 0, metier: 0 }), dits: Texte[] = [];
+  while (a.club && e.club + 1 < ECHELONS_CLUB.length && conditionsClub(a, e.club + 1).every(c => c.v >= c.max)) {
+    const x = ECHELONS_CLUB[++e.club];
+    if (x.argent) a.argent += x.argent;
+    a.moral = borne(a.moral + 8, 0, 100);
+    noter(a, `Au club : ${x.nom[0]}. ${x.dit[0]}`, `At the club: ${x.nom[1]}. ${x.dit[1]}`);
+    envoyer(a, 'club', [`Tu deviens ${x.nom[0]}. ${x.dit[0]}`, `You become ${x.nom[1]}. ${x.dit[1]}`]);
+    dits.push(x.nom);
+  }
+  while (e.metier < metierDe(a)) {
+    const m = METIERS[++e.metier];
+    a.moral = borne(a.moral + 8, 0, 100);
+    noter(a, `Au travail : ${m.nom[0]}. La journée paie ${m.salaire} €.`, `At work: ${m.nom[1]}. A day now pays €${m.salaire}.`);
+    envoyer(a, 'banque', [`Nouveau poste : ${m.nom[0]}. Ton salaire passe à ${m.salaire} € par jour.`, `New position: ${m.nom[1]}. Your pay rises to €${m.salaire} a day.`]);
+    dits.push(m.nom);
+  }
+  return dits;
 }

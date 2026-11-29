@@ -210,20 +210,23 @@ Fait :
 - ✓ « Y ALLER » qui prend le trajet le plus court en temps de jeu.
 
 À faire, par ordre :
-1. **Série et niveau** : série quotidienne (avec un « gel »), XP, paliers
+1. ✓ **Série et niveau** : série quotidienne (avec un « gel »), XP, paliers
    (Benjamin → Élite), récompenses J3/J7/J30/J100/J365 (tenue, pointes,
    entrée de stade), un déblocage par niveau, semaine qui se remet à zéro.
-2. **Lieux vivants** : la feuille du lieu avec une phrase du jour (« piste
+2. ✓ **Lieux vivants** : la feuille du lieu avec une phrase du jour (« piste
    mouillée ce matin »), des coins où aller d'un toucher (couloirs, sautoir,
    tribune, salle de muscu), les athlètes présents.
-3. **Joystick + caméra derrière le joueur** (« Eyes ») en plus de la vue de
+3. ✓ **Joystick + caméra derrière le joueur** (« Eyes ») en plus de la vue de
    dessus ; bouton « COURIR » quand on pousse à fond. GPS « Où aller ? »
    (temps à pied, en bus, à vélo), marche automatique, mini-carte et flèche ;
-   bouton « Parler » près d'une personne.
-4. **Intérieurs en coupe** (« Inside ») : maison, salle de muscu, cabinet du
+   bouton « Parler » près d'une personne. (Reste : la mini-carte ne se touche pas.)
+4. ✓ **Intérieurs en coupe** (« Inside ») : maison, salle de muscu, cabinet du
    kiné ; on touche l'objet (douche, lit, frigo, banc) pour agir.
-5. **Filières à échelons** : au club (licencié → capitaine) ; pour un adulte,
-   un métier qui progresse avec une compétence.
+5. ✓ **Filières à échelons** : au club, cinq échelons de « Nouvelle recrue »
+   à « Capitaine » (séances avec le groupe, lien avec le club, 16 ans pour
+   encadrer, un podium pour le brassard ; primes 50, 80, 150 €) ; pour un
+   adulte, le métier monte avec les jours travaillés (Intérimaire 65 €/jour
+   → Responsable 120 €/jour). Jamais de qualités.
 6. **Classements** : podium par épreuve et par département, « ton rang »
    toujours visible (rejoint les départementaux en direct).
 7. **Téléphone** : « Actus » (résultats, records, rumeurs de sélection),

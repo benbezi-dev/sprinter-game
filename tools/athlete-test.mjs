@@ -806,5 +806,50 @@ titre('les lieux vivants');
   ok('un coin se fait, sans gagner de qualite', R.actionPossible(a, 'sautoir') === null && (R.faireUneAction(a, 'sautoir'), JSON.stringify(a.stats) === JSON.stringify(st)) && a.besoins.plaisir > 40);
 }
 
+titre('les filieres a echelons');
+{
+  // le metier d'un adulte : la competence (les jours travailles) fait le poste et la paie
+  const a = R.nouvelAthlete('M', 'modeste', 'polyvalent', null);
+  a.age = 20; a.semaine = 1; a.jour = 1; a.heure = 8 * 60; a.cours = false;
+  const st = JSON.stringify(a.stats);
+  let av = a.argent;
+  ok('interimaire : 65 euros la journee', R.salaireDe(a) === 65 && R.faireUneAction(a, 'travail') === null && a.argent === av + 65 && a.metier === 1, `${a.argent - av}`);
+  ok('pas encore d\'echelon', R.suivreFilieres(a).length === 0 && a.echelons.metier === 0);
+  a.metier = 19; a.jour = 2; a.heure = 8 * 60; a.cours = false; av = a.argent;
+  R.faireUneAction(a, 'travail');
+  const dits = R.suivreFilieres(a);
+  ok('20 jours : en CDI, 75 euros', a.metier === 20 && a.echelons.metier === 1 && R.salaireDe(a) === 75 && dits.length === 1 && a.messages[0].de === 'banque');
+  a.jour = 3; a.heure = 8 * 60; a.cours = false; av = a.argent; R.faireUneAction(a, 'travail');
+  ok('la journee suivante paie 75', a.argent === av + 75);
+  a.metier = 500; R.suivreFilieres(a);
+  ok('au sommet : responsable, 120 euros', a.echelons.metier === R.METIERS.length - 1 && R.salaireDe(a) === 120);
+  ok('le metier ne donne jamais de qualites', JSON.stringify(a.stats) === st);
+
+  // le club : des seances avec le groupe, du lien, puis l'age et un podium
+  const c = R.nouvelAthlete('C', 'modeste', 'polyvalent', null);
+  c.evenement = null; c.seancesClub = 30; c.relations.club = 50;
+  ok('sans club, pas d\'echelon', R.suivreFilieres(c).length === 0 && c.echelons.club === 0);
+  const d = R.nouvelAthlete('D', 'modeste', 'polyvalent', null);
+  d.evenement = null; d.club = 'quartier'; d.coach = 'dede'; d.chapitre = 'club'; d.seancesClub = 14; d.relations.club = 9;
+  ok('14 seances : encore recrue', R.suivreFilieres(d).length === 0);
+  R.faireLaSeance(d, 'lundi', 1, toujours(0.99));
+  ok('une seance au club : +1 seance, +1 de lien', d.seancesClub === 15 && d.relations.club === 10);
+  ok('15 seances et 10 de lien : membre du groupe', R.suivreFilieres(d).length === 1 && d.echelons.club === 1 && d.messages[0].de === 'club');
+  d.jour = 1; d.heure = 18 * 60; d.faitAujourdhui = [];
+  R.faireUneAction(d, 'discuter_club'); R.faireUneAction(d, 'discuter_club');
+  ok('trainer avec le groupe : +3, une fois par jour', d.relations.club === 13, `${d.relations.club}`);
+  d.seancesClub = 200; d.relations.club = 100; d.age = 14; d.palmares = [];
+  let ad = d.argent; const sd = JSON.stringify(d.stats);
+  R.suivreFilieres(d);
+  ok('trop jeune pour encadrer : pilier, 50 euros', d.echelons.club === 2 && d.argent === ad + 50, `${d.echelons.club} ${d.argent - ad}`);
+  d.age = 16; ad = d.argent; R.suivreFilieres(d);
+  ok('16 ans sans podium : mentor, pas capitaine', d.echelons.club === 3 && d.argent === ad + 80);
+  d.palmares = [{ s: 3, niveau: 1, epreuve: '100', place: 2, chrono: 12.1 }]; ad = d.argent; R.suivreFilieres(d);
+  ok('un podium : capitaine, 150 euros', d.echelons.club === 4 && d.argent === ad + 150);
+  d.relations.club = -50; R.suivreFilieres(d);
+  ok('un echelon fete reste, meme si le lien retombe', d.echelons.club === 4);
+  ok('le club ne donne jamais de qualites', JSON.stringify(d.stats) === sd);
+}
+
 console.log(e ? `\n${e} echec(s)\n` : '\nTout passe.\n');
 process.exit(e ? 1 : 0);

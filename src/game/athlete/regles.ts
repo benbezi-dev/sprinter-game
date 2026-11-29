@@ -156,6 +156,10 @@ export type Athlete = {
   /** L'XP (vie.ts) : le niveau deja fete, l'XP au debut de la semaine. */
   niveauXp?: number;
   xpDebut?: number;
+  /** LES FILIERES (vie.ts) : les seances faites en club, les jours de travail (la competence du metier), les echelons deja fetes. */
+  seancesClub?: number;
+  metier?: number;
+  echelons?: { club: number; metier: number };
   /** L'assiduite du cycle : seances proposees, seances faites. */
   assiduite: { proposees: number; faites: number };
   /** Les Grands Jeux courus (la semaine, l'epreuve, la place). */
@@ -478,6 +482,20 @@ export type Etape = 'college' | 'lycee' | 'adulte';
 export const etape = (a: Athlete): Etape => ((a.age ?? 14) <= 14 ? 'college' : (a.age ?? 14) <= 17 ? 'lycee' : 'adulte');
 export const LOYER = 110;
 export const SALAIRE = 65;
+/**
+ * LE METIER D'UN ADULTE (docs/carriere-athlete.md, tranche 5, point 5) : il progresse avec la competence,
+ * les jours deja travailles. Chaque echelon paie mieux la journee ; il ne donne jamais de qualites.
+ */
+export const METIERS: { nom: [string, string]; jours: number; salaire: number }[] = [
+  { nom: ['Intérimaire', 'Temp'], jours: 0, salaire: SALAIRE },
+  { nom: ['En CDI', 'Permanent staff'], jours: 20, salaire: 75 },
+  { nom: ['Spécialiste', 'Specialist'], jours: 60, salaire: 85 },
+  { nom: ['Chef d’équipe', 'Team lead'], jours: 120, salaire: 100 },
+  { nom: ['Responsable', 'Manager'], jours: 220, salaire: 120 },
+];
+export const metierDe = (a: Athlete) => METIERS.reduce((n, m, i) => ((a.metier ?? 0) >= m.jours ? i : n), 0);
+/** La paie d'une journee de travail, selon l'echelon du metier. */
+export const salaireDe = (a: Athlete) => METIERS[metierDe(a)].salaire;
 
 /**
  * GRANDIR (lot 3 de l'audit, accepte par l'auteur le 15/11) : le plus haut championnat ouvert a
@@ -651,6 +669,8 @@ export function faireLaSeance(a: Athlete, j: Jour, score: number, alea: () => nu
   if (seancePossible(a, j)) return null;
   a.faites.push(j);
   if (j !== 'samedi') { a.assiduite.faites += 1; a.seances = (a.seances ?? 0) + 1; }
+  // la filiere du club (vie.ts) : chaque seance avec le groupe compte, et rapproche du club
+  if (a.club) { a.seancesClub = (a.seancesClub ?? 0) + 1; a.relations.club = borne(a.relations.club + 1, -100, 100); }
   // le corps : la charge, la fatigue, l'energie decident du risque (voir « le corps »)
   const corps = tirerLeCorps(a, exerciceDuJour(a, j));
   if (corps.blessure) return { gains: {}, blessure: true, type: corps.blessure };
@@ -1246,14 +1266,17 @@ export function faireUneAction(a: Athlete, id: string): null | string {
   const r = actionPossible(a, id); if (r) return r;
   const x = action(id)!;
   // l'envie du jour, une fois
-  if (id === envieDuJour(a).id && !a.faitAujourdhui?.includes(id)) a.moral = borne(a.moral + ENVIE_MORAL, 0, 100);
+  const premiere = !a.faitAujourdhui?.includes(id);
+  if (id === envieDuJour(a).id && premiere) a.moral = borne(a.moral + ENVIE_MORAL, 0, 100);
+  // trainer avec le groupe rapproche du club (une fois par jour : la filiere du club, vie.ts)
+  if (id === 'discuter_club' && premiere) a.relations.club = borne(a.relations.club + 3, -100, 100);
   (a.faitAujourdhui ||= []).push(id);
   if (x.cout) payer(a, -x.cout, x.id === 'pizza' ? 'Pizzeria' : 'Marché', x.id === 'pizza' ? 'Pizzeria' : 'Market');
   if (x.duree === 'nuit') { dormir(a); return null; }
   if (x.duree === 'cours') {
     a.cours = true;
     // la journee de travail finit a 17 h et se paie ; la journee de cours finit a 16 h 30
-    if (id === 'travail') { avancer(a, Math.max(30, 17 * 60 - heureDe(a)), x.effets); payer(a, SALAIRE, 'Salaire', 'Wages'); return null; }
+    if (id === 'travail') { avancer(a, Math.max(30, 17 * 60 - heureDe(a)), x.effets); payer(a, salaireDe(a), 'Salaire', 'Wages'); a.metier = (a.metier ?? 0) + 1; return null; }
     a.ecole = borne((a.ecole ?? 60) + 3, 0, 100);
     avancer(a, Math.max(30, 16 * 60 + 30 - heureDe(a)), x.effets);
     return null;

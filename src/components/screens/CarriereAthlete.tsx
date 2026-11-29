@@ -24,12 +24,13 @@ import {
   type Resultat, type Apparence, APPARENCE, CORPS, PEAUX, COULEURS,
   exerciceDuJour, lieuDeLExercice, chezLeKine, prixDuKine, footingAuParc,
   type Besoin, BESOINS, ACTIONS, actionPossible, seanceMaintenant, besoinsDe, jourDe, heureDe, avancer, DIMANCHE,
-  soulager, REVEIL, boulotFait, BOULOTS_PAR_SEMAINE, paieDu, etape, categorie, LOYER, SALAIRE, payer, BLESSURES, usureDe, SEUIL_BLESSURE, NOMS_ZONES, ZONES, SEUIL_GENE, type Zone, chargeDe,
+  soulager, REVEIL, boulotFait, BOULOTS_PAR_SEMAINE, paieDu, etape, categorie, LOYER, METIERS, metierDe, salaireDe, payer, BLESSURES, usureDe, SEUIL_BLESSURE, NOMS_ZONES, ZONES, SEUIL_GENE, type Zone, chargeDe,
   meetingPossible, meetingDe, coutDuMeeting, prixDuMateriel, statutDe, STATUTS, PART_DE_TA_POCHE, revenuDuSport, sponsor, sponsorisable, KINE, type Statut, humeurDe, HUMEURS,
 } from '@/game/athlete/regles';
 import { evenement, repondre } from '@/game/athlete/recit';
 import { ASPIRATIONS, aspiration, suivreAspiration, peutRaccrocher, raccrocher, bilan, ranger, vitrine, AGE_FIN, type AspirationId, type Trophee,
-  pointerLeJour, prochainCadeau, GELS_MAX, xpDe, xpDeLaSemaine, niveauXpDe, NIVEAUX_XP, deblocage, suivreNiveau } from '@/game/athlete/vie';
+  pointerLeJour, prochainCadeau, GELS_MAX, xpDe, xpDeLaSemaine, niveauXpDe, NIVEAUX_XP, deblocage, suivreNiveau,
+  ECHELONS_CLUB, conditionsClub, echelonClub, suivreFilieres } from '@/game/athlete/vie';
 import {
   charger, sauver, semaineSuivante, passerLaSemaine, siLaSemaineATourne, partirALaCompetition, conclureLaCourse,
   chargerCalendrier, jourDeLAthlete, forfait, agir,
@@ -286,6 +287,48 @@ function CarteNiveau({ a }: { a: Athlete }) {
         </>
       ) : <p className="text-[11px] text-white/55">{dans(['Le plus haut niveau.', 'The highest level.'])}</p>}
       <p className="text-[10px] text-white/40">{dans(['Séance +10 · course +20 (podium +15, victoire +30) · jour de série +5 · palier du rêve +50', 'Session +10 · race +20 (podium +15, win +30) · streak day +5 · dream step +50'])}</p>
+    </Carte>
+  );
+}
+
+/** LA FILIERE DU CLUB (vie.ts) : l'echelon, et ce qu'il manque pour le suivant. */
+function CarteFiliereClub({ a }: { a: Athlete }) {
+  const i = echelonClub(a), suivant = ECHELONS_CLUB[i + 1];
+  return (
+    <Carte titre={`${dans(['TA PLACE AU CLUB', 'YOUR CLUB ROLE'])} · ${i + 1}/${ECHELONS_CLUB.length}`} icone={Flag}>
+      <p className="text-sm font-black">{dans(ECHELONS_CLUB[i].nom)}</p>
+      {suivant ? (
+        <>
+          <p className="text-[11px] text-white/60">{dans(['Prochain échelon', 'Next step'])} : <b>{dans(suivant.nom)}</b>{suivant.argent ? ` · ${dans([`prime ${suivant.argent} €`, `€${suivant.argent} bonus`])}` : ''}</p>
+          {conditionsClub(a, i + 1).map(c => (
+            <div key={c.t[0]} className="flex flex-col gap-0.5">
+              <span className="flex justify-between text-[10px] text-white/60"><span>{dans(c.t)}</span><span className="tabular-nums">{c.v} / {c.max}</span></span>
+              <Jauge v={c.v >= c.max ? 1 : Math.max(0, c.v)} max={c.v >= c.max ? 1 : c.max} couleur={c.v >= c.max ? VERT : '#FFD166'} />
+            </div>
+          ))}
+          <p className="text-[10px] text-white/40">{dans(['Chaque séance avec le groupe : +1 de lien. Traîner avec le groupe : +3, une fois par jour.', 'Each session with the squad: +1 bond. Hanging out with the squad: +3, once a day.'])}</p>
+        </>
+      ) : <p className="text-[11px] text-white/55">{dans(['Tu portes le brassard. Le plus haut échelon du club.', 'You wear the armband. The club’s highest role.'])}</p>}
+    </Carte>
+  );
+}
+
+/** LE METIER D'UN ADULTE (regles.ts, METIERS) : le poste, la paie du jour, la competence. */
+function CarteMetier({ a }: { a: Athlete }) {
+  const i = metierDe(a), m = METIERS[i], suivant = METIERS[i + 1], jours = a.metier ?? 0;
+  return (
+    <Carte titre={`${dans(['TON MÉTIER', 'YOUR JOB'])} · ${i + 1}/${METIERS.length}`} icone={Briefcase}>
+      <div className="flex items-baseline justify-between text-xs">
+        <span className="text-sm font-black">{dans(m.nom)}</span>
+        <span className="tabular-nums text-white/70">{dans([`${m.salaire} € / jour`, `€${m.salaire} / day`])}</span>
+      </div>
+      <p className="text-[11px] text-white/60">{dans([`Compétence : ${jours} jour${jours > 1 ? 's' : ''} de métier`, `Skill: ${jours} day${jours > 1 ? 's' : ''} on the job`])}</p>
+      {suivant ? (
+        <>
+          <Jauge v={jours - m.jours} max={suivant.jours - m.jours} couleur="#FFD166" />
+          <p className="text-[11px] text-white/55">{dans([`${suivant.nom[0]} à ${suivant.jours} jours (encore ${suivant.jours - jours}) · ${suivant.salaire} € / jour`, `${suivant.nom[1]} at ${suivant.jours} days (${suivant.jours - jours} to go) · €${suivant.salaire} / day`])}</p>
+        </>
+      ) : <p className="text-[11px] text-white/55">{dans(['Le plus haut poste.', 'The top position.'])}</p>}
     </Carte>
   );
 }
@@ -670,7 +713,7 @@ function Actions({ a, lieu, ev, changer, ids, titre }: { a: Athlete; lieu: strin
         const r = actionPossible(a, x.id);
         // fait aujourd'hui : la ligne se grise et se coche, on peut encore la refaire si elle se repete
         const deja = r === 'fait' || (!r && (a.faitAujourdhui || []).includes(x.id));
-        const duree = x.duree === 'nuit' ? dans(['la nuit', 'overnight']) : x.duree === 'cours' ? (x.id === 'travail' ? dans([`jusqu’à 17 h · +${SALAIRE} €`, `till 5 pm · +€${SALAIRE}`]) : dans(['jusqu’à 16 h 30', 'till 4:30 pm'])) : `${x.duree} min`;
+        const duree = x.duree === 'nuit' ? dans(['la nuit', 'overnight']) : x.duree === 'cours' ? (x.id === 'travail' ? dans([`jusqu’à 17 h · +${salaireDe(a)} €`, `till 5 pm · +€${salaireDe(a)}`]) : dans(['jusqu’à 16 h 30', 'till 4:30 pm'])) : `${x.duree} min`;
         return (
           <motion.div layout key={x.id} className={`flex items-center gap-2 ${deja ? 'opacity-55' : ''} ${x.id === vise && !deja ? 'rounded-xl -mx-1.5 px-1.5 py-1 ring-2 ring-[#F5C542] bg-[#F5C542]/10' : ''}`} transition={RESSORT.rang}>
             <span className="flex-1 min-w-0 flex flex-col">
@@ -896,7 +939,7 @@ const VILLE = typeof location !== 'undefined' && new URLSearchParams(location.se
 function TableauDeBord(p: { a: Athlete; onFermer: () => void; onEffacer: (nouvelle?: boolean) => void }) {
   const [enVille, setEnVille] = useState(VILLE);
   // la serie (vie.ts) : le jour reel compte a l'ouverture du tableau, une fois par jour
-  useState(() => { const j = pointerLeJour(p.a); if (suivreNiveau(p.a).length || j) sauver(p.a); return 0; });
+  useState(() => { const j = pointerLeJour(p.a); if (suivreNiveau(p.a).length + suivreFilieres(p.a).length || j) sauver(p.a); return 0; });
   // la carriere est finie (vie.ts) : la ceremonie remplace le tableau
   if (p.a.retraite) return <Ceremonie a={p.a} onFermer={p.onFermer} onNouvelle={() => { ranger(p.a); p.onEffacer(true); }} />;
   return enVille
@@ -1170,7 +1213,7 @@ function Semaine({ a, onFermer, onEffacer, onVille }: { a: Athlete; onFermer: ()
       </div>
 
       {ev && <Dialogue a={a} onRepondu={() => { sauver(a); maj(); }} />}
-      {seance && <SeanceJeu jour={seance} a={a} onFin={() => { setSeance(null); suivreNiveau(a); sauver(a); maj(); }} />}
+      {seance && <SeanceJeu jour={seance} a={a} onFin={() => { setSeance(null); suivreNiveau(a); suivreFilieres(a); sauver(a); maj(); }} />}
     </Voile>
   );
 }
@@ -1450,7 +1493,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
       )}
 
       {ev && <Dialogue a={a} onRepondu={() => { sauver(a); maj(); }} />}
-      {seance && <SeanceJeu jour={seance} a={a} onFin={() => { setSeance(null); suivreNiveau(a); sauver(a); maj(); }} />}
+      {seance && <SeanceJeu jour={seance} a={a} onFin={() => { setSeance(null); suivreNiveau(a); suivreFilieres(a); sauver(a); maj(); }} />}
     </div>,
     document.body,
   );
@@ -1919,6 +1962,7 @@ function DansLeLieu({ lieu, a, ev, leJour, changer, aller, surSeance, onEffacer,
               {a.sponsors.length > 0 && <span>{mot('sponsors', { n: a.sponsors.length })}</span>}
             </p>
           </Carte>
+          {membre && <CarteFiliereClub a={a} />}
         </>
       );
     }
@@ -1959,6 +2003,7 @@ function DansLeLieu({ lieu, a, ev, leJour, changer, aller, surSeance, onEffacer,
           ? dans(['La zone d’activité des Lacs : ton boulot de la semaine, de 9 h à 17 h. Il paie le loyer ; il te laisse les soirs pour t’entraîner.', 'The Les Lacs business park: your weekday job, 9 am to 5 pm. It pays the rent and leaves your evenings for training.'])
           : dans(['Des entrepôts, des bureaux. Pas encore pour toi.', 'Warehouses, offices. Not for you yet.'])}</p>
         <Actions a={a} lieu="travail" ev={ev} changer={changer} />
+        {etape(a) === 'adulte' && <CarteMetier a={a} />}
       </>
     );
 
