@@ -6,6 +6,7 @@
 // ecran de consentement.
 
 import { getDeviceId, getSavedName, NOM_CHANGE } from './leaderboard';
+import { doublerIdentifiant } from './identifiants-natifs';
 import { nettoyerInsta } from './insta';
 import { adressePublique } from './canal';
 import { pseudoValide, signalerPseudoAChanger, PSEUDO_INTERDIT } from './pseudo';
@@ -21,6 +22,7 @@ function keepCode(code: string, name: string) {
   // rien de neuf, le profil n'est pas a reprendre.
   if (savedCode() === code) return;
   try { localStorage.setItem(CODE_KEY, code); } catch { /* sans memoire */ }
+  doublerIdentifiant(CODE_KEY, code);
   // Reserve, relie, transfere ou rendu : l'appareil a desormais droit au
   // profil garde sous ce nom (game/profil.ts le reprend).
   try { window.dispatchEvent(new CustomEvent(APPAREIL_RELIE, { detail: { name } })); } catch { /* hors navigateur */ }

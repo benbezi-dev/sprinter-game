@@ -6,6 +6,7 @@ import { ErrorBoundary, rechargerUneFois } from '@/components/error-boundary';
 import { brancherAcces, brancherSignet } from '@/game/canal';
 import { prendreCleOfficielleDepuisUrl } from '@/game/tchat-officiel';
 import { brancherHauteurFigee } from '@/lib/hauteur-figee';
+import { restaurerIdentifiants } from '@/game/identifiants-natifs';
 
 import './index.css';
 
@@ -46,7 +47,10 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   });
 }
 
-createRoot(document.getElementById('root')!, {
+// Dans l'appli : les identifiants reviennent du stockage natif avant le premier
+// rendu (identifiants-natifs.ts). Sur le site, la promesse est deja resolue.
+// Plafond d'1,5 s : un pont natif muet ne doit jamais laisser l'ecran noir.
+void Promise.race([restaurerIdentifiants(), new Promise(r => setTimeout(r, 1500))]).finally(() => createRoot(document.getElementById('root')!, {
   // Keeps caught errors off reportError(), which would raise the dev overlay.
   onCaughtError: (error, errorInfo) => {
     console.error(error, errorInfo.componentStack);
@@ -62,4 +66,4 @@ createRoot(document.getElementById('root')!, {
       <App />
     </MotionConfig>
   </ErrorBoundary>,
-);
+));

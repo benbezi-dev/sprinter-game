@@ -3,6 +3,8 @@
 // (aucune donnee personnelle collectee), garde dans localStorage aux
 // cotes des scores locaux deja existants.
 
+import { doublerIdentifiant } from './identifiants-natifs';
+
 const API_BASE = 'https://sprinter-leaderboard.benbezi-sprinter.workers.dev';
 const DEVICE_ID_KEY = 'sprinter_device_id';
 const PLAYER_NAME_KEY = 'sprinter_player_name';
@@ -84,6 +86,7 @@ export function getDeviceId(): string {
     if (!id) {
       id = randomId();
       localStorage.setItem(DEVICE_ID_KEY, id);
+      doublerIdentifiant(DEVICE_ID_KEY, id);
     }
     return id;
   } catch {
@@ -113,6 +116,7 @@ export const NOM_CHANGE = 'sprinter:nom-change';
 export function saveName(name: string) {
   try {
     localStorage.setItem(PLAYER_NAME_KEY, name);
+    doublerIdentifiant(PLAYER_NAME_KEY, name);
   } catch {
     // localStorage indisponible : le nom sera juste redemande la prochaine fois
   }

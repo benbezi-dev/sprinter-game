@@ -25,6 +25,7 @@
 
 import { getDeviceId, getSavedName } from './leaderboard';
 import { savedCode, APPAREIL_RELIE } from './identity';
+import { nomRestaure } from './identifiants-natifs';
 import { CLES_PROFIL, fusionnerProfils } from './profil-fusion.js';
 import { SprinterApp } from './engine';
 import { relireVestiaire } from './vestiaire';
@@ -166,6 +167,9 @@ export function brancherProfil() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') void envoyerProfil(true);
   });
+  // Identifiants revenus du stockage natif apres une purge : reprendre la
+  // progression du serveur AVANT d'envoyer, sinon on deposerait un profil vide.
+  if (nomRestaure) { setTimeout(() => { void reprendreProfil(nomRestaure); }, 0); return; }
   // Les joueurs deja relies avant cette version deposent leur premier profil.
   setTimeout(() => { void envoyerProfil(); }, 4000);
 }
