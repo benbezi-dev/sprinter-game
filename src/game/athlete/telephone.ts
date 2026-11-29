@@ -112,7 +112,9 @@ const fixe = (i: number) => ((Math.sin(i * 12.9898 + 78.233) * 43758.5453) % 1 +
 /** `q` : 0 le plus rapide, 1 le plus lent ; `r` : un tirage fixe. */
 const statutDuRival = (q: number, r: number) =>
   q < 0.2 ? (r < 0.5 ? 1 : r < 0.75 ? 2 : r < 0.9 ? 3 : 4) : q < 0.5 ? (r < 0.2 ? 1 : r < 0.5 ? 2 : r < 0.8 ? 3 : 4) : (r < 0.1 ? 2 : r < 0.5 ? 3 : 4);
-export type Ligne = { nom: string; temps: number | null; moi?: boolean; rang: number; statut?: number };
+export type Ligne = { nom: string; temps: number | null; moi?: boolean; rang: number; statut?: number; joueur?: boolean };
+/** Un vrai joueur de la carriere (worker/src/athletes.js, joueurs.ts) : son meilleur chrono des douze derniers mois, et ou il court. */
+export type Reel = { nom: string; temps: number; departement: string; region: string };
 
 /**
  * TROIS ECHELLES (docs/carriere-athlete.md, tranche 5, point 6) : le departement declare, sa region, la France.
@@ -133,7 +135,12 @@ export function nomDeLEchelle(a: Athlete, z: Echelle): Texte {
   return ['France', 'France'];
 }
 
-export function classement(a: Athlete, e: Epreuve, z: Echelle = 'dep'): { lignes: Ligne[]; moi: Ligne; categorie: Texte; total: number } {
+/**
+ * `reels` : les vrais joueurs de cette echelle (sans soi). Chacun prend la place d'un athlete invente de son
+ * etage — un joueur de l'Eure remplace un invente de l'Eure — : les inventes ne font que combler, et
+ * disparaissent a mesure que la carriere se peuple.
+ */
+export function classement(a: Athlete, e: Epreuve, z: Echelle = 'dep', reels: Reel[] = []): { lignes: Ligne[]; moi: Ligne; categorie: Texte; total: number } {
   const cat = categorie(a.age ?? 14), f = (a.apparence?.corps || 'f') === 'f';
   const ecart = 2.8 * FACTEUR[e];
   const graine0 = cat[0].length * 101 + EPREUVES.indexOf(e) * 7 + (f ? 3 : 0);
@@ -151,7 +158,9 @@ export function classement(a: Athlete, e: Epreuve, z: Echelle = 'dep'): { lignes
     // les athletes du departement dependent du departement, ceux de l'etage regional de la region
     const graine = graine0 + k * 1000 + hacher(k === 1 ? regionDe(d) ?? d : d);
     const base = MEILLEUR_100[cat[0]] * FACTEUR[e] * (f ? 1.1 : 1) * (1 - ETAGES[x].mieux);
-    return Array.from({ length: ETAGES[x].n }, (_, i): Ligne => ({
+    const reg = regionDe(d);
+    const ici = reels.filter(r => (x === 'dep' ? r.departement === d : x === 'region' ? r.region === reg && r.departement !== d : r.region !== reg)).length;
+    return Array.from({ length: Math.max(0, ETAGES[x].n - ici) }, (_, i): Ligne => ({
       nom: `${(f ? PRENOMS_F : PRENOMS)[Math.floor(fixe(graine + i) * 20)]} ${NOMS[Math.floor(fixe(graine + i + 50) * NOMS.length)]}.`,
       temps: Math.round((base + ecart * Math.pow(fixe(graine + i * 3 + 1), 0.8)) * forme(graine, i) * 100) / 100,
       rang: 0,
@@ -160,15 +169,16 @@ export function classement(a: Athlete, e: Epreuve, z: Echelle = 'dep'): { lignes
   });
   const record = a.records?.[e] ?? null;
   const moi: Ligne = { nom: a.nom, temps: record, moi: true, rang: 0, statut: adultes ? statutDe(a) : undefined };
-  const tous = [...autres, moi].sort((x, y) => (x.temps ?? 999) - (y.temps ?? 999));
+  const joueurs: Ligne[] = reels.map(r => ({ nom: r.nom, temps: r.temps, rang: 0, joueur: true }));
+  const tous = [...autres, ...joueurs, moi].sort((x, y) => (x.temps ?? 999) - (y.temps ?? 999));
   tous.forEach((l, i) => { l.rang = i + 1; });
   return { lignes: tous, moi, categorie: cat, total: tous.length };
 }
 
 /** « TON RANG », toujours visible en ville : l'epreuve ou l'on est le mieux classe au departement (la specialite d'abord), ou null. */
-export function tonRang(a: Athlete): { e: Epreuve; rang: number; total: number } | null {
+export function tonRang(a: Athlete, reelsDe: (e: Epreuve) => Reel[] | null = () => null): { e: Epreuve; rang: number; total: number } | null {
   const l = (a.specialite ? [a.specialite] : EPREUVES).filter(e => a.records?.[e] != null);
-  const r = l.map(e => { const c = classement(a, e); return { e, rang: c.moi.rang, total: c.total }; });
+  const r = l.map(e => { const c = classement(a, e, 'dep', reelsDe(e) || []); return { e, rang: c.moi.rang, total: c.total }; });
   return r.sort((x, y) => x.rang - y.rang)[0] ?? null;
 }
 

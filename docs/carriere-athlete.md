@@ -230,8 +230,13 @@ Fait :
 6. ✓ **Classements** : trois échelles emboîtées (le département déclaré,
    sa région, la France : 40, 150, 600 athlètes inventés), podium par
    épreuve, « ton rang » toujours visible en ville (un toucher ouvre le
-   classement). Reste : y mêler les vrais joueurs des départementaux en
-   direct.
+   classement). Les VRAIS JOUEURS y entrent (29/11, l'auteur : « le rang doit
+   être basé sur tous les joueurs du mode carrière ») : un record homologué
+   au 100, 200 ou 400 part au serveur avec la trace de la course
+   (worker/src/athletes.js : pseudo réservé, appareil relié, trace jugée
+   comme un record du jeu, meilleur chrono des douze derniers mois). Chaque
+   vrai joueur remplace un athlète inventé de son étage ; les inventés ne
+   font que combler. Ces chronos ne vont jamais au classement du jeu.
 7. **Téléphone** : « Actus » (résultats, records, rumeurs de sélection),
    « Événements » (meetings, stages), aide « 3 choses à faire d'abord ».
    Pas 50 applis.

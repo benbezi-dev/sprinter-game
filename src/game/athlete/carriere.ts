@@ -28,6 +28,7 @@ import { laSemainePasse } from './gens';
 import { messagesDuReveil, messagesDeCourse, envoyer } from './telephone';
 import { certificatRequis } from './sante';
 import { suivreAspiration, vieillir, suivreNiveau, nouvelleSemaineXp, suivreFilieres } from './vie';
+import { envoyerRecord } from './joueurs';
 
 const CLE = 'sprinter_athlete_v1';
 
@@ -249,6 +250,21 @@ let dernier: Resultat | null = null;
  * le dimanche).
  */
 export function conclureLaCourse(a: Athlete): Resultat | null {
+  // LE CLASSEMENT DES VRAIS JOUEURS (joueurs.ts) : un record homologue tout neuf part au serveur, avec la
+  // trace de la course qui l'a fait. Lus AVANT de conclure : conclure efface la course en cours.
+  const G = SprinterApp.G;
+  const neuve = !(dernier && G && concluPour === G.runners);
+  const ep = enCourse?.epreuve, avant = ep ? a.records?.[ep] : undefined;
+  const trace: number[] | null = G ? (G.shotTraces?.[G.shotTraces.length - 1] || G.recTrace || null) : null;
+  const r = conclure(a);
+  const apres = ep ? a.records?.[ep] : undefined;
+  if (r && neuve && (ep === '100' || ep === '200' || ep === '400') && apres !== undefined && apres !== avant) {
+    void envoyerRecord(a, ep, apres, trace ? [...trace] : null);
+  }
+  return r;
+}
+
+function conclure(a: Athlete): Resultat | null {
   const G = SprinterApp.G;
   if (dernier && G && concluPour === G.runners) return dernier;
   if (!enCourse || !G) return null;

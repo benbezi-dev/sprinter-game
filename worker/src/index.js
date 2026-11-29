@@ -113,6 +113,7 @@ import {
 import { noterVoix, tableauEpreuves, fantomeAAffronter, noterCourseEpreuves } from './duel-epreuves.js';
 import { etapeConnue, noterEtape, etapeHalloweenPlausible, noterAppareil, lireTunnel, lireHalloween } from './tunnel.js';
 import { PROFIL_MAX_OCTETS, donneesValides, appareilRelie, lireProfil, ecrireProfil } from './profil.js';
+import { refusDuRecord, noterRecordAthlete, classementAthletes, EPREUVES_ATHLETE, CATEGORIES_ATHLETE, REGIONS_ATHLETE } from './athletes.js';
 import {
   ensureComptage, compterCourse, sourceDeLaVisite, compterArrivee,
   lireComptage, lireSessions, lireArrivees,
@@ -328,6 +329,7 @@ const ROUTES_JEU = new Set([
   '/challenge/camera', '/objectif/tentative', '/duel-epreuves/course',
   '/live/nouveau', '/etape', '/reprise', '/pieces/etape', '/pieces/doubler',
   '/pieces/continue', '/direct/inviter', '/duel/reponse', '/duel/mot',
+  '/athlete/record',
 ]);
 const PREFIXES_JEU = ['/marques/', '/noel', '/relay/', '/champ/'];
 const PREFIXES_SALLES = ['/live/', '/relay/', '/champ/salle/'];
@@ -336,7 +338,7 @@ const PREFIXES_SALLES = ['/live/', '/relay/', '/champ/salle/'];
 const ROUTES_MASQUEES = new Set([
   '/leaderboard', '/duels', '/presence', '/record', '/rank',
   '/objectif/classement', '/duel-epreuves', '/marques', '/noel',
-  '/noel-equipes', '/ghost',
+  '/noel-equipes', '/ghost', '/athlete/classement',
 ]);
 
 function estRouteDeJeu(request, url) {
@@ -2032,6 +2034,40 @@ async function servir(request, env, ctx, porteur) {
     if (url.pathname === '/objectif/classement' && request.method === 'GET') {
       const n = Math.min(Number(url.searchParams.get('n')) || 100, 500);
       return json({ classement: await classementObjectifs(env.DB, n) });
+    }
+
+    /* -----------------------------------------------------------------
+       LA CARRIERE D'ATHLETE : les records des vrais joueurs (athletes.js)
+       Un nom reserve, un appareil relie, une trace qui tient — sinon rien.
+    ----------------------------------------------------------------- */
+
+    if (url.pathname === '/athlete/record' && request.method === 'POST') {
+      let b;
+      try { b = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
+      if (!b || !isValidDeviceId(b.device_id)) return json({ error: 'device_id invalide' }, 400);
+      const nom = cleanName(b.name), key = nom.trim().toLowerCase();
+      if (!(await appareilRelie(env.DB, key, b.device_id))) return json({ ok: false, non_relie: true }, 403);
+      const refus = refusDuRecord(b);
+      if (refus) {
+        ctx.waitUntil(noterRefus(env.DB, { route: '/athlete/record', nameKey: key, deviceId: b.device_id }));
+        return json({ error: refus }, 400);
+      }
+      return json(await noterRecordAthlete(env.DB, {
+        nameKey: key, nom, deviceId: b.device_id, epreuve: b.epreuve, categorie: b.categorie, sexe: b.sexe,
+        departement: b.departement, region: b.region, chronoMs: Number(b.chrono_ms),
+      }));
+    }
+
+    if (url.pathname === '/athlete/classement' && request.method === 'GET') {
+      const q = url.searchParams, echelle = q.get('echelle') || 'dep';
+      const epreuve = q.get('epreuve'), categorie = q.get('categorie'), sexe = q.get('sexe');
+      if (!EPREUVES_ATHLETE.includes(epreuve) || !CATEGORIES_ATHLETE.includes(categorie) || (sexe !== 'f' && sexe !== 'm')
+          || !['dep', 'region', 'france'].includes(echelle)
+          || (echelle === 'region' && !REGIONS_ATHLETE.includes(q.get('region')))
+          || (echelle === 'dep' && !/^[0-9AB]{2,3}$/.test(q.get('code') || ''))) {
+        return json({ error: 'parametres invalides' }, 400);
+      }
+      return json({ lignes: await classementAthletes(env.DB, { epreuve, categorie, sexe, echelle, code: q.get('code'), region: q.get('region') }) });
     }
 
     /* -----------------------------------------------------------------

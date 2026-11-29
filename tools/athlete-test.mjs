@@ -877,5 +877,31 @@ titre('les classements');
   ok('le specialiste : son epreuve d\'abord', R.tonRang(a).e === '200');
 }
 
+titre('les vrais joueurs dans le classement');
+{
+  const a = R.nouvelAthlete('K', 'modeste', 'polyvalent', null);
+  a.departement = '27'; a.records = { '100': 12.6 };
+  const reels = [
+    { nom: 'Vraie1', temps: 12.2, departement: '27', region: 'NOR' },
+    { nom: 'Vraie2', temps: 13.5, departement: '27', region: 'NOR' },
+    { nom: 'Rouen', temps: 12.0, departement: '76', region: 'NOR' },
+    { nom: 'Marseille', temps: 11.9, departement: '13', region: 'PAC' },
+  ];
+  const dep = R.classement(a, '100', 'dep', reels.filter(r => r.departement === '27'));
+  ok('deux joueurs de l\'Eure remplacent deux inventes : toujours 40', dep.total === 40 && dep.lignes.filter(l => l.joueur).length === 2);
+  ok('un joueur est marque, a son chrono', dep.lignes.find(l => l.nom === 'Vraie1')?.joueur === true && dep.lignes.find(l => l.nom === 'Vraie1').temps === 12.2);
+  const reg = R.classement(a, '100', 'region', reels.filter(r => r.region === 'NOR'));
+  ok('la region : 150, avec ses trois joueurs', reg.total === 150 && reg.lignes.filter(l => l.joueur).length === 3);
+  const fr = R.classement(a, '100', 'france', reels);
+  ok('la France : 600, avec les quatre', fr.total === 600 && fr.lignes.filter(l => l.joueur).length === 4);
+  ok('les inventes gardes au departement le restent a la region', dep.lignes.filter(l => !l.joueur && !l.moi).every(l => reg.lignes.some(m => m.nom === l.nom && m.temps === l.temps)));
+  const beaucoup = Array.from({ length: 50 }, (_, i) => ({ nom: `J${i}`, temps: 12 + i / 10, departement: '27', region: 'NOR' }));
+  const plein = R.classement(a, '100', 'dep', beaucoup);
+  ok('plus de joueurs que de places : plus aucun invente', plein.total === 51 && plein.lignes.every(l => l.joueur || l.moi));
+  const rapide = [{ nom: 'Rapide', temps: 10.5, departement: '27', region: 'NOR' }];
+  const avec = R.tonRang(a, () => rapide), c = R.classement(a, '100', 'dep', rapide);
+  ok('ton rang en ville compte les vrais joueurs', avec.rang === c.moi.rang && c.lignes[0].nom === 'Rapide' && avec.total === 40, `${avec.rang} / ${c.moi.rang}`);
+}
+
 console.log(e ? `\n${e} echec(s)\n` : '\nTout passe.\n');
 process.exit(e ? 1 : 0);

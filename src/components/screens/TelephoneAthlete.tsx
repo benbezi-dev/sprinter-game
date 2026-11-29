@@ -11,6 +11,7 @@ import {
 import { type Personne, GENS, PERSONNES, ouEst, lienDe, etiquette, interagir, roleDe } from '@/game/athlete/gens';
 import { type Mode, type Auteur, type Echelle, ECHELLES, toutLire, nonLus, classement, nomDeLEchelle, trajet, agenda } from '@/game/athlete/telephone';
 import { mot, dans } from '@/game/athlete/mots';
+import { chargerJoueurs, joueursEnCache } from '@/game/athlete/joueurs';
 import { nomDuClub } from '@/game/athlete/partenaires';
 import { type Ville, type Lieu, type Donnees, LIEUX, chargerVille } from '@/game/athlete/ville';
 
@@ -230,7 +231,13 @@ function CarriereApp({ a }: { a: Athlete }) {
 function ClassementApp({ a }: { a: Athlete }) {
   const [ep, setEp] = useState<Epreuve>(a.specialite || '100');
   const [z, setZ] = useState<Echelle>('dep');
-  const c = classement(a, ep, z);
+  // les vrais joueurs de la carriere (joueurs.ts) : lus aux trois echelles, meles aux inventes des leur arrivee
+  const [, relu] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => { let vivant = true; for (const x of ECHELLES) chargerJoueurs(a, ep, x).then(() => { if (vivant) relu(); }); return () => { vivant = false; }; }, [a, ep]);
+  const reels = (x: Echelle) => joueursEnCache(a, ep, x) || [];
+  const c = classement(a, ep, z, reels(z));
+  const joueurs = c.lignes.filter(l => l.joueur);
+  const rangJoueur = c.moi.temps === null ? null : joueurs.filter(l => (l.temps ?? 999) < c.moi.temps!).length + 1;
   const top = c.lignes.slice(3, 10);
   const MEDAILLES = ['#F5C542', '#C9D1D9', '#D08A4E'];
   return (
@@ -250,13 +257,17 @@ function ClassementApp({ a }: { a: Athlete }) {
         ? <div className="rounded-xl bg-white/5 p-3 text-[13px] text-white/70">{dans(['Cours une compétition sur cette épreuve pour entrer au classement.', 'Race this event in a meet to get on the list.'])}</div>
         : <div className="rounded-xl p-3 flex flex-col gap-0.5" style={{ background: `${VERT}22`, color: VERT }}>
             <span className="font-black text-lg">{dans(['Ton rang', 'Your rank'])} : #{c.moi.rang} / {c.total} · {c.moi.temps!.toFixed(2)}</span>
-            <span className="text-[11px] font-bold text-white/60">{ECHELLES.map(x => `${dans(nomDeLEchelle(a, x))} #${classement(a, ep, x).moi.rang}`).join(' · ')}</span>
+            <span className="text-[11px] font-bold text-white/60">{ECHELLES.map(x => `${dans(nomDeLEchelle(a, x))} #${classement(a, ep, x, reels(x)).moi.rang}`).join(' · ')}</span>
+            {rangJoueur !== null && <span className="text-[11px] font-bold text-sky-300">{dans([`Parmi les vrais joueurs : ${rangJoueur}${rangJoueur === 1 ? 'er' : 'e'} sur ${joueurs.length + 1}`, `Among real players: #${rangJoueur} of ${joueurs.length + 1}`])}</span>}
           </div>}
+      <div className="text-[10px] text-white/45">{joueursEnCache(a, ep, z) === null
+        ? dans(['Les vrais joueurs n’ont pas pu être lus : classement des athlètes du jeu seulement.', 'Real players couldn’t be loaded: game athletes only.'])
+        : dans([`${joueurs.length} vrai${joueurs.length > 1 ? 's' : ''} joueur${joueurs.length > 1 ? 's' : ''} ici, complété${joueurs.length > 1 ? 's' : ''} par des athlètes du jeu. Ton record y entre avec un pseudo réservé.`, `${joueurs.length} real player${joueurs.length > 1 ? 's' : ''} here, filled in with game athletes. Your record counts with a reserved name.`])}</div>
       {/* le podium de l'epreuve, a cette echelle */}
       <div className="grid grid-cols-3 items-end gap-1.5">
         {[1, 0, 2].map(i => { const l = c.lignes[i]; return (
           <div key={i} className="flex flex-col items-center gap-1 min-w-0">
-            <span className={`w-full truncate text-center text-[11px] ${l.moi ? 'font-black' : 'text-white/80'}`} style={l.moi ? { color: VERT } : undefined}>{l.nom}</span>
+            <span className={`w-full truncate text-center text-[11px] ${l.moi ? 'font-black' : l.joueur ? 'font-bold text-sky-300' : 'text-white/80'}`} style={l.moi ? { color: VERT } : undefined}>{l.nom}</span>
             <span className="text-[10px] tabular-nums text-white/60">{l.temps?.toFixed(2) ?? '—'}</span>
             <span className="w-full rounded-t-lg flex items-start justify-center pt-1 font-black text-black" style={{ height: [56, 40, 30][i], background: MEDAILLES[i] }}>{i + 1}</span>
           </div>
@@ -266,7 +277,8 @@ function ClassementApp({ a }: { a: Athlete }) {
         {[...top, ...(c.moi.rang > 10 && c.moi.temps !== null ? [c.moi] : [])].map(l => (
           <div key={l.rang} className={`flex items-center gap-3 px-3 py-2 text-[13px] border-b border-white/5 ${l.moi ? 'font-black' : ''}`} style={l.moi ? { background: `${VERT}22`, color: VERT } : undefined}>
             <span className="w-7 tabular-nums text-white/50">{l.rang}</span>
-            <span className="flex-1 truncate">{l.nom}</span>
+            <span className={`flex-1 truncate ${l.joueur ? 'text-sky-300 font-bold' : ''}`}>{l.nom}</span>
+            {l.joueur && <span className="shrink-0 rounded bg-sky-400/20 px-1 text-[9px] font-black tracking-wider text-sky-300">{dans(['JOUEUR', 'PLAYER'])}</span>}
             {l.statut && <span className="shrink-0 text-[11px] font-bold text-white/55" title={dans(['Catégorie d’athlète', 'Athlete category'])}>{dans(['Cat.', 'Cat.'])} {l.statut}</span>}
             <span className="tabular-nums">{l.temps?.toFixed(2) ?? '—'}</span>
           </div>

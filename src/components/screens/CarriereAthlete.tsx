@@ -44,6 +44,7 @@ import { Interieur, AMENAGEMENT, actionsDuMeuble, type Meuble } from '@/game/ath
 import { phraseDuJour, athletesPresents, COINS } from '@/game/athlete/lieux';
 import { Telephone, type App } from './TelephoneAthlete';
 import { type Mode, voyager, trajet, nonLus, messagesDuReveil, messagesDeBienvenue, tonRang, nomDeLEchelle } from '@/game/athlete/telephone';
+import { chargerJoueurs, joueursEnCache } from '@/game/athlete/joueurs';
 import { SeanceJeu } from './SeancesAthlete';
 import { nomDuClub, logoDuClub, CLUB_PARTENAIRE } from '@/game/athlete/partenaires';
 import { DEPARTEMENTS, REGIONS, DEPARTEMENT_DEFAUT, regionDe } from '@/game/athlete/departements';
@@ -1407,7 +1408,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
             </button>
             {/* TON RANG (telephone.ts, tonRang), toujours la : un toucher ouvre le classement */}
             <button onClick={() => { setLieu(null); setTel('classement'); }} className="mt-1 w-full flex items-center justify-between gap-2 text-[10px] font-bold text-left">
-              {(() => { const r = tonRang(a); return r
+              {(() => { const r = tonRang(a, e => { chargerJoueurs(a, e, 'dep'); return joueursEnCache(a, e, 'dep'); }); return r
                 ? <><span className="truncate text-white/80"><ListOrdered size={10} className="inline -mt-0.5" /> {dans(['Ton rang', 'Your rank'])} · {r.e} m · {dans(nomDeLEchelle(a, 'dep'))}</span><span className="shrink-0 tabular-nums" style={{ color: r.rang <= 3 ? '#F5C542' : VERT }}>#{r.rang} / {r.total}</span></>
                 : <span className="truncate text-white/55"><ListOrdered size={10} className="inline -mt-0.5" /> {dans(['Pas encore classé·e : cours une compétition', 'Not ranked yet: race a meet'])}</span>; })()}
             </button>
