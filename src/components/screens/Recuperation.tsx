@@ -1,10 +1,25 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { Loader2, LifeBuoy, Instagram, Copy, Check, RotateCcw } from 'lucide-react';
 import { SprinterApp } from '@/game/engine';
 import { saveName } from '@/game/leaderboard';
 import {
-  demanderRecuperation, etatRecuperation, lienMessageJeu, type Recuperation as Etat,
+  demanderRecuperation, etatRecuperation, lienMessageJeu, recuperationEnAttente,
+  type Recuperation as Etat,
 } from '@/game/identity';
+import { MONTEE } from '@/lib/mouvement';
+import { SceauValide, BoutonValide } from './SceauValide';
+
+/* Cet ecran est-il ouvert ? RecuperationRendue s'efface alors : la reponse
+   s'affiche deja ici, sur le bouton VERIFIER, et deux annonces de la meme
+   nouvelle se marcheraient dessus. */
+let ouverts = 0;
+export const recuperationAffichee = () => ouverts > 0;
+
+/* Le temps de voir le sceau avant que le panneau se referme sur le nom rendu. */
+const VOIR_SCEAU_MS = 2800;
+/* Pendant l'attente, on repose la question sans qu'on ait a toucher VERIFIER. */
+const SONDAGE_MS = 15000;
 
 /**
  * Retrouver son nom quand il ne reste rien.
@@ -29,20 +44,72 @@ export function Recuperation({ nom, surRetour }: { nom: string; surRetour: (code
   const [occupe, setOccupe] = useState(false);
   const [copie, setCopie] = useState(false);
 
+  // La reponse acceptee : on la montre d'abord (le sceau, le bouton qui passe
+  // au vert), on rend la main ensuite. Avant, surRetour partait aussitot et le
+  // panneau se refermait — le joueur ne voyait jamais que c'etait valide.
+  const retour = useRef(surRetour);
+  retour.current = surRetour;
+  const rendu = useRef<{ code: string; name: string } | null>(null);
+  const minuterie = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const finir = () => {
+    clearTimeout(minuterie.current);
+    const r = rendu.current;
+    rendu.current = null;
+    if (r) retour.current(r.code, r.name);
+  };
+  const recevoir = (r: Etat) => {
+    if (r.etat === 'rendu') {
+      if (rendu.current) return;
+      saveName(r.name);
+      rendu.current = { code: r.code, name: r.name };
+      minuterie.current = setTimeout(finir, VOIR_SCEAU_MS);
+    }
+    setEtat(r);
+  };
+
+  useEffect(() => {
+    ouverts++;
+    return () => { ouverts--; clearTimeout(minuterie.current); };
+  }, []);
+
   const envoyer = async () => {
     if (!nom.trim()) return;
     setOccupe(true);
     const r = await demanderRecuperation(nom.trim(), indice);
-    setOccupe(false); setEtat(r);
-    if (r.etat === 'rendu') { saveName(r.name); surRetour(r.code, r.name); }
+    setOccupe(false); recevoir(r);
   };
 
   const verifier = async () => {
     setOccupe(true);
     const r = await etatRecuperation(nom.trim());
-    setOccupe(false); setEtat(r);
-    if (r.etat === 'rendu') { saveName(r.name); surRetour(r.code, r.name); }
+    setOccupe(false);
+    // un trou de reseau sur VERIFIER ne doit pas effacer la demande affichee
+    if (r.etat !== 'reseau' || !etat) recevoir(r);
   };
+
+  // Une demande deja deposee pour ce nom (le jeu a ete ferme entre-temps) :
+  // on reprend ou on en etait au lieu de reproposer le formulaire.
+  useEffect(() => {
+    const n = nom.trim();
+    if (!n || recuperationEnAttente().toLowerCase() !== n.toLowerCase()) return;
+    let vivant = true;
+    etatRecuperation(n).then(r => { if (vivant && r.etat !== 'reseau' && r.etat !== 'aucune') recevoir(r); });
+    return () => { vivant = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // En attente : on repose la question tout seul. Quand la demande est
+  // acceptee, le bouton VERIFIER s'allume sans qu'on ait a le toucher.
+  const enAttente = etat?.etat === 'attente';
+  useEffect(() => {
+    if (!enAttente) return;
+    const n = nom.trim();
+    const id = setInterval(() => {
+      etatRecuperation(n).then(r => { if (r.etat !== 'reseau' && r.etat !== 'attente') recevoir(r); });
+    }, SONDAGE_MS);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enAttente, nom]);
 
   const copierPhrase = async (phrase: string) => {
     try {
@@ -160,9 +227,20 @@ export function Recuperation({ nom, surRetour }: { nom: string; surRetour: (code
         </>
       )}
 
-      {etat?.etat === 'rendu' && (
-        <span className="text-xs font-bold text-primary text-center">{N.t('rec_done')}</span>
-      )}
+      {/* Acceptee : le sceau tombe, VERIFIER devient VALIDE et s'allume. */}
+      <AnimatePresence>
+        {etat?.etat === 'rendu' && (
+          <motion.div {...MONTEE} role="status" aria-live="polite"
+                      className="flex flex-col items-center gap-2.5 py-1">
+            <SceauValide />
+            <span className="text-xs font-bold text-emerald-300 text-center">{N.t('rec_done')}</span>
+            <span className="text-[9px] md:text-[10px] text-muted-foreground text-center leading-snug">
+              {N.t('rec_validated_by')}
+            </span>
+            <BoutonValide libelle={N.t('rec_validated')} onClick={finir} />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
