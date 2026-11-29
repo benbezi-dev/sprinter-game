@@ -1286,7 +1286,9 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
       if (quoi.includes('epuise')) {
         noterEpuise(a);
         ville.current?.filerA('maison');
-        agir(a, 'dormir');
+        // la nuit, on dort jusqu'au matin ; le jour, dormir est refuse (20 h – 6 h 30) : une sieste remet
+        // sur pied. Sans elle, l'energie restait a 0 et la ville ramenait a la maison chaque seconde (29/11).
+        agir(a, actionPossible(a, 'dormir') === null ? 'dormir' : 'sieste');
       }
       if (++n % 10 === 0) sauver(a);
       maj();

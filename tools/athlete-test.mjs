@@ -916,5 +916,16 @@ titre('la cause de l\'humeur');
   ok('calme : rien a expliquer', R.humeurDe(a) === 'calme' && R.causeHumeur(a) === null);
 }
 
+titre('epuise en plein jour');
+{
+  // la ville (CarriereAthlete, VieEnVille) : a 0 d'energie, dormir la nuit, une sieste le jour
+  const a = R.nouvelAthlete('E', 'modeste', 'polyvalent', null);
+  a.jour = 6; a.heure = 18 * 60; a.besoins = { energie: 0, faim: 0, hygiene: 0, social: 40, plaisir: 34 };
+  ok('a 18 h, dormir est refuse', R.actionPossible(a, 'dormir') === 'heure');
+  ok('la sieste, elle, est possible et sort de l\'epuisement', R.actionPossible(a, 'sieste') === null && (R.faireUneAction(a, 'sieste'), a.besoins.energie > 0) && a.heure === 19 * 60);
+  a.heure = 22 * 60; a.besoins.energie = 0;
+  ok('a 22 h, on dort', R.actionPossible(a, 'dormir') === null);
+}
+
 console.log(e ? `\n${e} echec(s)\n` : '\nTout passe.\n');
 process.exit(e ? 1 : 0);
