@@ -480,8 +480,9 @@ export async function forcerChangement(db, env, { nom, deviceId, nouveau, pays }
         .bind(cleDe(voulu), voulu, moi, String(deviceId)));
     }
     if (await existe(db, 'scores')) {
-      ops.push(db.prepare(`UPDATE scores SET name = ? WHERE lower(trim(name)) = ? AND device_id = ?`)
-        .bind(voulu, moi, String(deviceId)));
+      // Les lignes du meme appareil sous une cle a nom (records.js, ligneDuNom) aussi.
+      ops.push(db.prepare(`UPDATE scores SET name = ? WHERE lower(trim(name)) = ? AND (device_id = ? OR device_id LIKE ? || '~%')`)
+        .bind(voulu, moi, String(deviceId), String(deviceId)));
     }
     await db.batch(ops);
     return { ok: true, name: voulu, code };

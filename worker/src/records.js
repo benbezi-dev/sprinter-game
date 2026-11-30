@@ -111,6 +111,10 @@ export async function ligneDuNom(db, deviceId, epreuve, nom) {
 
 export const cleDuNom = (deviceId, nameKey) => `${deviceId}~${nameKey}`;
 
+/** L'appareil d'une ligne de `scores`, que sa cle porte un nom ou non. Tout
+ *  ce qui s'adresse a un APPAREIL (un defi, une notification) passe par la. */
+export const appareilDe = (cle) => String(cle || '').split('~')[0];
+
 /**
  * Une course vient d'etre enregistree : elle devient le record si elle le bat.
  *
@@ -153,7 +157,7 @@ export async function noterRecord(db, { deviceId, epreuve, nom, valeur }) {
         WHERE device_id = ? AND race_key = ?`
     ).bind(v, Date.now(), cle, epreuve).run();
   }
-  return { record: true, ancien, valeur: v };
+  return { record: true, ancien, valeur: v, cle };
 }
 
 /**

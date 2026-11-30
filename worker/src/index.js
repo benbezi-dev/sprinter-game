@@ -54,7 +54,7 @@ import {
   fantomesRelais, fantomeRelais, annuaireRelais, lancerDefi, defisDe,
 } from './relais.js';
 import {
-  noterRecord, recordDuJoueur, recalculerRecords, ligneDuNom, SANS_PARCOURS_MS,
+  noterRecord, recordDuJoueur, recalculerRecords, ligneDuNom, appareilDe, SANS_PARCOURS_MS,
 } from './records.js';
 import { noterRefus, refusResume } from './refus.js';
 import {
@@ -660,7 +660,7 @@ async function ciblesDuDefi(db, body, deviceId) {
   };
   for (const sid of [...new Set(ids)].slice(0, MAX_CIBLES_DEFI)) {
     const row = await db.prepare(`SELECT device_id, name FROM scores WHERE rowid = ?`).bind(sid).first();
-    if (row) ajouter(row.device_id, row.name);
+    if (row) ajouter(appareilDe(row.device_id), row.name);
   }
   for (const nom of [...new Set(noms)].slice(0, MAX_CIBLES_DEFI)) {
     let appareils = await appareilsDe(db, [nom]);
@@ -668,7 +668,7 @@ async function ciblesDuDefi(db, body, deviceId) {
       const row = await db.prepare(
         `SELECT device_id FROM scores WHERE name = ? COLLATE NOCASE ORDER BY rowid DESC LIMIT 1`
       ).bind(nom).first();
-      if (row) appareils = [row.device_id];
+      if (row) appareils = [appareilDe(row.device_id)];
     }
     for (const a of appareils) ajouter(a, nom);
   }
@@ -2304,7 +2304,7 @@ async function servir(request, env, ctx, porteur) {
       ctx.waitUntil(regarderClassement(canal, race_key, cleanedName, bestSplit, entries));
       if (nouveauMeilleur) {
         ctx.waitUntil(prevenirRecordsBattus(env, env.DB, {
-          epreuve: race_key, deviceId: device_id, ancien: existing?.best_split_ms, ms: split,
+          epreuve: race_key, deviceId: cleLigne, ancien: existing?.best_split_ms, ms: split,
         }));
       }
 
@@ -4919,7 +4919,7 @@ async function servir(request, env, ctx, porteur) {
         const r = await noterRecord(env.DB, {
           deviceId: device_id, epreuve: race_key, nom, valeur: t,
         });
-        if (r.record) record = { ancien_ms: r.ancien, ms: r.valeur };
+        if (r.record) record = { ancien_ms: r.ancien, ms: r.valeur, cle: r.cle };
       } catch (e) { /* le record se rattrapera au recalcul */ }
 
       // Un record qui entre ici n'entrait pas dans la file des reseaux.
@@ -4935,14 +4935,16 @@ async function servir(request, env, ctx, porteur) {
       // Un nom refuse court sous « Anonyme » et n'a pas de ligne : rien a dire.
       if (record && !nomRefuse) {
         ctx.waitUntil(prevenirRecordsBattus(env, env.DB, {
-          epreuve: race_key, deviceId: device_id, ancien: record.ancien_ms, ms: record.ms,
+          // La ligne ecrite, pas l'appareil : sous un second nom, ce n'est pas la meme.
+          epreuve: race_key, deviceId: record.cle || device_id, ancien: record.ancien_ms, ms: record.ms,
         }));
         ctx.waitUntil((async () => {
           const entries = await getLeaderboard(env.DB, race_key);
           await regarderClassement(canal, race_key, nom, record.ms, entries);
         })().catch(() => { /* signaler n'est jamais bloquant */ }));
       }
-      return json({ ok: true, record, nom_refuse: nomRefuse, voix });
+      // `cle` porte l'identifiant de l'appareil : il ne sort pas d'ici.
+      return json({ ok: true, record: record && { ancien_ms: record.ancien_ms, ms: record.ms }, nom_refuse: nomRefuse, voix });
     }
 
     // Historique : celui du nom quand il est connu — c'est ce qui suit d'un
@@ -5780,7 +5782,7 @@ async function servir(request, env, ctx, porteur) {
         const row = await env.DB.prepare(
           `SELECT device_id, name FROM scores WHERE rowid = ?`
         ).bind(sid).first();
-        if (row && row.device_id !== device_id) { target = row.device_id; targetName = row.name; }
+        if (row && appareilDe(row.device_id) !== device_id) { target = appareilDe(row.device_id); targetName = row.name; }
       }
 
       // La revanche : un defi qui repart chez celui qui vient de nous battre.
@@ -5895,11 +5897,11 @@ async function servir(request, env, ctx, porteur) {
         const row = await env.DB.prepare(
           `SELECT device_id, name FROM scores WHERE rowid = ?`
         ).bind(sid).first();
-        if (row && row.device_id !== device_id) { target = row.device_id; targetName = row.name; }
+        if (row && appareilDe(row.device_id) !== device_id) { target = appareilDe(row.device_id); targetName = row.name; }
       } else if (target) {
         const row = await env.DB.prepare(
-          `SELECT name FROM scores WHERE device_id = ? ORDER BY rowid DESC LIMIT 1`
-        ).bind(target).first();
+          `SELECT name FROM scores WHERE device_id = ? OR device_id LIKE ? || '~%' ORDER BY rowid DESC LIMIT 1`
+        ).bind(target, target).first();
         targetName = row ? row.name : '';
       }
 
