@@ -61,9 +61,9 @@ export const LISTES = {
       'niquer', 'niquez', 'niques', 'nik', 'niker', 'tg', 'ftg', 'merde', 'merdeux',
       'merdeuse', 'trouduc', 'enfoire', 'enfoiree', 'abruti', 'abrutie', 'cretin',
       'cretine', 'gogol', 'triso', 'debile', 'chiasse', 'caca', 'cacas',
-      'tamere', 'tonpere',
+      'tamere', 'tonpere', 'chienne', 'vosmere', 'vosmeres',
       // sexuel
-      'bite', 'teub', 'zob', 'zizi', 'couille', 'couilles', 'chatte', 'cul',
+      'bite', 'teub', 'zob', 'zgeg', 'zboub', 'zizi', 'couille', 'couilles', 'chatte', 'cul',
       'nichon', 'nichons', 'seins', 'nibard', 'nibards', 'branleur', 'branleuse',
       'branlette', 'branler', 'suce', 'sucer', 'suceur', 'suceuse', 'gobeuse', 'gobeur', 'avaleuse', 'foutre', 'porno', 'baise', 'baiser',
       'baiseur', 'baiseuse', 'sodomie', 'sodomiser', 'fellation', 'turlute',
@@ -84,6 +84,9 @@ export const LISTES = {
       'youpin', 'negresse', 'hitler', 'caca', 'string', 'sexe', 'porno', 'nichon',
       'zizi', 'couille', 'tamere', 'tonpere', 'tesmorts', 'grossebite', 'mabite',
       'tabite', 'chaudasse', 'cochonne', 'merdeux', 'merdeuse', 'chiasse',
+      // Passes au filtre jusqu'au 30/11/2026 (« Axel la grosschienne »,
+      // « jvousbzvosmere », « Zboub », « Zgeg ») :
+      'chienne', 'vosmere', 'zgeg', 'zboub',
     ],
   },
   en: {
