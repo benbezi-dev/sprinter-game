@@ -108,36 +108,63 @@ function defi(ctx: AudioContext): AudioBuffer {
 }
 
 /*
- * LA DEFIANCE (30/11, « un son de defiance lorsque tu selectionnes un nom pour un defi ») : on
- * pointe quelqu'un du doigt. Deux temps, toujours en ondes carrees pour rester dans la famille :
- *   - le « HEH ! » : une note grave qui remonte d'un coup (196 -> 392 Hz en 60 ms), le menton
- *     qui se leve ;
- *   - le « SHING » : 30 ms plus tard, une lame qu'on tire — deux partiels aigus inharmoniques
- *     (2,6 et 3,9 kHz) qui sonnent et s'eteignent, sur un souffle bref.
- * 240 ms. Retirer quelqu'un rejoue le meme, plus grave et plus doux (rate 0,8).
+ * LA DEFIANCE (30/11, « un son de defiance lorsque tu selectionnes un nom pour un defi », puis
+ * « plus impetueux, qu'on sente plus la defiance ») : on pointe quelqu'un du doigt, et on le
+ * provoque. Toujours des ondes carrees pour rester dans la famille d'arcade, mais saturees :
+ *   - L'IMPACT : un coup sourd (sinus 120 -> 45 Hz) et un claquement de bruit — le pied qui frappe ;
+ *   - « DAN-DAN ! » : deux accords de puissance carres et un peu desaccordes (mi + si, puis
+ *     la diese + mi diese, un TRITON plus haut — l'intervalle de la menace), le second plus long
+ *     et qui monte encore d'un demi-ton ;
+ *   - LE « SHIIING » : une lame qu'on tire, longue — un souffle filtre qui monte de 2 a 8 kHz et
+ *     deux partiels metalliques (3,2 et 4,7 kHz) qui sonnent ;
+ *   - le tout passe dans une saturation douce (tanh) : ca mord au lieu de tinter.
+ * 420 ms. Retirer quelqu'un rejoue le meme, plus grave et plus doux (rate 0,75).
  */
 function defiance(ctx: AudioContext): AudioBuffer {
-  const sr = ctx.sampleRate, n = Math.floor(0.24 * sr);
+  const sr = ctx.sampleRate, n = Math.floor(0.42 * sr);
   const buf = ctx.createBuffer(1, n, sr), out = buf.getChannelData(0);
-  let ph = 0, p1 = 0, p2 = 0, g = 4242;
+  // phases : coup sourd, accord 1 (2 voix + desaccord), accord 2, partiels de la lame
+  let pk = 0, a1 = 0, a2 = 0, a3 = 0, b1 = 0, b2 = 0, b3 = 0, m1 = 0, m2 = 0;
+  let g = 31337, lpA = 0, lpB = 0;
+  const pas = (f: number) => (2 * Math.PI * f) / sr;
   for (let i = 0; i < n; i++) {
     const t = i / sr;
-    // le « HEH ! »
-    const f = 196 * Math.pow(2, Math.min(1, t / 0.06));
-    ph += (2 * Math.PI * f) / sr;
-    const envBas = Math.min(1, t * 1200) * Math.exp(-t * 16);
-    let v = carre(ph, 0.5) * envBas * 0.28;
-    // le « SHING »
-    const ts = t - 0.03;
-    if (ts > 0) {
-      p1 += (2 * Math.PI * 2637) / sr;
-      p2 += (2 * Math.PI * 3951) / sr;
-      g = (g * 16807) % 2147483647;
-      const souffle = ((g / 2147483647) * 2 - 1) * Math.exp(-ts * 60) * 0.12;
-      const lame = (carre(p1, 0.25) * 0.10 + Math.sin(p2) * 0.08) * Math.min(1, ts * 3000) * Math.exp(-ts * 14);
-      v += lame + souffle;
+    g = (g * 16807) % 2147483647;
+    const bruit = (g / 2147483647) * 2 - 1;
+    let v = 0;
+
+    // L'IMPACT
+    pk += pas(45 + 75 * Math.exp(-t * 30));
+    v += Math.sin(pk) * Math.exp(-t * 22) * 0.55;
+    v += bruit * Math.exp(-t * 90) * 0.35;
+
+    // « DAN » : mi (164,8) + si (246,9), 0 -> 90 ms
+    if (t < 0.09) {
+      a1 += pas(164.8); a2 += pas(246.9); a3 += pas(166.2);
+      const e = Math.min(1, t * 2000) * Math.exp(-t * 18);
+      v += (carre(a1) + carre(a2) * 0.8 + carre(a3, 0.3) * 0.6) * e * 0.16;
     }
-    out[i] = v;
+    // « DAN ! » : la diese (233,1) + mi diese (349,2), un triton plus haut, qui monte d'un demi-ton
+    const t2 = t - 0.11;
+    if (t2 > 0) {
+      const monte = Math.pow(2, Math.min(1, t2 / 0.18) / 12);
+      b1 += pas(233.1 * monte); b2 += pas(349.2 * monte); b3 += pas(235.0 * monte);
+      const e = Math.min(1, t2 * 2000) * Math.exp(-t2 * 7.5);
+      v += (carre(b1) + carre(b2) * 0.8 + carre(b3, 0.3) * 0.6) * e * 0.17;
+    }
+    // LE « SHIIING » : le souffle balaye vers l'aigu (passe-bande grossier), la lame sonne
+    const t3 = t - 0.12;
+    if (t3 > 0) {
+      const coupe = Math.min(0.95, 0.25 + t3 * 2.6);         // le filtre s'ouvre : le souffle monte
+      lpA += coupe * (bruit - lpA);
+      lpB += 0.08 * (lpA - lpB);
+      const souffle = (lpA - lpB) * Math.min(1, t3 * 60) * Math.exp(-t3 * 9) * 0.32;
+      m1 += pas(3200); m2 += pas(4700);
+      const lame = (carre(m1, 0.25) * 0.09 + Math.sin(m2) * 0.10) * Math.min(1, t3 * 400) * Math.exp(-t3 * 8);
+      v += souffle + lame;
+    }
+
+    out[i] = Math.tanh(v * 1.9) * 0.62;
   }
   return buf;
 }
@@ -182,5 +209,5 @@ export function sonDefi() {
 /** La defiance : on vient de choisir quelqu'un a defier ; `oui` a false = on le retire (plus grave). */
 export function sonDefiance(oui = true) {
   const A = preparer();
-  try { A?.sfx(SON_DEFIANCE, { gain: oui ? 0.45 : 0.3, rate: oui ? 1 : 0.8 }); } catch { /* muet */ }
+  try { A?.sfx(SON_DEFIANCE, { gain: oui ? 0.5 : 0.3, rate: oui ? 1 : 0.75 }); } catch { /* muet */ }
 }
