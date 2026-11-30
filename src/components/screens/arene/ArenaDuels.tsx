@@ -243,7 +243,7 @@ export function ArenaDuels({
     if (surInviter) {
       const fait = convies.includes(nom);
       return (
-        <button onClick={e => { e.stopPropagation(); void inviter(nom); }}
+        <button data-son="propre" onClick={e => { e.stopPropagation(); void inviter(nom); }}
                 disabled={!!invitEnCours || fait}
                 title={`${N.t('live_inviter')} — ${nom}`} aria-label={`${N.t('live_inviter')} ${nom}`}
                 className={`shrink-0 ${taille} rounded-md flex items-center justify-center border ${clignote === nom ? 'clignote-arcade' : ''}
@@ -257,7 +257,7 @@ export function ArenaDuels({
       );
     }
     return (
-      <button onClick={e => { e.stopPropagation(); void defier(nom); }}
+      <button data-son="propre" onClick={e => { e.stopPropagation(); void defier(nom); }}
               disabled={!!defiEnCours}
               title={`${N.t('challenge_them')} — ${nom}`} aria-label={`${N.t('challenge_them')} ${nom}`}
               className={`shrink-0 ${taille} rounded-md flex items-center justify-center ${clignote === nom ? 'clignote-arcade' : ''}
@@ -271,7 +271,7 @@ export function ArenaDuels({
 
   /** Le bouton principal de l'écran : celui qui fait partir le duel. */
   const grosBouton = (nom: string) => (
-    <button onClick={() => surInviter ? void inviter(nom) : void defier(nom)}
+    <button data-son="propre" onClick={() => surInviter ? void inviter(nom) : void defier(nom)}
             disabled={surInviter ? (!!invitEnCours || convies.includes(nom)) : !!defiEnCours}
             className={`w-full py-3 rounded-lg font-black font-display text-base md:text-lg tracking-widest ${clignote === nom ? 'clignote-arcade' : ''}
                        text-background bg-primary hover:bg-primary/90 transition-all

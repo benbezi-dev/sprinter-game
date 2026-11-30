@@ -197,7 +197,7 @@ export function PoulsDuels({ jeu, presences, onOuvrir }: {
                      initial={{ opacity: 0.45 }} animate={{ opacity: 0 }}
                      transition={{ duration: 0.28, ease: COURBE.sortie }} />
       )}
-      <button onClick={ouvrir} aria-label={N.t('duel_open')}
+      <button onClick={ouvrir} aria-label={N.t('duel_open')} data-son="propre"
               className="relative flex-1 min-w-0 flex items-stretch text-left
                          hover:bg-white/[0.03] active:bg-white/[0.06] transition-colors">
         {/* le rang, dans son étiquette */}
@@ -262,7 +262,7 @@ export function PoulsDuels({ jeu, presences, onOuvrir }: {
 
       {/* L'épée : le duel tout de suite, contre celui du dessus (ou l'adversaire proposé). */}
       {cible ? (
-        <motion.button onClick={() => void defier()} disabled={defiEnCours}
+        <motion.button onClick={() => void defier()} disabled={defiEnCours} data-son="propre"
                 aria-label={`${N.t('challenge_them')} ${cible.name}`}
                 style={{ skewX: -12 }}
                 initial={reduit ? false : { x: 40, opacity: 0 }}
