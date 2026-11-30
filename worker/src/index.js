@@ -54,7 +54,7 @@ import {
   fantomesRelais, fantomeRelais, annuaireRelais, lancerDefi, defisDe,
 } from './relais.js';
 import {
-  noterRecord, recordDuJoueur, recalculerRecords, SANS_PARCOURS_MS,
+  noterRecord, recordDuJoueur, recalculerRecords, sqlRecordsParJoueur, SANS_PARCOURS_MS,
 } from './records.js';
 import { noterRefus, refusResume } from './refus.js';
 import {
@@ -546,34 +546,47 @@ async function getLeaderboard(db, race, by = 'race') {
   // repond 500 au premier deploiement — c'est deja arrive avec la colonne des
   // traces, on ne le refait pas.
   await ensurePlayerTables(db);
+  // Le record par course lit aussi `races` (plus bas) : elle doit exister.
+  await ensureRaceTable(db);
   const col = by === 'run' ? 'time_ms' : 'best_split_ms';
   const garde = by === 'run'
     ? `time_ms > 0 AND time_ms < ${NO_RUN_MS}`
     : `best_split_ms > 0`;
+  // Par course, le record du joueur vient aussi de l'historique `races`
+  // (records.js, sqlRecordsParJoueur) : un appareil passe d'un nom a un autre
+  // garde dans `scores` la ligne de l'ancien nom, et les courses du nouveau
+  // n'y entraient pas. `h.m` est le record ainsi complete ; la ligne affichee
+  // reste celle de `scores` (nom, fantome, insta).
+  const joindre = by === 'run' ? '' : `LEFT JOIN (${sqlRecordsParJoueur('plus_bas')}) h ON h.k = lower(trim(s.name))`;
+  const record = by === 'run' ? `MIN(s.time_ms)` : `min(MIN(s.best_split_ms), COALESCE(h.m, 9000000000))`;
   const { results } = await db.prepare(
     `SELECT s.rowid AS id, s.name, s.time_ms, s.best_split_ms, s.updated_at,
-            MIN(s.${col}) AS _min,
+            ${record} AS _min,
             (s.trace IS NOT NULL AND length(s.trace) > 2) AS has_ghost,
             p.insta AS insta
        FROM scores s
        LEFT JOIN players p ON p.name_key = lower(trim(s.name))
-      WHERE s.race_key = ? AND ${garde.replace(/\b(time_ms|best_split_ms)\b/g, 's.$1')}
+       ${joindre}
+      WHERE s.race_key = ?1 AND ${garde.replace(/\b(time_ms|best_split_ms)\b/g, 's.$1')}
       GROUP BY lower(trim(s.name))
       ORDER BY _min ASC LIMIT ${TOP_N}`
   ).bind(race).all();
-  return (results || []).map(({ _min, ...r }) => ({ ...r, has_ghost: !!r.has_ghost }));
+  return (results || []).map(({ _min, ...r }) => {
+    if (by === 'run') return { ...r, has_ghost: !!r.has_ghost };
+    // Record venu de l'historique : le fantome de la ligne est celui d'un
+    // chrono plus lent, on ne le propose pas sous ce temps-la.
+    const deLHistorique = _min < r.best_split_ms;
+    return { ...r, best_split_ms: _min, has_ghost: !!r.has_ghost && !deLHistorique };
+  });
 }
 
 // Le rang se compte en joueurs devant soi, pas en lignes : sans cela, un
 // joueur present sur trois appareils occuperait trois places et repousserait
 // tout le monde vers le bas.
 async function getRank(db, race, splitMs) {
+  await ensureRaceTable(db);
   const row = await db.prepare(
-    `SELECT COUNT(*) AS n FROM (
-       SELECT MIN(best_split_ms) AS m FROM scores
-        WHERE race_key = ? AND best_split_ms > 0
-        GROUP BY lower(trim(name))
-     ) WHERE m < ?`
+    `SELECT COUNT(*) AS n FROM (${sqlRecordsParJoueur('plus_bas')}) WHERE m < ?2`
   ).bind(race, splitMs).first();
   return (row?.n || 0) + 1;
 }

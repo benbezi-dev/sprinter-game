@@ -127,6 +127,46 @@ export async function noterRecord(db, { deviceId, epreuve, nom, valeur }) {
 }
 
 /**
+ * Le record de chaque joueur classe sur une epreuve : une ligne (k, m) par
+ * nom, k etant la cle du nom. Parametre ?1 : l'epreuve.
+ *
+ * Le classement lisait `scores` seul, et `scores` ne connait qu'un nom par
+ * appareil (voir `recordDuJoueur`) : les courses d'un appareil passe a un
+ * autre nom n'y entraient jamais. On y ajoute donc l'historique `races`, qui
+ * porte le nom de chaque course — mais POUR LES SEULS NOMS DEJA CLASSES sur
+ * l'epreuve. Faire entrer au classement un nom qui n'y est pas est une autre
+ * decision (voir `recalculerRecords`, drapeau `creer`), pas une correction.
+ *
+ * Les concours (plus_haut) ne s'ecrivent pas dans `races` : `scores` seul.
+ */
+/* Les seules courses de `races` qui manquent a `scores` : celles d'un
+ * appareil dont la ligne de `scores` porte un AUTRE nom. Les autres y sont
+ * deja passees par `noterRecord` — ou en ont ete retirees expres : les haies
+ * des 1er et 2 novembre 2026, courues a l'ancienne echelle (10,7 s au 100 m
+ * haies, sous le record du monde), sont toujours dans `races` et ont ete
+ * remises a zero dans `scores`. Lire `races` en entier les ferait revenir. */
+const COURSES_SOUS_UN_AUTRE_NOM = `races r
+  JOIN scores d ON d.device_id = r.device_id AND d.race_key = r.race_key
+                AND lower(trim(d.name)) <> r.name_key
+  WHERE r.time_ms > 0 AND r.name_key <> 'anonyme' AND r.name_key <> '' AND`;
+
+export function sqlRecordsParJoueur(direction) {
+  if (direction === 'plus_haut') {
+    return `SELECT lower(trim(name)) AS k, MAX(best_split_ms) AS m FROM scores
+             WHERE race_key = ?1 AND best_split_ms > 0 GROUP BY lower(trim(name))`;
+  }
+  return `SELECT k, MIN(m) AS m FROM (
+            SELECT lower(trim(name)) AS k, best_split_ms AS m FROM scores
+             WHERE race_key = ?1 AND best_split_ms > 0
+            UNION ALL
+            SELECT r.name_key AS k, r.time_ms AS m FROM ${COURSES_SOUS_UN_AUTRE_NOM}
+             r.race_key = ?1
+               AND r.name_key IN (SELECT lower(trim(name)) FROM scores
+                                   WHERE race_key = ?1 AND best_split_ms > 0)
+          ) GROUP BY k`;
+}
+
+/**
  * Le record d'un JOUEUR, tous ses appareils confondus.
  *
  * Par le nom, comme le classement et comme l'objectif : un joueur qui a un
@@ -150,11 +190,12 @@ export async function recordDuJoueur(db, nameKey, epreuve) {
      rien ne s'ecrit pour B. Constate le 30/11/2026 : « Lab1 » a 6,808 puis
      6,829 au 60 m, record affiche 6,93, la ligne de l'appareil portant le
      6,762 d'un autre nom. L'historique `races`, lui, porte le bon nom : le
-     record du joueur est le meilleur des deux. */
+     record du joueur est le meilleur des deux (courses de ce cas seulement,
+     voir COURSES_SOUS_UN_AUTRE_NOM). */
   // Les chronos seulement : un concours ne s'ecrit pas dans `races` en ms.
   const h = direction === 'plus_haut' ? null : await db.prepare(
-    `SELECT ${agg}(time_ms) AS record FROM races
-      WHERE race_key = ? AND name_key = ? AND time_ms > 0`
+    `SELECT MIN(r.time_ms) AS record FROM ${COURSES_SOUS_UN_AUTRE_NOM}
+      r.race_key = ? AND r.name_key = ?`
   ).bind(epreuve, nameKey).first();
   const deScores = recordDeLaLigne({ best_split_ms: r && r.record });
   const deRaces = recordDeLaLigne({ best_split_ms: h && h.record });
@@ -165,13 +206,11 @@ export async function recordDuJoueur(db, nameKey, epreuve) {
     return { epreuve, direction, record_ms: null, rang: null, courses: 0, maj_le: null };
   }
 
-  // Le rang se compte en joueurs devant soi, pas en lignes.
+  // Le rang se compte en joueurs devant soi, pas en lignes — et sur le meme
+  // record que le classement (`sqlRecordsParJoueur`).
   const devant = await db.prepare(
-    `SELECT COUNT(*) AS n FROM (
-       SELECT ${agg}(best_split_ms) AS m FROM scores
-        WHERE race_key = ? AND best_split_ms > 0
-        GROUP BY lower(trim(name))
-     ) WHERE ${direction === 'plus_haut' ? 'm > ?' : 'm < ?'}`
+    `SELECT COUNT(*) AS n FROM (${sqlRecordsParJoueur(direction)})
+      WHERE ${direction === 'plus_haut' ? 'm > ?2' : 'm < ?2'}`
   ).bind(epreuve, record).first();
 
   const n = await db.prepare(
