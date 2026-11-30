@@ -3,7 +3,8 @@ import { motion, AnimatePresence, LayoutGroup } from 'motion/react';
 import {
   Swords, ChevronUp, ChevronDown, Loader2, Radio, Check, ArrowUp, ArrowDown, RotateCcw, Crosshair,
 } from 'lucide-react';
-import { SprinterApp } from '@/game/engine';
+import { SprinterApp, buzz } from '@/game/engine';
+import { sonDefi } from '@/game/ui-son';
 import { RESSORT, COURBE, DUREE, useAnimationsReduites } from '@/lib/mouvement';
 import {
   fetchDuels, defierDepuisClassement, cleDiscipline, nomDiscipline,
@@ -191,6 +192,8 @@ export function ArenaDuels({
 
   const defier = async (nom: string) => {
     if (!choix.length || defiEnCours) return;
+    // Le « FIGHT » d'arcade, le même que l'épée de l'accueil (ui-son.ts) : le défi part.
+    sonDefi(); buzz(22);
     if (surDefier) { surDefier(nom, choix); return; }
     setDefiEnCours(nom);
     try {
@@ -203,6 +206,7 @@ export function ArenaDuels({
   };
   const inviter = async (nom: string) => {
     if (!surInviter || invitEnCours || convies.includes(nom)) return;
+    sonDefi(); buzz(22);
     setInvitEnCours(nom);
     const ok = await surInviter(nom);
     setInvitEnCours(null);
