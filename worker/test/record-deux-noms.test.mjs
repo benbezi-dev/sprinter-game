@@ -54,4 +54,15 @@ rec = await appel('/record?nom=Autre&race=60');
 assert.equal(rec.record_ms, 6762);
 rec = await appel('/record?nom=Lab1&race=60');
 assert.equal(rec.record_ms, 6829, 'recalcul : Lab1 retrouve ses courses de l\'appareil A');
+
+// Les haies annulees (COURSES_ANNULEES_AVANT) ne reviennent jamais par le recalcul.
+db.sqlite.exec(`
+  INSERT INTO races (device_id, name_key, name, race_key, time_ms, mode, level_idx, created_at)
+    VALUES ('${B}', 'kin', 'Kin', '110h', 11412, 'oneshot', 4, ${Date.UTC(2026, 10, 1, 17)}),
+           ('${B}', 'kin', 'Kin', '110h', 13475, 'oneshot', 4, ${Date.UTC(2026, 10, 23, 17)});
+`);
+const bilan = await recalculerRecords(db, { epreuves: ['110h'], creer: true });
+rec = await appel('/record?nom=Kin&race=110h');
+assert.equal(rec.record_ms, 13475, 'le 11,41 du 1er novembre ne revient pas');
+assert.equal(bilan.crees, 1);
 console.log('record-deux-noms : ok');

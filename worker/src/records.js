@@ -205,6 +205,27 @@ export async function recordDuJoueur(db, nameKey, epreuve) {
 }
 
 /**
+ * Les courses que le recalcul ne doit JAMAIS relire, par epreuve : tout ce
+ * qui a ete couru avant l'instant donne (ms).
+ *
+ * Les haies des 1er et 2 novembre 2026 se couraient a l'ancienne echelle :
+ * 10,72 s au 100 m haies (record du monde 12,12), 11,41 s au 110 m haies,
+ * 41,00 s au 400 m haies. Elles ont ete retirees de `scores`, mais `races`
+ * les garde : sans cette table, un recalcul les remettrait au classement.
+ * Derniere course a l'ancienne echelle : 2 novembre 21:38 UTC ; premiere a
+ * la nouvelle : 3 novembre 20:23. Le 60 m haies n'est pas touche (ses
+ * courses du 2 novembre sont a la bonne echelle).
+ *
+ * Ajouter ici toute epreuve dont on remet les records a zero : c'est la
+ * seule facon que la remise a zero survive a un recalcul.
+ */
+export const COURSES_ANNULEES_AVANT = {
+  '100h': 1793664000000, // 2026-11-03T00:00:00Z
+  '110h': 1793664000000,
+  '400h': 1793664000000,
+};
+
+/**
  * Recalcule les records depuis l'historique des courses.
  *
  * IDEMPOTENT ET REJOUABLE, et pour une raison plus solide qu'une precaution :
@@ -252,9 +273,9 @@ export async function recalculerRecords(db, options = {}) {
                 WHERE r2.device_id = r.device_id AND r2.race_key = r.race_key
                   AND r2.name_key = r.name_key
                 ORDER BY r2.created_at DESC LIMIT 1) AS nom
-         FROM races r WHERE r.race_key = ? AND r.time_ms > 0
+         FROM races r WHERE r.race_key = ? AND r.time_ms > 0 AND r.created_at >= ?
         GROUP BY r.device_id, r.name_key`
-    ).bind(cle).all();
+    ).bind(cle, COURSES_ANNULEES_AVANT[cle] || 0).all();
 
     for (const r of results || []) {
       part.vus++;
