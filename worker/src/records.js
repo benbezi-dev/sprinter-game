@@ -143,7 +143,24 @@ export async function recordDuJoueur(db, nameKey, epreuve) {
       WHERE race_key = ? AND best_split_ms > 0 AND lower(trim(name)) = ?`
   ).bind(epreuve, nameKey).first();
 
-  const record = recordDeLaLigne({ best_split_ms: r && r.record });
+  /* LE MEME APPAREIL SOUS DEUX NOMS. `scores` n'a qu'une ligne par appareil
+     et par epreuve, et elle garde le nom qui l'a creee. Un appareil qui a
+     couru sous « A » puis sous « B » compare donc chaque course de B au record
+     de A (`noterRecord` lit la ligne par appareil) : tant que B ne bat pas A,
+     rien ne s'ecrit pour B. Constate le 30/11/2026 : « Lab1 » a 6,808 puis
+     6,829 au 60 m, record affiche 6,93, la ligne de l'appareil portant le
+     6,762 d'un autre nom. L'historique `races`, lui, porte le bon nom : le
+     record du joueur est le meilleur des deux. */
+  // Les chronos seulement : un concours ne s'ecrit pas dans `races` en ms.
+  const h = direction === 'plus_haut' ? null : await db.prepare(
+    `SELECT ${agg}(time_ms) AS record FROM races
+      WHERE race_key = ? AND name_key = ? AND time_ms > 0`
+  ).bind(epreuve, nameKey).first();
+  const deScores = recordDeLaLigne({ best_split_ms: r && r.record });
+  const deRaces = recordDeLaLigne({ best_split_ms: h && h.record });
+  const record = deScores === null ? deRaces
+    : deRaces === null ? deScores
+    : Math.min(deScores, deRaces);
   if (record === null) {
     return { epreuve, direction, record_ms: null, rang: null, courses: 0, maj_le: null };
   }
