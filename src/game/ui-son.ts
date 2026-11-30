@@ -15,6 +15,7 @@ export const SON_CHOIX = 'ui-choix';
 export const SON_SELECTION = 'ui-selection';
 export const SON_ARENE = 'ui-arene';
 export const SON_DEFI = 'ui-defi';
+export const SON_DEFIANCE = 'ui-defiance';
 
 function moteur(): any {
   const A = SprinterApp as any;
@@ -106,6 +107,41 @@ function defi(ctx: AudioContext): AudioBuffer {
   ], 0.15, 0.22);
 }
 
+/*
+ * LA DEFIANCE (30/11, « un son de defiance lorsque tu selectionnes un nom pour un defi ») : on
+ * pointe quelqu'un du doigt. Deux temps, toujours en ondes carrees pour rester dans la famille :
+ *   - le « HEH ! » : une note grave qui remonte d'un coup (196 -> 392 Hz en 60 ms), le menton
+ *     qui se leve ;
+ *   - le « SHING » : 30 ms plus tard, une lame qu'on tire — deux partiels aigus inharmoniques
+ *     (2,6 et 3,9 kHz) qui sonnent et s'eteignent, sur un souffle bref.
+ * 240 ms. Retirer quelqu'un rejoue le meme, plus grave et plus doux (rate 0,8).
+ */
+function defiance(ctx: AudioContext): AudioBuffer {
+  const sr = ctx.sampleRate, n = Math.floor(0.24 * sr);
+  const buf = ctx.createBuffer(1, n, sr), out = buf.getChannelData(0);
+  let ph = 0, p1 = 0, p2 = 0, g = 4242;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    // le « HEH ! »
+    const f = 196 * Math.pow(2, Math.min(1, t / 0.06));
+    ph += (2 * Math.PI * f) / sr;
+    const envBas = Math.min(1, t * 1200) * Math.exp(-t * 16);
+    let v = carre(ph, 0.5) * envBas * 0.28;
+    // le « SHING »
+    const ts = t - 0.03;
+    if (ts > 0) {
+      p1 += (2 * Math.PI * 2637) / sr;
+      p2 += (2 * Math.PI * 3951) / sr;
+      g = (g * 16807) % 2147483647;
+      const souffle = ((g / 2147483647) * 2 - 1) * Math.exp(-ts * 60) * 0.12;
+      const lame = (carre(p1, 0.25) * 0.10 + Math.sin(p2) * 0.08) * Math.min(1, ts * 3000) * Math.exp(-ts * 14);
+      v += lame + souffle;
+    }
+    out[i] = v;
+  }
+  return buf;
+}
+
 function preparer(): any {
   const A = moteur();
   if (!A || !A.ctx || !A.buf) return null;
@@ -114,6 +150,7 @@ function preparer(): any {
     if (!A.buf[SON_SELECTION]) A.buf[SON_SELECTION] = selection(A.ctx);
     if (!A.buf[SON_ARENE]) A.buf[SON_ARENE] = arene(A.ctx);
     if (!A.buf[SON_DEFI]) A.buf[SON_DEFI] = defi(A.ctx);
+    if (!A.buf[SON_DEFIANCE]) A.buf[SON_DEFIANCE] = defiance(A.ctx);
     return A;
   } catch { return null; }
 }
@@ -140,4 +177,10 @@ export function sonArene() {
 export function sonDefi() {
   const A = preparer();
   try { A?.sfx(SON_DEFI, { gain: 0.42 }); } catch { /* muet */ }
+}
+
+/** La defiance : on vient de choisir quelqu'un a defier ; `oui` a false = on le retire (plus grave). */
+export function sonDefiance(oui = true) {
+  const A = preparer();
+  try { A?.sfx(SON_DEFIANCE, { gain: oui ? 0.45 : 0.3, rate: oui ? 1 : 0.8 }); } catch { /* muet */ }
 }

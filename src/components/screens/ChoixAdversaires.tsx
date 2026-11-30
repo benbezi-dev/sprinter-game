@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Swords, Check, X, Loader2 } from 'lucide-react';
-import { SprinterApp } from '@/game/engine';
+import { SprinterApp, buzz } from '@/game/engine';
 import { fetchDuels, cleDiscipline } from '@/game/duels';
 import { fetchLeaderboard, getSavedName, estEpreuveIndividuelle } from '@/game/leaderboard';
 import { useRetour } from '@/hooks/use-retour';
 import { epreuvesDuJeu, nomCourt } from '@/game/jeux';
+import { sonDefiance } from '@/game/ui-son';
 
 /** Toutes les epreuves individuelles des jeux : on defie n'importe qui, vu sur n'importe laquelle. */
 const TOUTES = [...new Set([...epreuvesDuJeu('sprinter'), ...epreuvesDuJeu('hurdlers')])]
@@ -86,6 +87,10 @@ export function ChoixAdversaires({ epreuves, initial, onValider, onClose }: {
     && !choix.has(cle(libre)) ? libre.slice(0, 20) : '';
   const plein = choix.size >= MAX_CIBLES_DEFI;
   const basculer = (l: CibleDefi) => {
+    // La défiance quand on pointe quelqu'un, plus grave quand on le retire (game/ui-son.ts).
+    const k0 = cle(l.name);
+    if (choix.has(k0)) sonDefiance(false);
+    else if (choix.size < MAX_CIBLES_DEFI) { sonDefiance(true); buzz(14); }
     setChoix(m => {
       const n = new Map(m);
       const k = cle(l.name);
@@ -139,7 +144,7 @@ export function ChoixAdversaires({ epreuves, initial, onValider, onClose }: {
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col gap-1.5 pr-1">
           {lignes === null && <Loader2 className="w-5 h-5 animate-spin text-muted-foreground mx-auto my-6" />}
           {nomLibre && (
-            <button onClick={() => { basculer({ name: nomLibre }); setFiltre(''); }} disabled={plein}
+            <button data-son="propre" onClick={() => { basculer({ name: nomLibre }); setFiltre(''); }} disabled={plein}
                     className="flex items-center gap-3 px-3 py-2 rounded-xl border border-dashed border-primary/40 text-left text-sm disabled:opacity-40">
               <Swords className="w-4 h-4 shrink-0 text-primary" />
               <span className="flex-1 min-w-0 truncate">{N.t('defi_ajouter_nom', { n: nomLibre })}</span>
@@ -151,7 +156,7 @@ export function ChoixAdversaires({ epreuves, initial, onValider, onClose }: {
           {visibles.map((l, i) => {
             const pris = choix.has(cle(l.name));
             return (
-              <button key={cle(l.name)} onClick={() => basculer(l)} disabled={!pris && plein}
+              <button key={cle(l.name)} data-son="propre" onClick={() => basculer(l)} disabled={!pris && plein}
                       role="checkbox" aria-checked={pris}
                       className={`flex items-center gap-3 px-3 py-2 rounded-xl border text-left transition-colors disabled:opacity-40
                         ${pris ? 'bg-primary/15 border-primary/40' : 'border-white/5 bg-black/20'}`}>
