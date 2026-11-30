@@ -80,6 +80,38 @@ function recordDeLaLigne(ligne) {
 }
 
 /**
+ * La ligne de `scores` d'un NOM sur un appareil.
+ *
+ * `scores` a pour cle (device_id, race_key) : une ligne par appareil, au nom
+ * qui l'a creee. Un appareil prete ou partage — un telephone qu'on se passe,
+ * un joueur qui change de nom — courait donc sous un nouveau nom contre le
+ * record de l'ancien : rien ne s'ecrivait tant qu'il ne le battait pas, et le
+ * nouveau nom n'entrait jamais au classement (constate le 30/11/2026 : 41
+ * joueurs et epreuves dans ce cas, et Lab1 a 6,808 au 60 m affiche 6,93).
+ *
+ * La ligne d'un nom qui n'est pas celui de la ligne de l'appareil vit donc
+ * sous une cle a part : `<appareil>~<nom>`. Le classement regroupe par nom, il
+ * la lit comme les autres. Sans nom, ou au nom de la ligne : la ligne de
+ * l'appareil, comme avant.
+ *
+ * @returns {Promise<{cle: string, ligne: object|null}>}
+ */
+export async function ligneDuNom(db, deviceId, epreuve, nom) {
+  const lire = (cle) => db.prepare(
+    `SELECT name, time_ms, best_split_ms FROM scores WHERE device_id = ? AND race_key = ?`
+  ).bind(cle, epreuve).first();
+  const ligne = await lire(deviceId);
+  const k = String(nom || '').trim().toLowerCase();
+  if (!ligne || estAnonyme(nom) || String(ligne.name || '').trim().toLowerCase() === k) {
+    return { cle: deviceId, ligne };
+  }
+  const cle = cleDuNom(deviceId, k);
+  return { cle, ligne: await lire(cle) };
+}
+
+export const cleDuNom = (deviceId, nameKey) => `${deviceId}~${nameKey}`;
+
+/**
  * Une course vient d'etre enregistree : elle devient le record si elle le bat.
  *
  * Ne rend jamais d'erreur a l'appelant et ne defait rien : la course est deja
@@ -95,9 +127,7 @@ export async function noterRecord(db, { deviceId, epreuve, nom, valeur }) {
     return { record: false, ancien: null, valeur: v };
   }
 
-  const ligne = await db.prepare(
-    `SELECT time_ms, best_split_ms FROM scores WHERE device_id = ? AND race_key = ?`
-  ).bind(deviceId, epreuve).first();
+  const { cle, ligne } = await ligneDuNom(db, deviceId, epreuve, nom);
 
   const ancien = recordDeLaLigne(ligne);
   if (!estMeilleur(direction, v, ancien)) return { record: false, ancien, valeur: v };
@@ -116,54 +146,14 @@ export async function noterRecord(db, { deviceId, epreuve, nom, valeur }) {
        VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(device_id, race_key) DO UPDATE SET
          best_split_ms = excluded.best_split_ms, updated_at = excluded.updated_at`
-    ).bind(deviceId, epreuve, nom, SANS_PARCOURS_MS, v, Date.now()).run();
+    ).bind(cle, epreuve, nom, SANS_PARCOURS_MS, v, Date.now()).run();
   } else {
     await db.prepare(
       `UPDATE scores SET best_split_ms = ?, updated_at = ?
         WHERE device_id = ? AND race_key = ?`
-    ).bind(v, Date.now(), deviceId, epreuve).run();
+    ).bind(v, Date.now(), cle, epreuve).run();
   }
   return { record: true, ancien, valeur: v };
-}
-
-/**
- * Le record de chaque joueur classe sur une epreuve : une ligne (k, m) par
- * nom, k etant la cle du nom. Parametre ?1 : l'epreuve.
- *
- * Le classement lisait `scores` seul, et `scores` ne connait qu'un nom par
- * appareil (voir `recordDuJoueur`) : les courses d'un appareil passe a un
- * autre nom n'y entraient jamais. On y ajoute donc l'historique `races`, qui
- * porte le nom de chaque course — mais POUR LES SEULS NOMS DEJA CLASSES sur
- * l'epreuve. Faire entrer au classement un nom qui n'y est pas est une autre
- * decision (voir `recalculerRecords`, drapeau `creer`), pas une correction.
- *
- * Les concours (plus_haut) ne s'ecrivent pas dans `races` : `scores` seul.
- */
-/* Les seules courses de `races` qui manquent a `scores` : celles d'un
- * appareil dont la ligne de `scores` porte un AUTRE nom. Les autres y sont
- * deja passees par `noterRecord` — ou en ont ete retirees expres : les haies
- * des 1er et 2 novembre 2026, courues a l'ancienne echelle (10,7 s au 100 m
- * haies, sous le record du monde), sont toujours dans `races` et ont ete
- * remises a zero dans `scores`. Lire `races` en entier les ferait revenir. */
-const COURSES_SOUS_UN_AUTRE_NOM = `races r
-  JOIN scores d ON d.device_id = r.device_id AND d.race_key = r.race_key
-                AND lower(trim(d.name)) <> r.name_key
-  WHERE r.time_ms > 0 AND r.name_key <> 'anonyme' AND r.name_key <> '' AND`;
-
-export function sqlRecordsParJoueur(direction) {
-  if (direction === 'plus_haut') {
-    return `SELECT lower(trim(name)) AS k, MAX(best_split_ms) AS m FROM scores
-             WHERE race_key = ?1 AND best_split_ms > 0 GROUP BY lower(trim(name))`;
-  }
-  return `SELECT k, MIN(m) AS m FROM (
-            SELECT lower(trim(name)) AS k, best_split_ms AS m FROM scores
-             WHERE race_key = ?1 AND best_split_ms > 0
-            UNION ALL
-            SELECT r.name_key AS k, r.time_ms AS m FROM ${COURSES_SOUS_UN_AUTRE_NOM}
-             r.race_key = ?1
-               AND r.name_key IN (SELECT lower(trim(name)) FROM scores
-                                   WHERE race_key = ?1 AND best_split_ms > 0)
-          ) GROUP BY k`;
 }
 
 /**
@@ -183,34 +173,18 @@ export async function recordDuJoueur(db, nameKey, epreuve) {
       WHERE race_key = ? AND best_split_ms > 0 AND lower(trim(name)) = ?`
   ).bind(epreuve, nameKey).first();
 
-  /* LE MEME APPAREIL SOUS DEUX NOMS. `scores` n'a qu'une ligne par appareil
-     et par epreuve, et elle garde le nom qui l'a creee. Un appareil qui a
-     couru sous « A » puis sous « B » compare donc chaque course de B au record
-     de A (`noterRecord` lit la ligne par appareil) : tant que B ne bat pas A,
-     rien ne s'ecrit pour B. Constate le 30/11/2026 : « Lab1 » a 6,808 puis
-     6,829 au 60 m, record affiche 6,93, la ligne de l'appareil portant le
-     6,762 d'un autre nom. L'historique `races`, lui, porte le bon nom : le
-     record du joueur est le meilleur des deux (courses de ce cas seulement,
-     voir COURSES_SOUS_UN_AUTRE_NOM). */
-  // Les chronos seulement : un concours ne s'ecrit pas dans `races` en ms.
-  const h = direction === 'plus_haut' ? null : await db.prepare(
-    `SELECT MIN(r.time_ms) AS record FROM ${COURSES_SOUS_UN_AUTRE_NOM}
-      r.race_key = ? AND r.name_key = ?`
-  ).bind(epreuve, nameKey).first();
-  const deScores = recordDeLaLigne({ best_split_ms: r && r.record });
-  const deRaces = recordDeLaLigne({ best_split_ms: h && h.record });
-  const record = deScores === null ? deRaces
-    : deRaces === null ? deScores
-    : Math.min(deScores, deRaces);
+  const record = recordDeLaLigne({ best_split_ms: r && r.record });
   if (record === null) {
     return { epreuve, direction, record_ms: null, rang: null, courses: 0, maj_le: null };
   }
 
-  // Le rang se compte en joueurs devant soi, pas en lignes — et sur le meme
-  // record que le classement (`sqlRecordsParJoueur`).
+  // Le rang se compte en joueurs devant soi, pas en lignes.
   const devant = await db.prepare(
-    `SELECT COUNT(*) AS n FROM (${sqlRecordsParJoueur(direction)})
-      WHERE ${direction === 'plus_haut' ? 'm > ?2' : 'm < ?2'}`
+    `SELECT COUNT(*) AS n FROM (
+       SELECT ${agg}(best_split_ms) AS m FROM scores
+        WHERE race_key = ? AND best_split_ms > 0
+        GROUP BY lower(trim(name))
+     ) WHERE ${direction === 'plus_haut' ? 'm > ?' : 'm < ?'}`
   ).bind(epreuve, record).first();
 
   const n = await db.prepare(
@@ -259,30 +233,33 @@ export async function recalculerRecords(db, options = {}) {
     const agg = agregatSql(direction);
     const part = { vus: 0, corriges: 0, crees: 0, anonymes: 0, absents: 0, ecart_max_ms: 0 };
 
-    // Un appareil, une epreuve, son meilleur resultat : c'est exactement la
-    // maille de `scores`. Agreger dans la base plutot que de ramener 2 800
-    // courses pour les regrouper de ce cote du fil.
-    // Le nom retenu est le DERNIER qui ne soit pas « Anonyme ». Un `name` nu
-    // dans un GROUP BY rendrait une ligne quelconque du groupe : sur un
-    // appareil qui a couru sous son nom puis sans, on tirerait a pile ou face
-    // entre « Zoe » et « Anonyme » — et le sort deciderait qui entre au
-    // classement.
+    // Un appareil, UN NOM, une epreuve, son meilleur resultat : c'est la
+    // maille de `scores` depuis `ligneDuNom`. Jusqu'au 30/11/2026 on groupait
+    // par appareil seul, sous le dernier nom employe : le meilleur chrono d'un
+    // appareil partage passait au dernier qui l'avait tenu. Agreger dans la
+    // base plutot que de ramener les courses de ce cote du fil.
+    // Les courses sans nom forment leur propre groupe (« anonyme ») : elles
+    // se comptent et ne s'attribuent a personne.
     const { results } = await db.prepare(
-      `SELECT r.device_id,
+      `SELECT r.device_id, r.name_key,
               ${agg}(r.time_ms) AS meilleur,
               COUNT(*) AS n,
               (SELECT r2.name FROM races r2
                 WHERE r2.device_id = r.device_id AND r2.race_key = r.race_key
-                  AND lower(trim(r2.name)) <> 'anonyme'
+                  AND r2.name_key = r.name_key
                 ORDER BY r2.created_at DESC LIMIT 1) AS nom
-         FROM races r WHERE r.race_key = ? GROUP BY r.device_id`
+         FROM races r WHERE r.race_key = ? AND r.time_ms > 0
+        GROUP BY r.device_id, r.name_key`
     ).bind(cle).all();
 
     for (const r of results || []) {
       part.vus++;
-      const ligne = await db.prepare(
-        `SELECT best_split_ms FROM scores WHERE device_id = ? AND race_key = ?`
-      ).bind(r.device_id, cle).first();
+      if (estAnonyme(r.nom)) {
+        // Rien a attribuer : l'ancien comportement mettait ces courses sur la
+        // ligne de l'appareil, `noterRecord` le fait encore en direct.
+        part.anonymes++; continue;
+      }
+      const { ligne } = await ligneDuNom(db, r.device_id, cle, r.nom);
 
       const ancien = recordDeLaLigne(ligne);
       if (!estMeilleur(direction, r.meilleur, ancien)) continue;
