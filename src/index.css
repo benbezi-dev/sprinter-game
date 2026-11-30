@@ -328,6 +328,19 @@
   .ecran-bas .colonnes-si-bas { column-count: 3; }
 }
 
+/* LE CLIGNOTEMENT D'ARCADE (30/11, « fais-le clignoter pour indiquer la selection, avec le son ») :
+   le bouton touche s'eteint et se rallume trois fois, en tout-ou-rien comme une borne — `steps`,
+   pas de fondu. 0,36 s en tout, pendant que le son d'arcade joue ; l'action part apres. Coupe
+   avec « reduire les animations ». Voir screens/arene (ArenaDuels, PoulsDuels). */
+@keyframes clignote-arcade {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.15; }
+}
+.clignote-arcade { animation: clignote-arcade 0.12s steps(1, end) 3; }
+@media (prefers-reduced-motion: reduce) {
+  .clignote-arcade { animation: none; }
+}
+
 @theme inline {
   /* Arrondis plus francs dans tout le jeu (07/11 : « les bords sont trop arrondis, on dirait un autre jeu ») */
   --radius-lg: 5px;
