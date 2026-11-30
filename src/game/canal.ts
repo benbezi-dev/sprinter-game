@@ -151,9 +151,10 @@ export const DEPART_STARTER = EST_TEST;
  * L'ARÈNE DES DUELS (30/11/2026, « remplace DuelRanking par ArenaDuels partout, lance-le
  * dans test pour commencer »). Vraie partout ou s'ouvre le classement des duels — accueil,
  * fin de course, resultat d'un duel, direct, relais, Jumper — mais sur le canal de test
- * seulement. Ouvrir la production tient en un mot : `true`. Voir screens/DuelRanking.tsx.
+ * seulement. Ouverte au public le meme jour (« met-le pour le public ») : refermer tient en
+ * un mot, `EST_TEST`. Voir screens/DuelRanking.tsx.
  */
-export const ARENE_OUVERTE = EST_TEST;
+export const ARENE_OUVERTE = true;
 
 /**
  * HURDLERS SE JOUE. Le 100 m, le 110 m et le 400 m haies, dans l'enveloppe de
