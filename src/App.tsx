@@ -114,6 +114,9 @@ import { caseEnCours } from '@/game/avent';
    site la constante vaut null et le module — plugin compris — n'y part pas.
    En developpement (`npm run dev`) on la garde pour pouvoir la simuler avec
    VITE_MAJ=optionnelle|obligatoire (game/mise-a-jour/config.ts). */
+/* L'APERCU DE L'ARENE DES DUELS — `?apercu-duels` (voir screens/arene/ApercuArene). Page a part,
+   chargee seulement quand on la demande : le jeu n'en emporte rien de plus au demarrage. */
+const ApercuArene = /* @__PURE__ */ lazy(() => import('@/components/screens/arene/ApercuArene'));
 const MiseAJour = (EST_ENVELOPPE || import.meta.env.DEV)
   ? /* @__PURE__ */ lazy(() => import('@/components/screens/MiseAJour')) : null;
 const PanneauMolosse = /* @__PURE__ */ lazy(() => import('@/components/screens/Halloween')
@@ -594,9 +597,14 @@ function App() {
     catch { return false; }
   });
 
+  const [apercuArene] = useState(() => {
+    try { return new URLSearchParams(window.location.search).has('apercu-duels'); }
+    catch { return false; }
+  });
+
   // Un passage compte une fois par session, et seulement pour le jeu : ouvrir
   // le tableau de bord ne doit pas gonfler ses propres chiffres.
-  useEffect(() => { if (!stats && !file) pingVisit(); }, [stats, file]);
+  useEffect(() => { if (!stats && !file && !apercuArene) pingVisit(); }, [stats, file, apercuArene]);
   // la demande d'accord pour la pub (RGPD) au lancement de l'appli, pas au premier clic sur une pub
   useEffect(() => { preparerLaPub(); void verifierAchats(); }, []);
   // Un duel perdu sur faux depart, laisse en suspens a la fermeture : il part maintenant.
@@ -611,9 +619,10 @@ function App() {
   const [regarder] = useState(() => !!demandeDeLUrl());
   // Le tunnel des premiers pas, meme regle : le jeu, pas ses tableaux.
   // La page d'un championnat (`?regarder=`) n'est pas le jeu non plus.
-  useEffect(() => { if (!stats && !file && !regarder) demarrerTunnel(); }, [stats, file, regarder]);
+  useEffect(() => { if (!stats && !file && !regarder && !apercuArene) demarrerTunnel(); }, [stats, file, regarder, apercuArene]);
 
   if (file) return <FileRecuperations />;
+  if (apercuArene) return <Suspense fallback={null}><ApercuArene /></Suspense>;
   if (stats) return <Dashboard />;
   if (regarder && !EST_TEST) return <Regarder />;
 
