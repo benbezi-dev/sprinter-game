@@ -57,6 +57,7 @@ export function TutoPropose({
             {N.t(cles.oui)}
           </button>
           <button
+            data-son="valider"
             onClick={() => onChoix(false)}
             className="w-full py-3 rounded-xl font-bold tracking-widest text-[11px] md:text-xs
                        text-foreground bg-white/5 border border-white/15 hover:bg-white/10

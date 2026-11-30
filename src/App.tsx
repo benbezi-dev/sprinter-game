@@ -12,6 +12,7 @@ import {
 } from 'wouter';
 
 import { SprinterApp, useGameStore } from '@/game/engine';
+import { brancherBoutonsArcade } from '@/game/boutons-arcade';
 import { useBackGuard } from '@/hooks/use-back-guard';
 import { useGesteRetour } from '@/hooks/use-geste-retour';
 import { GameCanvas } from '@/components/GameCanvas';
@@ -236,6 +237,8 @@ function MainGame() {
     if (quoi === 'objectif') void ouvrirDepuisNotification();
   }), []);
   useVisualViewportHeight();
+  // Le son et le clignotement d'arcade de tous les boutons (game/boutons-arcade.ts).
+  useEffect(() => { brancherBoutonsArcade(); }, []);
   useBackGuard();
   // Le glissement depuis le bord gauche referme le panneau ouvert. Pose
   // ici, une fois pour tout le jeu : c'est un geste sur la fenetre, pas sur
