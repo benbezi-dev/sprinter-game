@@ -3,7 +3,8 @@ import { motion, AnimatePresence, LayoutGroup } from 'motion/react';
 import {
   Swords, ChevronUp, ChevronDown, Loader2, Radio, Check, ArrowUp, ArrowDown, RotateCcw, Crosshair,
 } from 'lucide-react';
-import { SprinterApp } from '@/game/engine';
+import { SprinterApp, buzz } from '@/game/engine';
+import { sonDefi } from '@/game/ui-son';
 import { RESSORT, COURBE, DUREE, useAnimationsReduites } from '@/lib/mouvement';
 import {
   fetchDuels, defierDepuisClassement, cleDiscipline, nomDiscipline,
@@ -184,6 +185,8 @@ export function ArenaDuels({
   /* ------------------------------------------------------------ les gestes */
   const [ouvert, setOuvert] = useState<string | null>(null);
   const [defiEnCours, setDefiEnCours] = useState<string | null>(null);
+  /** Le bouton qui clignote : celui qu'on vient de toucher, le temps du son. */
+  const [clignote, setClignote] = useState<string | null>(null);
   const [convies, setConvies] = useState<string[]>([]);
   const [invitEnCours, setInvitEnCours] = useState<string | null>(null);
   const [voirRecruteurs, setVoirRecruteurs] = useState(false);
@@ -191,8 +194,13 @@ export function ArenaDuels({
 
   const defier = async (nom: string) => {
     if (!choix.length || defiEnCours) return;
-    if (surDefier) { surDefier(nom, choix); return; }
-    setDefiEnCours(nom);
+    // Le « FIGHT » d'arcade, le même que l'épée de l'accueil (ui-son.ts) : le défi part.
+    sonDefi(); buzz(22);
+    // Le bouton clignote pendant le son ; le défi part ensuite, pour qu'on voie qu'il est pris.
+    setDefiEnCours(nom); setClignote(nom);
+    await attendreClignotement(reduit);
+    setClignote(null);
+    if (surDefier) { surDefier(nom, choix); setDefiEnCours(null); return; }
     try {
       const { cible } = await defierDepuisClassement(nom, choix);
       SprinterApp.G.defiSansCible = !cible ? nom : null;
@@ -203,7 +211,10 @@ export function ArenaDuels({
   };
   const inviter = async (nom: string) => {
     if (!surInviter || invitEnCours || convies.includes(nom)) return;
-    setInvitEnCours(nom);
+    sonDefi(); buzz(22);
+    setInvitEnCours(nom); setClignote(nom);
+    await attendreClignotement(reduit);
+    setClignote(null);
     const ok = await surInviter(nom);
     setInvitEnCours(null);
     if (ok) setConvies(c => [...c, nom]);
@@ -235,12 +246,12 @@ export function ArenaDuels({
         <button onClick={e => { e.stopPropagation(); void inviter(nom); }}
                 disabled={!!invitEnCours || fait}
                 title={`${N.t('live_inviter')} — ${nom}`} aria-label={`${N.t('live_inviter')} ${nom}`}
-                className={`shrink-0 ${taille} rounded-md flex items-center justify-center border
+                className={`shrink-0 ${taille} rounded-md flex items-center justify-center border ${clignote === nom ? 'clignote-arcade' : ''}
                             transition-[background-color,color,transform] duration-150 active:scale-95
                             ${fait ? 'text-background bg-emerald-400 border-emerald-400'
                                    : 'text-primary/80 border-primary/30 hover:bg-primary/15 hover:text-primary'}
                             disabled:opacity-100`}>
-          {invitEnCours === nom ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          {invitEnCours === nom && clignote !== nom ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
             : fait ? <Check className="w-4 h-4" /> : <Radio className="w-4 h-4" />}
         </button>
       );
@@ -249,11 +260,11 @@ export function ArenaDuels({
       <button onClick={e => { e.stopPropagation(); void defier(nom); }}
               disabled={!!defiEnCours}
               title={`${N.t('challenge_them')} — ${nom}`} aria-label={`${N.t('challenge_them')} ${nom}`}
-              className={`shrink-0 ${taille} rounded-md flex items-center justify-center
+              className={`shrink-0 ${taille} rounded-md flex items-center justify-center ${clignote === nom ? 'clignote-arcade' : ''}
                           text-primary/80 border border-primary/30 hover:bg-primary hover:text-background
                           hover:border-primary transition-[background-color,color,border-color,transform]
                           duration-150 active:scale-95 disabled:opacity-30`}>
-        {defiEnCours === nom ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Swords className="w-4 h-4" />}
+        {defiEnCours === nom && clignote !== nom ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Swords className="w-4 h-4" />}
       </button>
     );
   };
@@ -262,11 +273,11 @@ export function ArenaDuels({
   const grosBouton = (nom: string) => (
     <button onClick={() => surInviter ? void inviter(nom) : void defier(nom)}
             disabled={surInviter ? (!!invitEnCours || convies.includes(nom)) : !!defiEnCours}
-            className="w-full py-3 rounded-lg font-black font-display text-base md:text-lg tracking-widest
+            className={`w-full py-3 rounded-lg font-black font-display text-base md:text-lg tracking-widest ${clignote === nom ? 'clignote-arcade' : ''}
                        text-background bg-primary hover:bg-primary/90 transition-all
                        border-b-4 border-[var(--primaire-fonce)] active:border-b-0 active:translate-y-1
-                       disabled:opacity-60 flex items-center justify-center gap-2 min-w-0">
-      {(defiEnCours === nom || invitEnCours === nom)
+                       disabled:opacity-60 flex items-center justify-center gap-2 min-w-0`}>
+      {(defiEnCours === nom || invitEnCours === nom) && clignote !== nom
         ? <Loader2 className="w-4 h-4 animate-spin shrink-0" />
         : surInviter ? <Radio className="w-4 h-4 shrink-0" /> : <Swords className="w-4 h-4 shrink-0" />}
       <span className="truncate">
@@ -546,6 +557,12 @@ export function ArenaDuels({
 }
 
 const bareme = (b: DuelBoard | null) => !!b?.bareme;
+
+/** La durée du clignotement d'arcade (index.css, .clignote-arcade : 3 × 0,12 s). */
+export const DUREE_CLIGNOTEMENT_MS = 360;
+export function attendreClignotement(reduit: boolean): Promise<void> {
+  return new Promise(r => setTimeout(r, reduit ? 0 : DUREE_CLIGNOTEMENT_MS));
+}
 
 /* =================================================================== pièces */
 

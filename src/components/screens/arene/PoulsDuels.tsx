@@ -11,6 +11,7 @@ import { parNom, type Presences } from '@/game/presence';
 import { Ecusson, Flamme, SERIE_MIN } from '@/components/Insignes';
 import { SERIE_OUVERTE } from '@/game/canal';
 import { cle, ecart, rivaux, adversairePropose } from './arene-calculs';
+import { attendreClignotement } from './ArenaDuels';
 
 /**
  * LE POULS DES DUELS — l'entrée du classement sur l'accueil.
@@ -125,6 +126,7 @@ export function PoulsDuels({ jeu, presences, onOuvrir }: {
 
   /** Le flash du toucher : une clé qui change à chaque geste rejoue l'éclair. */
   const [flash, setFlash] = useState(0);
+  const [clignote, setClignote] = useState(false);
   const ouvrir = () => {
     sonArene(); buzz(12); setFlash(f => f + 1);
     onOuvrir();
@@ -133,7 +135,9 @@ export function PoulsDuels({ jeu, presences, onOuvrir }: {
   const defier = async () => {
     if (!cible || defiEnCours) return;
     sonDefi(); buzz(22); setFlash(f => f + 1);
-    setDefiEnCours(true);
+    setDefiEnCours(true); setClignote(true);
+    await attendreClignotement(reduit);
+    setClignote(false);
     try {
       const eps = String(board?.epreuve || '100').split('+');
       const { cible: trouve } = await defierDepuisClassement(cible.name, eps);
@@ -264,9 +268,9 @@ export function PoulsDuels({ jeu, presences, onOuvrir }: {
                 initial={reduit ? false : { x: 40, opacity: 0 }}
                 animate={{ x: 0, opacity: 1 }}
                 transition={reduit ? { duration: 0 } : { duration: DUREE.base, ease: COURBE.elan, delay: 0.18 }}
-                className="relative shrink-0 -mr-2 pl-3.5 pr-5 flex items-center overflow-hidden
+                className={`relative shrink-0 -mr-2 pl-3.5 pr-5 flex items-center overflow-hidden ${clignote ? 'clignote-arcade' : ''}
                            bg-primary text-background
-                           hover:bg-primary/90 active:brightness-95 transition-[background-color,filter] disabled:opacity-70">
+                           hover:bg-primary/90 active:brightness-95 transition-[background-color,filter] disabled:opacity-70`}>
           {!reduit && (
             <motion.span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-1/2
                                                 bg-[linear-gradient(90deg,transparent,rgb(255_255_255/0.45),transparent)]"
@@ -274,7 +278,7 @@ export function PoulsDuels({ jeu, presences, onOuvrir }: {
                          transition={{ duration: 0.7, ease: COURBE.sortie, repeat: Infinity, repeatDelay: 6.5, delay: 1.6 }} />
           )}
           <span className="skew-x-12 relative flex items-center gap-1.5">
-            {defiEnCours ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Swords className="w-4 h-4" aria-hidden />}
+            {defiEnCours && !clignote ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Swords className="w-4 h-4" aria-hidden />}
             <span className="font-display font-black italic text-sm serre:text-xs tracking-wider">{N.t('challenge_them')}</span>
             {/* › › › : s'allument l'un après l'autre, comme « PRESS START » */}
             <span className="flex -ml-0.5" aria-hidden>
