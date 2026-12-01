@@ -1303,10 +1303,18 @@ export function SceneSelection() {
                 <span className="font-black font-display text-2xl md:text-3xl text-foreground">
                   {N.t('sel_tu_es', { r: N.ord(s.rang || 0) })}
                 </span>
+                {/* Avec la confirmation, ce n'est plus le classement qui a
+                    tranché pour qui était dans la zone : c'est sa réponse, ou
+                    son rang en liste d'attente. « Il te manque 0 places »
+                    disait l'inverse de ce qui s'est passé. */}
                 <span className="text-sm font-bold text-foreground/70">
-                  {s.manque === 1
-                    ? N.t('sel_manque_1')
-                    : N.t('sel_manque_n', { n: s.manque ?? 0 })}
+                  {s.statut === 'forfait' ? N.t('selc_forfait')
+                    : s.statut === 'decline' ? N.t('selc_decline')
+                    : (s.statut === 'attente' || s.statut === 'disponible') && s.rangAttente != null
+                      ? N.t('selc_attente', { r: N.ord(s.rangAttente) })
+                    : s.manque === 1
+                      ? N.t('sel_manque_1')
+                      : N.t('sel_manque_n', { n: s.manque ?? 0 })}
                 </span>
                 <span className="text-[11px] text-muted-foreground mt-1">
                   {N.t('sel_prochaine')}
