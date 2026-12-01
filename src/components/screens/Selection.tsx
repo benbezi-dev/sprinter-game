@@ -129,17 +129,15 @@ const presse = (echeance: number | null) => {
 /**
  * L'intensité de la banderole, de 0 à 1, selon le temps avant la clôture.
  *
- * Nulle à quatorze jours et au-delà, pleine à la clôture. La montée n'est pas
- * linéaire : elle reste discrète la première semaine et s'accélère sur les
- * derniers jours, là où la question « est-ce que je joue ce soir » se pose.
+ * Nulle à quatorze jours et au-delà, pleine à la clôture, linéaire entre
+ * les deux : chaque jour qui passe se voit.
  */
 const HORIZON_JOURS = 14;
 function intensite(echeance: number | null, maintenant = Date.now()): number {
   if (echeance == null) return 0;
   const jours = (echeance - maintenant) / 86_400_000;
   if (jours <= 0) return 1;
-  const k = Math.max(0, 1 - jours / HORIZON_JOURS);
-  return k * k;
+  return Math.max(0, 1 - jours / HORIZON_JOURS);
 }
 
 /**
@@ -227,14 +225,16 @@ function aBientot(at: number | null): string {
  * rebours qui bat dans le coin de l'écran est exactement ce que ce réglage
  * existe pour supprimer.
  */
-function Decompte({ reste, urgent }: { reste: string; urgent: boolean }) {
+function Decompte({ reste, urgent, fonce = false }: { reste: string; urgent: boolean; fonce?: boolean }) {
   const { N } = SprinterApp;
   const reduit = useAnimationsReduites();
   return (
     <motion.span
       {...SURGISSEMENT}
       className={`shrink-0 flex flex-col items-center justify-center rounded-xl border px-2.5 py-1.5
-        ${urgent
+        ${fonce
+          ? 'border-black/25 bg-black/15'
+          : urgent
           ? 'border-primary/60 bg-primary/[0.12]'
           : 'border-white/12 bg-black/30'}`}
       {...(urgent && !reduit
@@ -242,12 +242,12 @@ function Decompte({ reste, urgent }: { reste: string; urgent: boolean }) {
         : {})}
     >
       <span className={`text-[8px] font-bold tracking-[0.18em] uppercase leading-none
-        ${urgent ? 'text-primary/80' : 'text-muted-foreground/70'}`}>
+        ${fonce ? 'text-background/70' : urgent ? 'text-primary/80' : 'text-muted-foreground/70'}`}>
         {N.t('sel_reste')}
       </span>
       <span className={`font-mono font-black tabular-nums leading-tight whitespace-nowrap
                         text-[13px] md:text-sm
-        ${urgent ? 'text-primary' : 'text-foreground/90'}`}>
+        ${fonce ? 'text-background' : urgent ? 'text-primary' : 'text-foreground/90'}`}>
         {reste}
       </span>
     </motion.span>
@@ -334,11 +334,14 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
   // La couleur suit l'échéance : neutre loin de la clôture, de plus en plus
   // dorée en approchant. Après le gel il n'y a plus d'échéance — on garde le
   // doré pour qui est dedans, le neutre pour les autres.
-  const i = s.gele ? (dedans ? 0.55 : 0) : intensite(s.cloture);
-  const vif = i >= 0.5;
+  const i = s.gele ? (dedans ? 0.4 : 0) : intensite(s.cloture);
+  // `vif` : le texte passe au doré. `fonce` : le fond est devenu assez doré
+  // pour que le texte doive passer au sombre, sinon il disparaît.
+  const vif = i >= 0.2;
+  const fonce = i >= 0.55;
   const teinte: React.CSSProperties = {
-    borderColor: `rgb(var(--primaire-rgb) / ${(0.15 + 0.85 * i).toFixed(3)})`,
-    backgroundColor: `color-mix(in srgb, rgb(var(--primaire-rgb)) ${Math.round(4 + 24 * i)}%, rgb(0 0 0 / 0.55))`,
+    borderColor: `rgb(var(--primaire-rgb) / ${(0.2 + 0.8 * Math.min(1, i * 1.6)).toFixed(3)})`,
+    backgroundColor: `color-mix(in srgb, rgb(var(--primaire-rgb)) ${Math.round(5 + 95 * i)}%, #12141a)`,
   };
   const ouvrir = () => { if (ouvrable) setListe(true); };
 
@@ -359,20 +362,20 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
           ${ouvrable ? 'cursor-pointer active:scale-[0.99] transition-transform' : ''}`}
       >
         {dedans
-          ? <Trophy className="w-5 h-5 text-primary shrink-0" />
-          : <Flag className={`w-5 h-5 shrink-0 ${vif ? 'text-primary' : 'text-foreground/50'}`} />}
+          ? <Trophy className={`w-5 h-5 shrink-0 ${fonce ? 'text-background' : 'text-primary'}`} />
+          : <Flag className={`w-5 h-5 shrink-0 ${fonce ? 'text-background' : vif ? 'text-primary' : 'text-foreground/50'}`} />}
 
         <div className="flex-1 min-w-0 flex flex-col">
           <span className="flex items-center gap-1.5 min-w-0">
             <Drapeau pays={pays} className="text-[12px]" />
             <span className={`text-[9px] font-bold tracking-[0.22em] uppercase truncate
-              ${dedans || vif ? 'text-primary' : 'text-foreground/70'}`}>
+              ${fonce ? 'text-background/80' : dedans || vif ? 'text-primary' : 'text-foreground/70'}`}>
               {nom}
             </span>
           </span>
 
           <span className={`font-bold text-sm md:text-base leading-tight
-            ${dedans || vif ? 'text-primary' : 'text-foreground'}`}>
+            ${fonce ? 'text-background' : dedans || vif ? 'text-primary' : 'text-foreground'}`}>
             {ligne}
           </span>
 
@@ -382,7 +385,7 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
               quand. Les deux sont nécessaires : « 8 j » ne permet pas de
               décider quand jouer, « mercredi 02:00 » ne dit pas si c'est loin.
               Après le gel, c'est sa série. */}
-          <span className="text-[9px] md:text-[10px] text-muted-foreground truncate">
+          <span className={`text-[9px] md:text-[10px] truncate ${fonce ? 'text-background/75' : 'text-muted-foreground'}`}>
             {cede
               ? N.t('sel_place_cedee')
               : s.gele
@@ -406,24 +409,24 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
                   onClick={(e: React.MouseEvent) => e.stopPropagation()}>
               {s.engage ? (
                 <>
-                  <span className="text-[10px] font-bold tracking-widest uppercase text-primary">
+                  <span className={`text-[10px] font-bold tracking-widest uppercase ${fonce ? 'text-background' : 'text-primary'}`}>
                     ✓ {N.t('sel_engage')}
                   </span>
                   <button type="button" onClick={() => basculer(false)} disabled={envoi === 'attente'}
-                          className="text-[10px] text-muted-foreground underline underline-offset-2
-                                     hover:text-foreground transition-colors disabled:opacity-50">
+                          className={`text-[10px] underline underline-offset-2 transition-colors disabled:opacity-50
+                                     ${fonce ? 'text-background/70 hover:text-background' : 'text-muted-foreground hover:text-foreground'}`}>
                     {N.t('sel_retirer')}
                   </button>
                 </>
               ) : (
                 <>
                   <button type="button" onClick={() => basculer(true)} disabled={envoi === 'attente'}
-                          className="rounded-full bg-primary text-background px-3 py-1.5
-                                     text-[10px] font-bold tracking-widest uppercase
-                                     hover:bg-primary/90 transition-colors disabled:opacity-50">
+                          className={`rounded-full px-3 py-1.5 text-[10px] font-bold tracking-widest uppercase
+                                     transition-colors disabled:opacity-50
+                                     ${fonce ? 'bg-background text-primary hover:bg-background/90' : 'bg-primary text-background hover:bg-primary/90'}`}>
                     {N.t('sel_engager')}
                   </button>
-                  <span className="text-[9px] text-muted-foreground leading-tight">
+                  <span className={`text-[9px] leading-tight ${fonce ? 'text-background/75' : 'text-muted-foreground'}`}>
                     {N.t('sel_engage_regle')}
                   </span>
                 </>
@@ -439,8 +442,8 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
             championnat une fois qu'elle est close. Jamais les deux — ce sont
             les deux moitiés du même moment, et il n'y en a qu'une de vraie à
             la fois. */}
-        {!s.gele && reste && <Decompte reste={reste} urgent={presse(s.cloture)} />}
-        {ouvrable && <ChevronRight className="w-4 h-4 shrink-0 text-primary/80 -ml-1" aria-hidden />}
+        {!s.gele && reste && <Decompte reste={reste} urgent={presse(s.cloture)} fonce={fonce} />}
+        {ouvrable && <ChevronRight className={`w-4 h-4 shrink-0 -ml-1 ${fonce ? 'text-background' : 'text-primary/80'}`} aria-hidden />}
       </div>
     </motion.div>
     <FeuilleQualifiables
