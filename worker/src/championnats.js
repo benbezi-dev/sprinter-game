@@ -1667,6 +1667,7 @@ export async function engager(db, nameKey, oui = true, maintenant = Date.now()) 
   await db.batch(ids.map(id => oui
     ? db.prepare(`INSERT OR IGNORE INTO champ_engagements (edition, name_key, le) VALUES (?, ?, ?)`).bind(id, k, maintenant)
     : db.prepare(`DELETE FROM champ_engagements WHERE edition = ? AND name_key = ?`).bind(id, k)));
+  for (const id of ids) oublierSelection(db, id);
   return rangSelection(db, k);
 }
 
@@ -1719,6 +1720,121 @@ function filtreZone(echelon, zone) {
   if (echelon === 'continental') return { ou: 'g.continent = ?', args: [zone] };
   if (echelon === 'mondial') return { ou: '1 = 1', args: [] };
   return { ou: 'g.pays = ?', args: [zone] };
+}
+
+/**
+ * La clause WHERE du classement de selection d'une zone.
+ *
+ * `engagesDe` : seuls comptent les engages et les fictifs (engages d'office).
+ * `moi` : ce joueur compte meme sans engagement — c'est son rang « s'il
+ * s'engageait ». `tete` : les qualifies d'office, deja places devant, a
+ * exclure du classement pour ne pas les compter deux fois.
+ */
+function whereSelection({ fz, epreuve, depuis, engagesDe = null, tete = [], moi = null }) {
+  let ou = `${fz.ou} AND d.epreuve = ?
+            AND d.wins + d.losses + d.draws > 0 AND d.updated_at >= ?`;
+  const args = [...fz.args, epreuve, depuis];
+  if (engagesDe) {
+    ou += ` AND (g.source = 'fictif'
+              OR EXISTS (SELECT 1 FROM champ_engagements ce
+                          WHERE ce.edition = ? AND ce.name_key = d.name_key)
+              ${moi ? 'OR d.name_key = ?' : ''})`;
+    args.push(engagesDe);
+    if (moi) args.push(moi);
+  }
+  if (tete.length) {
+    ou += ` AND d.name_key NOT IN (${tete.map(() => '?').join(',')})`;
+    args.push(...tete);
+  }
+  return { ou, args };
+}
+
+/**
+ * LE CACHE DE LA SELECTION — ce qui ne depend pas du joueur qui demande.
+ *
+ * La banderole de l'accueil interroge `rangSelection` a chaque ouverture du
+ * jeu. Les champions d'office (`pool`), la cle du dernier qualifie et
+ * l'effectif sont les memes pour tous les joueurs de la zone : on les garde
+ * SOIXANTE SECONDES par edition. Une barre en retard d'une minute sur un duel
+ * qui vient de finir ne change aucune decision ; un classement mondial relu a
+ * chaque ouverture de l'accueil finirait, lui, par couter cher.
+ *
+ * Rien de tout cela ne lit plus la zone entiere cote worker : la barre est une
+ * requete `LIMIT 1 OFFSET n`, l'effectif un `COUNT`, le rang une fenetre qui
+ * ne rend qu'une ligne. La base parcourt son index ; le worker ne recoit que
+ * des nombres.
+ *
+ * Le cache vit dans l'isolat (il disparait avec lui) et se range par base :
+ * deux bases — la production et le canal de test, ou deux tests — ne se
+ * pretent jamais leurs barres. S'engager l'efface pour son edition
+ * (`oublierSelection`) : la barre de qui vient de confirmer sa venue doit
+ * bouger tout de suite.
+ */
+const CACHE_SELECTION_MS = 60_000;
+const cacheSelection = new WeakMap();
+
+export function oublierSelection(db, edition) {
+  const m = cacheSelection.get(db);
+  if (!m) return;
+  for (const cle of m.keys()) if (cle.startsWith(String(edition) + '|')) m.delete(cle);
+}
+
+async function communSelection(db, { ed, echelon, fz, ep, depuis, places, engagement }) {
+  const cle = `${ed ? ed.id : '-'}|${fz.args.join(',')}|${ep}`;
+  let m = cacheSelection.get(db);
+  if (!m) { m = new Map(); cacheSelection.set(db, m); }
+  const vu = m.get(cle);
+  if (vu && Date.now() - vu.le < CACHE_SELECTION_MS) return vu.valeur;
+
+  // Au continental et au mondial, les champions de l'echelon du dessous
+  // passent devant le classement : qualifies d'office, ils prennent les
+  // premieres places et repoussent la barre d'autant. On les lit dans `pool`,
+  // la fonction meme qui remplira la grille, pour ne pas en tenir une seconde
+  // liste qui finirait par dire autre chose.
+  let tete = [];
+  if (ed && echelon !== 'national') {
+    const sec = await db.prepare(`SELECT secondaire FROM champ_editions WHERE id = ?`).bind(ed.id).first();
+    const p = await pool(db, echelon, ed.zone, Date.now(), ep,
+                         ed.engagement ? ed.id : null, !!(sec && sec.secondaire));
+    if (!p.erreur && p.doffice && p.doffice.size) {
+      tete = p.joueurs.filter(j => p.doffice.has(j.cle)).map(j => j.cle);
+    }
+  }
+
+  const w = whereSelection({ fz, epreuve: ep, depuis, engagesDe: engagement ? ed.id : null, tete });
+  const n = await db.prepare(
+    `SELECT COUNT(*) AS n FROM duel_players d JOIN player_pays g ON g.name_key = d.name_key
+      WHERE ${w.ou}`).bind(...w.args).first();
+  const classes = tete.length + ((n && n.n) || 0);
+
+  // Qui occupe la derniere place qualificative, nomme.
+  //
+  // Le jeu dessine une barre dans le classement, et il ne peut pas la placer
+  // seul : le classement affiche montre TOUT LE MONDE, tandis que la selection
+  // exige un duel classe dans les soixante derniers jours. Un joueur endormi
+  // depuis trois mois tient donc une ligne a l'ecran sans occuper de place
+  // dans le vivier — et compter trente-deux lignes cote client tracerait la
+  // barre trop bas, en silence.
+  //
+  // On rend donc la cle du dernier qualifie plutot qu'un compte. Le jeu trace
+  // apres cette ligne-la, ou ne trace rien s'il ne la voit pas.
+  let barre = null;
+  if (classes >= places) {
+    if (tete.length >= places) {
+      barre = tete[places - 1];
+    } else {
+      const r = await db.prepare(
+        `SELECT d.name_key AS cle FROM duel_players d JOIN player_pays g ON g.name_key = d.name_key
+          WHERE ${w.ou}
+          ORDER BY ${ordreClassement('d.')}
+          LIMIT 1 OFFSET ?`).bind(...w.args, places - tete.length - 1).first();
+      barre = r ? r.cle : null;
+    }
+  }
+
+  const valeur = { tete, barre, classes };
+  m.set(cle, { le: Date.now(), valeur });
+  return valeur;
 }
 
 /**
@@ -1800,58 +1916,34 @@ export async function rangSelection(db, nameKey) {
   // La zone de l'edition : le pays, le continent, ou le monde entier.
   const echelon = ed ? ed.echelon : 'national';
   const fz = filtreZone(echelon, ed ? ed.zone : g.pays);
-  const { results: classes } = await db.prepare(
-    `SELECT d.name_key AS cle, g.source AS source
-       FROM duel_players d JOIN player_pays g ON g.name_key = d.name_key
-      WHERE ${fz.ou} AND d.epreuve = ?
-        AND d.wins + d.losses + d.draws > 0 AND d.updated_at >= ?
-      ORDER BY ${ordreClassement('d.')}`
-  ).bind(...fz.args, epSelection,
-         Date.now() - ECHELONS.national.fenetreActiviteJours * JOUR).all();
+  const depuis = Date.now() - ECHELONS.national.fenetreActiviteJours * JOUR;
 
-  // Au continental et au mondial, les champions de l'echelon du dessous
-  // passent devant le classement : qualifies d'office, ils prennent les
-  // premieres places et repoussent la barre d'autant. On les lit dans `pool`,
-  // la fonction meme qui remplira la grille, pour ne pas en tenir une seconde
-  // liste qui finirait par dire autre chose.
-  let tous = classes || [];
-  if (ed && echelon !== 'national') {
-    const sec = await db.prepare(`SELECT secondaire FROM champ_editions WHERE id = ?`).bind(ed.id).first();
-    const p = await pool(db, echelon, ed.zone, Date.now(), epSelection,
-                         ed.engagement ? ed.id : null, !!(sec && sec.secondaire));
-    if (!p.erreur && p.doffice && p.doffice.size) {
-      const tete = p.joueurs.filter(j => p.doffice.has(j.cle))
-        .map(j => ({ cle: j.cle, source: 'doffice' }));
-      tous = [...tete, ...tous.filter(r => !p.doffice.has(r.cle))];
-    }
+  // Ce qui est commun a tous les joueurs de la zone — les champions d'office,
+  // la barre, l'effectif — se calcule une fois par edition et se garde une
+  // minute (voir `communSelection`). Le rang du joueur, lui, se lit a chaque
+  // appel, en une requete qui ne rend qu'une ligne.
+  const commun = await communSelection(db, { ed, echelon, fz, ep: epSelection, depuis, places, engagement });
+  const { tete, barre, classes } = commun;
+
+  let rang = null;
+  const iTete = tete.indexOf(k);
+  if (iTete >= 0) {
+    rang = iTete + 1;
+  } else {
+    // Le joueur lui-meme est compte meme s'il ne s'est pas engage — son rang
+    // dit ou il serait s'il le faisait. La barre, elle, ne le compte que s'il
+    // est engage : c'est pourquoi elle vit dans `commun` et pas ici.
+    const w = whereSelection({ fz, epreuve: epSelection, depuis, engagesDe: engagement ? ed.id : null, tete, moi: k });
+    const r = await db.prepare(
+      `SELECT rang FROM (
+         SELECT d.name_key AS cle, ROW_NUMBER() OVER (ORDER BY ${ordreClassement('d.')}) AS rang
+           FROM duel_players d JOIN player_pays g ON g.name_key = d.name_key
+          WHERE ${w.ou}
+       ) WHERE cle = ?`
+    ).bind(...w.args, k).first();
+    rang = r ? tete.length + r.rang : null;
   }
 
-  // Avec l'engagement, ne comptent que les engages (et les fictifs) : les
-  // autres laissent leur place. Le joueur lui-meme est compte meme s'il ne
-  // s'est pas engage — son rang dit ou il serait s'il le faisait. La barre,
-  // elle, ne le compte que s'il est engage.
-  const engages = engagement ? await clesEngagees(db, ed.id) : null;
-  const compte = (r) => !engages || r.source === 'fictif' || r.source === 'doffice' || engages.has(r.cle);
-  const results = tous.filter(r => compte(r) || r.cle === k);
-  const pourBarre = tous.filter(compte);
-
-  const i = results.findIndex(r => r.cle === k);
-  const rang = i < 0 ? null : i + 1;
-
-  // Qui occupe la derniere place qualificative, nomme.
-  //
-  // Le jeu dessine une barre dans le classement, et il ne peut pas la placer
-  // seul : le classement affiche montre TOUT LE MONDE, tandis que la selection
-  // exige un duel classe dans les soixante derniers jours. Un joueur endormi
-  // depuis trois mois tient donc une ligne a l'ecran sans occuper de place
-  // dans le vivier — et compter trente-deux lignes cote client tracerait la
-  // barre trop bas, en silence.
-  //
-  // On rend donc la cle du dernier qualifie plutot qu'un compte. Le jeu trace
-  // apres cette ligne-la, ou ne trace rien s'il ne la voit pas.
-  const barre = pourBarre.length >= places
-    ? (pourBarre[places - 1] || {}).cle || null
-    : null;
   return {
     pays: g.pays, ...ou,
     edition: ed ? ed.id : null,
@@ -1859,7 +1951,7 @@ export async function rangSelection(db, nameKey) {
     cloture: ed ? ed.cloture : null,
     debut: ed ? ed.debut : null,
     engagement, engage,
-    places, classes: pourBarre.length,
+    places, classes,
     barre,
     rang,
     // `null` quand le joueur n'est pas classe du tout : il n'a pas un ecart a

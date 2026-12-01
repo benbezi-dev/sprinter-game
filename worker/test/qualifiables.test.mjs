@@ -125,3 +125,36 @@ test('continental : les champions nationaux passent devant le classement', async
   const champion = await rangSelection(db, 'fr30');
   assert.ok(champion.rang <= 2);
 });
+
+/* ------------------------------------------------ rang borne en SQL, et cache */
+
+test('engagement : barre parmi les engages, rang du joueur non engage compte', async () => {
+  const db = baseD1();
+  await peupler(db);
+  await editionComplete(db, 'fr-e', 'national', 'FR', { engagement: 1 });
+  // fr0..fr39 : on engage tout le monde sauf fr0 et fr5.
+  for (let i = 0; i < 40; i++) {
+    if (i === 0 || i === 5) continue;
+    await db.prepare(`INSERT INTO champ_engagements (edition, name_key, le) VALUES ('fr-e', ?, 0)`).bind('fr' + i).run();
+  }
+  const moi = await rangSelection(db, 'fr5');
+  // fr0 n'est pas engage et ne compte pas ; fr5 compte pour lui-meme.
+  assert.equal(moi.rang, 5);
+  assert.equal(moi.classes, 38);
+  // 32 engages : fr1..fr4, fr6..fr33.
+  assert.equal(moi.barre, 'fr33');
+});
+
+test('cache : s engager efface la barre gardee pour l edition', async () => {
+  const db = baseD1();
+  await peupler(db);
+  await editionComplete(db, 'fr-c', 'national', 'FR', { engagement: 1 });
+  for (let i = 1; i <= 32; i++) {
+    await db.prepare(`INSERT INTO champ_engagements (edition, name_key, le) VALUES ('fr-c', ?, 0)`).bind('fr' + i).run();
+  }
+  assert.equal((await rangSelection(db, 'fr0')).barre, 'fr32');
+  // fr0, devant tout le monde, s'engage : la barre remonte d'un cran tout de suite.
+  const apres = await engager(db, 'fr0', true);
+  assert.equal(apres.barre, 'fr31');
+  assert.equal(apres.rang, 1);
+});
