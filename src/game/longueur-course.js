@@ -33,7 +33,10 @@
 
 import { SprinterApp, SprinterCore, resetInputRhythm } from './engine';
 import './sauts-mots.js'; // les mots des sauts, hors de la table commune
-import { poserLeTempo, rendreLeTempo } from './tempo';
+import { poserLeTempo as tempoBrut, rendreLeTempo as rendreBrut, tempoDuMonde } from './tempo';
+import {
+  SENSATIONS, lancerGrains, avancerGrains, lancerOnde, avancerOnde, pousserTrainee, avancerTrainee,
+} from './longueur-sensations.js';
 import { stadeDuSaut } from './sauts-stades.js';
 import { ELAN, FOSSE, TEMPS_ESSAI } from './longueur.js';
 import {
@@ -119,6 +122,43 @@ const GLISSE = { avant: 0.42, cote: 0.25, pieds: 0.36, assis: -0.04 };
 
 const lisse = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 
+/*
+ * LE TEMPO DU MONDE, et l'arret sur image. Tout changement de tempo du saut
+ * passe par ces deux fonctions : elles annulent un arret en cours, sans quoi
+ * sa fin rendrait un tempo perime (celui de l'appel au milieu du vol).
+ */
+function poserLeTempo(t) { if (e) e.arret = null; tempoBrut(t); }
+function rendreLeTempo() { if (e) e.arret = null; rendreBrut(); }
+
+/**
+ * L'ARRET SUR IMAGE (hit-stop) : le monde presque fige `ms` millisecondes
+ * REELLES, puis rendu au tempo d'avant. Compte sur l'horloge du joueur, pas
+ * sur celle du monde — qui, justement, ne passe presque plus.
+ */
+function arreterLeMonde(ms) {
+  if (!e || !(ms > 0)) return;
+  const apres = e.arret ? e.arret.apres : tempoDuMonde();
+  tempoBrut(SENSATIONS.arret.tempo);
+  e.arret = { fin: performance.now() + ms, apres };
+}
+
+/** La secousse de l'ecran (G.shake, que le moteur amortit seul). */
+function secouer(a) {
+  const G = SprinterApp.G;
+  G.shake = Math.max(G.shake || 0, a);
+}
+
+/** Une gerbe de sable (image Blender) de plus : elles ne s'effacent plus l'une l'autre. */
+function gerbe(x, y, force) {
+  (e.gerbes || (e.gerbes = [])).push({ x, y, t: 0, force });
+}
+
+/** Des grains, et l'endroit d'ou ils partent (pour les ranger parmi les athletes). */
+function grains(sorte, x, y, force, sable = true) {
+  lancerGrains(e, sorte, x, y, force, sable);
+  e.grainsOrigine = { x, y };
+}
+
 /* -------------------------------------------------------------- l'etat */
 
 let e = null;          // l'etat du saut ; nul hors d'un concours
@@ -180,7 +220,9 @@ export function armerConcoursSaut(etape, epreuve = 'longueur') {
     jambeAppel: 0, vHist: [], appel: null, vol: null, pose: null, reception: null,
     bond: 0, angles: [], poses: [], pieds: [], planche: null,
     angleEnvol: null, angleVise: [19, 24], resultat: null,
-    empreinte: null, gerbe: null, mesure: null, drapeau: null, traceMordue: null,
+    empreinte: null, gerbes: [], mesure: null, drapeau: null, traceMordue: null,
+    grains: [], grainsOrigine: null, onde: null, trainee: [], arret: null,
+    cam: { coup: 0 },
     lignes: [], vent: 0, posture: null, juge: null, pieces: [],
     theme: A.theme(),  // a l'heure du joueur (heure-du-jour.js)
   };
@@ -255,6 +297,10 @@ function nouveauSauteur() {
   // (poussee-gestes.ts) le reconnait a ce drapeau, et le juge de nouveau —
   // l'image remanente se merite a chaque elan, par une transition parfaite.
   j.sauteur = true;
+  // L'ELAN DU SAUTEUR (SENSATIONS.elan) : plus de poussee par appui, moins de
+  // freinage. Le plafond reste VITESSE_ELAN_MAX : le meilleur saut ne change pas.
+  j.coefBoost = SENSATIONS.elan.poussee;
+  j.coefDrag = SENSATIONS.elan.freinage;
   G.player = j;
   G.runners = [j];
   G.reactShown = true;
@@ -269,7 +315,8 @@ function essaiNeuf() {
   return {
     t: 0, vHist: [], appel: null, vol: null, pose: null, reception: null,
     bond: 0, angles: [], poses: [], pieds: [], planche: null,
-    angleEnvol: null, resultat: null, empreinte: null, gerbe: null,
+    angleEnvol: null, resultat: null, empreinte: null, gerbes: [],
+    grains: [], grainsOrigine: null, onde: null, trainee: [], arret: null,
     mesure: null, drapeau: null, traceMordue: null, finAnnoncee: false,
   };
 }
@@ -371,6 +418,12 @@ function appui(cote) {
       e.phase = 'appel'; e.t = 0;
       if (ecart < 0) e.traceMordue = orteil;
       poserLeTempo(RALENTI);
+      // LE PIED QUI CLAQUE SUR LA PLANCHE : un arret bref, une secousse, un
+      // coup de zoom, et la poussiere de la piste.
+      arreterLeMonde(SENSATIONS.arret.appel);
+      secouer(SENSATIONS.secousse.appel);
+      e.cam.coup = Math.max(e.cam.coup, SENSATIONS.camera.coupAppel);
+      grains('appel', orteil, PISTE_Y + (cote === 'left' ? -0.08 : 0.08), 1, false);
       annoncer({ type: 'appel', ecart, vElan });
       return 'appel';
     }
@@ -527,7 +580,16 @@ function pas(j, dt, elapsed) {
   e.t += dt;
   e.horlogeT += dt;
   if (e.empreinte) e.empreinte.age += dt;
-  if (e.gerbe) { e.gerbe.t += dt; if (e.gerbe.t > 0.7) e.gerbe = null; }
+  if (e.gerbes && e.gerbes.length) {
+    for (const g of e.gerbes) g.t += dt;
+    e.gerbes = e.gerbes.filter(g => g.t <= 0.7);
+  }
+  avancerGrains(e, dt);
+  avancerOnde(e, dt);
+  avancerTrainee(e, dt);
+  e.cam.coup *= Math.exp(-SENSATIONS.camera.retombeeCoup * dt);
+  // la fin d'un arret sur image, sur l'horloge du joueur
+  if (e.arret && performance.now() >= e.arret.fin) { const t = e.arret.apres; e.arret = null; tempoBrut(t); }
   if (e.drapeau) e.drapeau.age += dt;
   if (j.fallAnim > 0) j.fallAnim = Math.max(0, j.fallAnim - dt / SprinterCore.C.FALL_TIME);
   zoomer(dt);
@@ -589,6 +651,7 @@ function pas(j, dt, elapsed) {
       const w = 18, ecart = v.phase - v.phaseVise;
       v.phaseV = (v.phaseV || 0) + (-w * w * ecart - 2 * w * (v.phaseV || 0)) * dt;
       v.phase += v.phaseV * dt;
+      pousserTrainee(e, j.d, PISTE_Y, v.hauteur(v.t));
       if (v.t >= v.duree) {
         if (v.pose && v.sable) dansLeSable();
         else if (!v.pose) contact();
@@ -650,9 +713,16 @@ function pas(j, dt, elapsed) {
       // PUIS LES JAMBES CHASSENT LE SABLE DEVANT ELLES — c'est ce qui fait
       // passer le corps par-dessus les pieds au lieu de le laisser retomber
       // en arriere : une seconde gerbe, partie de devant les talons.
-      if (!c.chasse && c.t >= 0.42 && e.empreinte && (c.variante === 'avant' || c.variante === 'assis')) {
+      if (!c.chasse && c.t >= 0.42 && e.empreinte) {
         c.chasse = true;
-        e.gerbe = { x: c.talonX + 0.25, y: e.empreinte.y, t: 0, force: 0.85 };
+        gerbe(c.talonX + 0.25, e.empreinte.y, 0.85);
+        grains('chasse', c.talonX + 0.25, e.empreinte.y, 1);
+      }
+      // LES FESSES SE POSENT : un petit nuage, et le sol qui repond.
+      if (!c.fesses && c.t >= 0.34 && e.empreinte) {
+        c.fesses = true;
+        grains('fesses', j.d, e.empreinte.y, 1);
+        secouer(SENSATIONS.secousse.fesses);
       }
       if (!c.mordu && c.t >= 1.05 && !e.mesure) mesurer();
       if (c.mordu && c.t >= 0.55 && !e.drapeau) {
@@ -725,7 +795,9 @@ function dansLeSable() {
   e.poses[v.bond] = null;
   nul('sable');
   e.empreinte = { x: v.orteilSuivant - 0.25, y: PISTE_Y, variante: 'course', age: 0 };
-  e.gerbe = { x: v.orteilSuivant, y: PISTE_Y, t: 0, force: 0.8 };
+  gerbe(v.orteilSuivant, PISTE_Y, 0.8);
+  grains('impact', v.orteilSuivant, PISTE_Y, 0.8);
+  secouer(SENSATIONS.secousse.impactMin);
   e.phase = 'casse'; e.t = 0;
   j.v = v.vx * 0.5;
   j.fallAnim = 1;
@@ -763,15 +835,30 @@ function contact() {
   const variante = VARIANTE[r.ramene] || 'avant';
   const y = PISTE_Y + (Math.sin(trace * 7.3) * 0.08);
   const talonX = trace + TALONS[variante];
+  // LE CHOC : proportionne a la vitesse horizontale qui arrive dans le sable.
+  const choc = Math.max(0.6, Math.min(1.25, v.vx / 9));
   if (dansLeSable) {
     e.empreinte = { x: trace, y, variante, age: 0 };
-    e.gerbe = { x: talonX, y, t: 0, force: Math.max(0.6, Math.min(1.25, v.vx / 9)) };
+    gerbe(talonX, y, choc);
+    // les talons d'abord : le sable gicle devant eux, en eventail
+    grains('impact', talonX, y, choc);
+    lancerOnde(e, talonX, y, choc);
   }
+  const S = SENSATIONS;
+  secouer(S.secousse.impactMin + (S.secousse.impactMax - S.secousse.impactMin) * Math.max(0, Math.min(1, (choc - 0.6) / 0.65)));
+  e.cam.coup = Math.max(e.cam.coup, S.camera.coupImpact * choc);
+  // La posture du dernier instant en l'air : la reception s'y fond (postureDe).
+  const P = e.posture;
+  const depart = P ? {
+    jambes: P.jambes.map(a => a.slice()), bras: P.bras.map(a => a.slice()), buste: P.buste, leve: P.leve,
+  } : null;
   e.reception = {
-    t: 0, x: j.d, variante, talonX, mordu: r.mordu,
+    t: 0, x: j.d, variante, talonX, mordu: r.mordu, depart,
     hz0: (v.hauteur(v.duree) - 0.08) * (SprinterCore.C.MODEL_H / j.look.h),
   };
   e.phase = 'reception'; e.t = 0;
+  e.trainee = [];
+  arreterLeMonde(S.arret.impact);
   SprinterApp.Audio_.sfx && SprinterApp.Audio_.sfx('trip');
   annoncer({ type: 'contact', resultat: r });
 }
@@ -830,37 +917,62 @@ function viseCamera() {
 function viseLeLong(j) {
   // L'avance reste courte : dans cette vue, devant l'athlete c'est vers le
   // haut de l'ecran, et plus la camera vise loin, plus il descend sous les
-  // paves — la ou se trouve justement la planche qu'il doit voir.
-  let devant = 2.2;
+  // paves — la ou se trouve justement la planche qu'il doit voir. Elle
+  // grandit avec la vitesse (SENSATIONS.camera.elan) : a fond, on voit venir.
+  const K = SENSATIONS.camera;
+  let devant = K.repos.devant;
   if (e.phase === 'elan' || e.phase === 'traverse' || e.phase === 'casse') {
-    devant = 2.2 + 1.8 * lisse((j.d - (e.ligne - 16)) / 12);
-  } else if (e.phase === 'appel' || e.phase === 'vol' || e.phase === 'pose') {
-    devant = 2.6;
+    const vit = Math.max(0, Math.min(1, j.v / VITESSE_ELAN_MAX));
+    devant = mix(K.elan.devant, K.elan.devantPleine, vit);
+  } else if (e.phase === 'appel' || e.phase === 'pose') {
+    devant = K.appel.devant;
+  } else if (e.phase === 'vol') {
+    // LE CADRE GLISSE VERS LE POINT DE CHUTE : on voit le sable arriver.
+    const v = e.vol;
+    const chute = v.x0 + v.vx * v.duree;
+    const cible = j.d + (chute - j.d) * K.vol.versChute;
+    return [Math.max(j.d + K.appel.devant, cible), PISTE_Y + 1.0];
   } else if (e.phase === 'reception') {
     // Le gros plan du record : on vient sur lui, et on le pose dans le bas de
     // l'image — le haut est pris par la marque et la banniere du record.
     if (e.celebre && e.reception.t > 1.2) return [j.d + 2.3, PISTE_Y + 2.3];
-    return [Math.max(j.d, e.reception.x) + 0.8, PISTE_Y + 1.0];
+    return [Math.max(j.d, e.reception.x) + K.reception.devant, PISTE_Y + 1.0];
   }
   return [j.d + devant, PISTE_Y + 1.0];
 }
 
+const mix = (a, b, t) => a + (b - a) * t;
+
 /**
- * Le sautoir le long de la piste se regarde de pres, et d'une distance qui ne
- * change presque pas : un zoom qui respire a chaque phase fait bouger tout le
- * stade derriere l'athlete.
+ * LE ZOOM DU SAUTOIR, PILOTE PAR LES PHASES (SENSATIONS.camera) : pres sur la
+ * marque ; il recule a mesure que l'elan prend de la vitesse, se resserre a
+ * l'approche de la planche ; gros plan sec sur l'appel ; il s'ouvre pour le
+ * vol ; coup de zoom a l'impact (e.cam.coup), puis plan serre sur le sable.
+ * Rend [zoom, amorti].
  */
-function zoomLeLong() {
+function cadreLeLong() {
+  const K = SENSATIONS.camera, j = SprinterApp.G.player;
   switch (e.phase) {
-    case 'repos': case 'attente': return 2.45;
-    case 'reception': return e.celebre && e.reception.t > 1.2 ? 4.2 : 2.75;
-    default: return 2.6;
+    case 'repos': case 'attente': return [K.repos.zoom, K.repos.amorti];
+    case 'elan': case 'traverse': case 'casse': {
+      const vit = Math.max(0, Math.min(1, j.v / VITESSE_ELAN_MAX));
+      const z = mix(K.elan.zoomArret, K.elan.zoomPleine, lisse(vit));
+      // les six derniers metres : on se resserre sur la planche
+      const pres = e.phase === 'elan' ? lisse((j.d + AVANCE_PIED - (e.ligne - 6)) / 5) : 0;
+      return [mix(z, K.elan.approche, pres), K.elan.amorti];
+    }
+    case 'appel': case 'pose': return [K.appel.zoom, K.appel.amorti];
+    case 'vol': return [K.vol.zoom, K.vol.amorti];
+    case 'reception':
+      if (e.celebre && e.reception.t > 1.2) return [K.record.zoom, K.record.amorti];
+      return [K.reception.zoom, K.reception.amorti];
+    default: return [K.repos.zoom, K.repos.amorti];
   }
 }
 
 function zoomVise() {
   if (!e) return 1;
-  if (LE_LONG) return zoomLeLong();
+  if (LE_LONG) return cadreLeLong()[0];
   const j = SprinterApp.G.player;
   // De profil, le cadre est large et bas : on regarde d'un peu plus loin qu'en
   // trois quarts, et le triple saut, qui s'etend sur vingt metres, plus loin
@@ -878,13 +990,17 @@ function zoomVise() {
 
 function zoomer(dt) {
   const G = SprinterApp.G;
-  const z = G.zoomMode || 1;
-  G.zoomMode = z + (zoomVise() - z) * (1 - Math.exp(-(LE_LONG ? 1.2 : 2.4) * dt));
+  // Le zoom de base suit sa cible avec l'amorti de la phase ; le coup de
+  // l'impact s'y ajoute par-dessus et retombe seul (e.cam.coup, voir pas).
+  const base = e.cam.base != null ? e.cam.base : (G.zoomMode || 1);
+  const [cible, amorti] = LE_LONG ? cadreLeLong() : [zoomVise(), 2.4];
+  e.cam.base = base + (cible - base) * (1 - Math.exp(-amorti * dt));
+  G.zoomMode = e.cam.base * (1 + e.cam.coup);
 }
 
 function placerCamera(net) {
   const G = SprinterApp.G;
-  if (net) G.zoomMode = zoomVise();
+  if (net) { G.zoomMode = zoomVise(); if (e) { e.cam.base = G.zoomMode; e.cam.coup = 0; } }
   const [x, y] = G.viseCamera ? G.viseCamera() : viseCamera();
   G.camX = x; G.camY = y;
 }

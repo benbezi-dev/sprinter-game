@@ -24,6 +24,9 @@
 import { FOSSE, PISTE_ELAN, PLANCHE, PLASTICINE } from './longueur.js';
 import { RAMENE_VISE, AVANCE_PIED, APPEL_MAXI } from './longueur-jeu.js';
 import MANIFESTE from './longueur-manifeste.json';
+import {
+  SENSATIONS, plancherBassin, dessinerGrains, dessinerOnde, dessinerTrainee,
+} from './longueur-sensations.js';
 
 /* ------------------------------------------------------------ le rig */
 
@@ -56,6 +59,22 @@ function ik(px, pz, tx, tz, a = CUISSE, b = JAMBE) {
 function jambeVers(hanche, hz, x, z, pied) {
   const [t, s] = ik(hanche, hz - 0.02, x, z);
   return [t, s, pied];
+}
+
+/**
+ * Le bassin le plus bas pour lequel le genou, cheville en (x, z), reste
+ * au-dessus du sable (SENSATIONS.contact.genou). L'IK met le genou devant ;
+ * quand le bassin descend trop pres des talons, c'est lui qui plongerait.
+ */
+function genouAuDessus(hz, x, z) {
+  const mini = SENSATIONS.contact.genou;
+  for (let k = 0; k < 12; k++) {
+    const [t1] = ik(0, hz - 0.02, x, z);
+    const kz = hz - 0.02 - CUISSE * Math.cos(t1);
+    if (kz >= mini) return hz;
+    hz += (mini - kz) * 0.6 + 0.002;
+  }
+  return hz;
 }
 
 /**
@@ -212,9 +231,16 @@ export function postureDe(e, r, ech) {
       // au moment ou les talons cherchent le sable, et finiront derriere les
       // hanches a l'impact. L'angle des jambes se deduit de la hauteur du
       // bassin a la reception : les talons touchent pile au contact.
-      if (v.tRamene != null) {
-        const k = lisse((t - v.tRamene) / 0.20);
-        const bal = lisse((t - v.tRamene) / 0.30);
+      // SANS LE GESTE, LES JAMBES VIENNENT QUAND MEME — tard et a moitie
+      // (SENSATIONS.ramene). Aucun sauteur ne tombe jambes pendantes ; la note
+      // `sans` le paie deja : les talons a peine devant le bassin.
+      const R = SENSATIONS.ramene;
+      const auto = v.tRamene == null;
+      const tR = auto ? (t >= T - R.auto ? T - R.auto : null) : v.tRamene;
+      if (tR != null) {
+        const ampleur = auto ? R.ampleurAuto : 1;
+        const k = lisse((t - tR) / (auto ? R.auto * 0.85 : R.montee)) * ampleur;
+        const bal = lisse((t - tR) / (auto ? R.auto : 0.30));
         const hzC = (v.hauteur(T) - 0.08) * ech;
         const th = Math.acos(Math.max(-1, Math.min(1, (hzC - 0.02 - CHEVILLE) / (CUISSE + JAMBE))));
         const leve = Math.max(th, 1.50 - 0.35 * lisse(t / T));
@@ -231,7 +257,7 @@ export function postureDe(e, r, ech) {
       J[A] = ja; J[B] = jb; BR[A] = ba; BR[B] = bb;
       P.buste = buste;
       r.tete = v.ciseaux > 0 ? 0.05 : 0.22 * lisse((t - 0.05) / 0.3);
-      if (v.tRamene != null) r.tete = mix(r.tete, -0.38, lisse((t - v.tRamene) / 0.2));
+      if (tR != null) r.tete = mix(r.tete, -0.38, lisse((t - tR) / 0.2));
       P.w = 1;
       return P;
     }
@@ -243,31 +269,34 @@ export function postureDe(e, r, ech) {
       const talon = (c.talonX - r.d) * ech;
       const assis = c.variante === 'assis';
       const pieds = c.variante === 'pieds';
-      // Quatre temps : les talons entrent (0 - 0,1 s), les genoux plient et
-      // le bassin se pose (jusqu'a 0,4 s), les jambes chassent le sable devant
-      // (0,4 - 0,75 s), puis il se releve (0,9 - 1,7 s).
-      const tombe = lisse(tau / 0.35), releve = lisse((tau - 0.9) / 0.8);
+      // QUATRE TEMPS, pour toutes les receptions :
+      //   0 - 0,10 s   les talons entrent les premiers, jambes encore tendues
+      //   0,10 - 0,40  le sable gicle, les genoux plient, le bassin vient se
+      //                POSER — sur le sable, pas dedans (plancherBassin)
+      //   0,40 - 0,75  les jambes chassent le sable devant, le buste passe
+      //                par-dessus les genoux
+      //   0,90 - 1,70  il se releve
+      const impact = lisse(tau / 0.10);
+      const tombe = lisse((tau - 0.06) / 0.32), releve = lisse((tau - 0.9) / 0.8);
       const pousse = lisse((tau - 0.40) / 0.35);
       let hz, buste, bras;
       if (assis) {
         // ASSIS : le bassin touche le sable derriere les talons — c'est ce
         // qui coute la marque —, puis les jambes chassent le sable devant et
-        // le corps REPART VERS L'AVANT, par-dessus les genoux, bras devant. Il
-        // ne se couche jamais sur le dos : couche a cinquante-cinq degres,
-        // bras a angles fixes, il avait l'air demembre, et un sauteur qui
-        // tombe se jette de l'autre cote, vers ses pieds.
+        // le corps REPART VERS L'AVANT, par-dessus les genoux, bras devant.
         const avant = lisse((tau - 0.30) / 0.45);
-        hz = mix(mix(c.hz0, 0.17, tombe), 0.30, avant);
+        hz = mix(mix(c.hz0, 0.12, tombe), 0.28, avant);
         buste = mix(mix(-0.40, 0.08, tombe), -0.85, avant);
         bras = [mix2([-0.60, -0.30], [0.95, 1.25], tombe), mix2([-0.65, -0.35], [0.90, 1.20], tombe)];
       } else if (pieds) {
-        // PIEDS SOUS LE BASSIN : les jambes ne sont pas venues devant, les
-        // pieds touchent sous lui. Il encaisse en accroupi profond, le buste
-        // penche mais pas couche, les bras devant pour ne pas partir en
-        // avant — pas un plongeon tete la premiere.
-        hz = mix(c.hz0, 0.44, tombe);
-        buste = mix(-0.40, -0.62, tombe);
-        bras = [[0.95, 1.20], [0.90, 1.15]];
+        // PIEDS SOUS LE BASSIN : les talons touchent tard, sous lui. Il
+        // encaisse — le genou plie, le sable gicle —, puis l'elan le fait
+        // basculer en avant et il s'assoit dans sa trace, genoux hauts, bras
+        // devant. Il ne reste plus fige accroupi.
+        const amorti = lisse(tau / 0.16);
+        hz = mix(mix(c.hz0, 0.40, amorti), 0.10, lisse((tau - 0.14) / 0.30)) + 0.05 * pousse;
+        buste = mix(mix(-0.40, -0.70, amorti), -0.82, tombe) - 0.08 * pousse;
+        bras = [mix2([0.40, 0.70], [1.05, 1.30], tombe), mix2([0.35, 0.65], [1.00, 1.25], tombe)];
       } else {
         // LES FESSES DANS LE TROU (la reference, 9:31) : les talons entrent,
         // les genoux plient, et le bassin — que le moteur fait glisser jusqu'a
@@ -275,25 +304,27 @@ export function postureDe(e, r, ech) {
         // jambes chassent le sable devant elles et le buste passe par-dessus
         // les genoux. A l'impact, les bras filent derriere les hanches, puis
         // reviennent devant a mesure qu'il passe.
-        const plie = lisse((tau - 0.06) / 0.34);
-        hz = mix(c.hz0, 0.15, plie) + 0.07 * pousse;
-        buste = mix(-0.66, -0.80, plie) - 0.14 * pousse;
+        hz = mix(mix(c.hz0, c.hz0 - 0.06, impact), 0.10, tombe) + 0.07 * pousse;
+        buste = mix(mix(-0.66, -0.72, impact), -0.84, tombe) - 0.10 * pousse;
         const re = lisse((tau - 0.35) / 0.45);
         bras = [mix2([-0.85, -0.55], [1.10, 1.40], re), mix2([-0.90, -0.60], [1.05, 1.35], re)];
       }
-      let ja, jb;
-      if (pieds) {
-        // Accroupi, les pieds a plat sous lui : les genoux plient, les talons
-        // restent ou ils sont entres.
-        ja = jambeVers(0, hz, talon + 0.06, CHEVILLE, 0.05);
-        jb = jambeVers(0, hz, talon - 0.02, CHEVILLE, 0.05);
-      } else {
-        // Les pieds partent devant en raclant le sable : trente centimetres.
-        const avance = 0.30 * ech * pousse;
-        const pied = assis ? mix(0.55, 0.30, pousse) : mix(0.55, 0.20, tombe);
-        ja = jambeVers(0, hz, talon + avance, CHEVILLE, pied);
-        jb = jambeVers(0, hz, talon - 0.03 + avance, CHEVILLE, pied);
-      }
+      // LE CONTACT : le bassin se pose SUR le sable meuble, il n'y entre pas.
+      // Le plancher depend du buste (SENSATIONS.contact) ; on releve le bassin
+      // plutot que de laisser le moteur ecraser les capsules sous le sol.
+      hz = Math.max(hz, plancherBassin(buste));
+      // Les pieds partent devant en raclant le sable : trente centimetres.
+      const avance = 0.30 * ech * pousse;
+      const pied = assis ? mix(0.55, 0.30, pousse) : mix(0.55, 0.20, tombe);
+      let cA = talon + avance, cB = talon - 0.03 + avance;
+      // Pieds sous lui, le bassin passe devant ses talons en s'asseyant : les
+      // talons glissent devant, sinon les genoux plongeraient dans le sable.
+      if (pieds) { const g = 0.34 * ech * tombe; cA += g; cB += g; }
+      // Le genou ne descend pas dans le sable : s'il le ferait, le bassin monte.
+      hz = genouAuDessus(hz, cA, CHEVILLE);
+      hz = genouAuDessus(hz, cB, CHEVILLE);
+      let ja = jambeVers(0, hz, cA, CHEVILLE, pied);
+      let jb = jambeVers(0, hz, cB, CHEVILLE, pied);
       // Se relever : debout, les bras le long du corps.
       if (releve > 0) {
         hz = mix(hz, DEBOUT_Z - 0.02, releve);
@@ -301,6 +332,16 @@ export function postureDe(e, r, ech) {
         ja = mix3(ja, [0.05, 0.02, 0.0], releve);
         jb = mix3(jb, [-0.05, -0.08, -0.05], releve);
         bras = [mix2(bras[0], [0.05, 0.25], releve), mix2(bras[1], [-0.05, 0.20], releve)];
+      }
+      // LE FONDU DU VOL : la posture du dernier instant en l'air (longueur-
+      // course.js la garde au contact) se fond dans celle-ci, sans saut.
+      const f = c.depart ? lisse(tau / SENSATIONS.fonduReception) : 1;
+      if (f < 1) {
+        const d = c.depart;
+        ja = mix3(d.jambes[A], ja, f); jb = mix3(d.jambes[B], jb, f);
+        bras = [mix2(d.bras[A], bras[0], f), mix2(d.bras[B], bras[1], f)];
+        buste = mix(d.buste, buste, f);
+        hz = mix(d.leve + DEBOUT_Z, hz, f);
       }
       J[A] = ja; J[B] = jb; BR[A] = bras[0]; BR[B] = bras[1];
       P.buste = buste;
@@ -529,6 +570,9 @@ export function dessinerSol(ctx, api, e, th) {
       ctx.restore();
     }
   }
+  // L'onde de l'impact dans le sable, et l'arc du vol qui s'efface.
+  dessinerOnde(ctx, api, e, s === 'cosmos');
+  dessinerTrainee(ctx, api, e);
   // Le decametre du juge, de la marque a la ligne, le temps de la mesure.
   if (e.mesure && e.mesure.a > 0) {
     ctx.save();
@@ -551,10 +595,14 @@ export function dessinerSol(ctx, api, e, th) {
 export function piecesDebout(e, api, out) {
   out.length = 0;
   const Y = e.pisteY;
-  if (e.gerbe) {
-    const g = e.gerbe;
+  for (const g of e.gerbes || []) {
     // un rien devant le point d'impact : le sable vole devant l'athlete
-    out.push({ profondeur: api.depthOf(g.x + 0.05, g.y - 0.05), sorte: 'gerbe' });
+    out.push({ profondeur: api.depthOf(g.x + 0.05, g.y - 0.05), sorte: 'gerbe', g });
+  }
+  // Les grains : devant l'athlete, comme la gerbe (ils partent de ses talons).
+  if (e.grains && e.grains.length && e.grainsOrigine) {
+    const o = e.grainsOrigine;
+    out.push({ profondeur: api.depthOf(o.x + 0.1, o.y - 0.1), sorte: 'grains' });
   }
   if (e.phase === 'appel' || (e.phase === 'vol' && e.vol.t < 0.35)) {
     out.push({ profondeur: -1e9, sorte: 'angle' });
@@ -585,7 +633,8 @@ export function piecesDebout(e, api, out) {
 }
 
 export function dessinerPiece(ctx, api, e, pc, th, A) {
-  if (pc.sorte === 'gerbe') dessinerGerbe(ctx, api, e, th);
+  if (pc.sorte === 'gerbe') dessinerGerbe(ctx, api, pc.g, th);
+  else if (pc.sorte === 'grains') dessinerGrains(ctx, api, e, !!(th && th.espace));
   else if (pc.sorte === 'angle') dessinerAngle(ctx, api, e, A);
   else if (pc.sorte === 'juge') dessinerJuge(ctx, api, e, A);
   else if (pc.sorte === 'panneau') dessinerPanneau(ctx, api, pc);
@@ -768,8 +817,7 @@ function dessinerOfficiel(ctx, api, e, pc, A) {
   ctx.restore();
 }
 
-function dessinerGerbe(ctx, api, e, th) {
-  const g = e.gerbe;
+function dessinerGerbe(ctx, api, g, th) {
   const s = sableDu(th);
   const mg = MANIFESTE.gerbe && MANIFESTE.gerbe[s];
   const im = mg && image(mg.f);
