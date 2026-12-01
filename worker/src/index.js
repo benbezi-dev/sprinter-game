@@ -29,7 +29,7 @@ import {
   ouvrirNational, ouvrirEchelon, ouvrirCycle, calendrierCycle,
   annoncerEchelon, annoncerCycle, cloturerSelection, cloturerEcheances, courirSansPersonne, engager,
   cloturerAuxHeures,
-  prochaineEdition, rangSelection, listeSelection,
+  prochaineEdition, rangSelection, listeSelection, gelerSelection, attribuerSelection, repondreSelection,
   titresDe, continentDe,
   etatEdition, editionDe, editionsDe, enregistrerCourse, cloturerPhase,
   medaillesDe, paysDe, listeNations, fichesDe,
@@ -2661,7 +2661,8 @@ async function servir(request, env, ctx, porteur) {
         try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
         const id = String((body && body.edition) || '').toUpperCase();
         if (!id) return json({ error: 'edition manquante' }, 400);
-        const r = await cloturerSelection(env.DB, id);
+        // Une edition a engagement passe par la confirmation, comme au cron.
+        const r = await gelerSelection(env.DB, id);
         return r.erreur ? json({ error: r.erreur, ...r }, 400) : json(r);
       }
 
@@ -2704,6 +2705,36 @@ async function servir(request, env, ctx, porteur) {
         }
         const r = await engager(env.DB, key, engage !== false);
         return r.erreur ? json({ error: r.erreur }, r.code || 400) : json(r);
+      }
+
+      // LA CONFIRMATION : confirmer, decliner, se dire disponible (liste
+      // d'attente) ou s'en retirer. Meme garde que l'engagement : le nom doit
+      // appartenir a l'appareil qui repond.
+      if (sous === 'repondre' && request.method === 'POST') {
+        let body;
+        try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
+        const { device_id, name, reponse } = body || {};
+        if (!isValidDeviceId(device_id)) return json({ error: 'device_id invalide' }, 400);
+        const key = cleanName(name).trim().toLowerCase();
+        if (!key || key === 'anonyme') return json({ error: 'nom invalide' }, 400);
+        if (!(await peutUtiliser(env.DB, key, device_id))) {
+          ctx.waitUntil(noterRefus(env.DB, { route: '/champ/repondre', nameKey: key, deviceId: device_id }));
+          return json({ error: 'ce nom ne t appartient pas' }, 403);
+        }
+        const r = await repondreSelection(env.DB, key, String(reponse || ''));
+        return r.erreur ? json({ error: r.erreur, statut: r.statut }, r.code || 400) : json(r);
+      }
+
+      // Forcer la fin de la confirmation : l'attribution unique, avant l'heure.
+      // Pour repeter un weekend sur le canal de test sans attendre un jour.
+      if (sous === 'attribuer-selection' && request.method === 'POST') {
+        if (!estAdmin(request, env)) return json({ error: 'refuse' }, 403);
+        let body;
+        try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
+        const id = String((body && body.edition) || '').toUpperCase();
+        if (!id) return json({ error: 'edition manquante' }, 400);
+        const r = await attribuerSelection(env.DB, id);
+        return r.erreur ? json({ error: r.erreur, ...r }, 400) : json(r);
       }
 
       if (sous === 'qualifiables' && request.method === 'GET') {

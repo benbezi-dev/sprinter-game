@@ -17,7 +17,7 @@ import { crediter as crediterPieces, creditDuTitre } from './pieces.js';
 import {
   FORMAT, formatDe, ECHELONS, TITRE_MOIS, REPLI_PAYS_TROP_PETIT, CALENDRIER, MIN_DOFFICE, ENGAGEMENT_REQUIS, COURSES_EXTRA,
   ANNONCES, EPREUVES, EPREUVE_DEFAUT, epreuveParDefaut, epreuveAutorisee, CLOTURE_JOURS_AVANT, SUIVANTS_GARDES, DECALAGE_PAR_EDITION_MIN,
-  TENANT, lieuDeLEdition, PHASES_A_BULLE,
+  TENANT, lieuDeLEdition, PHASES_A_BULLE, CONFIRMATION_HEURES, LISTE_ATTENTE,
 } from './championnats-config.js';
 import { serpentin, qualifier, podium, calendrier, ordonner } from './championnats-moteur.js';
 import { sousLePlancher } from './plancher.js';
@@ -497,6 +497,17 @@ export async function ensureChampTables(db) {
       `ALTER TABLE champ_editions ADD COLUMN engagement INTEGER NOT NULL DEFAULT 0`
     ).run();
   } catch (e) { /* la colonne est deja la */ }
+  // LA CONFIRMATION (voir CONFIRMATION_HEURES) : l'echeance des reponses, et le
+  // statut de chacun dans l'instantane du gel. `statut` : a_confirmer,
+  // confirme, decline, forfait, attente, disponible, repeche.
+  try { await db.prepare(`ALTER TABLE champ_editions ADD COLUMN confirmation_fin INTEGER`).run(); }
+  catch (e) { /* la colonne est deja la */ }
+  for (const col of ['statut TEXT', 'repondu_le INTEGER', 'doffice INTEGER NOT NULL DEFAULT 0',
+                     'tenant INTEGER NOT NULL DEFAULT 0', 'fictif INTEGER NOT NULL DEFAULT 0']) {
+    try { await db.prepare(`ALTER TABLE champ_selection ADD COLUMN ${col}`).run(); }
+    catch (e) { /* la colonne est deja la */ }
+  }
+
   await db.prepare(`CREATE TABLE IF NOT EXISTS champ_engagements (
     edition TEXT NOT NULL,
     name_key TEXT NOT NULL,
@@ -959,10 +970,11 @@ async function championsEnTitre(db, echelon, filtreZone, epreuve = EPREUVE_DEFAU
  * eux, la selection est une affirmation qu'on ne peut pas relire.
  */
 async function pool(db, echelon, zone, maintenant = Date.now(), epreuve = EPREUVE_DEFAUT,
-                    engagesDe = null, secondaire = false) {
+                    engagesDe = null, secondaire = false, garder = SUIVANTS_GARDES) {
   // On lit un peu plus loin que la barre : les trente-deux qui courent, et les
-  // suivants qu'on garde pour l'archive de la cloture.
-  const large = formatDe(epreuve).partants + SUIVANTS_GARDES;
+  // suivants qu'on garde pour l'archive de la cloture — ou, au gel, pour la
+  // liste d'attente (`garder`).
+  const large = formatDe(epreuve).partants + garder;
   const ep = String(epreuve || EPREUVE_DEFAUT);
 
   // LE TENANT DU TITRE DE CETTE EDITION, s'il y en a un.
@@ -1237,13 +1249,16 @@ export async function annoncerEchelon(db, {
  * arriver un peu apres l'heure ; on lui passe l'heure annoncee plutot que la
  * sienne, pour que la regle affichee soit celle qui a ete appliquee.
  */
-export async function cloturerSelection(db, edition, maintenant = Date.now()) {
+export async function cloturerSelection(db, edition, maintenant = Date.now(), impose = null) {
   await ensureChampTables(db);
   const e = await db.prepare(
     `SELECT id, echelon, zone, epreuve, debut, cloture, etat, engagement, decalage_min, secondaire
        FROM champ_editions WHERE id = ?`).bind(edition).first();
   if (!e) return { erreur: 'edition introuvable' };
-  if (e.etat !== 'annoncee') return { erreur: 'edition deja cloturee', etat: e.etat };
+  // `impose` : la selection finale, decidee par `attribuerSelection` a la fin
+  // de la confirmation. On ne relit alors pas le classement — il a ete fige au
+  // gel — et l'instantane, deja ecrit, ne se reecrit pas.
+  if (e.etat !== (impose ? 'confirmation' : 'annoncee')) return { erreur: 'edition deja cloturee', etat: e.etat };
 
   const ep = e.epreuve || EPREUVE_DEFAUT;
   const phase0 = formatDe(ep).phases[0];
@@ -1251,7 +1266,8 @@ export async function cloturerSelection(db, edition, maintenant = Date.now()) {
   const intitule = e.echelon === 'mondial'
     ? 'Championnat du monde' : ECHELONS[e.echelon].nom + ' ' + nom.avec;
 
-  const p = await pool(db, e.echelon, e.zone, maintenant, ep, e.engagement ? e.id : null, !!e.secondaire);
+  const p = impose ? impose.p
+    : await pool(db, e.echelon, e.zone, maintenant, ep, e.engagement ? e.id : null, !!e.secondaire);
   const manque = !p.erreur && p.joueurs.length < formatDe(ep).partants;
 
   // La zone a ete annoncee et ne peut pas tenir sa grille : elle a perdu des
@@ -1331,7 +1347,7 @@ export async function cloturerSelection(db, edition, maintenant = Date.now()) {
   // servi : au national c'est le rang au classement, tout simplement ; aux
   // echelons superieurs les champions d'office viennent d'abord, puisque ce
   // sont eux qui reduisent le nombre de places ouvertes au repechage.
-  [...p.joueurs.map(j => ({ ...j, retenu: 1 })),
+  if (!impose) [...p.joueurs.map(j => ({ ...j, retenu: 1 })),
    ...p.suivants.map(j => ({ ...j, retenu: 0 }))].forEach((j, i) => {
     lignes.push(db.prepare(
       `INSERT INTO champ_selection (edition, name_key, nom, rang, palier, lp, retenu)
@@ -1424,6 +1440,218 @@ export async function cloturerSelection(db, edition, maintenant = Date.now()) {
     grille: grille.map((c, i) => ({ course: i + 1, joueurs: c })),
     calendrier: calendrierDe(e.id, e.debut, e.decalage_min),
   };
+}
+
+/* ---------------------------------------------------------------------------
+   LA CONFIRMATION — figer, confirmer, attribuer en une fois
+   ---------------------------------------------------------------------------
+   Trois temps, deux echeances, aucune place prise au clic :
+
+   1. LE GEL (la cloture annoncee) : le classement de la zone est fige sur
+      TOUT LE MONDE. Les qualifies passent « a confirmer » — « confirme »
+      d'emblee pour qui s'etait engage avant, et pour les fictifs — et les
+      LISTE_ATTENTE suivants forment la liste d'attente.
+   2. LES REPONSES (CONFIRMATION_HEURES) : un qualifie confirme (sa place est
+      a lui, il ne peut plus la perdre) ou decline (elle se libere). Un joueur
+      en liste d'attente se dit disponible : il courra si une place lui revient.
+   3. L'ATTRIBUTION (l'echeance) : les non-reponses deviennent forfait, les
+      places libres vont aux disponibles dans l'ordre du classement, puis aux
+      fictifs, et la grille s'ouvre comme avant.
+
+   Pourquoi pas « premier arrive, premier servi » sur les places liberees :
+   deux joueurs qui cliquent a la meme seconde sur la derniere place, une
+   nouvelle fenetre a chaque desistement, des minuteurs en cascade. Ici chacun
+   ne fait qu'enregistrer SA reponse, et c'est le rang qui decide, une seule
+   fois. Il n'y a rien a arbitrer.
+--------------------------------------------------------------------------- */
+
+const HEURE_MS = 3_600_000;
+
+/**
+ * LE GEL — premier temps. Une edition sans engagement n'a pas de
+ * confirmation : elle ouvre sa grille tout de suite, comme avant.
+ */
+export async function gelerSelection(db, edition, maintenant = Date.now()) {
+  await ensureChampTables(db);
+  const e = await db.prepare(
+    `SELECT id, echelon, zone, epreuve, cloture, etat, engagement, secondaire
+       FROM champ_editions WHERE id = ?`).bind(edition).first();
+  if (!e) return { erreur: 'edition introuvable' };
+  if (e.etat !== 'annoncee') return { erreur: 'edition deja cloturee', etat: e.etat };
+  if (!e.engagement) return cloturerSelection(db, edition, maintenant);
+
+  const ep = e.epreuve || EPREUVE_DEFAUT;
+  const places = formatDe(ep).partants;
+  // Tout le monde, engage ou non : c'est la confirmation qui decide ensuite.
+  const p = await pool(db, e.echelon, e.zone, maintenant, ep, null, !!e.secondaire, LISTE_ATTENTE);
+  // Une zone qui ne tient pas sa grille meme sans filtre ne la tiendra pas
+  // apres : la cloture classique l'annule, avec son annonce.
+  if (p.erreur || p.joueurs.length < places) return cloturerSelection(db, edition, maintenant);
+
+  const tous = [...p.joueurs, ...p.suivants];
+  const engages = await clesEngagees(db, e.id);
+  const cles = tous.map(j => j.cle);
+  const fictifs = new Set();
+  if (cles.length) {
+    const { results } = await db.prepare(
+      `SELECT name_key FROM player_pays WHERE source = 'fictif'
+          AND name_key IN (${cles.map(() => '?').join(',')})`).bind(...cles).all();
+    for (const r of results || []) fictifs.add(r.name_key);
+  }
+  const deja = (cle) => fictifs.has(cle) || engages.has(cle);
+
+  const ops = [db.prepare(`DELETE FROM champ_selection WHERE edition = ?`).bind(e.id)];
+  tous.forEach((j, i) => {
+    const qualifie = i < p.joueurs.length;
+    const statut = qualifie
+      ? (deja(j.cle) ? 'confirme' : 'a_confirmer')
+      : (deja(j.cle) ? 'disponible' : 'attente');
+    ops.push(db.prepare(
+      `INSERT INTO champ_selection (edition, name_key, nom, rang, palier, lp, retenu, statut, doffice, tenant, fictif)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(e.id, j.cle, j.nom, i + 1, j.palier ?? null, j.lp ?? null, qualifie ? 1 : 0, statut,
+           p.doffice.has(j.cle) ? 1 : 0, p.tenant && p.tenant.cle === j.cle ? 1 : 0,
+           fictifs.has(j.cle) ? 1 : 0));
+  });
+  const fin = maintenant + CONFIRMATION_HEURES * HEURE_MS;
+  ops.push(db.prepare(
+    `UPDATE champ_editions SET etat = 'confirmation', confirmation_fin = ? WHERE id = ? AND etat = 'annoncee'`
+  ).bind(fin, e.id));
+  await db.batch(ops);
+  oublierSelection(db, e.id);
+
+  return {
+    edition: e.id, echelon: e.echelon, zone: e.zone, etat: 'confirmation', confirmationFin: fin,
+    aConfirmer: p.joueurs.filter(j => !deja(j.cle)).length,
+    confirmes: p.joueurs.filter(j => deja(j.cle)).length,
+    attente: p.suivants.length,
+  };
+}
+
+/**
+ * LA REPONSE D'UN JOUEUR — deuxieme temps.
+ *
+ * Quatre gestes, chacun permis depuis un seul statut :
+ *   confirme   depuis a_confirmer  — definitif
+ *   decline    depuis a_confirmer  — definitif, la place se libere
+ *   disponible depuis attente      — « je courrai si une place me revient »
+ *   attente    depuis disponible   — se retirer de la liste des disponibles
+ *
+ * La mise a jour est conditionnelle (`AND statut = ?`) : deux requetes
+ * simultanees du meme joueur n'en appliquent qu'une, et rejouer la meme
+ * reponse est sans effet. L'echeance se verifie ici, cote serveur.
+ */
+const TRANSITIONS = { confirme: 'a_confirmer', decline: 'a_confirmer', disponible: 'attente', attente: 'disponible' };
+
+export async function repondreSelection(db, nameKey, reponse, maintenant = Date.now()) {
+  await ensureChampTables(db);
+  const k = String(nameKey || '').trim().toLowerCase();
+  if (!k) return { erreur: 'nom invalide', code: 400 };
+  const depuis = TRANSITIONS[reponse];
+  if (!depuis) return { erreur: 'reponse inconnue', code: 400 };
+  const g = await db.prepare(`SELECT pays FROM player_pays WHERE name_key = ?`).bind(k).first();
+  if (!g || !g.pays) return { erreur: 'pays inconnu', code: 400 };
+  const ed = await editionActive(db, g.pays);
+  if (!ed || ed.etat !== 'confirmation') return { erreur: 'aucune confirmation en cours', code: 409 };
+  if (ed.confirmationFin == null || maintenant >= ed.confirmationFin) {
+    return { erreur: 'delai depasse', code: 409 };
+  }
+  const r = await db.prepare(
+    `UPDATE champ_selection SET statut = ?, repondu_le = ?
+      WHERE edition = ? AND name_key = ? AND statut = ?`
+  ).bind(reponse, maintenant, ed.id, k, depuis).run();
+  if (!(r && r.meta && r.meta.changes)) {
+    const cur = await db.prepare(
+      `SELECT statut FROM champ_selection WHERE edition = ? AND name_key = ?`).bind(ed.id, k).first();
+    if (!cur) return { erreur: 'pas dans la selection', code: 403 };
+    if (cur.statut !== reponse) return { erreur: 'reponse deja donnee', code: 409, statut: cur.statut };
+  }
+  oublierSelection(db, ed.id);
+  return rangSelection(db, k);
+}
+
+/**
+ * L'ATTRIBUTION — troisieme temps, une seule fois, a l'echeance.
+ */
+export async function attribuerSelection(db, edition, maintenant = Date.now()) {
+  await ensureChampTables(db);
+  const e = await db.prepare(
+    `SELECT id, echelon, zone, epreuve, etat FROM champ_editions WHERE id = ?`).bind(edition).first();
+  if (!e) return { erreur: 'edition introuvable' };
+  if (e.etat !== 'confirmation') return { erreur: 'pas en confirmation', etat: e.etat };
+  const ep = e.epreuve || EPREUVE_DEFAUT;
+  const places = formatDe(ep).partants;
+
+  await db.prepare(
+    `UPDATE champ_selection SET statut = 'forfait' WHERE edition = ? AND statut = 'a_confirmer'`
+  ).bind(e.id).run();
+  const { results } = await db.prepare(
+    `SELECT name_key AS cle, nom, rang, palier, lp, statut, doffice, tenant, fictif
+       FROM champ_selection WHERE edition = ? ORDER BY rang`).bind(e.id).all();
+  const lignes = results || [];
+
+  const confirmes = lignes.filter(l => l.statut === 'confirme');
+  const vacantes = Math.max(0, places - confirmes.length);
+  // Les disponibles dans l'ordre du classement, les vrais joueurs d'abord.
+  const dispo = lignes.filter(l => l.statut === 'disponible');
+  let repeches = [...dispo.filter(l => !l.fictif), ...dispo.filter(l => l.fictif)].slice(0, vacantes);
+
+  // Il manque encore du monde : des fictifs de la zone, hors de la liste.
+  const ops = [];
+  if (repeches.length < vacantes) {
+    const fz = filtreZone(e.echelon, e.zone);
+    const exclus = lignes.map(l => l.cle);
+    const { results: extra } = await db.prepare(
+      `SELECT d.name_key AS cle, d.name AS nom, d.palier AS palier, d.lp AS lp
+         FROM duel_players d JOIN player_pays g ON g.name_key = d.name_key
+        WHERE ${fz.ou} AND g.source = 'fictif' AND d.epreuve = ?
+          ${exclus.length ? `AND d.name_key NOT IN (${exclus.map(() => '?').join(',')})` : ''}
+        ORDER BY ${ordreClassement('d.')} LIMIT ?`
+    ).bind(...fz.args, ep, ...exclus, vacantes - repeches.length).all();
+    let rang = lignes.length;
+    for (const x of extra || []) {
+      rang += 1;
+      const l = { cle: x.cle, nom: x.nom, rang, palier: x.palier, lp: x.lp, statut: 'repeche', doffice: 0, tenant: 0, fictif: 1 };
+      ops.push(db.prepare(
+        `INSERT OR REPLACE INTO champ_selection (edition, name_key, nom, rang, palier, lp, retenu, statut, doffice, tenant, fictif)
+         VALUES (?, ?, ?, ?, ?, ?, 0, 'repeche', 0, 0, 1)`
+      ).bind(e.id, l.cle, l.nom, l.rang, l.palier ?? null, l.lp ?? null));
+      repeches.push(l);
+    }
+  }
+
+  const finale = [...confirmes, ...repeches];
+  const dedans = new Set(finale.map(l => l.cle));
+  ops.push(db.prepare(`UPDATE champ_selection SET retenu = 0 WHERE edition = ?`).bind(e.id));
+  for (const l of repeches) {
+    ops.push(db.prepare(`UPDATE champ_selection SET statut = 'repeche' WHERE edition = ? AND name_key = ?`).bind(e.id, l.cle));
+  }
+  if (finale.length) {
+    ops.push(db.prepare(
+      `UPDATE champ_selection SET retenu = 1 WHERE edition = ? AND name_key IN (${finale.map(() => '?').join(',')})`
+    ).bind(e.id, ...finale.map(l => l.cle)));
+  }
+  await db.batch(ops);
+  oublierSelection(db, e.id);
+
+  // La force (MMR) seme la grille ; elle ne sort jamais vers l'ecran.
+  const force = new Map();
+  if (finale.length) {
+    const { results: f } = await db.prepare(
+      `SELECT name_key, mmr FROM duel_players WHERE epreuve = ?
+          AND name_key IN (${finale.map(() => '?').join(',')})`).bind(ep, ...finale.map(l => l.cle)).all();
+    for (const r of f || []) force.set(r.name_key, r.mmr);
+  }
+  const t = await tenantDuTitre(db, e.echelon, e.zone, maintenant);
+  const p = {
+    joueurs: finale.map(l => ({ cle: l.cle, nom: l.nom, force: force.get(l.cle) || 0, palier: l.palier, lp: l.lp })),
+    suivants: [],
+    doffice: new Set(finale.filter(l => l.doffice).map(l => l.cle)),
+    tenant: t && !t.prive && dedans.has(t.cle) ? t : null,
+    tenantEcarte: t && t.prive ? t : null,
+  };
+  const r = await cloturerSelection(db, edition, maintenant, { p });
+  return { ...r, confirmes: confirmes.length, repeches: repeches.length };
 }
 
 /**
@@ -1553,14 +1781,30 @@ export async function cloturerEcheances(db, maintenant = Date.now()) {
       ORDER BY cloture`
   ).bind(maintenant).all();
 
-  const cloturees = [], annulees = [];
+  const cloturees = [], annulees = [], gelees = [], attribuees = [];
   for (const e of results || []) {
-    const r = await cloturerSelection(db, e.id, e.cloture);
+    // Une edition a engagement passe par la confirmation ; les autres ouvrent
+    // leur grille tout de suite, comme avant.
+    const r = await gelerSelection(db, e.id, e.cloture);
     if (r.annulee) annulees.push({ edition: e.id, raison: r.erreur });
     else if (r.erreur) annulees.push({ edition: e.id, raison: r.erreur, echec: true });
+    else if (r.etat === 'confirmation') gelees.push({ edition: e.id, confirmationFin: r.confirmationFin });
     else cloturees.push({ edition: e.id, zone: r.zone, partants: r.partants });
   }
-  return { vues: (results || []).length, cloturees, annulees };
+
+  // La fin des confirmations : l'attribution unique, a l'heure annoncee.
+  const { results: aAttribuer } = await db.prepare(
+    `SELECT id, confirmation_fin FROM champ_editions
+      WHERE etat = 'confirmation' AND confirmation_fin IS NOT NULL AND confirmation_fin <= ?
+      ORDER BY confirmation_fin`
+  ).bind(maintenant).all();
+  for (const e of aAttribuer || []) {
+    const r = await attribuerSelection(db, e.id, e.confirmation_fin);
+    if (r.annulee) annulees.push({ edition: e.id, raison: r.erreur });
+    else if (r.erreur) annulees.push({ edition: e.id, raison: r.erreur, echec: true });
+    else attribuees.push({ edition: e.id, zone: r.zone, partants: r.partants });
+  }
+  return { vues: (results || []).length + (aAttribuer || []).length, cloturees, gelees, attribuees, annulees };
 }
 
 /**
@@ -1604,9 +1848,9 @@ export async function prochaineEdition(db, zone, echelon = 'national') {
   const z = String(zone || '').toUpperCase();
   if (!z) return null;
   const e = await db.prepare(
-    `SELECT id, echelon, zone, epreuve, debut, cloture, etat, engagement
+    `SELECT id, echelon, zone, epreuve, debut, cloture, etat, engagement, confirmation_fin
        FROM champ_editions
-      WHERE echelon = ? AND zone = ? AND etat IN ('annoncee', 'ouverte')
+      WHERE echelon = ? AND zone = ? AND etat IN ('annoncee', 'confirmation', 'ouverte')
       ORDER BY debut, decalage_min LIMIT 1`
   ).bind(echelon, z).first();
   if (!e) return null;
@@ -1618,6 +1862,7 @@ export async function prochaineEdition(db, zone, echelon = 'national') {
          : ECHELONS[e.echelon].nom + ' ' + nom.avec,
     epreuve: e.epreuve || EPREUVE_DEFAUT,
     debut: e.debut, cloture: e.cloture, etat: e.etat,
+    confirmationFin: e.confirmation_fin ?? null,
     engagement: !!e.engagement,
     partants: formatDe(e.epreuve).partants,
     calendrier: calendrierDe(e.id, e.debut, e.decalage_min),
@@ -1894,20 +2139,38 @@ export async function rangSelection(db, nameKey) {
     `SELECT 1 AS x FROM champ_engagements WHERE edition = ? AND name_key = ?`
   ).bind(ed.id, k).first());
 
-  // Apres la cloture, la verite est dans l'instantane.
-  if (ed && ed.etat === 'ouverte') {
+  // Apres la cloture, la verite est dans l'instantane — pendant la
+  // confirmation comme apres l'attribution.
+  if (ed && (ed.etat === 'ouverte' || ed.etat === 'confirmation')) {
+    const confirmation = ed.etat === 'confirmation';
     const r = await db.prepare(
-      `SELECT rang, retenu FROM champ_selection WHERE edition = ? AND name_key = ?`
+      `SELECT rang, retenu, statut FROM champ_selection WHERE edition = ? AND name_key = ?`
     ).bind(ed.id, k).first();
+    // Les places liberees jusqu'ici (declins), et ou en sont les reponses :
+    // de quoi dire a la liste d'attente « tu passes si… ».
+    const compte = confirmation ? await db.prepare(
+      `SELECT SUM(statut = 'decline') AS libres, SUM(statut = 'confirme') AS confirmes,
+              SUM(statut = 'a_confirmer') AS aConfirmer
+         FROM champ_selection WHERE edition = ?`).bind(ed.id).first() : null;
+    const statut = r ? (r.statut || (r.retenu ? 'confirme' : 'attente')) : null;
+    const enAttente = statut === 'attente' || statut === 'disponible';
     return {
       pays: g.pays, ...ou, edition: ed.id, etat: ed.etat, places, engagement, engage,
       cloture: ed.cloture, debut: ed.debut,
+      phase: confirmation ? 'confirmation' : 'officielle',
+      confirmationFin: ed.confirmationFin ?? null,
+      statut,
+      // Sa place dans la liste d'attente : 1 = le premier a monter.
+      rangAttente: r && enAttente ? r.rang - places : null,
+      libres: compte ? (compte.libres || 0) : null,
+      confirmes: compte ? (compte.confirmes || 0) : null,
+      aConfirmer: compte ? (compte.aConfirmer || 0) : null,
       // Pas de barre apres le gel : le classement du jour ne selectionne plus
       // rien, et une barre tracee dessus designerait des gens qui ne courent
       // pas. C'est la grille qui fait foi, et elle est ailleurs.
       barre: null,
       rang: r ? r.rang : null,
-      retenu: r ? !!r.retenu : false,
+      retenu: r ? (confirmation ? statut === 'confirme' || statut === 'a_confirmer' : !!r.retenu) : false,
       manque: r && !r.retenu ? r.rang - places : null,
       gele: true,
       // La course ou il part, quand il part. C'est LA nouvelle du gel, et elle
@@ -1973,6 +2236,7 @@ export async function rangSelection(db, nameKey) {
     retenu: rang != null && rang <= places,
     manque: rang != null && rang > places ? rang - places : null,
     gele: false,
+    phase: 'qualif',
     // Avant le gel, personne n'a de course : la grille n'existe pas. Le champ
     // est la quand meme, a `null`, pour que l'ecran n'ait pas deux formes de
     // reponse a distinguer selon le moment ou il a demande.
@@ -2011,12 +2275,12 @@ export async function listeSelection(db, nameKey, editionId = null, maintenant =
   let e = null;
   if (editionId) {
     e = await db.prepare(
-      `SELECT id, echelon, zone, epreuve, cloture, etat, engagement, secondaire
+      `SELECT id, echelon, zone, epreuve, cloture, etat, engagement, secondaire, confirmation_fin
          FROM champ_editions WHERE id = ?`).bind(String(editionId)).first();
   } else if (pays) {
     const p = await editionActive(db, pays);
     if (p) e = await db.prepare(
-      `SELECT id, echelon, zone, epreuve, cloture, etat, engagement, secondaire
+      `SELECT id, echelon, zone, epreuve, cloture, etat, engagement, secondaire, confirmation_fin
          FROM champ_editions WHERE id = ?`).bind(p.id).first();
   }
   if (!e) return { edition: null, lignes: [], moi: null };
@@ -2039,13 +2303,14 @@ export async function listeSelection(db, nameKey, editionId = null, maintenant =
     let lignes = [];
     if (gele) {
       const { results } = await db.prepare(
-        `SELECT s.rang, s.nom, s.name_key AS cle, s.palier, s.retenu, g.pays AS pays
+        `SELECT s.rang, s.nom, s.name_key AS cle, s.palier, s.retenu, s.statut, s.doffice, g.pays AS pays
            FROM champ_selection s LEFT JOIN player_pays g ON g.name_key = s.name_key
           WHERE s.edition = ? ORDER BY s.rang LIMIT ?`
-      ).bind(e.id, places + SUIVANTS_GARDES).all();
+      ).bind(e.id, 2 * places + Math.max(SUIVANTS_GARDES, LISTE_ATTENTE)).all();
       lignes = (results || []).map(r => ({
         rang: r.rang, nom: r.nom, cle: r.cle, pays: r.pays || null,
-        palier: r.palier, retenu: !!r.retenu, doffice: false,
+        palier: r.palier, retenu: !!r.retenu, doffice: !!r.doffice,
+        statut: r.statut || null,
       }));
     } else {
       const p = await pool(db, e.echelon, e.zone, maintenant, ep,
@@ -2108,6 +2373,8 @@ export async function listeSelection(db, nameKey, editionId = null, maintenant =
     titre: e.echelon === 'mondial' ? ECHELONS.mondial.nom
          : ECHELONS[e.echelon].nom + ' ' + nom.avec,
     epreuve: ep, places, gele, cloture: e.cloture,
+    phase: e.etat === 'annoncee' ? 'qualif' : e.etat === 'confirmation' ? 'confirmation' : 'officielle',
+    confirmationFin: e.confirmation_fin ?? null,
     // La cle n'a rien a faire a l'ecran : on ne garde que « c'est moi ».
     lignes: lignes.map(({ cle, ...l }) => ({ ...l, moi: cle === k })),
     moi: {
