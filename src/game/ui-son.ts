@@ -108,65 +108,18 @@ function defi(ctx: AudioContext): AudioBuffer {
 }
 
 /*
- * LA DEFIANCE (30/11, « un son de defiance lorsque tu selectionnes un nom pour un defi », puis
- * « plus impetueux, qu'on sente plus la defiance ») : on pointe quelqu'un du doigt, et on le
- * provoque. Toujours des ondes carrees pour rester dans la famille d'arcade, mais saturees :
- *   - L'IMPACT : un coup sourd (sinus 120 -> 45 Hz) et un claquement de bruit — le pied qui frappe ;
- *   - « DAN-DAN ! » : deux accords de puissance carres et un peu desaccordes (mi + si, puis
- *     la diese + mi diese, un TRITON plus haut — l'intervalle de la menace), le second plus long
- *     et qui monte encore d'un demi-ton ;
- *   - LE « SHIIING » : une lame qu'on tire, longue — un souffle filtre qui monte de 2 a 8 kHz et
- *     deux partiels metalliques (3,2 et 4,7 kHz) qui sonnent ;
- *   - le tout passe dans une saturation douce (tanh) : ca mord au lieu de tinter.
- * 420 ms. Retirer quelqu'un rejoue le meme, plus grave et plus doux (rate 0,75).
+ * LA DEFIANCE (cocher un nom dans « Choisir qui defier »). Apres deux essais trop longs et hors
+ * famille (impact sature, puis un essai dans Logic), l'auteur (01/12) : « va dans le sens des sons
+ * de selection et de validation », puis « choisis le plus iconique et coherent ».
+ *
+ * La moquerie en deux notes : sol puis mi, la tierce mineure qui redescend — le « na-nyaa » qu'on
+ * reconnait partout. Meme fonction que le credit (arpege, ondes carrees, memes enveloppes), meme
+ * registre, et la meme note d'arrivee : le credit MONTE vers mi (si -> mi), la defiance y
+ * REDESCEND en narguant. 160 ms, la duree d'une selection : on la rejoue pour chaque nom coche,
+ * elle doit rester breve. Retirer quelqu'un rejoue la meme, plus grave et plus douce (rate 0,75).
  */
 function defiance(ctx: AudioContext): AudioBuffer {
-  const sr = ctx.sampleRate, n = Math.floor(0.42 * sr);
-  const buf = ctx.createBuffer(1, n, sr), out = buf.getChannelData(0);
-  // phases : coup sourd, accord 1 (2 voix + desaccord), accord 2, partiels de la lame
-  let pk = 0, a1 = 0, a2 = 0, a3 = 0, b1 = 0, b2 = 0, b3 = 0, m1 = 0, m2 = 0;
-  let g = 31337, lpA = 0, lpB = 0;
-  const pas = (f: number) => (2 * Math.PI * f) / sr;
-  for (let i = 0; i < n; i++) {
-    const t = i / sr;
-    g = (g * 16807) % 2147483647;
-    const bruit = (g / 2147483647) * 2 - 1;
-    let v = 0;
-
-    // L'IMPACT
-    pk += pas(45 + 75 * Math.exp(-t * 30));
-    v += Math.sin(pk) * Math.exp(-t * 22) * 0.55;
-    v += bruit * Math.exp(-t * 90) * 0.35;
-
-    // « DAN » : mi (164,8) + si (246,9), 0 -> 90 ms
-    if (t < 0.09) {
-      a1 += pas(164.8); a2 += pas(246.9); a3 += pas(166.2);
-      const e = Math.min(1, t * 2000) * Math.exp(-t * 18);
-      v += (carre(a1) + carre(a2) * 0.8 + carre(a3, 0.3) * 0.6) * e * 0.16;
-    }
-    // « DAN ! » : la diese (233,1) + mi diese (349,2), un triton plus haut, qui monte d'un demi-ton
-    const t2 = t - 0.11;
-    if (t2 > 0) {
-      const monte = Math.pow(2, Math.min(1, t2 / 0.18) / 12);
-      b1 += pas(233.1 * monte); b2 += pas(349.2 * monte); b3 += pas(235.0 * monte);
-      const e = Math.min(1, t2 * 2000) * Math.exp(-t2 * 7.5);
-      v += (carre(b1) + carre(b2) * 0.8 + carre(b3, 0.3) * 0.6) * e * 0.17;
-    }
-    // LE « SHIIING » : le souffle balaye vers l'aigu (passe-bande grossier), la lame sonne
-    const t3 = t - 0.12;
-    if (t3 > 0) {
-      const coupe = Math.min(0.95, 0.25 + t3 * 2.6);         // le filtre s'ouvre : le souffle monte
-      lpA += coupe * (bruit - lpA);
-      lpB += 0.08 * (lpA - lpB);
-      const souffle = (lpA - lpB) * Math.min(1, t3 * 60) * Math.exp(-t3 * 9) * 0.32;
-      m1 += pas(3200); m2 += pas(4700);
-      const lame = (carre(m1, 0.25) * 0.09 + Math.sin(m2) * 0.10) * Math.min(1, t3 * 400) * Math.exp(-t3 * 8);
-      v += souffle + lame;
-    }
-
-    out[i] = Math.tanh(v * 1.9) * 0.62;
-  }
-  return buf;
+  return arpege(ctx, [{ f: 1568.0, d: 0.05 }, { f: 1318.5, d: 0.05 }], 0.06);
 }
 
 function preparer(): any {
@@ -209,5 +162,5 @@ export function sonDefi() {
 /** La defiance : on vient de choisir quelqu'un a defier ; `oui` a false = on le retire (plus grave). */
 export function sonDefiance(oui = true) {
   const A = preparer();
-  try { A?.sfx(SON_DEFIANCE, { gain: oui ? 0.5 : 0.3, rate: oui ? 1 : 0.75 }); } catch { /* muet */ }
+  try { A?.sfx(SON_DEFIANCE, { gain: oui ? 0.4 : 0.3, rate: oui ? 1 : 0.75 }); } catch { /* muet */ }
 }
