@@ -63,3 +63,65 @@ test('mondial : rang mondial', async () => {
   assert.equal(r.moi.rangZone, 17);
   assert.equal(r.moi.total, 55);
 });
+
+/* -------------------------------------------- l'edition active, a tous les echelons */
+import { rangSelection, engager, editionActive } from '../src/championnats.js';
+
+async function editionComplete(db, id, echelon, zone, { debut = Date.now() + 9e8, engagement = 0 } = {}) {
+  await db.prepare(`INSERT INTO champ_editions (id, echelon, zone, epreuve, debut, cloture, phase, etat, cree_le, engagement)
+                    VALUES (?,?,?,?,?,?,?,?,?,?)`)
+    .bind(id, echelon, zone, '60s', debut, debut - 3 * 864e5, 'series', 'annoncee', Date.now(), engagement).run();
+}
+
+test('rangSelection : un continental seul annonce donne le rang continental', async () => {
+  const db = baseD1();
+  await peupler(db);
+  await editionComplete(db, 'eu-1', 'continental', 'EU');
+  const r = await rangSelection(db, 'fr1');
+  assert.equal(r.echelon, 'continental');
+  assert.equal(r.edition, 'eu-1');
+  assert.equal(r.rang, 12);          // dix Espagnols devant
+  assert.equal(r.retenu, true);
+  assert.equal(r.barre, 'fr21');     // 32e du continent
+});
+
+test('editionActive : la plus proche gagne, le national avant le continental', async () => {
+  const db = baseD1();
+  await peupler(db);
+  await editionComplete(db, 'eu-1', 'continental', 'EU', { debut: Date.now() + 20e8 });
+  await editionComplete(db, 'fr-1', 'national', 'FR', { debut: Date.now() + 9e8 });
+  assert.equal((await editionActive(db, 'FR')).id, 'fr-1');
+  // Un Americain n'a ni ce national ni ce continental : rien.
+  assert.equal(await editionActive(db, 'US'), null);
+});
+
+test('mondial avec engagement : on peut s engager, et le rang est mondial', async () => {
+  const db = baseD1();
+  await peupler(db);
+  await editionComplete(db, 'w-1', 'mondial', 'MONDE', { engagement: 1 });
+  const avant = await rangSelection(db, 'fr1');
+  assert.equal(avant.echelon, 'mondial');
+  assert.equal(avant.engagement, true);
+  assert.equal(avant.engage, false);
+  assert.equal(avant.rang, 1);       // personne d'autre n'est engage
+  const apres = await engager(db, 'fr1', true);
+  assert.equal(apres.engage, true);
+  const ligne = await db.prepare(`SELECT 1 AS x FROM champ_engagements WHERE edition = 'w-1' AND name_key = 'fr1'`).first();
+  assert.ok(ligne);
+});
+
+test('continental : les champions nationaux passent devant le classement', async () => {
+  const db = baseD1();
+  await peupler(db);
+  await editionComplete(db, 'eu-1', 'continental', 'EU');
+  for (const [k, zone] of [['fr30', 'FR'], ['es9', 'ES']]) {
+    await db.prepare(`INSERT INTO champ_titres (echelon, zone, name_key, nom, libelle, edition, sacre_le, expire_le)
+                      VALUES ('national', ?, ?, ?, 'Champion', 'x', ?, ?)`)
+      .bind(zone, k, k.toUpperCase(), Date.now() - 1e6, Date.now() + 9e9).run();
+  }
+  const r = await rangSelection(db, 'fr1');
+  // Deux champions d'office devant, puis les neuf Espagnols restants et fr0.
+  assert.equal(r.rang, 13);
+  const champion = await rangSelection(db, 'fr30');
+  assert.ok(champion.rang <= 2);
+});

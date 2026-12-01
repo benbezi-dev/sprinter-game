@@ -244,6 +244,13 @@ export type MaSelection = {
   pays: string | null;
   /** « Championnat de France », deja accorde. `null` sans edition. */
   titre: string | null;
+  /**
+   * L'echelon de l'edition qui concerne le joueur maintenant : le national de
+   * son pays, le continental de son continent ou le mondial — la plus proche.
+   * Le rang, la barre et l'engagement se lisent dans sa zone.
+   */
+  echelon?: 'national' | 'continental' | 'mondial' | null;
+  zoneNomEn?: string | null;
   epreuve: string | null;
   zoneNom: string | null;
   edition: string | null;

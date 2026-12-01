@@ -388,8 +388,10 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
 
         <div className="relative flex-1 min-w-0 flex flex-col">
           <span className="flex items-center gap-1.5 min-w-0">
-            <Drapeau pays={pays} className="text-[12px]" />
-            <span className="bc-accent text-[9px] font-bold tracking-[0.22em] uppercase truncate">
+            {(s.echelon || 'national') === 'national' && <Drapeau pays={pays} className="text-[12px]" />}
+            {/* Le nom entier, quitte à passer sur deux lignes : tronqué, « Championnat
+                continental… » perdait justement le continent. */}
+            <span className="bc-accent text-[9px] font-bold tracking-[0.22em] uppercase leading-tight line-clamp-2">
               {nom}
             </span>
           </span>
@@ -800,13 +802,14 @@ export function useBarreSelection(rows: { name: string }[], epreuve?: string) {
     if (epreuve && s.epreuve && s.epreuve !== epreuve) return null;
     const visible = rows.some(r => r.name.trim().toLowerCase() === s.barre);
     if (!visible) return null;
-    return { apres: s.barre, titre: s.titre, places: s.places, cloture: s.cloture };
+    return { apres: s.barre, titre: SprinterApp.N.titreEdition(s) || s.titre, places: s.places, cloture: s.cloture,
+             echelon: s.echelon || 'national' };
   }, [s, rows, epreuve]);
 }
 
 /** La ligne elle-même : un trait, un nom, un décompte. */
 export function LigneSelection({ barre }: {
-  barre: { titre: string | null; places: number; cloture: number | null };
+  barre: { titre: string | null; places: number; cloture: number | null; echelon?: string };
 }) {
   const { N } = SprinterApp;
   const reste = decompte(barre.cloture);
@@ -823,7 +826,9 @@ export function LigneSelection({ barre }: {
           </span>}
         </span>
         <span className="text-[8px] text-muted-foreground/80 text-center leading-tight">
-          {N.t('sel_barre_desc', { t: barre.titre || '', n: barre.places })}
+          {N.t(barre.echelon === 'continental' ? 'sel_barre_desc_continental'
+               : barre.echelon === 'mondial' ? 'sel_barre_desc_mondial' : 'sel_barre_desc',
+               { t: barre.titre || '', n: barre.places })}
           {/* L'échéance datée sous la barre. C'est ici qu'un joueur compare sa
               ligne aux autres, donc c'est ici qu'il décide s'il a le temps
               d'aller chercher un duel — et « dans 8 j » ne suffit pas pour ça. */}

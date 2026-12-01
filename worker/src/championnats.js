@@ -1632,7 +1632,8 @@ async function clesEngagees(db, edition) {
 }
 
 /**
- * S'ENGAGER — ou se retirer — pour l'edition nationale a venir de son pays.
+ * S'ENGAGER — ou se retirer — pour l'edition a venir qui le concerne : le
+ * national de son pays, le continental de son continent ou le mondial.
  *
  * Seulement pendant la selection : apres la cloture, la grille est gelee et
  * un engagement ne changerait plus rien. Rend la selection relue, pour que
@@ -1645,7 +1646,10 @@ export async function engager(db, nameKey, oui = true, maintenant = Date.now()) 
   const g = await db.prepare(
     `SELECT pays FROM player_pays WHERE name_key = ?`).bind(k).first();
   if (!g || !g.pays) return { erreur: 'pays inconnu', code: 400 };
-  const ed = await prochaineEdition(db, g.pays, 'national');
+  // L'edition qui concerne le joueur, a son echelon : on s'engage aussi pour
+  // un continental ou un mondial, qui selectionnent eux aussi les seuls
+  // engages.
+  const ed = await editionActive(db, g.pays);
   if (!ed) return { erreur: 'aucune edition annoncee', code: 404 };
   if (!ed.engagement) return { erreur: 'cette edition ne demande pas d engagement', code: 409 };
   if (ed.etat !== 'annoncee' || (ed.cloture != null && maintenant >= ed.cloture)) {
@@ -1656,8 +1660,8 @@ export async function engager(db, nameKey, oui = true, maintenant = Date.now()) 
   // egalite, 08/11). Chacune selectionne ensuite a son propre classement.
   const { results: memeWeekend } = await db.prepare(
     `SELECT id FROM champ_editions
-      WHERE echelon = 'national' AND zone = ? AND debut = ? AND etat = 'annoncee' AND engagement = 1`
-  ).bind(ed.zone, ed.debut).all();
+      WHERE echelon = ? AND zone = ? AND debut = ? AND etat = 'annoncee' AND engagement = 1`
+  ).bind(ed.echelon, ed.zone, ed.debut).all();
   const ids = (memeWeekend || []).map(r => r.id);
   if (!ids.includes(ed.id)) ids.push(ed.id);
   await db.batch(ids.map(id => oui
@@ -1687,6 +1691,37 @@ async function courseDe(db, edition, nameKey) {
 }
 
 /**
+ * L'EDITION QUI CONCERNE CE JOUEUR MAINTENANT, a tous les echelons.
+ *
+ * Le national de son pays, le continental de son continent, le mondial :
+ * celle qui part la premiere parmi celles qui sont annoncees ou en cours. Un
+ * cycle les enchaine a quelques semaines d'ecart, si bien qu'il n'y en a en
+ * pratique qu'une a la fois ; quand deux se chevauchent, la plus proche est
+ * celle dont la question « est-ce que j'y suis » se pose d'abord.
+ *
+ * Un joueur sans continent connu ne voit que le national et le mondial.
+ */
+export async function editionActive(db, pays) {
+  const p = String(pays || '').toUpperCase();
+  if (!p) return null;
+  const cont = continentDe(p);
+  const candidates = (await Promise.all([
+    prochaineEdition(db, p, 'national'),
+    cont ? prochaineEdition(db, cont, 'continental') : null,
+    prochaineEdition(db, 'MONDE', 'mondial'),
+  ])).filter(Boolean);
+  candidates.sort((a, b) => (a.debut - b.debut) || (a.id < b.id ? -1 : 1));
+  return candidates[0] || null;
+}
+
+/** La zone d'un echelon, en clause SQL sur `player_pays g`. */
+function filtreZone(echelon, zone) {
+  if (echelon === 'continental') return { ou: 'g.continent = ?', args: [zone] };
+  if (echelon === 'mondial') return { ou: '1 = 1', args: [] };
+  return { ou: 'g.pays = ?', args: [zone] };
+}
+
+/**
  * Ou en est ce joueur par rapport a la barre de selection de son pays.
  *
  * C'est la reponse a « il me manque combien de places », et c'est tout
@@ -1709,7 +1744,7 @@ export async function rangSelection(db, nameKey) {
     `SELECT pays FROM player_pays WHERE name_key = ?`).bind(k).first();
   if (!g || !g.pays) return { pays: null, raison: 'pays inconnu' };
 
-  const ed = await prochaineEdition(db, g.pays, 'national');
+  const ed = await editionActive(db, g.pays);
   const places = formatDe(ed && ed.epreuve).partants;
 
   // Le titre et l'epreuve voyagent avec le rang, et l'appel se suffit alors a
@@ -1762,23 +1797,43 @@ export async function rangSelection(db, nameKey) {
   // une edition du 400 m. `epreuve` voyage donc avec le rang — l'ecran ne
   // dessine la barre que dans le classement ou elle veut dire quelque chose.
   const epSelection = (ed && ed.epreuve) || epreuveParDefaut('national', g.pays);
-  const { results: tous } = await db.prepare(
+  // La zone de l'edition : le pays, le continent, ou le monde entier.
+  const echelon = ed ? ed.echelon : 'national';
+  const fz = filtreZone(echelon, ed ? ed.zone : g.pays);
+  const { results: classes } = await db.prepare(
     `SELECT d.name_key AS cle, g.source AS source
        FROM duel_players d JOIN player_pays g ON g.name_key = d.name_key
-      WHERE g.pays = ? AND d.epreuve = ?
+      WHERE ${fz.ou} AND d.epreuve = ?
         AND d.wins + d.losses + d.draws > 0 AND d.updated_at >= ?
       ORDER BY ${ordreClassement('d.')}`
-  ).bind(g.pays, epSelection,
+  ).bind(...fz.args, epSelection,
          Date.now() - ECHELONS.national.fenetreActiviteJours * JOUR).all();
+
+  // Au continental et au mondial, les champions de l'echelon du dessous
+  // passent devant le classement : qualifies d'office, ils prennent les
+  // premieres places et repoussent la barre d'autant. On les lit dans `pool`,
+  // la fonction meme qui remplira la grille, pour ne pas en tenir une seconde
+  // liste qui finirait par dire autre chose.
+  let tous = classes || [];
+  if (ed && echelon !== 'national') {
+    const sec = await db.prepare(`SELECT secondaire FROM champ_editions WHERE id = ?`).bind(ed.id).first();
+    const p = await pool(db, echelon, ed.zone, Date.now(), epSelection,
+                         ed.engagement ? ed.id : null, !!(sec && sec.secondaire));
+    if (!p.erreur && p.doffice && p.doffice.size) {
+      const tete = p.joueurs.filter(j => p.doffice.has(j.cle))
+        .map(j => ({ cle: j.cle, source: 'doffice' }));
+      tous = [...tete, ...tous.filter(r => !p.doffice.has(r.cle))];
+    }
+  }
 
   // Avec l'engagement, ne comptent que les engages (et les fictifs) : les
   // autres laissent leur place. Le joueur lui-meme est compte meme s'il ne
   // s'est pas engage — son rang dit ou il serait s'il le faisait. La barre,
   // elle, ne le compte que s'il est engage.
   const engages = engagement ? await clesEngagees(db, ed.id) : null;
-  const compte = (r) => !engages || r.source === 'fictif' || engages.has(r.cle);
-  const results = (tous || []).filter(r => compte(r) || r.cle === k);
-  const pourBarre = (tous || []).filter(compte);
+  const compte = (r) => !engages || r.source === 'fictif' || r.source === 'doffice' || engages.has(r.cle);
+  const results = tous.filter(r => compte(r) || r.cle === k);
+  const pourBarre = tous.filter(compte);
 
   const i = results.findIndex(r => r.cle === k);
   const rang = i < 0 ? null : i + 1;
@@ -1854,7 +1909,7 @@ export async function listeSelection(db, nameKey, editionId = null, maintenant =
       `SELECT id, echelon, zone, epreuve, cloture, etat, engagement, secondaire
          FROM champ_editions WHERE id = ?`).bind(String(editionId)).first();
   } else if (pays) {
-    const p = await prochaineEdition(db, pays, 'national');
+    const p = await editionActive(db, pays);
     if (p) e = await db.prepare(
       `SELECT id, echelon, zone, epreuve, cloture, etat, engagement, secondaire
          FROM champ_editions WHERE id = ?`).bind(p.id).first();
@@ -1915,9 +1970,7 @@ export async function listeSelection(db, nameKey, editionId = null, maintenant =
   }
 
   // Ma position dans le classement de la zone de l'edition.
-  const filtre = portee === 'national' ? 'g.pays = ?'
-               : portee === 'continental' ? 'g.continent = ?' : '1 = 1';
-  const zoneArg = portee === 'mondial' ? [] : [e.zone];
+  const { ou: filtre, args: zoneArg } = filtreZone(portee, e.zone);
   const depuis = maintenant - ECHELONS.national.fenetreActiviteJours * JOUR;
   const r = await db.prepare(
     `SELECT rang, total FROM (
