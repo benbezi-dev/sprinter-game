@@ -15,6 +15,7 @@ export const SON_CHOIX = 'ui-choix';
 export const SON_SELECTION = 'ui-selection';
 export const SON_ARENE = 'ui-arene';
 export const SON_DEFI = 'ui-defi';
+export const SON_DEFIANCE = 'ui-defiance';
 
 function moteur(): any {
   const A = SprinterApp as any;
@@ -106,6 +107,21 @@ function defi(ctx: AudioContext): AudioBuffer {
   ], 0.15, 0.22);
 }
 
+/*
+ * LA DEFIANCE (cocher un nom dans « Choisir qui defier »). Apres deux essais trop longs et hors
+ * famille (impact sature, puis un essai dans Logic), l'auteur (01/12) : « va dans le sens des sons
+ * de selection et de validation », puis « choisis le plus iconique et coherent ».
+ *
+ * La moquerie en deux notes : sol puis mi, la tierce mineure qui redescend — le « na-nyaa » qu'on
+ * reconnait partout. Meme fonction que le credit (arpege, ondes carrees, memes enveloppes), meme
+ * registre, et la meme note d'arrivee : le credit MONTE vers mi (si -> mi), la defiance y
+ * REDESCEND en narguant. 160 ms, la duree d'une selection : on la rejoue pour chaque nom coche,
+ * elle doit rester breve. Retirer quelqu'un rejoue la meme, plus grave et plus douce (rate 0,75).
+ */
+function defiance(ctx: AudioContext): AudioBuffer {
+  return arpege(ctx, [{ f: 1568.0, d: 0.05 }, { f: 1318.5, d: 0.05 }], 0.06);
+}
+
 function preparer(): any {
   const A = moteur();
   if (!A || !A.ctx || !A.buf) return null;
@@ -114,6 +130,7 @@ function preparer(): any {
     if (!A.buf[SON_SELECTION]) A.buf[SON_SELECTION] = selection(A.ctx);
     if (!A.buf[SON_ARENE]) A.buf[SON_ARENE] = arene(A.ctx);
     if (!A.buf[SON_DEFI]) A.buf[SON_DEFI] = defi(A.ctx);
+    if (!A.buf[SON_DEFIANCE]) A.buf[SON_DEFIANCE] = defiance(A.ctx);
     return A;
   } catch { return null; }
 }
@@ -140,4 +157,10 @@ export function sonArene() {
 export function sonDefi() {
   const A = preparer();
   try { A?.sfx(SON_DEFI, { gain: 0.42 }); } catch { /* muet */ }
+}
+
+/** La defiance : on vient de choisir quelqu'un a defier ; `oui` a false = on le retire (plus grave). */
+export function sonDefiance(oui = true) {
+  const A = preparer();
+  try { A?.sfx(SON_DEFIANCE, { gain: oui ? 0.4 : 0.3, rate: oui ? 1 : 0.75 }); } catch { /* muet */ }
 }
