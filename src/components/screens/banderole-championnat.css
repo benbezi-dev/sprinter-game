@@ -1,0 +1,162 @@
+/* ---------------------------------------------------------------------------
+   LA BANDEROLE DU CHAMPIONNAT — les paliers d'urgence
+   ---------------------------------------------------------------------------
+   Quatre marches nettes et un état clos, choisies par `palierDe()` dans
+   Selection.tsx. Des marches et non un dégradé : un fond qui change d'un
+   pour cent par jour ne se voit pas, une marche se voit le jour où elle tombe.
+
+   Tout dérive de l'accent du monde (--primary, --primaire-rgb) : doré au
+   sprint, cyan aux haies, vert aux sauts. Un orange ou un rouge d'alerte
+   sortirait de la charte dans deux mondes sur trois.
+
+   Le mouvement ne touche que transform et opacity, et s'arrête entièrement
+   quand le système demande de réduire les animations.
+--------------------------------------------------------------------------- */
+
+.bc {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid var(--b-bord);
+  background: var(--b-fond);
+  color: var(--b-texte);
+  transition: transform 0.12s ease, background-color 0.4s ease, border-color 0.4s ease;
+}
+.bc[role='button'] { cursor: pointer; }
+.bc[role='button']:hover { transform: translateY(-1px); }
+.bc[role='button']:active { transform: scale(0.985); }
+.bc[role='button']:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+
+.bc-accent { color: var(--b-accent); }
+.bc-texte { color: var(--b-texte); }
+.bc-doux { color: var(--b-doux); }
+
+.bc-fleche { color: var(--b-accent); transition: transform 0.15s ease; }
+.bc[role='button']:hover .bc-fleche { transform: translateX(2px); }
+
+.bc-pastille {
+  border: 1px solid var(--p-bord);
+  background: var(--p-fond);
+  color: var(--p-texte);
+}
+
+/* Le bouton d'engagement : l'accent plein, inversé quand la carte l'est. */
+.bc-bouton {
+  background: var(--b-bouton-fond);
+  color: var(--b-bouton-texte);
+}
+
+/* Le balayage : une bande claire traverse la carte, d'autant plus souvent
+   que la clôture approche. Il passe vite et attend longtemps : on le voit
+   passer, on ne le regarde pas. */
+.bc-balai {
+  position: absolute;
+  inset: 0 auto 0 -40%;
+  width: 40%;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / var(--balai-a)), transparent);
+  animation: bc-balai var(--balai-t) cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes bc-balai {
+  0% { transform: translateX(0); }
+  22% { transform: translateX(360%); }
+  100% { transform: translateX(360%); }
+}
+
+/* La pastille se tend dans les dernières vingt-quatre heures. */
+.bc-pulse { animation: bc-pulse 1.2s ease-in-out infinite; }
+@keyframes bc-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+
+/* --------------------------------------------------------------- les paliers */
+
+/* Calme — plus de 7 jours : une carte comme les autres, l'accent sur le titre. */
+.bc[data-palier='calme'] {
+  --b-fond: color-mix(in srgb, var(--card) 92%, transparent);
+  --b-bord: var(--border);
+  --b-texte: var(--foreground);
+  --b-accent: var(--primary);
+  --b-doux: var(--muted-foreground);
+  --p-fond: rgb(0 0 0 / 0.3);
+  --p-bord: rgb(255 255 255 / 0.12);
+  --p-texte: var(--foreground);
+  --b-bouton-fond: var(--primary);
+  --b-bouton-texte: var(--primary-foreground);
+}
+
+/* Ligne droite — de 7 jours à 72 heures. */
+.bc[data-palier='ligne'] {
+  --b-fond: color-mix(in srgb, var(--primary) 8%, var(--card));
+  --b-bord: rgb(var(--primaire-rgb) / 0.55);
+  --b-texte: var(--foreground);
+  --b-accent: var(--primary);
+  --b-doux: var(--muted-foreground);
+  --p-fond: transparent;
+  --p-bord: rgb(var(--primaire-rgb) / 0.7);
+  --p-texte: var(--primary);
+  --b-bouton-fond: var(--primary);
+  --b-bouton-texte: var(--primary-foreground);
+  --balai-a: 0.05;
+  --balai-t: 9s;
+}
+
+/* Urgence — de 72 à 24 heures. */
+.bc[data-palier='urgence'] {
+  --b-fond: color-mix(in srgb, var(--primary) 18%, var(--card));
+  --b-bord: var(--primary);
+  --b-texte: var(--foreground);
+  --b-accent: var(--primary);
+  --b-doux: #c2cbda;
+  --p-fond: var(--primary);
+  --p-bord: var(--primary);
+  --p-texte: var(--primary-foreground);
+  --b-bouton-fond: var(--primary);
+  --b-bouton-texte: var(--primary-foreground);
+  --balai-a: 0.08;
+  --balai-t: 5.5s;
+}
+
+/* Critique — moins de 24 heures : l'accent plein, le texte sombre. */
+.bc[data-palier='critique'] {
+  --b-fond: var(--primary);
+  --b-bord: var(--primary);
+  --b-texte: var(--primary-foreground);
+  --b-accent: var(--primary-foreground);
+  --b-doux: rgb(6 9 19 / 0.72);
+  --p-fond: var(--primary-foreground);
+  --p-bord: var(--primary-foreground);
+  --p-texte: var(--primary);
+  --b-bouton-fond: var(--primary-foreground);
+  --b-bouton-texte: var(--primary);
+  --balai-a: 0.28;
+  --balai-t: 3.2s;
+}
+
+/* Clos — la grille est gelée. Plus d'urgence ; l'accent pour qui est dedans. */
+.bc[data-palier='clos'] {
+  --b-fond: var(--card);
+  --b-bord: var(--border);
+  --b-texte: var(--foreground);
+  --b-accent: var(--muted-foreground);
+  --b-doux: var(--muted-foreground);
+  --p-fond: transparent;
+  --p-bord: var(--border);
+  --p-texte: var(--muted-foreground);
+  --b-bouton-fond: var(--primary);
+  --b-bouton-texte: var(--primary-foreground);
+}
+.bc[data-palier='clos'][data-dedans='1'] {
+  --b-bord: rgb(var(--primaire-rgb) / 0.6);
+  --b-accent: var(--primary);
+}
+
+/* ------------------------------------------------- la feuille des qualifiables */
+
+/* La zone autour de la ligne : trois places de part et d'autre. */
+.bc-limite { box-shadow: inset 2px 0 0 rgb(var(--primaire-rgb) / 0.6); }
+
+@media (prefers-reduced-motion: reduce) {
+  .bc-balai, .bc-pulse { animation: none !important; }
+  .bc, .bc-fleche { transition: none !important; }
+}

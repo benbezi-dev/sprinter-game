@@ -8,6 +8,8 @@ import { Drapeau } from '@/components/Insignes';
 import { getSavedName } from '@/game/leaderboard';
 import { maSelection, restant, engager, qualifiables, type MaSelection, type Qualifiables } from '@/game/championnats';
 import { useRetour } from '@/hooks/use-retour';
+import { EST_TEST } from '@/game/canal';
+import './banderole-championnat.css';
 
 /* ---------------------------------------------------------------------------
    LA SÉLECTION, VUE DU JEU
@@ -127,17 +129,62 @@ const presse = (echeance: number | null) => {
 };
 
 /**
- * L'intensité de la banderole, de 0 à 1, selon le temps avant la clôture.
+ * LES PALIERS D'URGENCE de la banderole et de la feuille.
  *
- * Nulle à quatorze jours et au-delà, pleine à la clôture, linéaire entre
- * les deux : chaque jour qui passe se voit.
+ * Des marches nettes plutôt qu'un dégradé : une couleur qui gagne un pour
+ * cent par jour ne se remarque jamais, une marche se remarque le jour où elle
+ * tombe. Les seuils sont ceux où la question du joueur change :
+ *
+ *   - calme      plus de 7 jours  — « il y a un championnat » ;
+ *   - ligne      7 jours à 72 h   — « c'est la dernière semaine » ;
+ *   - urgence    72 h à 24 h      — « il reste quelques soirs » ;
+ *   - critique   moins de 24 h    — « c'est ce soir ou jamais » ;
+ *   - clos       la grille est gelée.
+ *
+ * Les couleurs vivent dans banderole-championnat.css, dérivées de l'accent
+ * du monde.
  */
-const HORIZON_JOURS = 14;
-function intensite(echeance: number | null, maintenant = Date.now()): number {
-  if (echeance == null) return 0;
-  const jours = (echeance - maintenant) / 86_400_000;
-  if (jours <= 0) return 1;
-  return Math.max(0, 1 - jours / HORIZON_JOURS);
+export type Palier = 'calme' | 'ligne' | 'urgence' | 'critique' | 'clos';
+const HEURE = 3_600_000;
+export function palierDe(echeance: number | null, gele: boolean, maintenant = Date.now()): Palier {
+  if (gele) return 'clos';
+  if (echeance == null) return 'calme';
+  const h = (echeance - maintenant) / HEURE;
+  if (h <= 0) return 'clos';
+  if (h <= 24) return 'critique';
+  if (h <= 72) return 'urgence';
+  if (h <= 168) return 'ligne';
+  return 'calme';
+}
+
+/**
+ * Simuler l'échéance, pour voir chaque palier sans attendre la date.
+ *
+ * `?champ_simule=48h` (ou `5j`, `30min`, `0` pour une sélection close) dans
+ * l'adresse, en développement ou sur le canal de test seulement : en
+ * production le paramètre est ignoré, un joueur ne doit pas pouvoir se
+ * fabriquer une échéance. Rend la durée en millisecondes, ou `null`.
+ */
+function dureeSimulee(): number | null {
+  if (!(import.meta.env.DEV || EST_TEST)) return null;
+  try {
+    const v = new URLSearchParams(window.location.search).get('champ_simule');
+    if (v == null) return null;
+    const m = /^(\d+(?:\.\d+)?)\s*(j|h|min)?$/i.exec(v.trim());
+    if (!m) return null;
+    const n = Number(m[1]);
+    const u = (m[2] || 'h').toLowerCase();
+    return n * (u === 'j' ? 24 * HEURE : u === 'min' ? 60_000 : HEURE);
+  } catch {
+    return null;
+  }
+}
+
+/** L'échéance et le gel tels que l'écran doit les montrer, simulation comprise. */
+function echeanceVue(s: { cloture: number | null; gele: boolean }) {
+  const d = dureeSimulee();
+  if (d == null) return { cloture: s.cloture, gele: s.gele };
+  return { cloture: Date.now() + d, gele: s.gele || d <= 0 };
 }
 
 /**
@@ -214,43 +261,24 @@ function aBientot(at: number | null): string {
 /* -------------------------------------------------------------- le décompte */
 
 /**
- * La pastille du temps restant.
- *
- * Elle s'allume — bordure et chiffre en or, souffle lent — sous les deux
- * jours. Pas avant : une pastille qui clignote pendant douze jours n'est plus
- * un signal, c'est un décor, et le jour où elle voudra dire quelque chose
- * personne ne la verra. L'urgence ne se dépense qu'une fois.
- *
- * Le souffle s'arrête si le joueur a demandé moins d'animations : un compte à
- * rebours qui bat dans le coin de l'écran est exactement ce que ce réglage
- * existe pour supprimer.
+ * La pastille du temps restant. Sa couleur vient du palier de la carte qui la
+ * porte ; elle ne se tend (légère pulsation) que dans les dernières vingt-
+ * quatre heures. Avant, une pastille qui bat n'est plus un signal, c'est un
+ * décor — et le jour où elle voudra dire quelque chose personne ne la verra.
  */
-function Decompte({ reste, urgent, fonce = false }: { reste: string; urgent: boolean; fonce?: boolean }) {
+function Decompte({ reste, palier }: { reste: string; palier: Palier }) {
   const { N } = SprinterApp;
-  const reduit = useAnimationsReduites();
+  const clos = palier === 'clos';
   return (
-    <motion.span
-      {...SURGISSEMENT}
-      className={`shrink-0 flex flex-col items-center justify-center rounded-xl border px-2.5 py-1.5
-        ${fonce
-          ? 'border-black/25 bg-black/15'
-          : urgent
-          ? 'border-primary/60 bg-primary/[0.12]'
-          : 'border-white/12 bg-black/30'}`}
-      {...(urgent && !reduit
-        ? { animate: { opacity: [1, 0.62, 1] }, transition: TRANSITION.battement }
-        : {})}
-    >
-      <span className={`text-[8px] font-bold tracking-[0.18em] uppercase leading-none
-        ${fonce ? 'text-background/70' : urgent ? 'text-primary/80' : 'text-muted-foreground/70'}`}>
-        {N.t('sel_reste')}
+    <span className={`bc-pastille shrink-0 flex flex-col items-center justify-center rounded-xl
+                      min-w-[62px] px-2.5 py-1.5 ${palier === 'critique' ? 'bc-pulse' : ''}`}>
+      <span className="text-[8px] font-bold tracking-[0.18em] uppercase leading-none opacity-80">
+        {clos ? N.t('selq_p_q') : N.t('sel_reste')}
       </span>
-      <span className={`font-mono font-black tabular-nums leading-tight whitespace-nowrap
-                        text-[13px] md:text-sm
-        ${fonce ? 'text-background' : urgent ? 'text-primary' : 'text-foreground/90'}`}>
-        {reste}
+      <span className="font-mono font-black tabular-nums leading-tight whitespace-nowrap text-[13px] md:text-sm">
+        {clos ? N.t('sel_clos') : reste}
       </span>
-    </motion.span>
+    </span>
   );
 }
 
@@ -296,7 +324,9 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
   if (!s || !s.edition) return null;
 
   const pays = s.pays;
-  const reste = decompte(s.cloture);
+  const vue = echeanceVue(s);
+  const gele = vue.gele;
+  const reste = decompte(vue.cloture);
   const nom = N.titreEdition(s) || N.t('sel_titre');
 
   // Trois situations, trois phrases. Elles se lisent de haut en bas dans
@@ -307,9 +337,9 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
   // qu'il aurait en s'engageant. Après la clôture, qui ne l'a pas fait lit
   // que sa place est partie.
   const engagement = !!s.engagement && !!pays;
-  const aEngager = engagement && !s.gele;
+  const aEngager = engagement && !gele;
   const pasEngage = engagement && !s.engage;
-  const cede = s.gele && pasEngage;
+  const cede = gele && pasEngage;
 
   const ligne = !pays
     ? N.t('sel_pas_de_pays')
@@ -320,7 +350,7 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
         : s.rang == null
           ? N.t('sel_pas_classe')
           : s.retenu
-            ? (s.gele ? N.t('sel_dedans_fige') : N.t('sel_dedans'))
+            ? (gele ? N.t('sel_dedans_fige') : N.t('sel_dedans'))
             : s.manque === 1
               ? N.t('sel_manque_1')
               : N.t('sel_manque_n', { n: s.manque ?? 0 });
@@ -330,19 +360,8 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
   // c'est là que « tu es 2e » devient des noms. L'accès au championnat gelé
   // (`onVoir`) passe dans la feuille.
   const ouvrable = !!pays;
-
-  // La couleur suit l'échéance : neutre loin de la clôture, de plus en plus
-  // dorée en approchant. Après le gel il n'y a plus d'échéance — on garde le
-  // doré pour qui est dedans, le neutre pour les autres.
-  const i = s.gele ? (dedans ? 0.4 : 0) : intensite(s.cloture);
-  // `vif` : le texte passe au doré. `fonce` : le fond est devenu assez doré
-  // pour que le texte doive passer au sombre, sinon il disparaît.
-  const vif = i >= 0.2;
-  const fonce = i >= 0.55;
-  const teinte: React.CSSProperties = {
-    borderColor: `rgb(var(--primaire-rgb) / ${(0.2 + 0.8 * Math.min(1, i * 1.6)).toFixed(3)})`,
-    backgroundColor: `color-mix(in srgb, rgb(var(--primaire-rgb)) ${Math.round(5 + 95 * i)}%, #12141a)`,
-  };
+  const palier = palierDe(vue.cloture, gele);
+  const balaye = palier === 'ligne' || palier === 'urgence' || palier === 'critique';
   const ouvrir = () => { if (ouvrable) setListe(true); };
 
   return (
@@ -354,28 +373,28 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
           onKeyDown: (e: React.KeyboardEvent) => {
             if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ouvrir(); }
           },
-          'aria-label': N.t('selq_liste'),
+          'aria-haspopup': 'dialog',
+          'aria-label': `${nom} — ${N.t('selq_liste')}`,
         } : {})}
-        style={teinte}
-        className={`w-full rounded-2xl border-2 px-4 py-3 serre:py-2 flex items-center gap-3 text-left
-                    transition-[background-color,border-color] duration-700
-          ${ouvrable ? 'cursor-pointer active:scale-[0.99] transition-transform' : ''}`}
+        data-palier={palier}
+        data-dedans={dedans ? '1' : '0'}
+        className="bc w-full rounded-2xl px-4 py-3 serre:py-2 flex items-center gap-3 text-left tabular-nums"
       >
-        {dedans
-          ? <Trophy className={`w-5 h-5 shrink-0 ${fonce ? 'text-background' : 'text-primary'}`} />
-          : <Flag className={`w-5 h-5 shrink-0 ${fonce ? 'text-background' : vif ? 'text-primary' : 'text-foreground/50'}`} />}
+        {balaye && <span className="bc-balai" aria-hidden />}
 
-        <div className="flex-1 min-w-0 flex flex-col">
+        {dedans
+          ? <Trophy className="bc-accent w-5 h-5 shrink-0" />
+          : <Flag className="bc-accent w-5 h-5 shrink-0" />}
+
+        <div className="relative flex-1 min-w-0 flex flex-col">
           <span className="flex items-center gap-1.5 min-w-0">
             <Drapeau pays={pays} className="text-[12px]" />
-            <span className={`text-[9px] font-bold tracking-[0.22em] uppercase truncate
-              ${fonce ? 'text-background/80' : dedans || vif ? 'text-primary' : 'text-foreground/70'}`}>
+            <span className="bc-accent text-[9px] font-bold tracking-[0.22em] uppercase truncate">
               {nom}
             </span>
           </span>
 
-          <span className={`font-bold text-sm md:text-base leading-tight
-            ${fonce ? 'text-background' : dedans || vif ? 'text-primary' : 'text-foreground'}`}>
+          <span className="bc-texte font-bold text-sm md:text-base leading-tight">
             {ligne}
           </span>
 
@@ -385,10 +404,10 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
               quand. Les deux sont nécessaires : « 8 j » ne permet pas de
               décider quand jouer, « mercredi 02:00 » ne dit pas si c'est loin.
               Après le gel, c'est sa série. */}
-          <span className={`text-[9px] md:text-[10px] truncate ${fonce ? 'text-background/75' : 'text-muted-foreground'}`}>
+          <span className="bc-doux text-[9px] md:text-[10px] truncate">
             {cede
               ? N.t('sel_place_cedee')
-              : s.gele
+              : gele
               ? (dedans && s.course
                   ? (courue(s.course)
                       ? N.t('sel_courue', { c: maCourse(s.course) })
@@ -397,8 +416,8 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
               : s.rang == null
                 ? (pays ? N.t('sel_pour_entrer') : N.t('sel_places', { n: s.places }))
                 : `${N.t('sel_tu_es', { r: N.ord(s.rang) })} · ${
-                    dateLocale(s.cloture)
-                      ? N.t('sel_le', { d: dateLocale(s.cloture) })
+                    dateLocale(vue.cloture)
+                      ? N.t('sel_le', { d: dateLocale(vue.cloture) })
                       : N.t('sel_ferme')}`}
           </span>
 
@@ -406,27 +425,26 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
               ouverte. Sans elle, la clôture passe au suivant de la liste. */}
           {aEngager && (
             <span className="mt-1.5 flex items-center gap-2 flex-wrap"
-                  onClick={(e: React.MouseEvent) => e.stopPropagation()}>
+                  onClick={(e: React.MouseEvent) => e.stopPropagation()}
+                  onKeyDown={(e: React.KeyboardEvent) => e.stopPropagation()}>
               {s.engage ? (
                 <>
-                  <span className={`text-[10px] font-bold tracking-widest uppercase ${fonce ? 'text-background' : 'text-primary'}`}>
+                  <span className="bc-accent text-[10px] font-bold tracking-widest uppercase">
                     ✓ {N.t('sel_engage')}
                   </span>
                   <button type="button" onClick={() => basculer(false)} disabled={envoi === 'attente'}
-                          className={`text-[10px] underline underline-offset-2 transition-colors disabled:opacity-50
-                                     ${fonce ? 'text-background/70 hover:text-background' : 'text-muted-foreground hover:text-foreground'}`}>
+                          className="bc-doux text-[10px] underline underline-offset-2 disabled:opacity-50">
                     {N.t('sel_retirer')}
                   </button>
                 </>
               ) : (
                 <>
                   <button type="button" onClick={() => basculer(true)} disabled={envoi === 'attente'}
-                          className={`rounded-full px-3 py-1.5 text-[10px] font-bold tracking-widest uppercase
-                                     transition-colors disabled:opacity-50
-                                     ${fonce ? 'bg-background text-primary hover:bg-background/90' : 'bg-primary text-background hover:bg-primary/90'}`}>
+                          className="bc-bouton rounded-full px-3 py-1.5 text-[10px] font-bold tracking-widest uppercase
+                                     disabled:opacity-50">
                     {N.t('sel_engager')}
                   </button>
-                  <span className={`text-[9px] leading-tight ${fonce ? 'text-background/75' : 'text-muted-foreground'}`}>
+                  <span className="bc-doux text-[9px] leading-tight">
                     {N.t('sel_engage_regle')}
                   </span>
                 </>
@@ -438,12 +456,8 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
           )}
         </div>
 
-        {/* À droite : le décompte tant que la sélection est ouverte, l'accès au
-            championnat une fois qu'elle est close. Jamais les deux — ce sont
-            les deux moitiés du même moment, et il n'y en a qu'une de vraie à
-            la fois. */}
-        {!s.gele && reste && <Decompte reste={reste} urgent={presse(s.cloture)} fonce={fonce} />}
-        {ouvrable && <ChevronRight className={`w-4 h-4 shrink-0 -ml-1 ${fonce ? 'text-background' : 'text-primary/80'}`} aria-hidden />}
+        {(reste || palier === 'clos') && <Decompte reste={reste || ''} palier={palier} />}
+        {ouvrable && <ChevronRight className="bc-fleche relative w-4 h-4 shrink-0 -ml-1" aria-hidden />}
       </div>
     </motion.div>
     <FeuilleQualifiables
@@ -451,7 +465,7 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
       fermer={() => setListe(false)}
       edition={s.edition}
       selection={s}
-      onVoir={dedans && s.gele && onVoir ? () => { setListe(false); onVoir(); } : undefined}
+      onVoir={dedans && gele && onVoir ? () => { setListe(false); onVoir(); } : undefined}
     />
     </>
   );
@@ -505,15 +519,60 @@ function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir }: {
     return () => clearTimeout(id);
   }, [ouvert, q, reduit]);
 
+  // Échap ferme, et le focus va au bouton de fermeture à l'ouverture : au
+  // clavier, on doit pouvoir entrer et sortir sans chercher.
+  const boutonFermer = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!ouvert) return;
+    const touche = (e: KeyboardEvent) => { if (e.key === 'Escape') fermer(); };
+    window.addEventListener('keydown', touche);
+    const id = setTimeout(() => boutonFermer.current?.focus(), 60);
+    return () => { window.removeEventListener('keydown', touche); clearTimeout(id); };
+  }, [ouvert, fermer]);
+
   const portee = q?.portee || 'national';
   const pNom = N.t('selq_p_' + portee);
   const places = q?.places ?? selection.places;
   const lignes = q?.lignes || [];
   const moiDansListe = lignes.some(l => l.moi);
-  const gele = q ? !!q.gele : selection.gele;
+  const vue = echeanceVue({ cloture: q?.cloture ?? selection.cloture, gele: q ? !!q.gele : selection.gele });
+  const gele = vue.gele;
+  const palier = palierDe(vue.cloture, gele);
+  const reste = decompte(vue.cloture);
   const titre = (q && N.titreEdition(q)) || N.titreEdition(selection) || N.t('sel_titre');
   const drapeauParLigne = portee !== 'national';
   const rz = q?.moi?.rangZone ?? null;
+  const zone = q ? (N.getLang() === 'en' ? (q.zoneNomEn || q.zoneNom) : q.zoneNom) : null;
+
+  // Le rang dans l'ordre de sélection : celui de la liste, ou, hors liste au
+  // national, celui que la banderole connaît déjà.
+  const rangSel = q?.moi?.rangSelection
+    ?? (portee === 'national' && q?.edition === selection.edition ? selection.rang : null);
+  const manque = rangSel != null && rangSel > places ? rangSel - places : null;
+  const avance = rangSel != null && rangSel <= places ? places - rangSel : null;
+
+  // Le statut, en un mot : c'est la première chose que le joueur doit lire.
+  type Statut = 'ok' | 'ligne' | 'dehors' | 'selectionne' | 'pas' | 'inconnu';
+  const statut: Statut = !q?.moi || (rz == null && rangSel == null)
+    ? 'inconnu'
+    : q.moi.retenu
+      ? (gele ? 'selectionne' : avance != null && avance <= 2 ? 'ligne' : 'ok')
+      : (gele ? 'pas' : 'dehors');
+  const styleStatut: Record<Statut, string> = {
+    ok: 'bg-primary text-background',
+    selectionne: 'bg-primary text-background',
+    ligne: 'border border-primary text-primary',
+    dehors: 'border border-border text-foreground',
+    pas: 'border border-border text-foreground',
+    inconnu: 'border border-border text-muted-foreground',
+  };
+  const precision = statut === 'ligne'
+    ? (avance === 0 ? N.t('selq_derniere') : avance === 1 ? N.t('selq_avance_1') : N.t('selq_avance_n', { n: avance }))
+    : statut === 'dehors' && manque != null
+      ? (manque === 1 ? N.t('sel_manque_1') : N.t('sel_manque_n', { n: manque }))
+      : rangSel != null
+        ? N.t('selq_sel_rang', { r: N.ord(rangSel) })
+        : statut === 'inconnu' ? N.t('sel_pour_entrer') : '';
 
   // Rendue dans <body> : posée dans l'accueil, la feuille héritait de son
   // contexte d'empilement et passait sous la bulle du tchat.
@@ -521,7 +580,7 @@ function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir }: {
     <AnimatePresence>
       {ouvert && (
         <motion.div
-          className="fixed inset-0 z-[70] flex items-end md:items-center justify-center bg-black/80 backdrop-blur-sm
+          className="fixed inset-0 z-[70] flex items-end md:items-center justify-center bg-black/75
                      pointer-events-auto"
           {...VOILE}
           onClick={fermer}
@@ -529,16 +588,18 @@ function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir }: {
           <motion.div
             {...FEUILLE}
             transition={RESSORT.glissement}
+            role="dialog" aria-modal="true" aria-labelledby="selq-titre"
             onClick={(e: React.MouseEvent) => e.stopPropagation()}
-            className="relative w-full md:max-w-md max-h-[85vh] flex flex-col rounded-t-3xl md:rounded-3xl
-                       border-2 border-b-0 md:border-b-2 border-primary/50 bg-card
+            className="relative w-full md:max-w-md max-h-[86vh] flex flex-col rounded-t-3xl md:rounded-3xl
+                       border border-b-0 md:border-b border-border bg-card tabular-nums
                        pb-[env(safe-area-inset-bottom)]"
           >
-            {/* L'en-tête : le championnat, et la portée du classement. */}
+            {/* L'en-tête : le championnat, la promesse de la liste, l'échéance. */}
             <div className="relative shrink-0 px-5 pt-4 pb-3">
               <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20 md:hidden" />
-              <button onClick={fermer} aria-label={N.t('selq_fermer')}
-                      className="absolute right-3 top-3 p-2 rounded-full text-muted-foreground hover:text-foreground hover:bg-white/10 transition-colors">
+              <button ref={boutonFermer} onClick={fermer} aria-label={N.t('selq_fermer')}
+                      className="absolute right-3 top-3 p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-white/10 transition-colors
+                                 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
                 <X className="w-4 h-4" />
               </button>
               <span className="flex items-center gap-1.5">
@@ -547,47 +608,55 @@ function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir }: {
                   {titre}
                 </span>
               </span>
-              <h2 className="mt-1 text-2xl font-black font-display tracking-tight uppercase text-foreground">
+              <h2 id="selq-titre" className="mt-1 text-2xl font-black font-display tracking-tight uppercase text-foreground">
                 {gele ? N.t('selq_titre_gele') : N.t('selq_titre')}
               </h2>
-              <span className="text-[10px] text-muted-foreground">
+              <span className="text-[11px] text-muted-foreground">
                 {gele ? N.t('selq_sous_gele') : N.t('selq_sous')} · {N.t('selq_places', { n: places })}
               </span>
+
+              {/* L'échéance, au même palier que la banderole. */}
+              <div data-palier={palier}
+                   className="bc mt-2.5 flex items-center justify-between gap-2 rounded-xl px-3 py-2">
+                <span className="bc-texte text-[11px] font-bold">
+                  {gele ? N.t('selq_close') : N.t('selq_cloture')}
+                </span>
+                <span className="bc-accent font-mono font-black text-[13px] whitespace-nowrap">
+                  {gele ? N.t('sel_clos') : reste}
+                </span>
+              </div>
             </div>
 
             {/* MA POSITION, dans la portée de l'édition. */}
-            <div
-              className="shrink-0 mx-4 mb-3 rounded-2xl border border-primary/40 bg-primary/[0.08] px-4 py-3 flex items-center gap-4">
-              <div className="flex flex-col items-center min-w-[64px]">
-                <span className="text-[8px] font-bold tracking-[0.2em] uppercase text-primary/80">
+            <div className="shrink-0 mx-4 mb-3 rounded-2xl border border-border bg-background px-4 py-3 flex items-center gap-4">
+              <div className="flex flex-col items-center min-w-[76px]">
+                <span className="text-[8px] font-bold tracking-[0.2em] uppercase text-muted-foreground whitespace-nowrap">
                   {N.t('selq_classement', { p: String(pNom).toUpperCase() })}
                 </span>
-                <span className="font-display font-black text-4xl leading-none text-primary tabular-nums">
+                <span className="font-display font-black text-4xl leading-none text-primary">
                   {rz != null
                     ? <>{rz}<span className="text-lg align-top">{String(N.ord(rz)).replace(/^\d+/, '')}</span></>
                     : '—'}
                 </span>
               </div>
-              <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-                <span className="text-sm font-bold text-foreground leading-tight">
-                  {rz != null
-                    ? N.t('selq_sur', { n: q?.moi?.total ?? 0 })
-                    : etat === 'attente' ? N.t('selq_chargement') : N.t('selq_pas_classe')}
-                </span>
-                {q?.moi?.rangSelection != null && (
-                  <span className="text-[10px] text-muted-foreground">
-                    {N.t('selq_sel_rang', { r: N.ord(q.moi.rangSelection) })}
-                  </span>
-                )}
-                {q?.moi && (
-                  <span className={`text-[10px] font-bold uppercase tracking-widest
-                    ${q.moi.retenu ? 'text-primary' : 'text-foreground/60'}`}>
-                    {q.moi.retenu
-                      ? (gele ? N.t('sel_dedans_fige') : N.t('sel_dedans'))
-                      : selection.manque != null
-                        ? (selection.manque === 1 ? N.t('sel_manque_1') : N.t('sel_manque_n', { n: selection.manque }))
-                        : ''}
-                  </span>
+              <div className="flex-1 min-w-0 flex flex-col gap-1">
+                {etat === 'attente' && !q ? (
+                  <span className="text-sm text-muted-foreground">{N.t('selq_chargement')}</span>
+                ) : (
+                  <>
+                    <span className={`self-start rounded-md px-1.5 py-0.5 text-[10px] font-black tracking-[0.14em] uppercase
+                                      ${styleStatut[statut]}`}>
+                      {N.t('selq_statut_' + statut)}
+                    </span>
+                    {precision && (
+                      <span className="text-[13px] font-bold text-foreground leading-tight">{precision}</span>
+                    )}
+                    {rz != null && (
+                      <span className="text-[11px] text-muted-foreground">
+                        {N.t('selq_sur', { n: q?.moi?.total ?? 0 })}{zone ? ` · ${zone}` : ''}
+                      </span>
+                    )}
+                  </>
                 )}
               </div>
             </div>
@@ -617,7 +686,8 @@ function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir }: {
                     className={`relative flex items-center gap-2.5 px-3 py-2 rounded-lg mb-1
                       ${l.moi
                         ? 'bg-primary text-background'
-                        : l.retenu ? 'bg-white/[0.05]' : 'bg-white/[0.02]'}`}
+                        : l.retenu ? 'bg-white/[0.05]' : 'bg-transparent'}
+                      ${!l.moi && Math.abs(i + 0.5 - places) <= 3 ? 'bc-limite' : ''}`}
                   >
                     <span className={`w-7 text-right font-mono font-black tabular-nums text-sm
                       ${l.moi ? '' : l.rang <= 3 ? 'text-primary' : 'text-muted-foreground'}`}>
@@ -646,7 +716,7 @@ function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir }: {
                         transition={{ duration: 0.6, delay: reduit ? 0 : 0.45, ease: [0.16, 1, 0.3, 1] }} />
                       <motion.span {...retarde(SURGISSEMENT, reduit ? 0 : 0.7)}
                         className="text-[8px] font-bold tracking-[0.2em] uppercase text-primary whitespace-nowrap">
-                        {N.t('sel_barre')}
+                        {gele ? N.t('selq_grille') : N.t('sel_barre')}
                       </motion.span>
                       <motion.span className="h-[2px] flex-1 bg-primary origin-left"
                         initial={{ scaleX: 0 }} animate={{ scaleX: 1 }}
@@ -659,16 +729,20 @@ function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir }: {
 
             {/* Le joueur hors de la liste : sa ligne reste épinglée en bas. */}
             {q && !moiDansListe && (
-              <motion.div {...retarde(MONTEE, 0.4)}
-                className="shrink-0 mx-3 mb-3 flex items-center gap-2.5 px-3 py-2 rounded-lg bg-primary/15 border border-primary/50">
-                <span className="w-7 text-right font-mono font-black tabular-nums text-sm text-primary">
-                  {rz ?? '—'}
+              <motion.div {...retarde(MONTEE, 0.3)}
+                className="shrink-0 mx-3 mb-3 flex items-center gap-2.5 px-3 py-2 rounded-lg bg-primary/10 border border-primary">
+                <span className="min-w-7 text-right font-mono font-black text-sm text-primary">
+                  {rangSel ?? rz ?? '—'}
                 </span>
                 <span className="flex-1 min-w-0 truncate font-bold text-sm text-foreground">
                   {getSavedName()}
                 </span>
-                <span className="text-[9px] font-bold tracking-widest uppercase text-primary">
-                  {rz != null ? N.t('selq_hors') : N.t('selq_pas_classe')}
+                <span className="text-[9px] font-bold tracking-widest uppercase text-primary whitespace-nowrap">
+                  {rangSel == null && rz == null
+                    ? N.t('selq_pas_classe')
+                    : manque != null
+                      ? (manque === 1 ? N.t('selq_a_1') : N.t('selq_a_n', { n: manque }))
+                      : N.t('selq_hors')}
                 </span>
               </motion.div>
             )}

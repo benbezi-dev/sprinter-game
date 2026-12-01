@@ -1051,6 +1051,22 @@
     selq_fermer:     ['FERMER', 'CLOSE'],
     selq_liste:      ['la liste', 'the list'],
     selq_champ:      ['VOIR LE CHAMPIONNAT', 'SEE THE CHAMPIONSHIP'],
+    selq_cloture:    ['Clôture de la sélection', 'Selection closes'],
+    selq_close:      ['Sélection close', 'Selection closed'],
+    selq_grille:     ['GRILLE', 'GRID'],
+    selq_p_q:        ['sélection', 'selection'],
+    sel_clos:        ['CLOSE', 'CLOSED'],
+    selq_statut_ok:          ['QUALIFIABLE', 'QUALIFYING'],
+    selq_statut_ligne:       ['SUR LA LIGNE', 'ON THE LINE'],
+    selq_statut_dehors:      ['HORS SÉLECTION', 'OUTSIDE'],
+    selq_statut_selectionne: ['SÉLECTIONNÉ', 'SELECTED'],
+    selq_statut_pas:         ['PAS SÉLECTIONNÉ', 'NOT SELECTED'],
+    selq_statut_inconnu:     ['NON CLASSÉ', 'NOT RANKED'],
+    selq_derniere:   ['dernière place qualificative', 'last qualifying place'],
+    selq_avance_1:   ['1 place d’avance sur la ligne', '1 place clear of the line'],
+    selq_avance_n:   ['{n} places d’avance sur la ligne', '{n} places clear of the line'],
+    selq_a_1:        ['à 1 place de la ligne', '1 place from the line'],
+    selq_a_n:        ['à {n} places de la ligne', '{n} places from the line'],
 
     // Le décompte, en toutes lettres. « J-9 » ne se traduit pas, et « 9 j »
     // sur un compteur qui tombe à zéro dans l'heure ne dit pas ce qu'il faut.
