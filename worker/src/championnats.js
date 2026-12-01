@@ -2154,6 +2154,12 @@ export async function rangSelection(db, nameKey) {
          FROM champ_selection WHERE edition = ?`).bind(ed.id).first() : null;
     const statut = r ? (r.statut || (r.retenu ? 'confirme' : 'attente')) : null;
     const enAttente = statut === 'attente' || statut === 'disponible';
+    // Combien de places doivent se liberer pour qu'il passe : les disponibles
+    // devant lui, plus la sienne. C'est la phrase qui compte en liste
+    // d'attente, et elle ne se devine pas cote client.
+    const devant = confirmation && r && enAttente ? await db.prepare(
+      `SELECT COUNT(*) AS n FROM champ_selection
+        WHERE edition = ? AND statut = 'disponible' AND rang < ?`).bind(ed.id, r.rang).first() : null;
     return {
       pays: g.pays, ...ou, edition: ed.id, etat: ed.etat, places, engagement, engage,
       cloture: ed.cloture, debut: ed.debut,
@@ -2162,6 +2168,7 @@ export async function rangSelection(db, nameKey) {
       statut,
       // Sa place dans la liste d'attente : 1 = le premier a monter.
       rangAttente: r && enAttente ? r.rang - places : null,
+      besoin: devant ? (devant.n || 0) + 1 : null,
       libres: compte ? (compte.libres || 0) : null,
       confirmes: compte ? (compte.confirmes || 0) : null,
       aConfirmer: compte ? (compte.aConfirmer || 0) : null,

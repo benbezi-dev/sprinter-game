@@ -52,6 +52,9 @@ test('gel : a confirmer, confirme d avance, liste d attente, disponible d avance
   assert.equal(moi.phase, 'confirmation');
   assert.equal(moi.statut, 'attente');
   assert.equal(moi.rangAttente, 4);
+  // fr40 (disponible) est derriere lui : il lui faut une seule place.
+  assert.equal(moi.besoin, 1);
+  assert.equal((await rangSelection(db, 'fr41')).besoin, 2);
 });
 
 test('reponses : confirmer est definitif, decliner libere, l echeance est verifiee', async () => {

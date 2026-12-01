@@ -240,6 +240,9 @@ export type Rendezvous = {
  * pas. Un rang se verifie en comptant les lignes du classement, un nombre
  * cache ne se verifie pas.
  */
+export type StatutSelection =
+  | 'a_confirmer' | 'confirme' | 'decline' | 'forfait' | 'attente' | 'disponible' | 'repeche';
+
 export type MaSelection = {
   pays: string | null;
   /** « Championnat de France », deja accorde. `null` sans edition. */
@@ -285,6 +288,26 @@ export type MaSelection = {
    * n'existe pas — et `null` pour qui n'est pas retenu.
    */
   course: { phase: string; numero: number; at: number | null } | null;
+  /**
+   * LA PHASE DE LA SELECTION.
+   *   qualif        le classement bouge encore ;
+   *   confirmation  le classement est fige, les qualifies ont jusqu'a
+   *                 `confirmationFin` pour confirmer ou decliner, la liste
+   *                 d'attente pour se dire disponible ;
+   *   officielle    la liste est verrouillee, la grille existe.
+   */
+  phase?: 'qualif' | 'confirmation' | 'officielle';
+  confirmationFin?: number | null;
+  /** Son statut dans l'instantane du gel. `null` hors de la liste. */
+  statut?: StatutSelection | null;
+  /** Sa place dans la liste d'attente (1 = le premier a monter). */
+  rangAttente?: number | null;
+  /** En liste d'attente : combien de places doivent se liberer pour qu'il passe. */
+  besoin?: number | null;
+  /** Pendant la confirmation : places liberees (declins), confirmes, en attente de reponse. */
+  libres?: number | null;
+  confirmes?: number | null;
+  aConfirmer?: number | null;
   /** L'edition ne selectionne que les joueurs engages (confirmes). */
   engagement?: boolean;
   /** Ce joueur a confirme sa participation. */
@@ -388,6 +411,8 @@ export type LigneQualifiable = {
   retenu: boolean;
   doffice: boolean;
   moi: boolean;
+  /** Pendant la confirmation et apres : le statut de cette ligne. */
+  statut?: StatutSelection | null;
 };
 export type Qualifiables = {
   edition: string | null;
@@ -401,6 +426,8 @@ export type Qualifiables = {
   places?: number;
   gele?: boolean;
   cloture?: number | null;
+  phase?: 'qualif' | 'confirmation' | 'officielle';
+  confirmationFin?: number | null;
   lignes: LigneQualifiable[];
   moi: {
     pays: string | null;
@@ -429,6 +456,29 @@ export async function engager(nom: string, oui: boolean): Promise<MaSelection | 
     });
     const j = await r.json().catch(() => null);
     if (!r.ok || !j) return { error: (j && j.error) || 'erreur' };
+    return j as MaSelection;
+  } catch {
+    return { error: 'reseau' };
+  }
+}
+
+/**
+ * Repondre pendant la confirmation : confirmer ou decliner sa place (definitif),
+ * se dire disponible en liste d'attente, ou s'en retirer (`attente`). Le
+ * serveur rend la selection relue. Une reponse deja donnee rend 409 avec le
+ * statut en place.
+ */
+export async function repondre(
+  nom: string, reponse: 'confirme' | 'decline' | 'disponible' | 'attente',
+): Promise<MaSelection | { error: string; statut?: StatutSelection }> {
+  try {
+    const r = await fetch(API_BASE + '/champ/repondre', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ device_id: getDeviceId(), name: nom, reponse }),
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j) return { error: (j && j.error) || 'erreur', statut: j && j.statut };
     return j as MaSelection;
   } catch {
     return { error: 'reseau' };

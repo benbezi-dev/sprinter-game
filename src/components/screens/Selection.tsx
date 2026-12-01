@@ -6,7 +6,8 @@ import { Flag, Trophy, ChevronRight, X, Crown } from 'lucide-react';
 import { SprinterApp, useGameStore } from '@/game/engine';
 import { Drapeau } from '@/components/Insignes';
 import { getSavedName } from '@/game/leaderboard';
-import { maSelection, restant, engager, qualifiables, type MaSelection, type Qualifiables } from '@/game/championnats';
+import { maSelection, restant, engager, qualifiables, repondre, type MaSelection, type Qualifiables, type StatutSelection } from '@/game/championnats';
+import { phaseSimulee, selectionSimulee, listeSimulee, repondreSimule } from './selection-simulation';
 import { useRetour } from '@/hooks/use-retour';
 import { EST_TEST } from '@/game/canal';
 import './banderole-championnat.css';
@@ -62,6 +63,8 @@ function useMaSelection() {
   const dernier = useRef(0);
 
   const demander = React.useCallback(() => {
+    // En développement : une sélection fabriquée, à la phase demandée.
+    if (phaseSimulee()) { setS(selectionSimulee(dureeSimulee())); return; }
     const nom = getSavedName();
     if (!nom) return;
     dernier.current = Date.now();
@@ -83,8 +86,16 @@ function useMaSelection() {
       // Apres une course, la revelation deplace les qualifies vers le tour
       // suivant : on redemande toutes les cinq minutes, pour que la banderole
       // passe a « DEMI-FINALE 1 » sans qu'on recharge le jeu.
+      if (phaseSimulee()) return;
       if (s0.gele && courue(s0.course)) {
         if (Date.now() - dernier.current >= 5 * 60_000) demander();
+        return;
+      }
+      // La fin des confirmations : la liste officielle tombe au passage du
+      // cron qui suit l'échéance, et l'écran doit basculer sans recharger.
+      if (s0.phase === 'confirmation') {
+        if (s0.confirmationFin != null && Date.now() >= s0.confirmationFin
+            && Date.now() - dernier.current >= 60_000) demander();
         return;
       }
       if (s0.gele || s0.cloture == null) return;
@@ -282,6 +293,152 @@ function Decompte({ reste, palier }: { reste: string; palier: Palier }) {
   );
 }
 
+/* ------------------------------------------------------------ la réponse */
+
+type Reponse = 'confirme' | 'decline' | 'disponible' | 'attente';
+
+/**
+ * Répondre pendant la confirmation. Confirmer, décliner et se dire disponible
+ * passent par une boîte de confirmation explicite : les deux premiers sont
+ * définitifs, le troisième engage à courir. Se retirer de la liste d'attente
+ * ne demande rien — c'est revenir en arrière, pas s'engager.
+ *
+ * La réponse du serveur est la sélection relue : elle remplace celle de toutes
+ * les copies du hook. Si la réponse était déjà enregistrée (un autre appareil,
+ * un double appui), on relit la sélection pour montrer la vraie.
+ */
+function useReponse() {
+  const [demande, setDemande] = useState<Reponse | null>(null);
+  const [etat, setEtat] = useState<string>('');
+
+  const envoyer = async (rep: Reponse) => {
+    if (phaseSimulee()) { diffuser(repondreSimule(rep, dureeSimulee())); setDemande(null); return; }
+    const nom = getSavedName();
+    if (!nom || etat === 'attente') return;
+    setEtat('attente');
+    const r = await repondre(nom, rep);
+    if ('error' in r) {
+      setEtat(r.error === 'delai depasse' ? 'selc_err_delai'
+            : r.error === 'reponse deja donnee' ? 'selc_err_deja' : 'selc_err');
+      if (r.error === 'reponse deja donnee' || r.error === 'delai depasse') {
+        maSelection(nom).then(x => { if (x) diffuser(x); });
+      }
+      return;
+    }
+    setEtat(''); setDemande(null); diffuser(r);
+  };
+  const demander = (rep: Reponse) => {
+    setEtat('');
+    if (rep === 'attente') envoyer(rep); else setDemande(rep);
+  };
+  const dialogue = (
+    <DialogueReponse demande={demande} etat={etat}
+      annuler={() => { setDemande(null); setEtat(''); }}
+      valider={() => { if (demande) envoyer(demande); }} />
+  );
+  return { demander, dialogue, etat };
+}
+
+/** La boîte de confirmation : un titre, la conséquence en clair, deux boutons. */
+function DialogueReponse({ demande, etat, annuler, valider }: {
+  demande: Reponse | null; etat: string; annuler: () => void; valider: () => void;
+}) {
+  const { N } = SprinterApp;
+  const ok = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!demande) return;
+    const touche = (e: KeyboardEvent) => { if (e.key === 'Escape') annuler(); };
+    window.addEventListener('keydown', touche);
+    const id = setTimeout(() => ok.current?.focus(), 60);
+    return () => { window.removeEventListener('keydown', touche); clearTimeout(id); };
+  }, [demande, annuler]);
+  const cle = demande === 'decline' ? 'dec' : demande === 'disponible' ? 'dispo' : 'conf';
+  const destructif = demande === 'decline';
+  return createPortal(
+    <AnimatePresence>
+      {demande && (
+        <motion.div {...VOILE} onClick={annuler}
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 px-4 pointer-events-auto">
+          <motion.div {...PANNEAU} role="alertdialog" aria-modal="true" aria-labelledby="selc-d-titre"
+            onClick={(e: React.MouseEvent) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl border border-border bg-card p-5 flex flex-col gap-3">
+            <h2 id="selc-d-titre" className="text-lg font-black font-display uppercase tracking-tight text-foreground">
+              {N.t(`selc_d_${cle}_titre`)}
+            </h2>
+            <p className="text-sm text-muted-foreground leading-snug">{N.t(`selc_d_${cle}_texte`)}</p>
+            {etat && etat !== 'attente' && <p className="text-xs text-red-400">{N.t(etat)}</p>}
+            <div className="mt-1 flex flex-col-reverse sm:flex-row gap-2">
+              <button type="button" onClick={annuler}
+                className="flex-1 py-3 rounded-xl border border-border text-foreground font-bold text-xs tracking-widest uppercase hover:bg-white/5">
+                {N.t('selc_annuler')}
+              </button>
+              <button type="button" ref={ok} onClick={valider} disabled={etat === 'attente'}
+                className={`flex-1 py-3 rounded-xl font-black text-xs tracking-widest uppercase disabled:opacity-50
+                  ${destructif ? 'border border-foreground/40 text-foreground hover:bg-white/10' : 'bg-primary text-background'}`}>
+                {N.t(`selc_d_${cle}_ok`)}
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
+  );
+}
+
+/**
+ * Ce que la banderole dit pendant la confirmation et après : une puce de
+ * phase, une phrase, une précision, et les gestes possibles. `null` avant le
+ * gel, ou pour une édition d'avant la confirmation (sans statuts) : la
+ * banderole garde alors ses phrases d'origine.
+ */
+function texteConfirmation(s: MaSelection): {
+  puce: string; ligne: string; sous: string; gestes: Reponse[]; dedans: boolean; presse: boolean;
+} | null {
+  const { N } = SprinterApp;
+  if (!s.phase || s.phase === 'qualif' || s.statut === undefined) return null;
+  const st = s.statut;
+  const quand = dateLocale(s.confirmationFin ?? null) || '';
+  const officielleLe = N.t('selc_officielle_le', { d: quand });
+  if (s.phase === 'confirmation') {
+    const libres = s.libres ?? 0;
+    const txtLibres = libres === 0 ? N.t('selc_libres_0') : libres === 1 ? N.t('selc_libres_1') : N.t('selc_libres_n', { n: libres });
+    const besoin = s.besoin ?? null;
+    const passe = besoin == null ? txtLibres
+      : besoin === 1 ? N.t('selc_passe_si_1') : N.t('selc_passe_si_n', { n: besoin });
+    const r = N.ord(s.rangAttente ?? 0);
+    switch (st) {
+      case 'a_confirmer': return { puce: N.t('selc_puce_requise'), ligne: N.t('selc_a_confirmer'),
+        sous: N.t('selc_avant', { d: quand }), gestes: ['confirme', 'decline'], dedans: true, presse: true };
+      case 'confirme': return { puce: N.t('selc_puce_confirme'), ligne: N.t('selc_confirme'),
+        sous: officielleLe, gestes: [], dedans: true, presse: false };
+      case 'decline': return { puce: N.t('selc_puce_encours'), ligne: N.t('selc_decline'),
+        sous: officielleLe, gestes: [], dedans: false, presse: false };
+      // En attente sans s'être dit disponible : il ne montera pas tant qu'il
+      // ne l'a pas dit, et c'est la seule chose à lui apprendre.
+      case 'attente': return { puce: N.t('selc_puce_attente'), ligne: N.t('selc_attente', { r }),
+        sous: `${N.t('selc_attente_sous')} · ${txtLibres}`, gestes: ['disponible'], dedans: false, presse: true };
+      case 'disponible': return { puce: N.t('selc_puce_attente'), ligne: N.t('selc_disponible', { r }),
+        sous: `${passe} · ${txtLibres}`, gestes: ['attente'], dedans: false, presse: true };
+      default: return { puce: N.t('selc_puce_encours'), ligne: N.t('selc_dehors'),
+        sous: officielleLe, gestes: [], dedans: false, presse: false };
+    }
+  }
+  // La liste officielle.
+  const dedans = st === 'confirme' || st === 'repeche';
+  const sous = dedans && s.course
+    ? (courue(s.course) ? N.t('sel_courue', { c: maCourse(s.course) })
+                        : `${maCourse(s.course)} · ${heureLocale(s.course.at) || ''}`)
+    : N.t('sel_prochaine');
+  return {
+    puce: N.t('selc_puce_officielle'),
+    ligne: dedans ? N.t('sel_dedans_fige')
+         : st === 'forfait' ? N.t('selc_forfait')
+         : st === 'decline' ? N.t('selc_decline') : N.t('selc_pas_retenu'),
+    sous, gestes: [], dedans, presse: false,
+  };
+}
+
 /* ------------------------------------------------------------- la banderole */
 
 /**
@@ -305,6 +462,7 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
   const { N } = SprinterApp;
   const [envoi, setEnvoi] = useState<'' | 'attente' | 'erreur'>('');
   const [liste, setListe] = useState(false);
+  const reponse = useReponse();
 
   // S'engager, ou se retirer. La réponse est la sélection relue par le
   // serveur : elle remplace celle de toutes les copies du hook.
@@ -360,7 +518,18 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
   // c'est là que « tu es 2e » devient des noms. L'accès au championnat gelé
   // (`onVoir`) passe dans la feuille.
   const ouvrable = !!pays;
-  const palier = palierDe(vue.cloture, gele);
+  // Pendant la confirmation et après, la banderole parle de la réponse : sa
+  // puce, sa phrase, ses gestes. L'urgence se compte alors jusqu'à la fin des
+  // confirmations, et seulement pour qui a encore quelque chose à faire.
+  const c = texteConfirmation(s);
+  const dedansVu = c ? c.dedans : dedans;
+  const finConf = s.confirmationFin ?? null;
+  const palier: Palier = !c ? palierDe(vue.cloture, gele)
+    : s.phase === 'officielle' ? 'clos'
+    : c.presse ? palierDe(dureeSimulee() != null ? Date.now() + (dureeSimulee() as number) : finConf, false)
+    : 'calme';
+  const resteVu = c && s.phase === 'confirmation' ? decompte(finConf) : reste;
+  const puce = c ? c.puce : (gele ? null : N.t('selc_puce_qualif'));
   const balaye = palier === 'ligne' || palier === 'urgence' || palier === 'critique';
   const ouvrir = () => { if (ouvrable) setListe(true); };
 
@@ -377,16 +546,23 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
           'aria-label': `${nom} — ${N.t('selq_liste')}`,
         } : {})}
         data-palier={palier}
-        data-dedans={dedans ? '1' : '0'}
+        data-dedans={dedansVu ? '1' : '0'}
         className="bc w-full rounded-2xl px-4 py-3 serre:py-2 flex items-center gap-3 text-left tabular-nums"
       >
         {balaye && <span className="bc-balai" aria-hidden />}
 
-        {dedans
+        {dedansVu
           ? <Trophy className="bc-accent w-5 h-5 shrink-0" />
           : <Flag className="bc-accent w-5 h-5 shrink-0" />}
 
         <div className="relative flex-1 min-w-0 flex flex-col">
+          {/* La phase, en un mot : c'est elle qui dit ce qu'on attend du joueur. */}
+          {puce && (
+            <span className="bc-accent self-start mb-1 rounded border border-current px-1.5 py-px
+                             text-[8px] font-black tracking-[0.18em] uppercase leading-tight">
+              {puce}
+            </span>
+          )}
           <span className="flex items-center gap-1.5 min-w-0">
             {(s.echelon || 'national') === 'national' && <Drapeau pays={pays} className="text-[12px]" />}
             {/* Le nom entier, quitte à passer sur deux lignes : tronqué, « Championnat
@@ -397,7 +573,7 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
           </span>
 
           <span className="bc-texte font-bold text-sm md:text-base leading-tight">
-            {ligne}
+            {c ? c.ligne : ligne}
           </span>
 
           {/* La deuxième ligne : ce qu'il reste à faire, ou ce qui est décidé.
@@ -407,7 +583,7 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
               décider quand jouer, « mercredi 02:00 » ne dit pas si c'est loin.
               Après le gel, c'est sa série. */}
           <span className="bc-doux text-[9px] md:text-[10px] truncate">
-            {cede
+            {c ? c.sous : cede
               ? N.t('sel_place_cedee')
               : gele
               ? (dedans && s.course
@@ -425,7 +601,43 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
 
           {/* LA CONFIRMATION DE PARTICIPATION, tant que la sélection est
               ouverte. Sans elle, la clôture passe au suivant de la liste. */}
-          {aEngager && (
+          {/* LES GESTES DE LA CONFIRMATION, directement sur la banderole. */}
+          {c && c.gestes.length > 0 && (
+            <span className="mt-1.5 flex items-center gap-2 flex-wrap"
+                  onClick={(e: React.MouseEvent) => e.stopPropagation()}
+                  onKeyDown={(e: React.KeyboardEvent) => e.stopPropagation()}>
+              {c.gestes.includes('confirme') && (
+                <button type="button" onClick={() => reponse.demander('confirme')}
+                  className="bc-bouton rounded-full px-3 py-1.5 text-[10px] font-black tracking-widest uppercase">
+                  {N.t('selc_btn_confirmer_court')}
+                </button>
+              )}
+              {c.gestes.includes('decline') && (
+                <button type="button" onClick={() => reponse.demander('decline')}
+                  className="bc-doux text-[10px] underline underline-offset-2">
+                  {N.t('selc_btn_decliner')}
+                </button>
+              )}
+              {c.gestes.includes('disponible') && (
+                <button type="button" onClick={() => reponse.demander('disponible')}
+                  className="bc-bouton rounded-full px-3 py-1.5 text-[10px] font-black tracking-widest uppercase">
+                  {N.t('selc_btn_dispo')}
+                </button>
+              )}
+              {c.gestes.includes('attente') && (
+                <button type="button" onClick={() => reponse.demander('attente')}
+                  disabled={reponse.etat === 'attente'}
+                  className="bc-doux text-[10px] underline underline-offset-2 disabled:opacity-50">
+                  {N.t('selc_btn_retirer')}
+                </button>
+              )}
+              {reponse.etat && reponse.etat !== 'attente' && (
+                <span className="text-[9px] text-red-400">{N.t(reponse.etat)}</span>
+              )}
+            </span>
+          )}
+
+          {!c && aEngager && (
             <span className="mt-1.5 flex items-center gap-2 flex-wrap"
                   onClick={(e: React.MouseEvent) => e.stopPropagation()}
                   onKeyDown={(e: React.KeyboardEvent) => e.stopPropagation()}>
@@ -458,7 +670,7 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
           )}
         </div>
 
-        {(reste || palier === 'clos') && <Decompte reste={reste || ''} palier={palier} />}
+        {(resteVu || palier === 'clos') && <Decompte reste={resteVu || ''} palier={palier} />}
         {ouvrable && <ChevronRight className="bc-fleche relative w-4 h-4 shrink-0 -ml-1" aria-hidden />}
       </div>
     </motion.div>
@@ -467,8 +679,11 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
       fermer={() => setListe(false)}
       edition={s.edition}
       selection={s}
-      onVoir={dedans && gele && onVoir ? () => { setListe(false); onVoir(); } : undefined}
+      onVoir={dedansVu && gele && s.phase !== 'confirmation' && onVoir ? () => { setListe(false); onVoir(); } : undefined}
+      demanderReponse={reponse.demander}
+      etatReponse={reponse.etat}
     />
+    {reponse.dialogue}
     </>
   );
 }
@@ -484,12 +699,36 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
  * championnat national, continentale pour un continental, mondiale pour un
  * mondial — parce que c'est le classement qui décide de CETTE grille.
  */
-function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir }: {
+/** Le badge d'un statut de confirmation, sur fond sombre ou sur la ligne du joueur. */
+const STYLE_STATUT: Record<StatutSelection | 'dehors', string> = {
+  a_confirmer: 'border border-primary text-primary',
+  confirme: 'bg-primary text-background',
+  repeche: 'bg-primary text-background',
+  decline: 'border border-border text-muted-foreground',
+  forfait: 'border border-border text-muted-foreground',
+  attente: 'border border-border text-foreground',
+  disponible: 'border border-primary/60 text-primary',
+  dehors: 'border border-border text-muted-foreground',
+};
+function BadgeStatut({ statut, surAccent = false }: { statut: StatutSelection | null | undefined; surAccent?: boolean }) {
+  const { N } = SprinterApp;
+  const st = statut || 'dehors';
+  return (
+    <span className={`shrink-0 rounded px-1.5 py-px text-[8px] font-black tracking-[0.14em] uppercase whitespace-nowrap
+      ${surAccent ? 'border border-background/40 text-background' : STYLE_STATUT[st]}`}>
+      {N.t('selc_s_' + st)}
+    </span>
+  );
+}
+
+function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir, demanderReponse, etatReponse }: {
   ouvert: boolean;
   fermer: () => void;
   edition: string | null;
   selection: MaSelection;
   onVoir?: () => void;
+  demanderReponse?: (r: Reponse) => void;
+  etatReponse?: string;
 }) {
   const { N } = SprinterApp;
   const reduit = useAnimationsReduites();
@@ -500,6 +739,7 @@ function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir }: {
 
   useEffect(() => {
     if (!ouvert) return;
+    if (phaseSimulee()) { setQ(listeSimulee(dureeSimulee())); setEtat(''); return; }
     const nom = getSavedName();
     if (!nom) return;
     let vivant = true;
@@ -510,7 +750,8 @@ function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir }: {
       setQ(r); setEtat('');
     });
     return () => { vivant = false; };
-  }, [ouvert, edition]);
+    // Le statut du joueur change quand il répond : la liste se relit.
+  }, [ouvert, edition, selection.statut]);
 
   // On amène sa propre ligne sous les yeux, une fois la cascade passée.
   useEffect(() => {
@@ -536,11 +777,26 @@ function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir }: {
   const pNom = N.t('selq_p_' + portee);
   const places = q?.places ?? selection.places;
   const lignes = q?.lignes || [];
-  const moiDansListe = lignes.some(l => l.moi);
+  const moiDansListe = (q?.phase === 'officielle' && selection.statut !== undefined
+    ? (q?.lignes || []).filter(l => l.retenu) : (q?.lignes || [])).some(l => l.moi);
   const vue = echeanceVue({ cloture: q?.cloture ?? selection.cloture, gele: q ? !!q.gele : selection.gele });
   const gele = vue.gele;
-  const palier = palierDe(vue.cloture, gele);
-  const reste = decompte(vue.cloture);
+  // La phase : qualifications, confirmation, liste officielle. Une édition
+  // d'avant la confirmation n'a pas de phase : gelée, elle est officielle.
+  const phase = q?.phase ?? selection.phase ?? (gele ? 'officielle' : 'qualif');
+  const conf = phase === 'confirmation';
+  const off = phase === 'officielle';
+  const avecStatuts = phase !== 'qualif' && selection.statut !== undefined;
+  const c = texteConfirmation(selection);
+  const finConf = selection.confirmationFin ?? q?.confirmationFin ?? null;
+  const finVue = dureeSimulee() != null && conf ? Date.now() + (dureeSimulee() as number) : finConf;
+  const palier: Palier = conf ? (c && !c.presse ? 'calme' : palierDe(finVue, false))
+    : off ? 'clos' : palierDe(vue.cloture, gele);
+  const reste = conf ? decompte(finVue) : decompte(vue.cloture);
+  // La liste officielle ne montre que les sélectionnés : le reste n'est plus
+  // une information, c'est du bruit.
+  const lignesVues = off && avecStatuts ? lignes.filter(l => l.retenu) : lignes;
+  const nb = (st: StatutSelection) => lignes.filter(l => l.statut === st).length;
   const titre = (q && N.titreEdition(q)) || N.titreEdition(selection) || N.t('sel_titre');
   const drapeauParLigne = portee !== 'national';
   const rz = q?.moi?.rangZone ?? null;
@@ -611,22 +867,31 @@ function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir }: {
                 </span>
               </span>
               <h2 id="selq-titre" className="mt-1 text-2xl font-black font-display tracking-tight uppercase text-foreground">
-                {gele ? N.t('selq_titre_gele') : N.t('selq_titre')}
+                {conf ? N.t('selc_titre_conf') : off ? N.t('selc_titre_off')
+                  : gele ? N.t('selq_titre_gele') : N.t('selq_titre')}
               </h2>
               <span className="text-[11px] text-muted-foreground">
-                {gele ? N.t('selq_sous_gele') : N.t('selq_sous')} · {N.t('selq_places', { n: places })}
+                {conf ? N.t('selc_officielle_le', { d: dateLocale(finConf) || '' })
+                  : off ? N.t('selc_sous_off', { n: places })
+                  : `${gele ? N.t('selq_sous_gele') : N.t('selq_sous')} · ${N.t('selq_places', { n: places })}`}
               </span>
 
               {/* L'échéance, au même palier que la banderole. */}
               <div data-palier={palier}
                    className="bc mt-2.5 flex items-center justify-between gap-2 rounded-xl px-3 py-2">
                 <span className="bc-texte text-[11px] font-bold">
-                  {gele ? N.t('selq_close') : N.t('selq_cloture')}
+                  {conf ? N.t('selc_fin') : gele ? N.t('selq_close') : N.t('selq_cloture')}
                 </span>
                 <span className="bc-accent font-mono font-black text-[13px] whitespace-nowrap">
-                  {gele ? N.t('sel_clos') : reste}
+                  {conf ? reste : gele ? N.t('sel_clos') : reste}
                 </span>
               </div>
+              {/* Où en sont les réponses : ce qui fait bouger la liste d'attente. */}
+              {conf && q && (
+                <p className="mt-1.5 text-[10px] text-muted-foreground tabular-nums">
+                  {N.t('selc_bilan', { c: nb('confirme'), a: nb('a_confirmer'), l: nb('decline') })}
+                </p>
+              )}
             </div>
 
             {/* MA POSITION, dans la portée de l'édition. */}
@@ -646,12 +911,25 @@ function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir }: {
                   <span className="text-sm text-muted-foreground">{N.t('selq_chargement')}</span>
                 ) : (
                   <>
-                    <span className={`self-start rounded-md px-1.5 py-0.5 text-[10px] font-black tracking-[0.14em] uppercase
-                                      ${styleStatut[statut]}`}>
-                      {N.t('selq_statut_' + statut)}
-                    </span>
-                    {precision && (
-                      <span className="text-[13px] font-bold text-foreground leading-tight">{precision}</span>
+                    {avecStatuts && c ? (
+                      <>
+                        <span className={`self-start rounded-md px-1.5 py-0.5 text-[10px] font-black tracking-[0.14em] uppercase
+                                          ${STYLE_STATUT[selection.statut || 'dehors']}`}>
+                          {N.t('selc_s_' + (selection.statut || 'dehors'))}
+                        </span>
+                        <span className="text-[13px] font-bold text-foreground leading-tight">{c.ligne}</span>
+                        <span className="text-[11px] text-muted-foreground">{c.sous}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className={`self-start rounded-md px-1.5 py-0.5 text-[10px] font-black tracking-[0.14em] uppercase
+                                          ${styleStatut[statut]}`}>
+                          {N.t('selq_statut_' + statut)}
+                        </span>
+                        {precision && (
+                          <span className="text-[13px] font-bold text-foreground leading-tight">{precision}</span>
+                        )}
+                      </>
                     )}
                     {rz != null && (
                       <span className="text-[11px] text-muted-foreground">
@@ -680,7 +958,7 @@ function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir }: {
               {q && lignes.length === 0 && (
                 <p className="text-center text-xs text-muted-foreground py-6">{N.t('selq_vide')}</p>
               )}
-              {lignes.map((l, i) => (
+              {lignesVues.map((l, i) => (
                 <React.Fragment key={l.rang + ':' + l.nom}>
                   <motion.div
                     ref={l.moi ? maLigne : undefined}
@@ -689,7 +967,7 @@ function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir }: {
                       ${l.moi
                         ? 'bg-primary text-background'
                         : l.retenu ? 'bg-white/[0.05]' : 'bg-transparent'}
-                      ${!l.moi && Math.abs(i + 0.5 - places) <= 3 ? 'bc-limite' : ''}`}
+                      ${!l.moi && !off && Math.abs(i + 0.5 - places) <= 3 ? 'bc-limite' : ''}`}
                   >
                     <span className={`w-7 text-right font-mono font-black tabular-nums text-sm
                       ${l.moi ? '' : l.rang <= 3 ? 'text-primary' : 'text-muted-foreground'}`}>
@@ -697,7 +975,8 @@ function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir }: {
                     </span>
                     {drapeauParLigne && <Drapeau pays={l.pays} className="text-[12px]" />}
                     <span className={`flex-1 min-w-0 truncate font-bold text-sm
-                      ${l.moi ? '' : l.retenu ? 'text-foreground' : 'text-foreground/45'}`}>
+                      ${l.moi ? '' : (l.statut === 'decline' || l.statut === 'forfait') ? 'text-foreground/45 line-through decoration-foreground/30'
+                        : l.retenu || l.statut === 'disponible' ? 'text-foreground' : 'text-foreground/45'}`}>
                       {l.nom}
                     </span>
                     {l.doffice && (
@@ -706,19 +985,20 @@ function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir }: {
                         <Crown className="w-3 h-3" /> {N.t('selq_doffice')}
                       </span>
                     )}
+                    {avecStatuts && l.statut && <BadgeStatut statut={l.statut} surAccent={l.moi} />}
                     {l.moi && (
                       <span className="text-[9px] font-black tracking-widest uppercase">{N.t('selq_toi')}</span>
                     )}
                   </motion.div>
                   {/* La ligne de sélection se trace sous la dernière place. */}
-                  {i === places - 1 && i < lignes.length - 1 && (
+                  {!off && i === places - 1 && i < lignesVues.length - 1 && (
                     <div className="flex items-center gap-2 py-2 px-1 select-none">
                       <motion.span className="h-[2px] flex-1 bg-primary origin-right"
                         initial={{ scaleX: 0 }} animate={{ scaleX: 1 }}
                         transition={{ duration: 0.6, delay: reduit ? 0 : 0.45, ease: [0.16, 1, 0.3, 1] }} />
                       <motion.span {...retarde(SURGISSEMENT, reduit ? 0 : 0.7)}
                         className="text-[8px] font-bold tracking-[0.2em] uppercase text-primary whitespace-nowrap">
-                        {gele ? N.t('selq_grille') : N.t('sel_barre')}
+                        {conf ? N.t('selc_zone_attente') : gele ? N.t('selq_grille') : N.t('sel_barre')}
                       </motion.span>
                       <motion.span className="h-[2px] flex-1 bg-primary origin-left"
                         initial={{ scaleX: 0 }} animate={{ scaleX: 1 }}
@@ -739,14 +1019,50 @@ function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir }: {
                 <span className="flex-1 min-w-0 truncate font-bold text-sm text-foreground">
                   {getSavedName()}
                 </span>
+                {avecStatuts ? <BadgeStatut statut={selection.statut} /> :
                 <span className="text-[9px] font-bold tracking-widest uppercase text-primary whitespace-nowrap">
                   {rangSel == null && rz == null
                     ? N.t('selq_pas_classe')
                     : manque != null
                       ? (manque === 1 ? N.t('selq_a_1') : N.t('selq_a_n', { n: manque }))
                       : N.t('selq_hors')}
-                </span>
+                </span>}
               </motion.div>
+            )}
+
+            {/* SES GESTES, collés en bas : on ne doit pas chercher le bouton
+                dans une liste de quarante noms. */}
+            {conf && c && c.gestes.length > 0 && demanderReponse && (
+              <div className="shrink-0 border-t border-border px-4 pt-3 pb-4 flex flex-col gap-2">
+                {c.gestes.includes('confirme') && (
+                  <button type="button" onClick={() => demanderReponse('confirme')}
+                    className="w-full py-3 rounded-xl bg-primary text-background font-black tracking-widest text-xs uppercase">
+                    {N.t('selc_btn_confirmer')}
+                  </button>
+                )}
+                {c.gestes.includes('decline') && (
+                  <button type="button" onClick={() => demanderReponse('decline')}
+                    className="w-full py-2 text-muted-foreground text-xs underline underline-offset-2">
+                    {N.t('selc_btn_decliner')}
+                  </button>
+                )}
+                {c.gestes.includes('disponible') && (
+                  <button type="button" onClick={() => demanderReponse('disponible')}
+                    className="w-full py-3 rounded-xl bg-primary text-background font-black tracking-widest text-xs uppercase">
+                    {N.t('selc_btn_dispo')}
+                  </button>
+                )}
+                {c.gestes.includes('attente') && (
+                  <button type="button" onClick={() => demanderReponse('attente')}
+                    disabled={etatReponse === 'attente'}
+                    className="w-full py-2 text-muted-foreground text-xs underline underline-offset-2 disabled:opacity-50">
+                    {N.t('selc_btn_retirer')}
+                  </button>
+                )}
+                {etatReponse && etatReponse !== 'attente' && (
+                  <p className="text-center text-[11px] text-red-400">{N.t(etatReponse)}</p>
+                )}
+              </div>
             )}
 
             {onVoir && (
@@ -888,6 +1204,9 @@ export function SceneSelection() {
   useEffect(() => {
     if (state !== 'title') return;
     if (!s || !s.edition || !s.gele || s.rang == null) return;
+    // Pendant la confirmation, la nouvelle n'est pas encore tombée : la
+    // scène attend la liste officielle.
+    if (s.phase === 'confirmation') return;
     if (decide.current === s.edition) return;
     decide.current = s.edition;
     if (dejaVue(s.edition)) return;
