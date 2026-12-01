@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { VOILE, PANNEAU, MONTEE, FONDU, SURGISSEMENT, TRANSITION, RESSORT, retarde, useAnimationsReduites } from '@/lib/mouvement';
-import { Flag, Trophy, ChevronRight } from 'lucide-react';
+import { VOILE, PANNEAU, MONTEE, FONDU, SURGISSEMENT, FEUILLE, TRANSITION, RESSORT, retarde, cascade, useAnimationsReduites } from '@/lib/mouvement';
+import { Flag, Trophy, ChevronRight, X, Crown } from 'lucide-react';
 import { SprinterApp, useGameStore } from '@/game/engine';
 import { Drapeau } from '@/components/Insignes';
 import { getSavedName } from '@/game/leaderboard';
-import { maSelection, restant, engager, type MaSelection } from '@/game/championnats';
+import { maSelection, restant, engager, qualifiables, type MaSelection, type Qualifiables } from '@/game/championnats';
 import { useRetour } from '@/hooks/use-retour';
 
 /* ---------------------------------------------------------------------------
@@ -124,6 +125,22 @@ const presse = (echeance: number | null) => {
   const r = restant(echeance);
   return !!r && r.jours < 2;
 };
+
+/**
+ * L'intensité de la banderole, de 0 à 1, selon le temps avant la clôture.
+ *
+ * Nulle à quatorze jours et au-delà, pleine à la clôture. La montée n'est pas
+ * linéaire : elle reste discrète la première semaine et s'accélère sur les
+ * derniers jours, là où la question « est-ce que je joue ce soir » se pose.
+ */
+const HORIZON_JOURS = 14;
+function intensite(echeance: number | null, maintenant = Date.now()): number {
+  if (echeance == null) return 0;
+  const jours = (echeance - maintenant) / 86_400_000;
+  if (jours <= 0) return 1;
+  const k = Math.max(0, 1 - jours / HORIZON_JOURS);
+  return k * k;
+}
 
 /**
  * Un instant dans le fuseau du joueur : « mercredi 16 sept., 02:00 ».
@@ -259,6 +276,7 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
   const s = useMaSelection();
   const { N } = SprinterApp;
   const [envoi, setEnvoi] = useState<'' | 'attente' | 'erreur'>('');
+  const [liste, setListe] = useState(false);
 
   // S'engager, ou se retirer. La réponse est la sélection relue par le
   // serveur : elle remplace celle de toutes les copies du hook.
@@ -308,34 +326,53 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
               : N.t('sel_manque_n', { n: s.manque ?? 0 });
 
   const dedans = !!s.retenu && !!pays && s.rang != null && !pasEngage;
-  const cliquable = dedans && s.gele && !!onVoir;
-  const Balise: any = cliquable ? 'button' : 'div';
+  // Toute la banderole ouvre la liste des qualifiables dès qu'il y a un pays :
+  // c'est là que « tu es 2e » devient des noms. L'accès au championnat gelé
+  // (`onVoir`) passe dans la feuille.
+  const ouvrable = !!pays;
+
+  // La couleur suit l'échéance : neutre loin de la clôture, de plus en plus
+  // dorée en approchant. Après le gel il n'y a plus d'échéance — on garde le
+  // doré pour qui est dedans, le neutre pour les autres.
+  const i = s.gele ? (dedans ? 0.55 : 0) : intensite(s.cloture);
+  const vif = i >= 0.5;
+  const teinte: React.CSSProperties = {
+    borderColor: `rgb(var(--primaire-rgb) / ${(0.15 + 0.85 * i).toFixed(3)})`,
+    backgroundColor: `color-mix(in srgb, rgb(var(--primaire-rgb)) ${Math.round(4 + 24 * i)}%, rgb(0 0 0 / 0.55))`,
+  };
+  const ouvrir = () => { if (ouvrable) setListe(true); };
 
   return (
+    <>
     <motion.div {...MONTEE}>
-      <Balise
-        {...(cliquable ? { onClick: onVoir } : {})}
+      <div
+        {...(ouvrable ? {
+          role: 'button', tabIndex: 0, onClick: ouvrir,
+          onKeyDown: (e: React.KeyboardEvent) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ouvrir(); }
+          },
+          'aria-label': N.t('selq_liste'),
+        } : {})}
+        style={teinte}
         className={`w-full rounded-2xl border-2 px-4 py-3 serre:py-2 flex items-center gap-3 text-left
-          ${dedans
-            ? 'border-primary/60 bg-primary/[0.10]'
-            : 'border-white/15 bg-black/40'}
-          ${cliquable ? 'hover:bg-primary/[0.16] transition-colors' : ''}`}
+                    transition-[background-color,border-color] duration-700
+          ${ouvrable ? 'cursor-pointer active:scale-[0.99] transition-transform' : ''}`}
       >
         {dedans
           ? <Trophy className="w-5 h-5 text-primary shrink-0" />
-          : <Flag className="w-5 h-5 text-foreground/50 shrink-0" />}
+          : <Flag className={`w-5 h-5 shrink-0 ${vif ? 'text-primary' : 'text-foreground/50'}`} />}
 
         <div className="flex-1 min-w-0 flex flex-col">
           <span className="flex items-center gap-1.5 min-w-0">
             <Drapeau pays={pays} className="text-[12px]" />
             <span className={`text-[9px] font-bold tracking-[0.22em] uppercase truncate
-              ${dedans ? 'text-primary' : 'text-foreground/70'}`}>
+              ${dedans || vif ? 'text-primary' : 'text-foreground/70'}`}>
               {nom}
             </span>
           </span>
 
           <span className={`font-bold text-sm md:text-base leading-tight
-            ${dedans ? 'text-primary' : 'text-foreground'}`}>
+            ${dedans || vif ? 'text-primary' : 'text-foreground'}`}>
             {ligne}
           </span>
 
@@ -402,16 +439,250 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
             championnat une fois qu'elle est close. Jamais les deux — ce sont
             les deux moitiés du même moment, et il n'y en a qu'une de vraie à
             la fois. */}
-        {!s.gele && reste
-          ? <Decompte reste={reste} urgent={presse(s.cloture)} />
-          : cliquable && (
-            <span className="shrink-0 flex items-center gap-0.5 text-[10px] font-bold
-                             uppercase tracking-widest text-primary">
-              {N.t('sel_voir')} <ChevronRight className="w-3.5 h-3.5" />
-            </span>
-          )}
-      </Balise>
+        {!s.gele && reste && <Decompte reste={reste} urgent={presse(s.cloture)} />}
+        {ouvrable && <ChevronRight className="w-4 h-4 shrink-0 text-primary/80 -ml-1" aria-hidden />}
+      </div>
     </motion.div>
+    <FeuilleQualifiables
+      ouvert={liste}
+      fermer={() => setListe(false)}
+      edition={s.edition}
+      selection={s}
+      onVoir={dedans && s.gele && onVoir ? () => { setListe(false); onVoir(); } : undefined}
+    />
+    </>
+  );
+}
+
+/* ------------------------------------------------- la feuille des qualifiables */
+
+/**
+ * LA LISTE DES QUALIFIABLES.
+ *
+ * Ce que la banderole résume en une phrase, en noms : qui est dedans si la
+ * sélection fermait maintenant, où passe la ligne, et où est le joueur. Sa
+ * position est donnée dans la portée de l'édition — nationale pour un
+ * championnat national, continentale pour un continental, mondiale pour un
+ * mondial — parce que c'est le classement qui décide de CETTE grille.
+ */
+function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir }: {
+  ouvert: boolean;
+  fermer: () => void;
+  edition: string | null;
+  selection: MaSelection;
+  onVoir?: () => void;
+}) {
+  const { N } = SprinterApp;
+  const reduit = useAnimationsReduites();
+  const [q, setQ] = useState<Qualifiables | null>(null);
+  const [etat, setEtat] = useState<'' | 'attente' | 'erreur'>('');
+  const maLigne = useRef<HTMLDivElement | null>(null);
+  useRetour(fermer, ouvert);
+
+  useEffect(() => {
+    if (!ouvert) return;
+    const nom = getSavedName();
+    if (!nom) return;
+    let vivant = true;
+    setEtat('attente');
+    qualifiables(nom, edition).then(r => {
+      if (!vivant) return;
+      if (!r) { setEtat('erreur'); return; }
+      setQ(r); setEtat('');
+    });
+    return () => { vivant = false; };
+  }, [ouvert, edition]);
+
+  // On amène sa propre ligne sous les yeux, une fois la cascade passée.
+  useEffect(() => {
+    if (!ouvert || !q) return;
+    const id = setTimeout(() => {
+      maLigne.current?.scrollIntoView({ block: 'center', behavior: reduit ? 'auto' : 'smooth' });
+    }, reduit ? 0 : 650);
+    return () => clearTimeout(id);
+  }, [ouvert, q, reduit]);
+
+  const portee = q?.portee || 'national';
+  const pNom = N.t('selq_p_' + portee);
+  const places = q?.places ?? selection.places;
+  const lignes = q?.lignes || [];
+  const moiDansListe = lignes.some(l => l.moi);
+  const gele = q ? !!q.gele : selection.gele;
+  const titre = (q && N.titreEdition(q)) || N.titreEdition(selection) || N.t('sel_titre');
+  const drapeauParLigne = portee !== 'national';
+  const rz = q?.moi?.rangZone ?? null;
+
+  // Rendue dans <body> : posée dans l'accueil, la feuille héritait de son
+  // contexte d'empilement et passait sous la bulle du tchat.
+  return createPortal(
+    <AnimatePresence>
+      {ouvert && (
+        <motion.div
+          className="fixed inset-0 z-[70] flex items-end md:items-center justify-center bg-black/80 backdrop-blur-sm
+                     pointer-events-auto"
+          {...VOILE}
+          onClick={fermer}
+        >
+          <motion.div
+            {...FEUILLE}
+            transition={RESSORT.glissement}
+            onClick={(e: React.MouseEvent) => e.stopPropagation()}
+            className="relative w-full md:max-w-md max-h-[85vh] flex flex-col rounded-t-3xl md:rounded-3xl
+                       border-2 border-b-0 md:border-b-2 border-primary/50 bg-card
+                       pb-[env(safe-area-inset-bottom)]"
+          >
+            {/* L'en-tête : le championnat, et la portée du classement. */}
+            <div className="relative shrink-0 px-5 pt-4 pb-3">
+              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20 md:hidden" />
+              <button onClick={fermer} aria-label={N.t('selq_fermer')}
+                      className="absolute right-3 top-3 p-2 rounded-full text-muted-foreground hover:text-foreground hover:bg-white/10 transition-colors">
+                <X className="w-4 h-4" />
+              </button>
+              <span className="flex items-center gap-1.5">
+                {portee === 'national' && <Drapeau pays={selection.pays} className="text-[13px]" />}
+                <span className="text-[9px] font-bold tracking-[0.25em] uppercase text-primary truncate pr-8">
+                  {titre}
+                </span>
+              </span>
+              <h2 className="mt-1 text-2xl font-black font-display tracking-tight uppercase text-foreground">
+                {gele ? N.t('selq_titre_gele') : N.t('selq_titre')}
+              </h2>
+              <span className="text-[10px] text-muted-foreground">
+                {gele ? N.t('selq_sous_gele') : N.t('selq_sous')} · {N.t('selq_places', { n: places })}
+              </span>
+            </div>
+
+            {/* MA POSITION, dans la portée de l'édition. */}
+            <div
+              className="shrink-0 mx-4 mb-3 rounded-2xl border border-primary/40 bg-primary/[0.08] px-4 py-3 flex items-center gap-4">
+              <div className="flex flex-col items-center min-w-[64px]">
+                <span className="text-[8px] font-bold tracking-[0.2em] uppercase text-primary/80">
+                  {N.t('selq_classement', { p: String(pNom).toUpperCase() })}
+                </span>
+                <span className="font-display font-black text-4xl leading-none text-primary tabular-nums">
+                  {rz != null
+                    ? <>{rz}<span className="text-lg align-top">{String(N.ord(rz)).replace(/^\d+/, '')}</span></>
+                    : '—'}
+                </span>
+              </div>
+              <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                <span className="text-sm font-bold text-foreground leading-tight">
+                  {rz != null
+                    ? N.t('selq_sur', { n: q?.moi?.total ?? 0 })
+                    : etat === 'attente' ? N.t('selq_chargement') : N.t('selq_pas_classe')}
+                </span>
+                {q?.moi?.rangSelection != null && (
+                  <span className="text-[10px] text-muted-foreground">
+                    {N.t('selq_sel_rang', { r: N.ord(q.moi.rangSelection) })}
+                  </span>
+                )}
+                {q?.moi && (
+                  <span className={`text-[10px] font-bold uppercase tracking-widest
+                    ${q.moi.retenu ? 'text-primary' : 'text-foreground/60'}`}>
+                    {q.moi.retenu
+                      ? (gele ? N.t('sel_dedans_fige') : N.t('sel_dedans'))
+                      : selection.manque != null
+                        ? (selection.manque === 1 ? N.t('sel_manque_1') : N.t('sel_manque_n', { n: selection.manque }))
+                        : ''}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* LA LISTE. */}
+            <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-3 overscroll-contain">
+              {etat === 'erreur' && (
+                <p className="text-center text-xs text-red-400 py-6">{N.t('selq_erreur')}</p>
+              )}
+              {etat === 'attente' && !q && (
+                <div className="flex flex-col gap-1.5 py-1">
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <motion.div key={i} className="h-9 rounded-lg bg-white/[0.05]"
+                      animate={reduit ? undefined : { opacity: [0.4, 0.8, 0.4] }}
+                      transition={reduit ? undefined : { ...TRANSITION.battement, delay: i * 0.08 }} />
+                  ))}
+                </div>
+              )}
+              {q && lignes.length === 0 && (
+                <p className="text-center text-xs text-muted-foreground py-6">{N.t('selq_vide')}</p>
+              )}
+              {lignes.map((l, i) => (
+                <React.Fragment key={l.rang + ':' + l.nom}>
+                  <motion.div
+                    ref={l.moi ? maLigne : undefined}
+                    {...cascade(MONTEE, Math.min(i, 14), 0.035)}
+                    className={`relative flex items-center gap-2.5 px-3 py-2 rounded-lg mb-1
+                      ${l.moi
+                        ? 'bg-primary text-background'
+                        : l.retenu ? 'bg-white/[0.05]' : 'bg-white/[0.02]'}`}
+                  >
+                    <span className={`w-7 text-right font-mono font-black tabular-nums text-sm
+                      ${l.moi ? '' : l.rang <= 3 ? 'text-primary' : 'text-muted-foreground'}`}>
+                      {l.rang}
+                    </span>
+                    {drapeauParLigne && <Drapeau pays={l.pays} className="text-[12px]" />}
+                    <span className={`flex-1 min-w-0 truncate font-bold text-sm
+                      ${l.moi ? '' : l.retenu ? 'text-foreground' : 'text-foreground/45'}`}>
+                      {l.nom}
+                    </span>
+                    {l.doffice && (
+                      <span className={`flex items-center gap-0.5 text-[8px] font-bold tracking-widest uppercase
+                        ${l.moi ? '' : 'text-primary'}`}>
+                        <Crown className="w-3 h-3" /> {N.t('selq_doffice')}
+                      </span>
+                    )}
+                    {l.moi && (
+                      <span className="text-[9px] font-black tracking-widest uppercase">{N.t('selq_toi')}</span>
+                    )}
+                  </motion.div>
+                  {/* La ligne de sélection se trace sous la dernière place. */}
+                  {i === places - 1 && i < lignes.length - 1 && (
+                    <div className="flex items-center gap-2 py-2 px-1 select-none">
+                      <motion.span className="h-[2px] flex-1 bg-primary origin-right"
+                        initial={{ scaleX: 0 }} animate={{ scaleX: 1 }}
+                        transition={{ duration: 0.6, delay: reduit ? 0 : 0.45, ease: [0.16, 1, 0.3, 1] }} />
+                      <motion.span {...retarde(SURGISSEMENT, reduit ? 0 : 0.7)}
+                        className="text-[8px] font-bold tracking-[0.2em] uppercase text-primary whitespace-nowrap">
+                        {N.t('sel_barre')}
+                      </motion.span>
+                      <motion.span className="h-[2px] flex-1 bg-primary origin-left"
+                        initial={{ scaleX: 0 }} animate={{ scaleX: 1 }}
+                        transition={{ duration: 0.6, delay: reduit ? 0 : 0.45, ease: [0.16, 1, 0.3, 1] }} />
+                    </div>
+                  )}
+                </React.Fragment>
+              ))}
+            </div>
+
+            {/* Le joueur hors de la liste : sa ligne reste épinglée en bas. */}
+            {q && !moiDansListe && (
+              <motion.div {...retarde(MONTEE, 0.4)}
+                className="shrink-0 mx-3 mb-3 flex items-center gap-2.5 px-3 py-2 rounded-lg bg-primary/15 border border-primary/50">
+                <span className="w-7 text-right font-mono font-black tabular-nums text-sm text-primary">
+                  {rz ?? '—'}
+                </span>
+                <span className="flex-1 min-w-0 truncate font-bold text-sm text-foreground">
+                  {getSavedName()}
+                </span>
+                <span className="text-[9px] font-bold tracking-widest uppercase text-primary">
+                  {rz != null ? N.t('selq_hors') : N.t('selq_pas_classe')}
+                </span>
+              </motion.div>
+            )}
+
+            {onVoir && (
+              <div className="shrink-0 px-4 pb-4">
+                <button onClick={onVoir}
+                  className="w-full py-3 rounded-xl bg-primary text-background font-bold tracking-widest text-xs uppercase">
+                  {N.t('selq_champ')}
+                </button>
+              </div>
+            )}
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
   );
 }
 

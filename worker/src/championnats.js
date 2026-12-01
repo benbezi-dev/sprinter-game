@@ -1821,6 +1821,141 @@ export async function rangSelection(db, nameKey) {
 }
 
 /**
+ * LA LISTE DES QUALIFIABLES d'une edition, et ou ce joueur s'y situe.
+ *
+ * La banderole de l'accueil dit « tu es 2e » ; ce que le joueur veut voir en
+ * la touchant, ce sont les noms qui l'entourent. La liste est celle qui
+ * remplirait la grille SI la selection fermait maintenant — la meme fonction
+ * `pool` que la cloture, champions d'office compris — puis, apres le gel,
+ * l'instantane de la cloture, qui ne bouge plus.
+ *
+ * LA PORTEE SUIT L'ECHELON. Un national se juge dans son pays, un continental
+ * sur le continent, un mondial sur la planete : `rangZone` est le rang du
+ * joueur dans le classement de cette zone-la (meme distance, memes actifs,
+ * meme ordre que le classement affiche). C'est la position qui compte pour
+ * CETTE edition, pas une autre.
+ *
+ * `edition` est facultative : sans elle, celle de la banderole (le national
+ * du pays du joueur).
+ */
+export async function listeSelection(db, nameKey, editionId = null, maintenant = Date.now()) {
+  await ensureChampTables(db);
+  await ensureDuelTables(db);
+  const k = String(nameKey || '').trim().toLowerCase();
+  if (!k) return null;
+  const g = await db.prepare(
+    `SELECT pays, continent FROM player_pays WHERE name_key = ?`).bind(k).first();
+  const pays = g && g.pays ? g.pays : null;
+  const continent = g ? (g.continent || continentDe(g.pays)) : null;
+
+  let e = null;
+  if (editionId) {
+    e = await db.prepare(
+      `SELECT id, echelon, zone, epreuve, cloture, etat, engagement, secondaire
+         FROM champ_editions WHERE id = ?`).bind(String(editionId)).first();
+  } else if (pays) {
+    const p = await prochaineEdition(db, pays, 'national');
+    if (p) e = await db.prepare(
+      `SELECT id, echelon, zone, epreuve, cloture, etat, engagement, secondaire
+         FROM champ_editions WHERE id = ?`).bind(p.id).first();
+  }
+  if (!e) return { edition: null, lignes: [], moi: null };
+
+  const ep = e.epreuve || EPREUVE_DEFAUT;
+  const places = formatDe(ep).partants;
+  const nom = nomZone(e.zone, e.echelon);
+  const portee = e.echelon === 'continental' ? 'continental'
+               : e.echelon === 'mondial' ? 'mondial' : 'national';
+  const gele = e.etat !== 'annoncee';
+
+  // Les lignes : rang de selection, nom, pays, d'office, retenu.
+  let lignes = [];
+  if (gele) {
+    const { results } = await db.prepare(
+      `SELECT s.rang, s.nom, s.name_key AS cle, s.palier, s.retenu, g.pays AS pays
+         FROM champ_selection s LEFT JOIN player_pays g ON g.name_key = s.name_key
+        WHERE s.edition = ? ORDER BY s.rang LIMIT ?`
+    ).bind(e.id, places + SUIVANTS_GARDES).all();
+    lignes = (results || []).map(r => ({
+      rang: r.rang, nom: r.nom, cle: r.cle, pays: r.pays || null,
+      palier: r.palier, retenu: !!r.retenu, doffice: false,
+    }));
+  } else {
+    const p = await pool(db, e.echelon, e.zone, maintenant, ep,
+                         e.engagement ? e.id : null, !!e.secondaire);
+    let ordre;
+    let doffice = new Set();
+    if (p.erreur) {
+      // Zone trop petite (ou champions manquants) : on montre quand meme le
+      // haut du classement de la zone. La grille ne s'ouvrira peut-etre pas,
+      // mais l'ordre, lui, existe.
+      ordre = await classement(db, {
+        pays: portee === 'national' ? e.zone : null,
+        continent: portee === 'continental' ? e.zone : null,
+        limite: places + SUIVANTS_GARDES, maintenant, epreuve: ep,
+      });
+    } else {
+      ordre = [...p.joueurs, ...p.suivants];
+      doffice = p.doffice || new Set();
+    }
+    const cles = ordre.map(r => r.cle);
+    const paysDe = new Map();
+    if (cles.length) {
+      const { results } = await db.prepare(
+        `SELECT name_key, pays FROM player_pays
+          WHERE name_key IN (${cles.map(() => '?').join(',')})`).bind(...cles).all();
+      for (const r of results || []) paysDe.set(r.name_key, r.pays);
+    }
+    // Le MMR (`force`) ne sort jamais d'ici : seuls le rang et le palier.
+    lignes = ordre.map((r, i) => ({
+      rang: i + 1, nom: r.nom, cle: r.cle, pays: paysDe.get(r.cle) || null,
+      palier: r.palier ?? null, retenu: !p.erreur && i < places,
+      doffice: doffice.has(r.cle),
+    }));
+  }
+
+  // Ma position dans le classement de la zone de l'edition.
+  const filtre = portee === 'national' ? 'g.pays = ?'
+               : portee === 'continental' ? 'g.continent = ?' : '1 = 1';
+  const zoneArg = portee === 'mondial' ? [] : [e.zone];
+  const depuis = maintenant - ECHELONS.national.fenetreActiviteJours * JOUR;
+  const r = await db.prepare(
+    `SELECT rang, total FROM (
+       SELECT d.name_key AS cle,
+              ROW_NUMBER() OVER (ORDER BY ${ordreClassement('d.')}) AS rang,
+              COUNT(*) OVER () AS total
+         FROM duel_players d JOIN player_pays g ON g.name_key = d.name_key
+        WHERE ${filtre} AND d.epreuve = ?
+          AND d.wins + d.losses + d.draws > 0 AND d.updated_at >= ?
+     ) WHERE cle = ?`
+  ).bind(...zoneArg, ep, depuis, k).first();
+  const total = r ? r.total : (await db.prepare(
+    `SELECT COUNT(*) AS n
+       FROM duel_players d JOIN player_pays g ON g.name_key = d.name_key
+      WHERE ${filtre} AND d.epreuve = ?
+        AND d.wins + d.losses + d.draws > 0 AND d.updated_at >= ?`
+  ).bind(...zoneArg, ep, depuis).first() || {}).n || 0;
+
+  const mien = lignes.find(l => l.cle === k) || null;
+  return {
+    edition: e.id, echelon: e.echelon, portee, zone: e.zone,
+    zoneNom: nom.nom, zoneNomEn: nom.nomEn,
+    titre: e.echelon === 'mondial' ? ECHELONS.mondial.nom
+         : ECHELONS[e.echelon].nom + ' ' + nom.avec,
+    epreuve: ep, places, gele, cloture: e.cloture,
+    // La cle n'a rien a faire a l'ecran : on ne garde que « c'est moi ».
+    lignes: lignes.map(({ cle, ...l }) => ({ ...l, moi: cle === k })),
+    moi: {
+      pays, continent,
+      rangSelection: mien ? mien.rang : null,
+      retenu: mien ? mien.retenu : false,
+      rangZone: r ? r.rang : null,
+      total,
+    },
+  };
+}
+
+/**
  * Les trois weekends d'un cycle, deduits du premier.
  *
  * Les delais entre echelons sont en configuration : ils servent a agreger les

@@ -369,6 +369,47 @@ export const maSelection = (nom: string) =>
   json<MaSelection>('/champ/selection?name=' + encodeURIComponent(nom));
 
 /**
+ * La liste des qualifiables d'une edition, et ou ce joueur s'y situe.
+ * `portee` suit l'echelon : `rangZone` est le rang national, continental ou
+ * mondial selon l'edition. Le MMR n'y est pas, comme partout.
+ */
+export type LigneQualifiable = {
+  rang: number;
+  nom: string;
+  pays: string | null;
+  palier: number | null;
+  retenu: boolean;
+  doffice: boolean;
+  moi: boolean;
+};
+export type Qualifiables = {
+  edition: string | null;
+  echelon?: 'national' | 'continental' | 'mondial';
+  portee?: 'national' | 'continental' | 'mondial';
+  zone?: string;
+  zoneNom?: string;
+  zoneNomEn?: string;
+  titre?: string;
+  epreuve?: string;
+  places?: number;
+  gele?: boolean;
+  cloture?: number | null;
+  lignes: LigneQualifiable[];
+  moi: {
+    pays: string | null;
+    continent: string | null;
+    rangSelection: number | null;
+    retenu: boolean;
+    rangZone: number | null;
+    total: number;
+  } | null;
+};
+
+export const qualifiables = (nom: string, edition?: string | null) =>
+  json<Qualifiables>('/champ/qualifiables?name=' + encodeURIComponent(nom)
+    + (edition ? '&edition=' + encodeURIComponent(edition) : ''));
+
+/**
  * Confirmer sa participation — ou la retirer — pour l'edition a venir.
  * Rend la selection relue par le serveur, ou `{ error }`.
  */

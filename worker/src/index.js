@@ -29,7 +29,7 @@ import {
   ouvrirNational, ouvrirEchelon, ouvrirCycle, calendrierCycle,
   annoncerEchelon, annoncerCycle, cloturerSelection, cloturerEcheances, courirSansPersonne, engager,
   cloturerAuxHeures,
-  prochaineEdition, rangSelection,
+  prochaineEdition, rangSelection, listeSelection,
   titresDe, continentDe,
   etatEdition, editionDe, editionsDe, enregistrerCourse, cloturerPhase,
   medaillesDe, paysDe, listeNations, fichesDe,
@@ -2704,6 +2704,14 @@ async function servir(request, env, ctx, porteur) {
         }
         const r = await engager(env.DB, key, engage !== false);
         return r.erreur ? json({ error: r.erreur }, r.code || 400) : json(r);
+      }
+
+      if (sous === 'qualifiables' && request.method === 'GET') {
+        const key = String(url.searchParams.get('name') || '').trim().toLowerCase();
+        if (!key) return json({ error: 'nom manquant' }, 400);
+        const ed = url.searchParams.get('edition');
+        return json(await listeSelection(env.DB, key, ed ? String(ed).slice(0, 80) : null)
+                    || { edition: null, lignes: [], moi: null });
       }
 
       if (sous === 'selection' && request.method === 'GET') {

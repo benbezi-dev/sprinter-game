@@ -1027,6 +1027,30 @@
     sel_barre_desc:  ['{t} — les {n} premiers de ce pays',
                       '{t} — top {n} of this country'],
     sel_voir:        ['voir', 'view'],
+    // La feuille des qualifiables, ouverte depuis la banderole. La portée suit
+    // l'échelon : un national se lit dans le pays, un continental sur le
+    // continent, un mondial sur la planète.
+    selq_titre:      ['QUALIFIABLES', 'QUALIFYING'],
+    selq_titre_gele: ['LA SÉLECTION', 'THE SELECTION'],
+    selq_sous:       ['si la sélection fermait maintenant', 'if the selection closed now'],
+    selq_sous_gele:  ['la grille est gelée', 'the grid is frozen'],
+    selq_p_national:    ['national', 'national'],
+    selq_p_continental: ['continental', 'continental'],
+    selq_p_mondial:     ['mondial', 'world'],
+    selq_classement: ['CLASSEMENT {p}', '{p} RANKING'],
+    selq_sur:        ['sur {n} classés', 'of {n} ranked'],
+    selq_places:     ['{n} places', '{n} spots'],
+    selq_sel_rang:   ['{r} dans l’ordre de sélection', '{r} in selection order'],
+    selq_doffice:    ['TITRE', 'TITLE'],
+    selq_toi:        ['TOI', 'YOU'],
+    selq_hors:       ['hors liste', 'outside the list'],
+    selq_pas_classe: ['pas encore classé', 'not ranked yet'],
+    selq_vide:       ['personne n’est encore classé', 'nobody is ranked yet'],
+    selq_chargement: ['chargement…', 'loading…'],
+    selq_erreur:     ['classement indisponible — réessaie', 'ranking unavailable — try again'],
+    selq_fermer:     ['FERMER', 'CLOSE'],
+    selq_liste:      ['la liste', 'the list'],
+    selq_champ:      ['VOIR LE CHAMPIONNAT', 'SEE THE CHAMPIONSHIP'],
 
     // Le décompte, en toutes lettres. « J-9 » ne se traduit pas, et « 9 j »
     // sur un compteur qui tombe à zéro dans l'heure ne dit pas ce qu'il faut.
