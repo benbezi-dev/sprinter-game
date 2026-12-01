@@ -158,3 +158,25 @@ test('cache : s engager efface la barre gardee pour l edition', async () => {
   assert.equal(apres.barre, 'fr31');
   assert.equal(apres.rang, 1);
 });
+
+test('cache de la liste : gardee une minute, effacee par un engagement', async () => {
+  const db = baseD1();
+  await peupler(db);
+  await editionComplete(db, 'fr-l', 'national', 'FR', { engagement: 1 });
+  for (let i = 1; i <= 33; i++) {
+    await db.prepare(`INSERT INTO champ_engagements (edition, name_key, le) VALUES ('fr-l', ?, 0)`).bind('fr' + i).run();
+  }
+  const a = await listeSelection(db, 'fr0', 'fr-l');
+  assert.equal(a.lignes[0].nom, 'FR1');
+  // Un engagement ecrit a la main, sans passer par engager() : le cache sert
+  // encore l'ancienne liste.
+  await db.prepare(`DELETE FROM champ_engagements WHERE edition = 'fr-l' AND name_key = 'fr1'`).run();
+  assert.equal((await listeSelection(db, 'fr0', 'fr-l')).lignes[0].nom, 'FR1');
+  // engager() efface le cache de l'edition : fr0 apparait en tete.
+  await engager(db, 'fr0', true);
+  const c = await listeSelection(db, 'fr0', 'fr-l');
+  assert.equal(c.lignes[0].nom, 'FR0');
+  assert.equal(c.lignes[0].moi, true);
+  assert.equal(c.moi.rangZone, 1);
+  assert.equal(c.moi.total, 40);
+});

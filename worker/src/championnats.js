@@ -1779,12 +1779,27 @@ export function oublierSelection(db, edition) {
   for (const cle of m.keys()) if (cle.startsWith(String(edition) + '|')) m.delete(cle);
 }
 
-async function communSelection(db, { ed, echelon, fz, ep, depuis, places, engagement }) {
-  const cle = `${ed ? ed.id : '-'}|${fz.args.join(',')}|${ep}`;
+/**
+ * Garder une valeur une minute dans le cache de la selection. La cle commence
+ * toujours par l'identifiant de l'edition, pour que `oublierSelection` l'efface
+ * avec le reste.
+ */
+async function memoSelection(db, cle, calculer) {
   let m = cacheSelection.get(db);
   if (!m) { m = new Map(); cacheSelection.set(db, m); }
   const vu = m.get(cle);
   if (vu && Date.now() - vu.le < CACHE_SELECTION_MS) return vu.valeur;
+  const valeur = await calculer();
+  m.set(cle, { le: Date.now(), valeur });
+  return valeur;
+}
+
+async function communSelection(db, opts) {
+  const { ed, fz, ep } = opts;
+  return memoSelection(db, `${ed ? ed.id : '-'}|${fz.args.join(',')}|${ep}`, () => calculerCommun(db, opts));
+}
+
+async function calculerCommun(db, { ed, echelon, fz, ep, depuis, places, engagement }) {
 
   // Au continental et au mondial, les champions de l'echelon du dessous
   // passent devant le classement : qualifies d'office, ils prennent les
@@ -1832,9 +1847,7 @@ async function communSelection(db, { ed, echelon, fz, ep, depuis, places, engage
     }
   }
 
-  const valeur = { tete, barre, classes };
-  m.set(cle, { le: Date.now(), valeur });
-  return valeur;
+  return { tete, barre, classes };
 }
 
 /**
@@ -2015,71 +2028,78 @@ export async function listeSelection(db, nameKey, editionId = null, maintenant =
                : e.echelon === 'mondial' ? 'mondial' : 'national';
   const gele = e.etat !== 'annoncee';
 
-  // Les lignes : rang de selection, nom, pays, d'office, retenu.
-  let lignes = [];
-  if (gele) {
-    const { results } = await db.prepare(
-      `SELECT s.rang, s.nom, s.name_key AS cle, s.palier, s.retenu, g.pays AS pays
-         FROM champ_selection s LEFT JOIN player_pays g ON g.name_key = s.name_key
-        WHERE s.edition = ? ORDER BY s.rang LIMIT ?`
-    ).bind(e.id, places + SUIVANTS_GARDES).all();
-    lignes = (results || []).map(r => ({
-      rang: r.rang, nom: r.nom, cle: r.cle, pays: r.pays || null,
-      palier: r.palier, retenu: !!r.retenu, doffice: false,
-    }));
-  } else {
-    const p = await pool(db, e.echelon, e.zone, maintenant, ep,
-                         e.engagement ? e.id : null, !!e.secondaire);
-    let ordre;
-    let doffice = new Set();
-    if (p.erreur) {
-      // Zone trop petite (ou champions manquants) : on montre quand meme le
-      // haut du classement de la zone. La grille ne s'ouvrira peut-etre pas,
-      // mais l'ordre, lui, existe.
-      ordre = await classement(db, {
-        pays: portee === 'national' ? e.zone : null,
-        continent: portee === 'continental' ? e.zone : null,
-        limite: places + SUIVANTS_GARDES, maintenant, epreuve: ep,
-      });
-    } else {
-      ordre = [...p.joueurs, ...p.suivants];
-      doffice = p.doffice || new Set();
-    }
-    const cles = ordre.map(r => r.cle);
-    const paysDe = new Map();
-    if (cles.length) {
-      const { results } = await db.prepare(
-        `SELECT name_key, pays FROM player_pays
-          WHERE name_key IN (${cles.map(() => '?').join(',')})`).bind(...cles).all();
-      for (const r of results || []) paysDe.set(r.name_key, r.pays);
-    }
-    // Le MMR (`force`) ne sort jamais d'ici : seuls le rang et le palier.
-    lignes = ordre.map((r, i) => ({
-      rang: i + 1, nom: r.nom, cle: r.cle, pays: paysDe.get(r.cle) || null,
-      palier: r.palier ?? null, retenu: !p.erreur && i < places,
-      doffice: doffice.has(r.cle),
-    }));
-  }
-
-  // Ma position dans le classement de la zone de l'edition.
+  // LE CACHE. La liste et l'effectif de la zone sont les memes pour tous ceux
+  // qui ouvrent la feuille : on les garde une minute par edition, comme la
+  // barre (voir `communSelection`), et s'engager les efface. Seul le rang du
+  // joueur se lit a chaque ouverture, en une requete qui rend une ligne.
   const { ou: filtre, args: zoneArg } = filtreZone(portee, e.zone);
   const depuis = maintenant - ECHELONS.national.fenetreActiviteJours * JOUR;
+  const { lignes, total } = await memoSelection(db, `${e.id}|liste`, async () => {
+    // Les lignes : rang de selection, nom, pays, d'office, retenu.
+    let lignes = [];
+    if (gele) {
+      const { results } = await db.prepare(
+        `SELECT s.rang, s.nom, s.name_key AS cle, s.palier, s.retenu, g.pays AS pays
+           FROM champ_selection s LEFT JOIN player_pays g ON g.name_key = s.name_key
+          WHERE s.edition = ? ORDER BY s.rang LIMIT ?`
+      ).bind(e.id, places + SUIVANTS_GARDES).all();
+      lignes = (results || []).map(r => ({
+        rang: r.rang, nom: r.nom, cle: r.cle, pays: r.pays || null,
+        palier: r.palier, retenu: !!r.retenu, doffice: false,
+      }));
+    } else {
+      const p = await pool(db, e.echelon, e.zone, maintenant, ep,
+                           e.engagement ? e.id : null, !!e.secondaire);
+      let ordre;
+      let doffice = new Set();
+      if (p.erreur) {
+        // Zone trop petite (ou champions manquants) : on montre quand meme le
+        // haut du classement de la zone. La grille ne s'ouvrira peut-etre pas,
+        // mais l'ordre, lui, existe.
+        ordre = await classement(db, {
+          pays: portee === 'national' ? e.zone : null,
+          continent: portee === 'continental' ? e.zone : null,
+          limite: places + SUIVANTS_GARDES, maintenant, epreuve: ep,
+        });
+      } else {
+        ordre = [...p.joueurs, ...p.suivants];
+        doffice = p.doffice || new Set();
+      }
+      const cles = ordre.map(r => r.cle);
+      const paysDe = new Map();
+      if (cles.length) {
+        const { results } = await db.prepare(
+          `SELECT name_key, pays FROM player_pays
+            WHERE name_key IN (${cles.map(() => '?').join(',')})`).bind(...cles).all();
+        for (const r of results || []) paysDe.set(r.name_key, r.pays);
+      }
+      // Le MMR (`force`) ne sort jamais d'ici : seuls le rang et le palier.
+      lignes = ordre.map((r, i) => ({
+        rang: i + 1, nom: r.nom, cle: r.cle, pays: paysDe.get(r.cle) || null,
+        palier: r.palier ?? null, retenu: !p.erreur && i < places,
+        doffice: doffice.has(r.cle),
+      }));
+    }
+
+    const n = await db.prepare(
+      `SELECT COUNT(*) AS n
+         FROM duel_players d JOIN player_pays g ON g.name_key = d.name_key
+        WHERE ${filtre} AND d.epreuve = ?
+          AND d.wins + d.losses + d.draws > 0 AND d.updated_at >= ?`
+    ).bind(...zoneArg, ep, depuis).first();
+    return { lignes, total: (n && n.n) || 0 };
+  });
+
+  // Ma position dans le classement de la zone de l'edition.
   const r = await db.prepare(
-    `SELECT rang, total FROM (
+    `SELECT rang FROM (
        SELECT d.name_key AS cle,
-              ROW_NUMBER() OVER (ORDER BY ${ordreClassement('d.')}) AS rang,
-              COUNT(*) OVER () AS total
+              ROW_NUMBER() OVER (ORDER BY ${ordreClassement('d.')}) AS rang
          FROM duel_players d JOIN player_pays g ON g.name_key = d.name_key
         WHERE ${filtre} AND d.epreuve = ?
           AND d.wins + d.losses + d.draws > 0 AND d.updated_at >= ?
      ) WHERE cle = ?`
   ).bind(...zoneArg, ep, depuis, k).first();
-  const total = r ? r.total : (await db.prepare(
-    `SELECT COUNT(*) AS n
-       FROM duel_players d JOIN player_pays g ON g.name_key = d.name_key
-      WHERE ${filtre} AND d.epreuve = ?
-        AND d.wins + d.losses + d.draws > 0 AND d.updated_at >= ?`
-  ).bind(...zoneArg, ep, depuis).first() || {}).n || 0;
 
   const mien = lignes.find(l => l.cle === k) || null;
   return {
