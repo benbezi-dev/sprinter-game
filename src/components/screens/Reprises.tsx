@@ -76,7 +76,7 @@ export function Reprises({ parcours, achetes, pubs, pubsMax = PUBS_PAR_CARRIERE,
     if (pub === 'envoi') return;
     setPub('envoi');
     // Sans pubs (game/achats.ts) : la meme 2e chance, sans la video.
-    if (sansPubs() || await regarderUnePub()) { reprendre(true); return; }
+    if (sansPubs() || await regarderUnePub('reprise')) { reprendre(true); return; }
     setPub('rate');
   };
 
