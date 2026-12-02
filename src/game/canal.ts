@@ -331,8 +331,12 @@ export const APPEL_JOUEUR = true;
  * pose. Ce sont des portes, pas le saut ; sans lui elles ne font rien.
  *
  * Pour ouvrir a tout le monde : `true` en dur, et rien d'autre a toucher.
+ *
+ * OUVERT A TOUT LE MONDE le 2 decembre 2026 (demande de l'auteur : « ouvrir
+ * longueur + triple », pour que le ramene parte dans les applis). Le saut en
+ * hauteur, lui, reste ferme : son ecran sort toujours du build public.
  */
-export const LONGUEUR_OUVERTE = EST_TEST;
+export const LONGUEUR_OUVERTE = true;
 
 /**
  * LE TRIPLE SAUT — la seconde epreuve de Jumper.
@@ -344,8 +348,10 @@ export const LONGUEUR_OUVERTE = EST_TEST;
  * triple-jeu.js — ne s'atteint que par lui, et sort du build public avec.
  *
  * Pour ouvrir a tout le monde : `true` en dur, et rien d'autre a toucher.
+ *
+ * OUVERT A TOUT LE MONDE le 2 decembre 2026, avec la longueur.
  */
-export const TRIPLE_OUVERT = EST_TEST;
+export const TRIPLE_OUVERT = true;
 
 /**
  * LE SAUT EN HAUTEUR — la troisieme epreuve de Jumper.

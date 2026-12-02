@@ -78,7 +78,11 @@ const canalDuBuild = (mode: string) => {
 // erreur. Elle suit donc le meme interrupteur que le mode
 // (src/game/halloween-ouverture.js).
 const FICHIERS_DU_MOLOSSE = ['assets/molosse.mp3', 'assets/molosse.glb', 'assets/molosse-tete.webp', 'assets/molosse-victoire.webp', 'assets/molosse-cartes/'];
-const HORS_PRODUCTION = [...(HALLOWEEN_PUBLIC ? [] : FICHIERS_DU_MOLOSSE), 'assets/longueur/', 'assets/legende/'];
+//
+// LE SABLE REVIENT AUSSI (2/12/2026) : la longueur et le triple sont ouverts a
+// tout le monde (canal.ts, LONGUEUR_OUVERTE = true). 'assets/longueur/' quitte
+// donc la liste ; le laisser aurait servi les sauts sans fosse ni empreintes.
+const HORS_PRODUCTION = [...(HALLOWEEN_PUBLIC ? [] : FICHIERS_DU_MOLOSSE), 'assets/legende/'];
 const musiqueHorsProduction = (canal: string) => canal === 'test' ? [] : [{
   name: 'sprinter-musique-hors-production',
   enforce: 'pre' as const,

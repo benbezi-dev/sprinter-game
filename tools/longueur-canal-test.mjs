@@ -1,4 +1,4 @@
-// LES SAUTS NE PARTENT PAS EN PRODUCTION — et /test les a bien.
+// LONGUEUR ET TRIPLE EN PRODUCTION, LA HAUTEUR NON — et /test a tout.
 //
 // Le saut en longueur, le triple saut et le saut en hauteur (canal.ts,
 // LONGUEUR_OUVERTE, TRIPLE_OUVERT, HAUTEUR_OUVERTE) vivent derriere l'accueil
@@ -53,26 +53,33 @@ const duSaut = f => MORCEAUX.test(f) || /^(fosse|empreinte|gerbe)-.*\.webp$/.tes
 const texte = (dossier, fichiers) => fichiers.filter(f => f.endsWith('.js'))
   .map(f => readFileSync(join(dossier, 'assets', f), 'utf8')).join('\n');
 
-titre('RIEN DU SAUT DANS LE PAQUET PUBLIC');
-ok('aucun fichier du saut', prod.filter(duSaut).length === 0, prod.filter(duSaut).join(', '));
-ok('pas le morceau de l accueil de Jumper ni des concours', !prod.some(f => MORCEAUX.test(f)));
-ok('pas une image de sable', !prod.some(f => /^(fosse|empreinte|gerbe)-/.test(f)));
+// DEPUIS LE 2/12/2026, la longueur et le triple sont ouverts a tout le monde
+// (canal.ts, LONGUEUR_OUVERTE = TRIPLE_OUVERT = true) : leur ecran, leur jeu,
+// leur sable et leur musique doivent donc PARTIR en production. La hauteur
+// reste fermee : son ecran et son jeu doivent en rester dehors (Jumper.tsx la
+// charge a la demande, derriere HAUTEUR_OUVERTE).
+titre('LONGUEUR ET TRIPLE DANS LE PAQUET PUBLIC');
+ok('le morceau de Jumper est emis', prod.some(f => /^Jumper-.*\.js$/.test(f)));
+ok('la fosse ratissee est emise', prod.some(f => /^fosse-terre-.*\.webp$/.test(f)));
+ok('la gerbe est emise', prod.some(f => /^gerbe-terre-.*\.webp$/.test(f)));
+ok('pas de morceau de la hauteur', !prod.some(f => /^Hauteur-.*\.js$/.test(f)), prod.filter(f => /^Hauteur-/.test(f)).join(', '));
 
 // Des mots qui n'existent que dans le jeu du saut : l'epreuve telle que le
 // moteur la lit, la cle de la memoire, les finalistes des grands concours.
-const MOTS = ['la planche et le sable', 'sprinter.longueur.v1', 'Tomas Weit', 'Mike Powell',
-               // le triple saut, qui partage l'ecran et le morceau
-               'sprinter.triple.v1', 'Jonathan Edwards',
-               // le saut en hauteur, son record, ses finalistes
-               'la barre et le tapis', 'sprinter.hauteur.v1', 'Javier Sotomayor', 'Mutaz Salto',
-               // l'accueil de Jumper et les recits de ses etapes
-               'sprinter.jumper.epreuve', 'bac à sable de la maternelle',
-               // la musique des sauts, dans le moteur
-               's_race3',
-               // leurs mots a l'ecran (sauts-mots.js), hors de la table commune
-               'RAMENÉ PARFAIT', 'un bond posé dans le sable', 'CAMBRURE PARFAITE', 'MEILLEURS SAUTS'];
+const OUVERTS = ['la planche et le sable', 'sprinter.longueur.v1', 'Tomas Weit', 'Mike Powell',
+                 'sprinter.triple.v1', 'Jonathan Edwards',
+                 'sprinter.jumper.epreuve', 'bac à sable de la maternelle',
+                 's_race3',
+                 'RAMENÉ PARFAIT', 'un bond posé dans le sable', 'MEILLEURS SAUTS'];
+// Ce qui n'appartient qu'au jeu de la hauteur : les debuts de cles qu'il
+// complete a la volee pour ses verdicts ("haut_cambre_" + note...). Ses mots,
+// ses records et ses finalistes vivent dans les tables communes de Jumper
+// (sauts-mots.js, hauteur.js) et voyagent : seul le jeu doit rester dehors.
+const FERMES = ['"haut_cambre_"', '"haut_jambes_"'];
+const MOTS = [...OUVERTS, ...FERMES];
 const jsProd = texte(dossierProd, prod), jsTest = texte(dossierTest, test);
-for (const m of MOTS) ok(`« ${m} » absent du paquet public`, !jsProd.includes(m));
+for (const m of OUVERTS) ok(`« ${m} » present dans le paquet public`, jsProd.includes(m));
+for (const m of FERMES) ok(`« ${m} » absent du paquet public (hauteur fermee)`, !jsProd.includes(m));
 
 titre('ET TOUT EST LA SUR /test');
 ok('le morceau de Jumper est emis', test.some(f => MORCEAUX.test(f)), test.filter(duSaut).join(', '));
