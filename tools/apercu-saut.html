@@ -19,8 +19,8 @@
 <h2>suspension, puis ramene</h2><canvas id="vol" width="1180" height="230"></canvas>
 <h2>ramene sur deux pieds — tuck_prepare, puis leg_extension (geste juste)</h2><canvas id="ramene" width="1180" height="230"></canvas>
 <h2>ramene decale — la jambe du premier pouce devant</h2><canvas id="decaleVol" width="1180" height="230"></canvas>
-<h2>reception — les talons devant (heel_impact_absorb, puis forward_exit)</h2><canvas id="normale" width="1180" height="260"></canvas>
-<h2>reception — decale reussi</h2><canvas id="decale" width="1180" height="260"></canvas>
+<h2>reception — reussie : assis en V, puis sortie de cote (heel_impact_absorb, puis forward_exit)</h2><canvas id="normale" width="1600" height="260"></canvas>
+<h2>reception — decale reussi</h2><canvas id="decale" width="1600" height="260"></canvas>
 <h2>reception — decale rate, de cote : la main dans le sable</h2><canvas id="main" width="1180" height="260"></canvas>
 <h2>reception — assis en arriere</h2><canvas id="assis" width="1180" height="260"></canvas>
 <h2>reception — pieds sous le bassin</h2><canvas id="pieds" width="1180" height="200"></canvas>
@@ -89,14 +89,18 @@
   const reception = (variante, tau, coteDevant = null) => ({
     phase: 'reception', jambeAppel: 0, horlogeT: 0,
     legende: `${sousPhaseReception(tau).split('_')[0]} ${tau.toFixed(2)} s`,
-    d: GLISSE[variante] * lisse(tau / RAMENE.sequence.absorbe),
+    d: GLISSE[variante] * lisse(tau / RAMENE.sequence.absorbe)
+       + (variante === 'avant' || variante === 'decale'
+          ? Rc.avancePivot * lisse((tau - RAMENE.posture.assisV.tenue) / (RAMENE.posture.pivot.genoux - RAMENE.posture.assisV.tenue)) : 0),
     reception: { t: tau, talonX: 0.85, variante,
                  hz0: (0.62 - 0.08) * (C.MODEL_H / perso().look.h),
                  depart: departDe(coteDevant), coteDevant, devantX: 0.85 + RAMENE.decale.avancePied },
   });
   const temps = [0, 0.1, 0.25, 0.4, 0.55, 0.75, 1.1, 1.6];
-  dessine('normale', temps.map(t => reception('avant', t)), 260);
-  dessine('decale', temps.map(t => reception('decale', t, 'left')), 260);
+  // la reception reussie a plus de temps a montrer : le V, le pivot, a genoux
+  const tempsV = [0, 0.1, 0.2, 0.3, 0.5, 0.7, 0.85, 1.0, 1.2, 1.4, 1.6, 1.75];
+  dessine('normale', tempsV.map(t => reception('avant', t)), 260);
+  dessine('decale', tempsV.map(t => reception('decale', t, 'left')), 260);
   dessine('main', temps.map(t => reception('main', t, 'left')), 260);
   dessine('assis', temps.map(t => reception('assis', t)), 260);
   dessine('pieds', temps.map(t => reception('pieds', t)));
