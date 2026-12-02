@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Globe, Lock, ChevronLeft, Swords, Trophy } from 'lucide-react';
 import { DUELS_OUVERTS, fetchDuels, type MonRang } from '@/game/duels';
 import { jeuDe } from '@/game/jeux';
@@ -15,8 +15,17 @@ import { PLATEAU_TRIPLE } from '@/game/triple-jeu.js';
 import { PLATEAU as PLATEAU_HAUTEUR } from '@/game/hauteur-jeu.js';
 import { NameChip } from './NameChip';
 import { Longueur } from './Longueur';
-import { Hauteur } from './Hauteur';
 import { lireMemoire, type MemoireSaut } from './sauts-commun';
+
+// L'ECRAN DU SAUT EN HAUTEUR, A LA DEMANDE. La longueur et le triple sont
+// ouverts a tout le monde depuis le 2/12/2026, et ce morceau part donc en
+// production ; la hauteur, elle, reste fermee (canal.ts, HAUTEUR_OUVERTE).
+// Importe en dur, son ecran, son jeu et son rendu seraient partis avec.
+// Derriere le drapeau et `@__PURE__`, comme Jumper dans Mondes.tsx, ils
+// sortent du build public.
+const Hauteur = HAUTEUR_OUVERTE
+  ? /* @__PURE__ */ lazy(() => import('./Hauteur').then(m => ({ default: m.Hauteur })))
+  : null;
 
 /**
  * L'ACCUEIL DE JUMPER — le meme que celui de Sprinter et de Hurdlers.
@@ -122,7 +131,7 @@ export function Jumper() {
       onCarriere: () => lancer(0, true),
     };
     return partie.epreuve === 'hauteur'
-      ? <Hauteur {...props} />
+      ? (Hauteur ? <Suspense fallback={null}><Hauteur {...props} /></Suspense> : null)
       : <Longueur epreuve={partie.epreuve as 'longueur' | 'triple'} {...props} />;
   }
 

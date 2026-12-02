@@ -971,10 +971,10 @@ import { sponsorDeLaCourse } from './panneaux';
   // funk, en mi. Ils montent d'une etape a l'autre comme les autres : tempo,
   // densite, bourdon, et des mains de plus en plus serrees.
   //
-  // Le canal de test seulement, comme les sauts (canal.ts) : ecrit ainsi, le
-  // tableau se replie a vide a la compilation publique.
+  // Pour tout le monde depuis le 2/12/2026, comme la longueur et le triple
+  // (canal.ts) : avant, le tableau se repliait a vide hors du canal de test.
   const m7 = [0, 3, 7, 10], D7 = [0, 4, 7, 10], M7 = [0, 4, 7, 11], D9 = [0, 4, 10, 14];
-  const MUSIQUES_SAUTS = import.meta.env.VITE_CANAL === 'test' ? {
+  const MUSIQUES_SAUTS = {
     s_menu: {
       bpm: 92, cle: 7, prog: [[0, m7], [5, D7], [3, M7], [-2, D9]],
       kick: [0, 2.5], snare: [], claps: [1, 3], clapAmp: 0.9, hats: 8,
@@ -1010,7 +1010,7 @@ import { sponsorDeLaCourse } from './panneaux';
       padAmp: 0.095, arp: 16, motif: [0, 1, 2, 3, 3, 2, 1, 0], arpOct: 6,
       arpAmp: 0.10, swing: 0, envol: 0.15, drone: 0.13,
     },
-  } : {};
+  };
 
   /** Mener une fabrique (un generateur) a son terme, d'une traite : rend sa valeur. */
   function jusquAuBout(gen) {
