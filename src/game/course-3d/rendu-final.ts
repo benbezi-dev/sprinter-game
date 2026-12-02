@@ -1,8 +1,8 @@
-// LE RENDU FINAL DE LA COURSE 3D — halo lumineux (bloom) et rendu des couleurs, A L'ESSAI (2/12/2026).
+// LE RENDU FINAL DE LA COURSE 3D — halo lumineux (bloom) et rendu des couleurs (2/12/2026).
 //
-// Rien ne change par defaut : la course se dessine comme avant (renderer.render). Deux reglages
-// d'URL permettent de comparer avant de decider :
-//   ?bloom=1  les LED, projecteurs, ciel de nuit et l'or debordent d'un halo doux. Seulement aux
+// LE HALO EST ACTIF PAR DEFAUT depuis le 2/12/2026 (« active le halo pour tout le monde », l'auteur) ;
+// ?bloom=0 rend le dessin direct d'avant, pour comparer ou mesurer. AgX reste a l'essai.
+//   halo      les LED, projecteurs, ciel de nuit et l'or debordent d'un halo doux. Seulement aux
 //             paliers 2 et 3 (le telephone faible garde le rendu direct). Le tampon intermediaire
 //             garde l'anticrenelage (4 echantillons), sinon les lignes de couloir s'escalieraient.
 //   ?ton=agx  rendu des couleurs AgX au lieu d'ACES : les blancs brulent moins, les couleurs vives
@@ -18,7 +18,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Q } from './reglages';
 import { palier } from './paliers';
 
-export const BLOOM_DEMANDE = Q.get('bloom') === '1';
+export const BLOOM_DEMANDE = Q.get('bloom') !== '0';
 export const TON_AGX = Q.get('ton') === 'agx';
 
 let composeur: EffectComposer | null = null;
