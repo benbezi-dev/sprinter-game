@@ -14,7 +14,8 @@ import {
 import { useBarreSelection, LigneSelection } from './Selection';
 import { Recruteurs } from './Recruteurs';
 import { Nations } from './Nations';
-import { SERIE_OUVERTE } from '@/game/canal';
+import { SERIE_OUVERTE, ARENE_OUVERTE } from '@/game/canal';
+import { ArenaDuels } from './arene/ArenaDuels';
 import { useJeu, epreuvesDuJeu, nomCourt, jeuDe } from '@/game/jeux';
 import { useRetour } from '@/hooks/use-retour';
 import { usePresences, parNom } from '@/game/presence';
@@ -66,7 +67,22 @@ function Mouvement({ move, reduit }: { move: number; reduit: boolean }) {
  * defaut de cet ecran : ouvert depuis l'accueil, il n'etait qu'une page qu'on
  * lit, sans un seul moyen d'entrer dans un duel.
  */
-export function DuelRanking({ onClose, epreuves, surInviter }: {
+type ProprietesClassement = {
+  onClose: () => void;
+  epreuves?: string[];
+  surInviter?: (nom: string) => Promise<boolean>;
+};
+
+/**
+ * L'AIGUILLAGE. Les six ecrans qui ouvrent le classement des duels l'importent d'ici :
+ * l'arene les remplace tous d'un coup quand ARENE_OUVERTE est vraie (le canal de test
+ * pour commencer), et l'ancien classement reste celui de la production en attendant.
+ */
+export function DuelRanking(props: ProprietesClassement) {
+  return ARENE_OUVERTE ? <ArenaDuels {...props} /> : <DuelRankingClassique {...props} />;
+}
+
+function DuelRankingClassique({ onClose, epreuves, surInviter }: {
   onClose: () => void;
   epreuves?: string[];
   /**

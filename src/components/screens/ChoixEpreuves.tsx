@@ -37,6 +37,7 @@ export function InterrupteurLieu({ lieu, onChange, id }: { lieu: Lieu; onChange:
       {(['dehors', 'salle'] as const).map(l => (
         <button
           key={l}
+          data-son="propre"
           onClick={() => { if (l !== lieu) { onChange(l); sonChoix(); } }}
           className={`relative px-2.5 py-1 text-[9px] md:text-[10px] font-bold tracking-widest rounded-full transition-colors
             ${lieu === l ? 'text-background' : 'text-muted-foreground hover:text-foreground'}`}
@@ -76,6 +77,7 @@ export function LigneEpreuves({ epreuves, coche, onToggle, fond = 'bg-black/30',
         return (
           <motion.button
             key={i}
+            data-son="propre"
             onClick={() => { if (unique && oui) return; sonSelection(!oui); onToggle(k); }}
             whileTap={{ scale: 0.93 }}
             animate={{ scale: oui ? 1 : 0.98 }}

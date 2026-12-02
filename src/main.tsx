@@ -5,6 +5,8 @@ import App from './App';
 import { ErrorBoundary, rechargerUneFois } from '@/components/error-boundary';
 import { brancherAcces, brancherSignet } from '@/game/canal';
 import { prendreCleOfficielleDepuisUrl } from '@/game/tchat-officiel';
+import { brancherHauteurFigee } from '@/lib/hauteur-figee';
+import { restaurerIdentifiants } from '@/game/identifiants-natifs';
 
 import './index.css';
 
@@ -17,6 +19,10 @@ brancherSignet();
 // sans son code d'acces — sinon elle atterrirait dans la base de production.
 // Sans effet en production, ou la fonction se reduit a un retour immediat.
 brancherAcces();
+
+// Les variantes `court:` et `serre:` lisent des classes posees sur <html>, figees
+// pendant une saisie : le clavier ne doit pas faire basculer la mise en page.
+brancherHauteurFigee();
 
 // La cle du compte SprinterGame dans le tchat du duel, si l'adresse la porte
 // (tchat-officiel.ts) : lue et retiree de l'adresse avant tout le reste.
@@ -41,7 +47,10 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   });
 }
 
-createRoot(document.getElementById('root')!, {
+// Dans l'appli : les identifiants reviennent du stockage natif avant le premier
+// rendu (identifiants-natifs.ts). Sur le site, la promesse est deja resolue.
+// Plafond d'1,5 s : un pont natif muet ne doit jamais laisser l'ecran noir.
+void Promise.race([restaurerIdentifiants(), new Promise(r => setTimeout(r, 1500))]).finally(() => createRoot(document.getElementById('root')!, {
   // Keeps caught errors off reportError(), which would raise the dev overlay.
   onCaughtError: (error, errorInfo) => {
     console.error(error, errorInfo.componentStack);
@@ -57,4 +66,4 @@ createRoot(document.getElementById('root')!, {
       <App />
     </MotionConfig>
   </ErrorBoundary>,
-);
+));

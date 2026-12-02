@@ -32,7 +32,7 @@
 // donne les memes proportions et non un HUD decale.
 
 import { departCanon, transitionParfaite } from './poussee-gestes';
-import { COUCHES_IMPACT, LARGEUR_IMPACT, HAUTEUR_IMPACT, mouvementImpact, peindreImpact, type Impact } from './impact-parfait';
+import { COUCHES_IMPACT, LARGEUR_IMPACT, HAUTEUR_IMPACT, mouvementImpact, peindreImpact, impactsOuverts, type Impact } from './impact-parfait';
 import { SprinterApp } from './engine';
 import { lireLeBandeau, quandDeLaCourse } from './bandeau-rejeu';
 import { recordConnu, s2 } from './record';
@@ -404,7 +404,7 @@ function retours(ctx: CanvasRenderingContext2D, l: number, o: any) {
   };
 
   const impact = (type: Impact, reste: number) => {
-    if (!mouvementImpact(type, reste)) return;
+    if (!impactsOuverts() || !mouvementImpact(type, reste)) return;
     for (const couche of COUCHES_IMPACT) {
       const pose = mouvementImpact(type, reste, couche);
       if (!pose || pose.alpha <= 0) continue;

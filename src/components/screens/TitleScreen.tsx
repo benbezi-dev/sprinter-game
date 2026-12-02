@@ -7,12 +7,12 @@ import { CarteObjectif } from './Revanche';
 import { lireObjectif, lancerObjectif, useObjectif, accueilMontre } from '@/game/objectif';
 import { OneShotPanel, ChallengePanel } from './ModePanels';
 import { DuelRanking } from './DuelRanking';
-import { DUELS_OUVERTS, fetchDuels, type MonRang } from '@/game/duels';
-import { Ecusson } from '@/components/Insignes';
+import { DUELS_OUVERTS } from '@/game/duels';
+import { PoulsDuels } from './arene/PoulsDuels';
 import { Swords } from 'lucide-react';
 import { codeFromUrl } from '@/game/challenge';
 import { codeDirectUrl } from '@/game/live';
-import { salonCourant } from '@/game/salon-direct';
+import { salonCourant, demandeRejoindreEnAttente, surDemandePourAccueil } from '@/game/salon-direct';
 import { tutoVu, marquerTutoVu } from './Tutorial';
 import { ouvrirLeTuto as ouvrirLeTutoSprint } from '@/game/sprint-tuto.js';
 import { tutoHaiesVu, marquerTutoHaiesVu } from './TutorialHaies';
@@ -72,7 +72,7 @@ import { GameTour, tourVu, marquerTourVu } from './GameTour';
 import { premierLancement, phasePremiersPas, premiereCourseLancee, apresLaPremiereArrivee, premiersPasFaits, nomDejaDemande } from '@/game/premiers-pas';
 import { TutoPropose } from './TutoPropose';
 import { allerAu, mondeVers, MONDES_OUVERTS } from '@/game/mondes';
-import { useJeu, epreuvesDuJeu, nomCourt, jeuDe, estUneCourseDeHaies, epreuvesDuLieu } from '@/game/jeux';
+import { useJeu, epreuvesDuJeu, nomCourt, estUneCourseDeHaies, epreuvesDuLieu } from '@/game/jeux';
 import { useMenuSansDefiler } from '@/hooks/use-menu-sans-defiler';
 import { InterrupteurLieu, LigneEpreuves, equivalente, estEnSalle, type Lieu } from './ChoixEpreuves';
 import { EST_TEST, EST_NATIF, APPEL_JOUEUR, HALLOWEEN_OUVERT, DEFI_VEDETTE_OUVERT, LEGENDE_OUVERTE, DUEL_MARQUES_OUVERT, CARRIERE_ATHLETE_OUVERTE, NOEL_OUVERT, NOEL_EQUIPES_OUVERT } from '@/game/canal';
@@ -244,34 +244,7 @@ export function TitleScreen() {
   // elle reviendra en court apres la premiere arrivee.
   const [tour, setTour] = useState(() => !premiersPas && phasePremiersPas() === null
     && !tourVu() && !venuPourUnDuel);
-  /**
-   * Ma MEILLEURE division, affichee a l'entree du classement.
-   *
-   * Il n'y a plus une division mais une par distance, et l'accueil n'a la
-   * place que d'une : c'est la plus haute qu'on montre, avec la distance ou
-   * elle a ete gagnee. Un ecusson sans distance mentirait maintenant par
-   * omission — « NATIONAL II » ferait croire a un niveau partout, alors qu'il
-   * est peut-etre departemental sur les deux autres.
-   *
-   * Sans marquer la visite : ouvrir le jeu ne doit pas effacer les fleches
-   * qu'on n'a pas encore vues. C'est le meme piege que sur l'ecran du
-   * classement, ou un rafraichissement automatique les aurait fait
-   * disparaitre toutes seules.
-   */
-  //
-  // Celle du jeu courant : un ecusson de haies n'a rien a faire sur l'accueil
-  // de Sprinter, ni l'inverse. Une discipline combinee appartient au jeu de sa
-  // premiere epreuve — un one shot ne melange jamais les deux jeux.
-  const [mesRangs, setMesRangs] = useState<MonRang[]>([]);
-  useEffect(() => {
-    if (!DUELS_OUVERTS) return;
-    let annule = false;
-    // Le serveur rend mes disciplines classees, la plus haute en tete.
-    fetchDuels(undefined, false)
-      .then(b => { if (!annule) setMesRangs(b?.mes_epreuves || []); });
-    return () => { annule = true; };
-  }, []);
-  const monRang = mesRangs.find(r => jeuDe(String(r.epreuve).split('+')[0]) === jeu) || null;
+  // Ma division et mon rival sur l'accueil : voir screens/arene/PoulsDuels, qui lit lui-meme le classement.
   const [propose, setPropose] = useState(false);
   // Un lien ?defi=CODE ou ?direct=CODE doit tomber sur l'onglet du defi.
   //
@@ -280,7 +253,9 @@ export function TitleScreen() {
   // carriere, et il fallait savoir que la salle vivait encore un onglet plus
   // loin.
   const [tab, setTab] = useState<Tab>(() =>
-    (venuPourUnDuel || (DUELS_OUVERTS && !!salonCourant()) ? 'versus' : 'career'));
+    (venuPourUnDuel || (DUELS_OUVERTS && (!!salonCourant() || demandeRejoindreEnAttente()))
+      ? 'versus' : 'career'));
+  useEffect(() => surDemandePourAccueil(() => { if (DUELS_OUVERTS) setTab('versus'); }), []);
 
   // Premiere course : on PROPOSE le tutoriel, on ne l'impose pas. Le joueur
   // vient d'appuyer sur COMMENCER — il voulait courir. Lui ouvrir un tutoriel
@@ -574,46 +549,10 @@ export function TitleScreen() {
                 c'est une facon de jouer a part entiere. La piste derriere est
                 claire et bariolee — sans fond opaque le bouton s'y noie.
                 Ferme tant que DUELS_OUVERTS vaut false (voir game/duels). */}
-            {DUELS_OUVERTS && <button
-              onClick={() => setShowDuels(true)}
-              className="w-full px-4 py-3 serre:py-2 rounded-2xl bg-black/70 backdrop-blur-md
-                         border border-primary/50 hover:bg-black/85 transition-colors
-                         shadow-[0_0_25px_rgb(var(--primaire-rgb)/0.2)]
-                         flex items-center justify-between gap-3 text-left"
-            >
-              <span className="flex items-center gap-2.5 min-w-0">
-                <Swords className="w-4 h-4 md:w-5 md:h-5 text-primary shrink-0" />
-                <span className="flex flex-col min-w-0">
-                  <span className="font-bold tracking-widest text-primary text-[11px] md:text-sm truncate">
-                    {N.t('duel_open')}
-                  </span>
-                  <span className="text-[9px] md:text-[10px] text-foreground/60 truncate">
-                    {N.t('duel_sub')}
-                  </span>
-                  {/* QUI EST LA, en un chiffre : les AUTRES joueurs, le
-                      serveur ne compte pas celui qui regarde. Rien s'il n'y a
-                      que lui — un point vert qui ne montre que soi ne sert a
-                      rien, et « 0 en ligne » ferait fuir celui qui arrive. */}
-                  {presences && presences.n > 0 && (
-                    <span className="flex items-center gap-1.5 text-[9px] md:text-[10px] font-bold text-emerald-300">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-                      {N.t('pres_n', { n: String(presences.n) })}
-                    </span>
-                  )}
-                </span>
-              </span>
-              {/* Le rang, et rien d'autre.
-                  Le bareme figurait ici sous forme de chiffres ; il n'a plus
-                  de sens hors contexte, puisque ce qu'un duel rapporte depend
-                  d'ou l'on se situe. Ce que le joueur vient chercher d'un coup
-                  d'oeil, c'est sa division. */}
-              {monRang
-                ? <Ecusson etage={monRang.etage} division={monRang.division}
-                           epreuve={monRang.epreuve}
-                           lp={monRang.etage === 'legende' ? monRang.lp : undefined} />
-                : <span className="font-mono text-[9px] md:text-[10px] text-primary/60
-                                   shrink-0 tracking-wider">—</span>}
-            </button>}
+            {/* LE POULS DES DUELS (30/11, « anime-le, il faut qu'il soit le poumon du jeu ») :
+                ta place, le rival a passer, ce qui bouge — et l'epee pour y aller. Toucher le
+                bloc ouvre l'arene. Voir screens/arene/PoulsDuels. */}
+            {DUELS_OUVERTS && <PoulsDuels jeu={jeu} presences={presences} onOuvrir={() => setShowDuels(true)} />}
 
             {/* Les trois autres jeux, annonces.
                 Un geste que rien n'annonce n'existe pas : personne ne tire

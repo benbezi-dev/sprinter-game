@@ -28,7 +28,10 @@ export * from '${join(process.cwd(), 'src/game/athlete/gens.ts')}';
 export * from '${join(process.cwd(), 'src/game/athlete/telephone.ts')}';
 export * from '${join(process.cwd(), 'src/game/athlete/sante.ts')}';
 export * from '${join(process.cwd(), 'src/game/athlete/guide.ts')}';
-export * from '${join(process.cwd(), 'src/game/athlete/garde-robe.ts')}';`);
+export * from '${join(process.cwd(), 'src/game/athlete/garde-robe.ts')}';
+export * from '${join(process.cwd(), 'src/game/athlete/vie.ts')}';
+export * from '${join(process.cwd(), 'src/game/athlete/lieux.ts')}';
+export * from '${join(process.cwd(), 'src/game/athlete/actus.ts')}';`);
 const sortie = join(dir, 'athlete.mjs');
 await build({ entryPoints: [entree], bundle: true, format: 'esm', platform: 'node', outfile: sortie, logLevel: 'silent' });
 const R = await import(sortie);
@@ -621,6 +624,330 @@ titre('les quatre categories d athletes (video de l auteur, 15/11)');
   const lst = R.classement(R.nouvelAthlete('L', 'aisee', 'polyvalent', null, undefined, 20), '100').lignes;
   ok('au classement senior, les quatre categories se melangent', [1, 2, 3, 4].every(c => lst.some(l => l.statut === c)));
   ok('pas de categorie chez les Minimes', R.classement(m, '100').lignes.every(l => l.statut === undefined));
+}
+
+titre('Materiel use, sponsors realistes (24/11)');
+{
+  const a = R.nouvelAthlete('U', 'aisee', 'polyvalent', null, undefined, 20); a.evenement = null; a.argent = 5000;
+  ok('les pointes de depart donnent de la vitesse', R.bonusMateriel(a).vitesse === 3);
+  for (let i = 0; i < 12; i++) R.conclureLaCompetition(a, '100', 8, 12.4);
+  ok('12 courses usent les pointes d entree de gamme : plus de bonus', R.usureDuMateriel(a, 'pointes1') === 100 && R.bonusMateriel(a).vitesse === 0);
+  ok('usees, elles se rachetent et repartent neuves', R.achatPossible(a, 'pointes1') === null && R.acheter(a, 'pointes1') && R.usureDuMateriel(a, 'pointes1') === 0 && R.bonusMateriel(a).vitesse === 3);
+  R.acheter(a, 'pointes2'); a.usureMat.pointes2 = 100;
+  ok('des pointes de competition usees se rachetent (sans repasser par l entree de gamme)', R.achatPossible(a, 'pointes2') === null);
+  ok('le maillot du club demande un club', R.achatPossible(a, 'maillot_club') === 'club');
+  R.acheter(a, 'elastiques'); R.acheter(a, 'traineau'); R.acheter(a, 'baskets');
+  ok('les outils du jour s additionnent, 30 % au plus', Math.abs(R.outilDuJour(a, 'mercredi') - 1.3) < 1e-9 && Math.abs(R.outilDuJour(a, 'lundi') - 1.05) < 1e-9);
+  // les sponsors
+  const s = R.nouvelAthlete('S', 'modeste', 'polyvalent', null, undefined, 20); s.evenement = null; s.reputation = 200; s.abonnes = 6000; s.niveau = 3;
+  s.records = { '100': 12.0 };
+  ok('12"00 au 100 m, 6 000 abonnes : aucun sponsor', R.SPONSORS.every(x => !R.sponsorPossible(s, x)));
+  s.abonnes = 25000;
+  ok('12"00 mais 25 000 abonnes : les sponsors viennent (pas la grande marque)', R.sponsorPossible(s, R.sponsor('nutrition')) && !R.sponsorPossible(s, R.sponsor('marque')));
+  const j = R.nouvelAthlete('J', 'modeste', 'polyvalent', null, undefined, 14); j.reputation = 40; j.records = { '100': 11.5 };
+  ok('a 14 ans en 11"50 : le magasin et l equipementier proposent', R.sponsorPossible(j, R.sponsor('magasin')) && R.sponsorPossible(j, R.sponsor('equipementier')));
+  s.abonnes = 0; s.records = { '100': 10.2 };
+  for (const x of R.SPONSORS) if (R.sponsorPossible(s, x)) R.signer(s, x.id);
+  ok('quatre sponsors au plus, chacun sa paie', s.sponsors.length === 4 && R.paieDesSponsors(s) === s.sponsors.reduce((t, id) => t + R.sponsor(id).paie, 0));
+  ok('la grande marque fournit les pointes carbone', !s.sponsors.includes('marque') || s.materiel.includes('pointes3'));
+  const f = R.nouvelAthlete('F', 'modeste', 'polyvalent', null, { corps: 'f', peau: 'cacao', coiffure: 'braids', cheveux: 'noir', taille: 1.7, couleur: 1 }, 22);
+  f.reputation = 40; f.records = { '100': 11.85 };
+  ok('une femme en 11"85 est sponsorisable, un homme non', R.sponsorisable(f) && !R.sponsorisable({ ...f, apparence: { ...f.apparence, corps: 'm' } }));
+}
+
+titre('la vie : reve, envie, fin de carriere');
+{
+  const a = R.nouvelAthlete('T', 'modeste', 'polyvalent', null, undefined, 18);
+  a.aspiration = 'travail'; a.paliers = 0; a.moral = 50;
+  ok('pas de palier sans les seances', R.suivreAspiration(a) === 0 && a.paliers === 0);
+  a.seances = 160;
+  ok('160 seances : deux paliers d\'un coup, moral +30', R.suivreAspiration(a) === 2 && a.paliers === 2 && a.moral === 80);
+  ok('un palier ne se gagne qu\'une fois', R.suivreAspiration(a) === 0);
+  const s = R.nouvelAthlete('S', 'aisee', 'polyvalent', null);
+  s.aspiration = 'sommet'; s.paliers = 0;
+  s.palmares.push({ s: 1, niveau: R.NATIONAL, epreuve: '100', place: 2, chrono: 11, meeting: 'Meeting' });
+  ok('un meeting ne compte pas pour un podium aux France', R.suivreAspiration(s) === 0);
+  s.palmares.push({ s: 2, niveau: R.NATIONAL, epreuve: '100', place: 3, chrono: 11 });
+  ok('un podium aux France : premier palier', R.suivreAspiration(s) === 1);
+
+  const e = R.nouvelAthlete('E', 'aisee', 'polyvalent', null);
+  e.besoins = { ...R.BESOINS_PLEINS }; e.jour = 1; e.heure = 12 * 60; e.argent = 100; e.moral = 50;
+  const envie = R.envieDuJour(e);
+  const autre = R.ENVIES.find(x => x.id !== envie.id && x.id !== 'fruits');
+  e.moral = 50; R.faireUneAction(e, autre.id); const apresAutre = e.moral;
+  ok('une autre action que l\'envie ne donne pas le bonus', apresAutre === 50, `moral ${apresAutre}`);
+  const avant = e.moral;
+  const r = R.faireUneAction(e, envie.id);
+  ok(`l'envie du jour (${envie.id}) faite : moral +${R.ENVIE_MORAL}`, r === null && e.moral === avant + R.ENVIE_MORAL, `r=${r} moral ${avant}→${e.moral}`);
+  ok('l\'envie change selon le jour, sans hasard', R.envieDuJour({ ...e, jour: 2 }).id !== envie.id && R.envieDuJour(e).id === envie.id);
+
+  const v = R.nouvelAthlete('V', 'aisee', 'polyvalent', null, undefined, 30);
+  v.stats = { vitesse: 80, force: 80, technique: 80, endurance: 80 };
+  v.age = 30; R.vieillir(v);
+  ok('a 30 ans, rien ne baisse', v.stats.vitesse === 80);
+  v.age = 33; R.vieillir(v);
+  ok('a 33 ans : -6 %', v.stats.vitesse === 75.2, `${v.stats.vitesse}`);
+  ok('on peut raccrocher apres 30 ans', R.peutRaccrocher(v) && !R.peutRaccrocher(R.nouvelAthlete('J', 'aisee', 'polyvalent', null)));
+  v.age = 40; R.vieillir(v);
+  ok('a 40 ans, la carriere s\'arrete', !!v.retraite && v.retraite.age === 40 && !R.peutRaccrocher(v));
+  v.palmares.push({ s: 9, niveau: R.MONDE, epreuve: '200', place: 1, chrono: 20 }, { s: 8, niveau: R.MONDE, epreuve: '200', place: 4, chrono: 20.5 });
+  v.semaine = 36 * 10 + 1;
+  const b = R.bilan(v);
+  ok('le bilan : titres, sommet, ages', b.titres[R.MONDE] === 1 && b.sommet === R.MONDE && b.fin === 40 && b.debut === 30, JSON.stringify(b));
+
+  // une saison entiere par le chemin du jeu : l'anniversaire passe 30 ans fait vieillir (carriere.ts, siLaSemaineATourne, simule ici)
+  const w = R.nouvelAthlete('W', 'aisee', 'polyvalent', null, undefined, 31);
+  w.stats = { vitesse: 50, force: 50, technique: 50, endurance: 50 };
+  w.semaine = R.SAISON; const avantS = w.semaine;
+  R.finirLaSemaine(w);
+  if (avantS % R.SAISON === 0) R.vieillir(w);
+  ok('l\'anniversaire de 32 ans : -4 %', w.age === 32 && w.stats.force === 48, `${w.age} ${w.stats.force}`);
+}
+
+titre('les humeurs et la serie quotidienne');
+{
+  const a = R.nouvelAthlete('H', 'aisee', 'polyvalent', null);
+  a.moral = 70; a.prochaine = a.semaine + 2;
+  ok('moral 70, pas de course : motive', R.humeurDe(a) === 'motive', R.humeurDe(a));
+  const base = R.gainDeSeance(a, 'lundi', 1).vitesse;
+  a.moral = 20;
+  ok('moral 20 : triste, et la seance rend moins', R.humeurDe(a) === 'triste' && R.gainDeSeance(a, 'lundi', 1).vitesse < base * 0.85 * (0.91 / 1.06) + 0.01);
+  a.moral = 70; a.prochaine = a.semaine;
+  ok('course cette semaine : stresse', R.humeurDe(a) === 'stresse');
+  a.moral = 90; a.prochaine = a.semaine + 2;
+  ok('moral 90 : inspire, la seance rend plus', R.humeurDe(a) === 'inspire' && R.gainDeSeance(a, 'lundi', 1).vitesse > base);
+  a.moral = 70; a.fatigue = 80;
+  ok('fatigue 80 : epuise', R.humeurDe(a) === 'epuise');
+
+  const s = R.nouvelAthlete('S', 'modeste', 'polyvalent', null);
+  const argent = s.argent;
+  ok('premier jour : serie 1', R.pointerLeJour(s, '2026-12-01').n === 1 && s.serie.n === 1);
+  ok('le meme jour ne compte pas deux fois', R.pointerLeJour(s, '2026-12-01') === null && s.serie.n === 1);
+  R.pointerLeJour(s, '2026-12-02'); R.pointerLeJour(s, '2026-12-03');
+  ok('J3 : 20 euros', s.serie.n === 3 && s.argent === argent + 20, `${s.serie.n} ${s.argent - argent}`);
+  for (let d = 4; d <= 7; d++) R.pointerLeJour(s, `2026-12-0${d}`);
+  ok('J7 : un gel et le survetement', s.serie.n === 7 && s.serie.gels === 1 && s.garde.possede.includes('survetement'), JSON.stringify(s.serie));
+  R.pointerLeJour(s, '2026-12-09');
+  ok('un jour manque : le gel sauve la serie', s.serie.n === 8 && s.serie.gels === 0, JSON.stringify(s.serie));
+  const r = R.pointerLeJour(s, '2026-12-12');
+  ok('deux jours manques sans gel : la serie repart', s.serie.n === 1 && r.perdue === 8 && s.serie.record === 8, JSON.stringify(s.serie));
+  ok('passage de mois et d\'annee', R.pointerLeJour(s, '2026-12-13').n === 2 && (() => { s.serie.j = '2026-12-31'; return R.pointerLeJour(s, '2027-01-01').n === 3; })());
+  ok('l\'horloge qui recule ne retire rien', R.pointerLeJour(s, '2026-11-30') === null && s.serie.n === 3);
+  const p = R.nouvelAthlete('P', 'modeste', 'polyvalent', null);
+  p.serie = { n: 29, j: '2026-12-01', gels: 0, record: 29 };
+  const av = p.argent; R.pointerLeJour(p, '2026-12-02');
+  ok('J30 : des pointes', p.materiel.includes('pointes1') && p.argent === av);
+  const q = R.nouvelAthlete('Q', 'aisee', 'polyvalent', null);
+  const nb = () => q.materiel.filter(m => m.startsWith('pointes')).length;
+  q.materiel.push('pointes2'); const avant = nb(); q.serie = { n: 29, j: '2026-12-01', gels: 0, record: 29 };
+  const aq = q.argent; R.pointerLeJour(q, '2026-12-02');
+  ok('J30 avec des pointes : leur prix', nb() === avant && q.argent === aq + 60, `${q.argent - aq}`);
+  q.retraite = { s: 1, age: 30 };
+  ok('a la retraite, plus de serie', R.pointerLeJour(q, '2026-12-03') === null);
+}
+
+titre('l\'xp et les niveaux');
+{
+  const a = R.nouvelAthlete('X', 'modeste', 'polyvalent', null);
+  ok('au depart : 0 XP, Benjamin, niveau deja note', R.xpDe(a) === 0 && R.niveauXpDe(0) === 0 && a.niveauXp === 0);
+  a.besoins = undefined; a.fatigue = 0;
+  R.faireLaSeance(a, 'lundi', 1, () => 0.99);
+  ok('une seance : +10 XP, compteur cumule', a.seances === 1 && R.xpDe(a) === 10, `${a.seances} ${R.xpDe(a)}`);
+  a.assiduite = { proposees: 0, faites: 0 };
+  ok('le championnat remet l\'assiduite a zero, pas l\'XP', R.xpDe(a) === 10);
+  a.palmares.push({ s: 1, niveau: 0, epreuve: '100', place: 1, chrono: 12 }, { s: 2, niveau: 0, epreuve: '100', place: 3, chrono: 12.3 }, { s: 3, niveau: 0, epreuve: '100', place: 6, chrono: 12.6 });
+  ok('courses : victoire 50, podium 35, sinon 20', R.xpDe(a) === 10 + 50 + 35 + 20, `${R.xpDe(a)}`);
+  a.seances = 14; a.serie = { n: 3, j: '2026-12-01', gels: 0, record: 3, total: 4 };
+  ok('jours de serie (total) et palier du reve', (a.paliers = 1, R.xpDe(a) === 140 + 105 + 20 + 50), `${R.xpDe(a)}`);
+  const argent = a.argent;
+  const g = R.suivreNiveau(a);
+  ok('315 XP : Minime, polo offert, message du club', g.join() === '1' && a.niveauXp === 1 && a.garde.possede.includes('polo-bermuda') && a.messages.some(m => m.de === 'club'), JSON.stringify(g));
+  ok('le meme niveau n\'est pas fete deux fois', R.suivreNiveau(a).length === 0);
+  a.seances = 120;
+  const g2 = R.suivreNiveau(a);
+  ok('deux niveaux d\'un coup : Cadet et Junior', g2.join() === '2,3' && a.garde.possede.includes('tshirt-cuissard') && a.garde.possede.includes('chemise-chino'), `${R.xpDe(a)} ${g2}`);
+  ok('aucune tenue payee en argent tant qu\'on ne l\'a pas', a.argent === argent);
+  const v = R.nouvelAthlete('V', 'modeste', 'polyvalent', null);
+  delete v.niveauXp; v.seances = 600;
+  ok('vieille sauvegarde : prend son niveau sans pluie de cadeaux', R.suivreNiveau(v).length === 0 && v.niveauXp === R.niveauXpDe(R.xpDe(v)));
+  const w = R.nouvelAthlete('W', 'modeste', 'polyvalent', null);
+  w.xpDebut = 0; w.seances = 3;
+  ok('XP de la semaine', R.xpDeLaSemaine(w) === 30);
+  R.nouvelleSemaineXp(w);
+  ok('la semaine tourne : remise a zero', R.xpDeLaSemaine(w) === 0 && R.xpDe(w) === 30);
+  const z = R.nouvelAthlete('Z', 'modeste', 'polyvalent', null);
+  z.seances = 1000; const az = z.argent; R.suivreNiveau(z);
+  ok('Elite : 500 euros, et les tenues', z.niveauXp === 6 && z.argent === az + 500 && z.garde.possede.includes('veste-jean'), `${z.niveauXp} ${z.argent - az}`);
+}
+
+titre('les lieux vivants');
+{
+  const a = R.nouvelAthlete('L', 'modeste', 'polyvalent', null);
+  a.jour = 1; a.heure = 8 * 60;
+  const p1 = R.phraseDuJour(a, 'stade');
+  ok('le stade a une phrase du matin', !!p1 && R.phraseDuJour(a, 'stade') === p1);
+  a.heure = 19 * 60;
+  ok('le soir, une autre phrase', !!R.phraseDuJour(a, 'stade') && R.phraseDuJour(a, 'stade') !== p1);
+  ok('un lieu sans phrase : null', R.phraseDuJour(a, 'maison') === null);
+  const soir = R.athletesPresents(a, 'stade'), nSoir = soir.reduce((n, g) => n + g.n, 0);
+  ok('du monde au stade le soir', nSoir >= 6 && nSoir <= 12, JSON.stringify(soir));
+  ok('le meme creneau dit la meme chose', JSON.stringify(R.athletesPresents(a, 'stade')) === JSON.stringify(soir));
+  a.heure = 10 * 60;
+  const matin = R.athletesPresents(a, 'stade').reduce((n, g) => n + g.n, 0);
+  ok('peu de monde un matin de semaine', matin <= 3, `${matin}`);
+  a.heure = 23 * 60;
+  ok('personne la nuit', R.athletesPresents(a, 'stade').length === 0);
+  ok('la maison : pas d\'athletes', R.athletesPresents(a, 'maison').length === 0);
+  let total = 0, bornes = true;
+  for (let s = 1; s < 60; s++) for (let j = 0; j < 7; j++) { a.semaine = s; a.jour = j; a.heure = 18 * 60; const g = R.athletesPresents(a, 'club_horizon'); const n = g.reduce((m, x) => m + x.n, 0); total += n; if (n > 10 || g.some(x => x.n <= 0)) bornes = false; }
+  ok('jamais plus que le maximum, jamais un groupe vide', bornes);
+  ok('les coins du stade existent et sont des coins', R.COINS.stade.every(id => R.action(id)?.coin));
+  a.semaine = 1; a.jour = 1; a.heure = 18 * 60; a.besoins = { energie: 80, faim: 80, hygiene: 80, social: 40, plaisir: 40 };
+  const st = { ...a.stats };
+  ok('un coin se fait, sans gagner de qualite', R.actionPossible(a, 'sautoir') === null && (R.faireUneAction(a, 'sautoir'), JSON.stringify(a.stats) === JSON.stringify(st)) && a.besoins.plaisir > 40);
+}
+
+titre('les filieres a echelons');
+{
+  // le metier d'un adulte : la competence (les jours travailles) fait le poste et la paie
+  const a = R.nouvelAthlete('M', 'modeste', 'polyvalent', null);
+  a.age = 20; a.semaine = 1; a.jour = 1; a.heure = 8 * 60; a.cours = false;
+  const st = JSON.stringify(a.stats);
+  let av = a.argent;
+  ok('interimaire : 65 euros la journee', R.salaireDe(a) === 65 && R.faireUneAction(a, 'travail') === null && a.argent === av + 65 && a.metier === 1, `${a.argent - av}`);
+  ok('pas encore d\'echelon', R.suivreFilieres(a).length === 0 && a.echelons.metier === 0);
+  a.metier = 19; a.jour = 2; a.heure = 8 * 60; a.cours = false; av = a.argent;
+  R.faireUneAction(a, 'travail');
+  const dits = R.suivreFilieres(a);
+  ok('20 jours : en CDI, 75 euros', a.metier === 20 && a.echelons.metier === 1 && R.salaireDe(a) === 75 && dits.length === 1 && a.messages[0].de === 'banque');
+  a.jour = 3; a.heure = 8 * 60; a.cours = false; av = a.argent; R.faireUneAction(a, 'travail');
+  ok('la journee suivante paie 75', a.argent === av + 75);
+  a.metier = 500; R.suivreFilieres(a);
+  ok('au sommet : responsable, 120 euros', a.echelons.metier === R.METIERS.length - 1 && R.salaireDe(a) === 120);
+  ok('le metier ne donne jamais de qualites', JSON.stringify(a.stats) === st);
+
+  // le club : des seances avec le groupe, du lien, puis l'age et un podium
+  const c = R.nouvelAthlete('C', 'modeste', 'polyvalent', null);
+  c.evenement = null; c.seancesClub = 30; c.relations.club = 50;
+  ok('sans club, pas d\'echelon', R.suivreFilieres(c).length === 0 && c.echelons.club === 0);
+  const d = R.nouvelAthlete('D', 'modeste', 'polyvalent', null);
+  d.evenement = null; d.club = 'quartier'; d.coach = 'dede'; d.chapitre = 'club'; d.seancesClub = 14; d.relations.club = 9;
+  ok('14 seances : encore recrue', R.suivreFilieres(d).length === 0);
+  R.faireLaSeance(d, 'lundi', 1, toujours(0.99));
+  ok('une seance au club : +1 seance, +1 de lien', d.seancesClub === 15 && d.relations.club === 10);
+  ok('15 seances et 10 de lien : membre du groupe', R.suivreFilieres(d).length === 1 && d.echelons.club === 1 && d.messages[0].de === 'club');
+  d.jour = 1; d.heure = 18 * 60; d.faitAujourdhui = [];
+  R.faireUneAction(d, 'discuter_club'); R.faireUneAction(d, 'discuter_club');
+  ok('trainer avec le groupe : +3, une fois par jour', d.relations.club === 13, `${d.relations.club}`);
+  d.seancesClub = 200; d.relations.club = 100; d.age = 14; d.palmares = [];
+  let ad = d.argent; const sd = JSON.stringify(d.stats);
+  R.suivreFilieres(d);
+  ok('trop jeune pour encadrer : pilier, 50 euros', d.echelons.club === 2 && d.argent === ad + 50, `${d.echelons.club} ${d.argent - ad}`);
+  d.age = 16; ad = d.argent; R.suivreFilieres(d);
+  ok('16 ans sans podium : mentor, pas capitaine', d.echelons.club === 3 && d.argent === ad + 80);
+  d.palmares = [{ s: 3, niveau: 1, epreuve: '100', place: 2, chrono: 12.1 }]; ad = d.argent; R.suivreFilieres(d);
+  ok('un podium : capitaine, 150 euros', d.echelons.club === 4 && d.argent === ad + 150);
+  d.relations.club = -50; R.suivreFilieres(d);
+  ok('un echelon fete reste, meme si le lien retombe', d.echelons.club === 4);
+  ok('le club ne donne jamais de qualites', JSON.stringify(d.stats) === sd);
+}
+
+titre('les classements');
+{
+  const a = R.nouvelAthlete('K', 'modeste', 'polyvalent', null);
+  a.departement = '27';
+  const dep = R.classement(a, '100', 'dep'), reg = R.classement(a, '100', 'region'), fr = R.classement(a, '100', 'france');
+  ok('departement 40, region 150, France 600', dep.total === 40 && reg.total === 150 && fr.total === 600, `${dep.total} ${reg.total} ${fr.total}`);
+  ok('la region contient le departement', dep.lignes.filter(l => !l.moi).every(l => reg.lignes.some(m => m.nom === l.nom && m.temps === l.temps)));
+  ok('le meilleur de France va plus vite', fr.lignes[0].temps < dep.lignes[0].temps);
+  ok('le nom des echelles', R.nomDeLEchelle(a, 'dep')[0] === 'Eure' && R.nomDeLEchelle(a, 'region')[0] === 'Normandie' && R.nomDeLEchelle(a, 'france')[0] === 'France');
+  ok('pas de record : pas de rang en ville', R.tonRang(a) === null);
+  let mono = true;
+  for (const t of [9.9, 10.6, 11.2, 11.8, 12.5, 14]) {
+    a.records = { '100': t };
+    const r = R.ECHELLES.map(z => R.classement(a, '100', z).moi.rang);
+    if (!(r[0] <= r[1] && r[1] <= r[2])) mono = false;
+  }
+  ok('ton rang ne baisse jamais en montant d\'echelle', mono);
+  a.records = { '100': 11.8, '200': 30 };
+  const t = R.tonRang(a);
+  ok('ton rang : la meilleure epreuve au departement', t && t.e === '100' && t.rang === R.classement(a, '100').moi.rang && t.total === 40, JSON.stringify(t));
+  const b = R.nouvelAthlete('K', 'modeste', 'polyvalent', null); b.departement = '13';
+  ok('un autre departement : d\'autres athletes', R.classement(b, '100').lignes[0].nom + R.classement(b, '100').lignes[0].temps !== dep.lignes[0].nom + dep.lignes[0].temps);
+  a.specialite = '200'; a.records = { '100': 11.0, '200': 30 };
+  ok('le specialiste : son epreuve d\'abord', R.tonRang(a).e === '200');
+}
+
+titre('les vrais joueurs dans le classement');
+{
+  const a = R.nouvelAthlete('K', 'modeste', 'polyvalent', null);
+  a.departement = '27'; a.records = { '100': 12.6 };
+  const reels = [
+    { nom: 'Vraie1', temps: 12.2, departement: '27', region: 'NOR' },
+    { nom: 'Vraie2', temps: 13.5, departement: '27', region: 'NOR' },
+    { nom: 'Rouen', temps: 12.0, departement: '76', region: 'NOR' },
+    { nom: 'Marseille', temps: 11.9, departement: '13', region: 'PAC' },
+  ];
+  const dep = R.classement(a, '100', 'dep', reels.filter(r => r.departement === '27'));
+  ok('deux joueurs de l\'Eure remplacent deux inventes : toujours 40', dep.total === 40 && dep.lignes.filter(l => l.joueur).length === 2);
+  ok('un joueur est marque, a son chrono', dep.lignes.find(l => l.nom === 'Vraie1')?.joueur === true && dep.lignes.find(l => l.nom === 'Vraie1').temps === 12.2);
+  const reg = R.classement(a, '100', 'region', reels.filter(r => r.region === 'NOR'));
+  ok('la region : 150, avec ses trois joueurs', reg.total === 150 && reg.lignes.filter(l => l.joueur).length === 3);
+  const fr = R.classement(a, '100', 'france', reels);
+  ok('la France : 600, avec les quatre', fr.total === 600 && fr.lignes.filter(l => l.joueur).length === 4);
+  ok('les inventes gardes au departement le restent a la region', dep.lignes.filter(l => !l.joueur && !l.moi).every(l => reg.lignes.some(m => m.nom === l.nom && m.temps === l.temps)));
+  const beaucoup = Array.from({ length: 50 }, (_, i) => ({ nom: `J${i}`, temps: 12 + i / 10, departement: '27', region: 'NOR' }));
+  const plein = R.classement(a, '100', 'dep', beaucoup);
+  ok('plus de joueurs que de places : plus aucun invente', plein.total === 51 && plein.lignes.every(l => l.joueur || l.moi));
+  const rapide = [{ nom: 'Rapide', temps: 10.5, departement: '27', region: 'NOR' }];
+  const avec = R.tonRang(a, () => rapide), c = R.classement(a, '100', 'dep', rapide);
+  ok('ton rang en ville compte les vrais joueurs', avec.rang === c.moi.rang && c.lignes[0].nom === 'Rapide' && avec.total === 40, `${avec.rang} / ${c.moi.rang}`);
+}
+
+titre('la cause de l\'humeur');
+{
+  const a = R.nouvelAthlete('H', 'modeste', 'polyvalent', null);
+  a.prochaine = a.semaine + 3; a.moral = 70; a.fatigue = 40; a.besoins = { energie: 0, faim: 0, hygiene: 0, social: 40, plaisir: 34 };
+  ok('fatigue 40 mais energie 0 : epuise, a cause de l\'energie', R.humeurDe(a) === 'epuise' && R.causeHumeur(a)[0] === 'énergie 0');
+  a.fatigue = 80;
+  ok('fatigue 80 : la fatigue d\'abord', R.causeHumeur(a)[0] === 'fatigue 80');
+  a.fatigue = 10; a.besoins.energie = 80;
+  ok('motive : le moral', R.humeurDe(a) === 'motive' && R.causeHumeur(a)[0] === 'moral 70');
+  a.moral = 45;
+  ok('calme : rien a expliquer', R.humeurDe(a) === 'calme' && R.causeHumeur(a) === null);
+}
+
+titre('epuise en plein jour');
+{
+  // la ville (CarriereAthlete, VieEnVille) : a 0 d'energie, dormir la nuit, une sieste le jour
+  const a = R.nouvelAthlete('E', 'modeste', 'polyvalent', null);
+  a.jour = 6; a.heure = 18 * 60; a.besoins = { energie: 0, faim: 0, hygiene: 0, social: 40, plaisir: 34 };
+  ok('a 18 h, dormir est refuse', R.actionPossible(a, 'dormir') === 'heure');
+  ok('la sieste, elle, est possible et sort de l\'epuisement', R.actionPossible(a, 'sieste') === null && (R.faireUneAction(a, 'sieste'), a.besoins.energie > 0) && a.heure === 19 * 60);
+  a.heure = 22 * 60; a.besoins.energie = 0;
+  ok('a 22 h, on dort', R.actionPossible(a, 'dormir') === null);
+}
+
+titre('les actus du telephone');
+{
+  const a = R.nouvelAthlete('N', 'modeste', 'polyvalent', null);
+  a.evenement = null;
+  ok('pour commencer : trois choses, aucune faite', R.troisChoses(a)?.length === 3 && R.troisChoses(a).every(x => !x.fait));
+  ok('au debut, le fil est vide', R.filDActus(a).filter(x => x.genre !== 'rival').length === 0);
+  const v = R.aVenir(a);
+  ok('a venir : le championnat du niveau, au bon delai', v.some(r => r.quoi[0] === 'Compétition scolaire' && r.dans === a.prochaine - a.semaine));
+  ok('pas de meeting avant la fin du scolaire', !v.some(r => r.quoi[0] === 'Meeting de club'));
+  ok('a venir, du plus proche au plus lointain', v.every((r, i) => i === 0 || v[i - 1].dans <= r.dans));
+  a.niveau = 1; a.palmares = [{ s: 3, niveau: 0, epreuve: '100', place: 2, chrono: 12.41 }]; a.records = { '100': 12.41 }; a.semaine = 4; a.seances = 3;
+  const fil = R.filDActus(a);
+  ok('le resultat, le record, le rang', fil.some(x => x.genre === 'resultat' && x.texte[0].includes('2e en 12.41')) && fil.some(x => x.genre === 'record') && fil.some(x => x.genre === 'rang'));
+  ok('le plus recent d\'abord', fil.every((x, i) => i === 0 || fil[i - 1].s >= x.s));
+  ok('premier du departement : « 1er », et l\'autre est derriere toi', R.classement(a, '100').moi.rang !== 1 || (fil.some(x => x.texte[0].includes('tu es 1er')) && fil.some(x => x.genre === 'rival' && x.texte[0].includes('derrière toi'))));
+  ok('des le niveau 1 : les meetings du dimanche', R.aVenir(a).some(r => r.quoi[0] === 'Meeting de club'));
+  ok('tout est fait : l\'aide disparait', R.troisChoses(a) === null);
+  a.stats = { vitesse: 45, force: 45, technique: 45, endurance: 45 };
+  ok('le niveau atteint : la rumeur de selection', R.filDActus(a).some(x => x.genre === 'rumeur'));
+  ok('jamais deux fois la meme chose a la meme ouverture', JSON.stringify(R.filDActus(a)) === JSON.stringify(R.filDActus(a)));
 }
 
 console.log(e ? `\n${e} echec(s)\n` : '\nTout passe.\n');

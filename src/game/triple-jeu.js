@@ -28,8 +28,9 @@
 
 import { G } from './longueur.js';
 import {
-  vol as volSaut, perteImpulsion, jugerRamene, DISTANCE_ENVOL, VENT_PAR_MS,
+  vol as volSaut, perteImpulsion, DISTANCE_ENVOL, VENT_PAR_MS,
 } from './longueur-jeu.js';
+import { RAMENE, receptionRamene } from './sauts-ramene.js';
 import { marque } from './longueur.js';
 import { TRIPLE_CALIBRE } from './sauts-profils.js';
 
@@ -141,11 +142,16 @@ export function jugerPose(retard) {
  *   avance   le ramene, comme en longueur
  *   ciseau   l'athlete a-t-il pedale pendant le saut
  *   vent     en m/s
+ *   decalage l'ecart entre les deux pouces du ramene (sauts-ramene.js)
+ *
+ * LE RAMENE NE COMPTE QU'AU DERNIER BOND, celui qui finit dans le sable : le
+ * cloche-pied et la foulee se posent sur un pied, sur la piste. Son axe, pour
+ * le ramene decale, est la pose de la foulee — l'appui qui lance ce bond-la.
  *
  * Rend les trois bonds, la marque, et ce qui a rendu l'essai nul s'il l'est.
  */
 export function sauterTriple({ vElan, ecart, angles, poses = [0, 0], pieds = [true, true],
-                               avance = null, ciseau = false, vent = 0, profil = null }) {
+                               avance = null, ciseau = false, vent = 0, decalage = null, profil = null }) {
   const bonds = [];
   let v = vElan, raison = null;
   const notes = [];
@@ -161,7 +167,10 @@ export function sauterTriple({ vElan, ecart, angles, poses = [0, 0], pieds = [tr
   let saut = null, r = null;
   if (bonds.length === 2 && raison !== 'rompu') {
     saut = volSaut(v, angles[2], profil && profil.saut);
-    r = jugerRamene(avance, ciseau);
+    r = receptionRamene({
+      avance, ciseau, decalage, angle: angles[2], angleVise: ANGLES_VISES[2],
+      axe: RAMENE.decale.poses.includes(notes[1]),
+    });
   }
   const longueurs = bonds.map(b => b.longueur);
   const dernier = saut ? DISTANCE_ENVOL + saut.longueur + r.gain : 0;
@@ -176,6 +185,8 @@ export function sauterTriple({ vElan, ecart, angles, poses = [0, 0], pieds = [tr
     ecart, vElan, vent, angles, notes, bonds: longueurs,
     vitesses: [vElan, ...bonds.map(b => b.vx), saut ? saut.vx : 0],
     saut, ramene: r ? r.note : null, gain: r ? r.gain : 0, ciseau,
+    variante: r ? r.variante : null, chute: r ? r.chute : null, bonus: r ? r.bonus : 0,
+    marqueMesuree: r ? r.marque : null, talons: r ? r.talons : 0, avancePied: r ? r.avancePied : 0,
     depuisPointe: brut + porte,
     metres: nul ? 0 : metres,
     marque: nul ? null : marque(metres),

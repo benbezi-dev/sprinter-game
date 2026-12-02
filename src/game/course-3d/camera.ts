@@ -47,6 +47,8 @@ let profilDecal = 0, profilEcart = 0, profilPret = false, profilB = 0;
 const _c3 = new THREE.Vector3(), _d3 = new THREE.Vector3();
 
 let finActive = false, champNom = 0;
+// LES PLANS DU SAUT (longueur, triple) : le plan courant, une coupe a faire, et leur champ
+let planSaut = '', coupeSaut = false, champSaut = 0;
 let creuxVu = false;   // (le tapis du 60 m, creuserTapis)
 /** La camera de l'image : ou elle se tient, ce qu'elle vise, le soleil qui la suit. Rend le coureur suivi. */
 export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
@@ -63,12 +65,15 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     // telephone tenu droit ne le tire plus (?plan=rail l'impose encore)
     const large = camera.aspect >= 1 || Math.min(innerWidth, innerHeight) >= 600;
     const droite60 = salleActive && !T.curved;
-    const autres = PLANS.filter(k => k !== planCam && !(k === 'rail' && (nuitDuMolosse || !large)) && (droite60 || !PLANS_SALLE.includes(k)));
+    // Le plan au ras du bord masque l'arrivée : il ne participe qu'à un tirage sur cinq.
+    const bordEligible = droite60 && Math.random() < 0.2;
+    const autres = PLANS.filter(k => (k !== 'bord' || bordEligible) && k !== planCam && !(k === 'rail' && (nuitDuMolosse || !large)) && (droite60 || !PLANS_SALLE.includes(k)));
     planCam = PLANS.includes(force) && (droite60 || !PLANS_SALLE.includes(force)) ? force : autres[Math.floor(Math.random() * autres.length)];
   }
   // LE SAUT SE REGARDE DE PROFIL (sautoir.ts) : jamais le plan 2D ni le rail tires au hasard
   const sautoir3D = G.obstacles && G.obstacles.saut3D, saut3D = sautoir3D && sautoir3D.etat();
   if (saut3D) planCam = '3d';
+  if (!saut3D || saut3D.epreuve === 'hauteur') planSaut = '';
   const plan2D = !DOS && planCam === '2d', rail = !DOS && planCam === 'rail' && !nuitDuMolosse;
   const fixe = !DOS && salleActive && !T.curved && PLANS_SALLE.includes(planCam) ? planCam : null;
   if (pl) {
@@ -271,12 +276,57 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       voulu.set(c[0] + (p[0] + Dp * ix - c[0]) * pr, -(c[1] + (p[1] + Dp * iy - c[1]) * pr), (camera.aspect >= 1 ? 1.5 : 1.9) - 0.2 * pr);
       vise.set(p[0] + (b[0] - p[0]) * k, -(p[1] + (b[1] - p[1]) * k), 0.9 + 0.5 * pres);
     } else if (saut3D && !DOS) {
-      const D = camera.aspect >= 1 ? 4.2 : 6.5, enAir = saut3D.phase !== 'attente' && saut3D.phase !== 'elan' && saut3D.phase !== 'repos';
-      const devant = enAir ? 2.2 : 1.4;
-      voulu.set(p[0] + devant * ax + D * ix, -(p[1] + devant * ay + D * iy), 1.25);
-      // en l'air, elle leve les yeux avec lui : la tete sortait du cadre au sommet du vol
-      const haut = saut3D.phase === 'vol' && saut3D.vol && saut3D.vol.hauteur ? Math.max(0, saut3D.vol.hauteur(saut3D.vol.t) - 0.9) : 0;
-      vise.set(p[0] + devant * ax, -(p[1] + devant * ay), 1.0 + 0.8 * haut);
+      // LA LONGUEUR ET LE TRIPLE EN TROIS PLANS, COMME A LA TELEVISION (« leurs niveaux de graphisme et de
+      // details », l'auteur, 2/12, d'apres les videos d'un jeu mobile : references-jeu-mobile-sauts/) :
+      //   poursuite  pendant l'elan, de trois quarts arriere, en hauteur : on voit ou il va, la fosse au bout ;
+      //   large      a sept metres de la planche, COUPE : de cote, de loin, la planche et toute la fosse dans
+      //              le cadre — le vol et la reception se lisent en entier ;
+      //   resultat   une fois assis dans le sable, COUPE : de face, serre, a hauteur d'homme.
+      // Le jeu ne change pas : la camera ne lit que l'etat du saut (longueur-course.js).
+      const w = (x: number, y: number) => { const [d, h] = sautoir3D.monde(x, y); return ici(T.posDemi(d, 0, h)); };
+      const Y = saut3D.pisteY, xa = G.player ? G.player.d : 0, portrait = camera.aspect < 1;
+      const o = w(xa, Y), u1 = w(xa + 1, Y), v1 = w(xa, Y - 1);
+      const fx = u1[0] - o[0], fy = u1[1] - o[1];                    // le long de l'elan, vers la fosse
+      // le cote camera : celui de la pelouse (le juge et le panneau des distances sont en face, sautoir.ts)
+      const sg = ((v1[0] - o[0]) * ix + (v1[1] - o[1]) * iy) >= 0 ? -1 : 1;
+      const cam = (x: number, dy: number) => w(x, Y + sg * dy);
+      const ph = saut3D.phase, rec = saut3D.reception;
+      const assis = (ph === 'reception' && rec && rec.t > 1.15) || (saut3D.drapeau && saut3D.drapeau.age > 0.9 && ph !== 'vol');
+      const proche = saut3D.ligne - xa < (saut3D.epreuve === 'triple' ? 9 : 7);
+      const voulPlan = assis ? 'resultat' : (ph === 'attente' || ph === 'repos' || (ph === 'elan' && !proche)) ? 'poursuite' : 'large';
+      if (voulPlan !== planSaut) { planSaut = voulPlan; coupeSaut = true; }
+      if (planSaut === 'poursuite') {
+        // derriere lui, un peu cote pelouse, en hauteur ; elle regarde loin devant : la planche, puis la fosse
+        const q = cam(xa - (portrait ? 5.2 : 4.4), portrait ? 2.0 : 1.7);
+        voulu.set(q[0], -q[1], portrait ? 2.5 : 2.2);
+        const c = w(xa + 7, Y);
+        vise.set(c[0], -c[1], 0.55);
+        champSaut = portrait ? 52 : 44;
+      } else if (planSaut === 'large') {
+        // posee de cote, loin : elle glisse a peine avec lui et tourne la tete pour le garder au centre
+        // (a la longueur, le cadre tient la planche ET la fosse jusqu'aux sauts moyens : il ne suit presque
+        // pas ; au triple, quinze metres de bonds, il accompagne)
+        const tri = saut3D.epreuve === 'triple';
+        // (au dernier bond du triple, le cadre rejoint la fosse ; le lissage de la camera fait le travelling)
+        const xc = tri && !(saut3D.bond >= 2 || ph === 'reception') ? saut3D.ligne + 7.5 : saut3D.fosseX + 2.6;
+        const D = portrait ? (tri ? 14 : 15) : (tri ? 10.5 : 11.5);
+        const xcam = xc + (xa - xc) * (tri ? 0.55 : 0.12);
+        const q = cam(xcam, D);
+        // (plus haute que l'oeil : la fosse s'ouvre dans l'image au lieu d'etre une bande, comme a la reference)
+        voulu.set(q[0], -q[1], portrait ? 4.2 : 3.4);
+        const xv = xc + (xa - xc) * (tri ? 0.85 : 0.3);
+        const c = w(xv, Y);
+        const haut = ph === 'vol' && saut3D.vol && saut3D.vol.hauteur ? Math.max(0, saut3D.vol.hauteur(saut3D.vol.t) - 0.9) : 0;
+        // (le bandeau du jeu couvre le haut de l'image : on vise au-dessus du sable, le sauteur reste au milieu)
+        vise.set(c[0], -c[1], 0.75 + 0.5 * haut);
+        champSaut = portrait ? (tri ? 46 : 50) : (tri ? 36 : 38);
+      } else {
+        // de face, cote camera, serre : il se releve dans le cadre
+        const q = cam(xa + (portrait ? 4.6 : 4.0), portrait ? 3.0 : 2.5);
+        voulu.set(q[0], -q[1], 1.35);
+        vise.set(o[0] + 0.2 * fx, -(o[1] + 0.2 * fy), 0.6);
+        champSaut = portrait ? 44 : 34;
+      }
     }
     // LE GENERIQUE DANS LA SALLE (scene-generique.ts, poserLeTourDHonneur) : le champion trotte a rebours, la camera
     // le precede, de face, un peu cote pelouse et en hauteur — un salut se regarde de face. Elle y glisse depuis le sacre.
@@ -404,7 +454,9 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     }
     if (!survol) {
       // le rail roule avec le peloton, ses cibles glissent deja (railC, railD) : lisse en plus, il trainait d'un metre et demi
-      const lisse = camPret && !(rail && G.state === 'race') ? 1 - Math.exp(-(dt || 0.016) * 6) : 1;
+      // (au saut, un changement de plan est une COUPE, pas un travelling : longueur, triple)
+      const lisse = coupeSaut ? 1 : camPret && !(rail && G.state === 'race') ? 1 - Math.exp(-(dt || 0.016) * 6) : 1;
+      if (coupeSaut) { coupeSaut = false; if (champSaut) camera.fov = champSaut; }
       camPos.lerp(voulu, lisse); camVise.lerp(vise, lisse);
       camPret = true;
     }
@@ -442,7 +494,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     const fo = G.state === 'falseout' ? Math.min(1, (G.falseOutT || 0) / 0.8) : 0;
     if (fo > 0) camera.lookAt(camVise.x, camVise.y, camVise.z + fo * fo * (3 - 2 * fo) * 0.2 * camera.position.distanceTo(camVise));
     else camera.lookAt(camVise);
-    const fov = fixe ? champFixe : plan2D ? CHAMP_2D : rail ? (camera.aspect < 1 ? 40 : 32) : champBase + Math.min(1, Math.max(0, (pl.v || 0) / 11)) * 7;
+    const fov = saut3D && planSaut && champSaut ? champSaut : fixe ? champFixe : plan2D ? CHAMP_2D : rail ? (camera.aspect < 1 ? 40 : 32) : champBase + Math.min(1, Math.max(0, (pl.v || 0) / 11)) * 7;
     if (finActive && champNom > 0) camera.fov = champNom;
     else if (Math.abs(camera.fov - fov) > 0.05) camera.fov += (fov - camera.fov) * Math.min(1, (dt || 0.016) * 3);
     // LE PIXEL DU 2D N'EST PAS CARRE (vue.py) : un metre en largeur y vaut cos.racine2/racine(2 sin2+1)

@@ -210,25 +210,39 @@ Fait :
 - ✓ « Y ALLER » qui prend le trajet le plus court en temps de jeu.
 
 À faire, par ordre :
-1. **Série et niveau** : série quotidienne (avec un « gel »), XP, paliers
+1. ✓ **Série et niveau** : série quotidienne (avec un « gel »), XP, paliers
    (Benjamin → Élite), récompenses J3/J7/J30/J100/J365 (tenue, pointes,
    entrée de stade), un déblocage par niveau, semaine qui se remet à zéro.
-2. **Lieux vivants** : la feuille du lieu avec une phrase du jour (« piste
+2. ✓ **Lieux vivants** : la feuille du lieu avec une phrase du jour (« piste
    mouillée ce matin »), des coins où aller d'un toucher (couloirs, sautoir,
    tribune, salle de muscu), les athlètes présents.
-3. **Joystick + caméra derrière le joueur** (« Eyes ») en plus de la vue de
+3. ✓ **Joystick + caméra derrière le joueur** (« Eyes ») en plus de la vue de
    dessus ; bouton « COURIR » quand on pousse à fond. GPS « Où aller ? »
    (temps à pied, en bus, à vélo), marche automatique, mini-carte et flèche ;
-   bouton « Parler » près d'une personne.
-4. **Intérieurs en coupe** (« Inside ») : maison, salle de muscu, cabinet du
+   bouton « Parler » près d'une personne. (Reste : la mini-carte ne se touche pas.)
+4. ✓ **Intérieurs en coupe** (« Inside ») : maison, salle de muscu, cabinet du
    kiné ; on touche l'objet (douche, lit, frigo, banc) pour agir.
-5. **Filières à échelons** : au club (licencié → capitaine) ; pour un adulte,
-   un métier qui progresse avec une compétence.
-6. **Classements** : podium par épreuve et par département, « ton rang »
-   toujours visible (rejoint les départementaux en direct).
-7. **Téléphone** : « Actus » (résultats, records, rumeurs de sélection),
-   « Événements » (meetings, stages), aide « 3 choses à faire d'abord ».
-   Pas 50 applis.
+5. ✓ **Filières à échelons** : au club, cinq échelons de « Nouvelle recrue »
+   à « Capitaine » (séances avec le groupe, lien avec le club, 16 ans pour
+   encadrer, un podium pour le brassard ; primes 50, 80, 150 €) ; pour un
+   adulte, le métier monte avec les jours travaillés (Intérimaire 65 €/jour
+   → Responsable 120 €/jour). Jamais de qualités.
+6. ✓ **Classements** : trois échelles emboîtées (le département déclaré,
+   sa région, la France : 40, 150, 600 athlètes inventés), podium par
+   épreuve, « ton rang » toujours visible en ville (un toucher ouvre le
+   classement). Les VRAIS JOUEURS y entrent (29/11, l'auteur : « le rang doit
+   être basé sur tous les joueurs du mode carrière ») : un record homologué
+   au 100, 200 ou 400 part au serveur avec la trace de la course
+   (worker/src/athletes.js : pseudo réservé, appareil relié, trace jugée
+   comme un record du jeu, meilleur chrono des douze derniers mois). Chaque
+   vrai joueur remplace un athlète inventé de son étage ; les inventés ne
+   font que combler. Ces chronos ne vont jamais au classement du jeu.
+7. ✓ **Téléphone** : une seule appli « Actus » (actus.ts) — « À venir »
+   (championnat du niveau, meetings du dimanche, saison en salle, Jeux) et
+   « Le fil » (résultats, records, rang au département, rumeurs de
+   sélection, la tête du bilan départemental) ; sur l'écran d'accueil,
+   « Pour commencer · 3 choses », cochées à mesure, puis l'aide disparaît.
+   Huit applis en tout. (Les stages restent des propositions du club.)
 8. **Rue vivante** : passants variés, bus qui roulent, devantures à enseigne,
    ciel de crépuscule, transition « je sors ».
 9. **Vie collective** (quand il y aura du monde en ligne) : capitaine du club
@@ -247,6 +261,20 @@ y en a un ; le trajet coûte du temps de jeu et de l'argent selon le moyen
 (bus et car lents et bon marché, train rapide, avion pour les grandes
 distances, voiture une fois achetée). Les compétitions loin de chez soi
 (régionaux, France) deviennent de vrais voyages.
+
+## Un seul jeu : la ville (29/11)
+
+L'auteur, 29/11 : « il faudrait que la ville et le tableau soient le même
+jeu ». La carrière s'ouvre en ville. L'ancien tableau est la fiche « Ma
+semaine » de la ville : il dit où l'on en est, et chaque bouton mène au lieu
+où la chose se fait, à son heure (séance au stade, course et meeting à la
+gare, soins au kiné, boutique, petits boulots). « Finir la semaine » n'existe
+plus : la semaine tourne en se couchant le dimanche soir.
+
+La vue légère (ville-legere.ts), pour le téléphone le plus faible ou quand la
+3D ne démarre pas : la même ville sans 3D, la carte du téléphone tient lieu de
+rues. Mêmes lieux, mêmes distances, même horloge, mêmes jauges ; un trajet à
+pied s'y paie en temps comme le vélo ou le bus. Bouton 2D/3D en ville.
 
 ## Ce qui ne change pas
 

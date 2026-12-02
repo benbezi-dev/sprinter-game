@@ -17,7 +17,7 @@ import { crediter as crediterPieces, creditDuTitre } from './pieces.js';
 import {
   FORMAT, formatDe, ECHELONS, TITRE_MOIS, REPLI_PAYS_TROP_PETIT, CALENDRIER, MIN_DOFFICE, ENGAGEMENT_REQUIS, COURSES_EXTRA,
   ANNONCES, EPREUVES, EPREUVE_DEFAUT, epreuveParDefaut, epreuveAutorisee, CLOTURE_JOURS_AVANT, SUIVANTS_GARDES, DECALAGE_PAR_EDITION_MIN,
-  TENANT, lieuDeLEdition, PHASES_A_BULLE,
+  TENANT, lieuDeLEdition, PHASES_A_BULLE, CONFIRMATION_HEURES, LISTE_ATTENTE,
 } from './championnats-config.js';
 import { serpentin, qualifier, podium, calendrier, ordonner } from './championnats-moteur.js';
 import { sousLePlancher } from './plancher.js';
@@ -35,6 +35,7 @@ import { ensureDuelTables, ordreClassement, rangDe } from './duels.js';
 // meme chose. Le filtre (`texteRecevable`) vient du meme endroit, pour la meme
 // raison : la bulle, le tchat et le mot refusent tous les memes textes.
 import { motPropre, voixPropre, texteRecevable, BULLE_MAX, MAX_TEXTE } from './mot.js';
+import { estBanni } from './moderation.js';
 
 const JOUR = 24 * 3600 * 1000;
 
@@ -496,6 +497,17 @@ export async function ensureChampTables(db) {
       `ALTER TABLE champ_editions ADD COLUMN engagement INTEGER NOT NULL DEFAULT 0`
     ).run();
   } catch (e) { /* la colonne est deja la */ }
+  // LA CONFIRMATION (voir CONFIRMATION_HEURES) : l'echeance des reponses, et le
+  // statut de chacun dans l'instantane du gel. `statut` : a_confirmer,
+  // confirme, decline, forfait, attente, disponible, repeche.
+  try { await db.prepare(`ALTER TABLE champ_editions ADD COLUMN confirmation_fin INTEGER`).run(); }
+  catch (e) { /* la colonne est deja la */ }
+  for (const col of ['statut TEXT', 'repondu_le INTEGER', 'doffice INTEGER NOT NULL DEFAULT 0',
+                     'tenant INTEGER NOT NULL DEFAULT 0', 'fictif INTEGER NOT NULL DEFAULT 0']) {
+    try { await db.prepare(`ALTER TABLE champ_selection ADD COLUMN ${col}`).run(); }
+    catch (e) { /* la colonne est deja la */ }
+  }
+
   await db.prepare(`CREATE TABLE IF NOT EXISTS champ_engagements (
     edition TEXT NOT NULL,
     name_key TEXT NOT NULL,
@@ -630,19 +642,33 @@ export async function noterPays(db, nameKey, pays) {
   ).bind(k, p, continentDe(p), Date.now()).run();
 }
 
-/** Le joueur corrige son pays lui-meme. Ce choix prime sur la detection. */
+/**
+ * Le joueur choisit son pays lui-meme, UNE FOIS : ce choix prime sur la
+ * detection, et seul `imposerPays` le corrige ensuite. Le verrou vit ici, pour
+ * toutes les routes.
+ */
 export async function choisirPays(db, nameKey, pays) {
   const k = String(nameKey || '').trim().toLowerCase();
   const p = String(pays || '').trim().toUpperCase();
   if (!k || !/^[A-Z]{2}$/.test(p)) return { erreur: 'pays invalide' };
   await ensureChampTables(db);
-  await db.prepare(
+  const lire = () => db.prepare(
+    `SELECT pays, source FROM player_pays WHERE name_key = ?`).bind(k).first();
+  const verdict = (pose) => pose.pays === p
+    ? { ok: true, pays: p, continent: continentDe(p), inchange: true }
+    : { erreur: 'nationalite deja choisie', pays: pose.pays, code: 409 };
+  const deja = await lire();
+  if (deja && deja.source === 'choix') return verdict(deja);
+  // Le WHERE tient le verrou entre deux choix simultanes.
+  const r = await db.prepare(
     `INSERT INTO player_pays (name_key, pays, continent, source, vu_le)
      VALUES (?, ?, ?, 'choix', ?)
      ON CONFLICT(name_key) DO UPDATE SET
        pays = excluded.pays, continent = excluded.continent,
-       source = 'choix', vu_le = excluded.vu_le`
+       source = 'choix', vu_le = excluded.vu_le
+     WHERE player_pays.source <> 'choix'`
   ).bind(k, p, continentDe(p), Date.now()).run();
+  if (r?.meta?.changes === 0) return verdict(await lire());
   return { ok: true, pays: p, continent: continentDe(p) };
 }
 
@@ -944,10 +970,11 @@ async function championsEnTitre(db, echelon, filtreZone, epreuve = EPREUVE_DEFAU
  * eux, la selection est une affirmation qu'on ne peut pas relire.
  */
 async function pool(db, echelon, zone, maintenant = Date.now(), epreuve = EPREUVE_DEFAUT,
-                    engagesDe = null, secondaire = false) {
+                    engagesDe = null, secondaire = false, garder = SUIVANTS_GARDES) {
   // On lit un peu plus loin que la barre : les trente-deux qui courent, et les
-  // suivants qu'on garde pour l'archive de la cloture.
-  const large = formatDe(epreuve).partants + SUIVANTS_GARDES;
+  // suivants qu'on garde pour l'archive de la cloture — ou, au gel, pour la
+  // liste d'attente (`garder`).
+  const large = formatDe(epreuve).partants + garder;
   const ep = String(epreuve || EPREUVE_DEFAUT);
 
   // LE TENANT DU TITRE DE CETTE EDITION, s'il y en a un.
@@ -1222,13 +1249,16 @@ export async function annoncerEchelon(db, {
  * arriver un peu apres l'heure ; on lui passe l'heure annoncee plutot que la
  * sienne, pour que la regle affichee soit celle qui a ete appliquee.
  */
-export async function cloturerSelection(db, edition, maintenant = Date.now()) {
+export async function cloturerSelection(db, edition, maintenant = Date.now(), impose = null) {
   await ensureChampTables(db);
   const e = await db.prepare(
     `SELECT id, echelon, zone, epreuve, debut, cloture, etat, engagement, decalage_min, secondaire
        FROM champ_editions WHERE id = ?`).bind(edition).first();
   if (!e) return { erreur: 'edition introuvable' };
-  if (e.etat !== 'annoncee') return { erreur: 'edition deja cloturee', etat: e.etat };
+  // `impose` : la selection finale, decidee par `attribuerSelection` a la fin
+  // de la confirmation. On ne relit alors pas le classement — il a ete fige au
+  // gel — et l'instantane, deja ecrit, ne se reecrit pas.
+  if (e.etat !== (impose ? 'confirmation' : 'annoncee')) return { erreur: 'edition deja cloturee', etat: e.etat };
 
   const ep = e.epreuve || EPREUVE_DEFAUT;
   const phase0 = formatDe(ep).phases[0];
@@ -1236,7 +1266,8 @@ export async function cloturerSelection(db, edition, maintenant = Date.now()) {
   const intitule = e.echelon === 'mondial'
     ? 'Championnat du monde' : ECHELONS[e.echelon].nom + ' ' + nom.avec;
 
-  const p = await pool(db, e.echelon, e.zone, maintenant, ep, e.engagement ? e.id : null, !!e.secondaire);
+  const p = impose ? impose.p
+    : await pool(db, e.echelon, e.zone, maintenant, ep, e.engagement ? e.id : null, !!e.secondaire);
   const manque = !p.erreur && p.joueurs.length < formatDe(ep).partants;
 
   // La zone a ete annoncee et ne peut pas tenir sa grille : elle a perdu des
@@ -1316,7 +1347,7 @@ export async function cloturerSelection(db, edition, maintenant = Date.now()) {
   // servi : au national c'est le rang au classement, tout simplement ; aux
   // echelons superieurs les champions d'office viennent d'abord, puisque ce
   // sont eux qui reduisent le nombre de places ouvertes au repechage.
-  [...p.joueurs.map(j => ({ ...j, retenu: 1 })),
+  if (!impose) [...p.joueurs.map(j => ({ ...j, retenu: 1 })),
    ...p.suivants.map(j => ({ ...j, retenu: 0 }))].forEach((j, i) => {
     lignes.push(db.prepare(
       `INSERT INTO champ_selection (edition, name_key, nom, rang, palier, lp, retenu)
@@ -1409,6 +1440,218 @@ export async function cloturerSelection(db, edition, maintenant = Date.now()) {
     grille: grille.map((c, i) => ({ course: i + 1, joueurs: c })),
     calendrier: calendrierDe(e.id, e.debut, e.decalage_min),
   };
+}
+
+/* ---------------------------------------------------------------------------
+   LA CONFIRMATION — figer, confirmer, attribuer en une fois
+   ---------------------------------------------------------------------------
+   Trois temps, deux echeances, aucune place prise au clic :
+
+   1. LE GEL (la cloture annoncee) : le classement de la zone est fige sur
+      TOUT LE MONDE. Les qualifies passent « a confirmer » — « confirme »
+      d'emblee pour qui s'etait engage avant, et pour les fictifs — et les
+      LISTE_ATTENTE suivants forment la liste d'attente.
+   2. LES REPONSES (CONFIRMATION_HEURES) : un qualifie confirme (sa place est
+      a lui, il ne peut plus la perdre) ou decline (elle se libere). Un joueur
+      en liste d'attente se dit disponible : il courra si une place lui revient.
+   3. L'ATTRIBUTION (l'echeance) : les non-reponses deviennent forfait, les
+      places libres vont aux disponibles dans l'ordre du classement, puis aux
+      fictifs, et la grille s'ouvre comme avant.
+
+   Pourquoi pas « premier arrive, premier servi » sur les places liberees :
+   deux joueurs qui cliquent a la meme seconde sur la derniere place, une
+   nouvelle fenetre a chaque desistement, des minuteurs en cascade. Ici chacun
+   ne fait qu'enregistrer SA reponse, et c'est le rang qui decide, une seule
+   fois. Il n'y a rien a arbitrer.
+--------------------------------------------------------------------------- */
+
+const HEURE_MS = 3_600_000;
+
+/**
+ * LE GEL — premier temps. Une edition sans engagement n'a pas de
+ * confirmation : elle ouvre sa grille tout de suite, comme avant.
+ */
+export async function gelerSelection(db, edition, maintenant = Date.now()) {
+  await ensureChampTables(db);
+  const e = await db.prepare(
+    `SELECT id, echelon, zone, epreuve, cloture, etat, engagement, secondaire
+       FROM champ_editions WHERE id = ?`).bind(edition).first();
+  if (!e) return { erreur: 'edition introuvable' };
+  if (e.etat !== 'annoncee') return { erreur: 'edition deja cloturee', etat: e.etat };
+  if (!e.engagement) return cloturerSelection(db, edition, maintenant);
+
+  const ep = e.epreuve || EPREUVE_DEFAUT;
+  const places = formatDe(ep).partants;
+  // Tout le monde, engage ou non : c'est la confirmation qui decide ensuite.
+  const p = await pool(db, e.echelon, e.zone, maintenant, ep, null, !!e.secondaire, LISTE_ATTENTE);
+  // Une zone qui ne tient pas sa grille meme sans filtre ne la tiendra pas
+  // apres : la cloture classique l'annule, avec son annonce.
+  if (p.erreur || p.joueurs.length < places) return cloturerSelection(db, edition, maintenant);
+
+  const tous = [...p.joueurs, ...p.suivants];
+  const engages = await clesEngagees(db, e.id);
+  const cles = tous.map(j => j.cle);
+  const fictifs = new Set();
+  if (cles.length) {
+    const { results } = await db.prepare(
+      `SELECT name_key FROM player_pays WHERE source = 'fictif'
+          AND name_key IN (${cles.map(() => '?').join(',')})`).bind(...cles).all();
+    for (const r of results || []) fictifs.add(r.name_key);
+  }
+  const deja = (cle) => fictifs.has(cle) || engages.has(cle);
+
+  const ops = [db.prepare(`DELETE FROM champ_selection WHERE edition = ?`).bind(e.id)];
+  tous.forEach((j, i) => {
+    const qualifie = i < p.joueurs.length;
+    const statut = qualifie
+      ? (deja(j.cle) ? 'confirme' : 'a_confirmer')
+      : (deja(j.cle) ? 'disponible' : 'attente');
+    ops.push(db.prepare(
+      `INSERT INTO champ_selection (edition, name_key, nom, rang, palier, lp, retenu, statut, doffice, tenant, fictif)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(e.id, j.cle, j.nom, i + 1, j.palier ?? null, j.lp ?? null, qualifie ? 1 : 0, statut,
+           p.doffice.has(j.cle) ? 1 : 0, p.tenant && p.tenant.cle === j.cle ? 1 : 0,
+           fictifs.has(j.cle) ? 1 : 0));
+  });
+  const fin = maintenant + CONFIRMATION_HEURES * HEURE_MS;
+  ops.push(db.prepare(
+    `UPDATE champ_editions SET etat = 'confirmation', confirmation_fin = ? WHERE id = ? AND etat = 'annoncee'`
+  ).bind(fin, e.id));
+  await db.batch(ops);
+  oublierSelection(db, e.id);
+
+  return {
+    edition: e.id, echelon: e.echelon, zone: e.zone, etat: 'confirmation', confirmationFin: fin,
+    aConfirmer: p.joueurs.filter(j => !deja(j.cle)).length,
+    confirmes: p.joueurs.filter(j => deja(j.cle)).length,
+    attente: p.suivants.length,
+  };
+}
+
+/**
+ * LA REPONSE D'UN JOUEUR — deuxieme temps.
+ *
+ * Quatre gestes, chacun permis depuis un seul statut :
+ *   confirme   depuis a_confirmer  — definitif
+ *   decline    depuis a_confirmer  — definitif, la place se libere
+ *   disponible depuis attente      — « je courrai si une place me revient »
+ *   attente    depuis disponible   — se retirer de la liste des disponibles
+ *
+ * La mise a jour est conditionnelle (`AND statut = ?`) : deux requetes
+ * simultanees du meme joueur n'en appliquent qu'une, et rejouer la meme
+ * reponse est sans effet. L'echeance se verifie ici, cote serveur.
+ */
+const TRANSITIONS = { confirme: 'a_confirmer', decline: 'a_confirmer', disponible: 'attente', attente: 'disponible' };
+
+export async function repondreSelection(db, nameKey, reponse, maintenant = Date.now()) {
+  await ensureChampTables(db);
+  const k = String(nameKey || '').trim().toLowerCase();
+  if (!k) return { erreur: 'nom invalide', code: 400 };
+  const depuis = TRANSITIONS[reponse];
+  if (!depuis) return { erreur: 'reponse inconnue', code: 400 };
+  const g = await db.prepare(`SELECT pays FROM player_pays WHERE name_key = ?`).bind(k).first();
+  if (!g || !g.pays) return { erreur: 'pays inconnu', code: 400 };
+  const ed = await editionActive(db, g.pays);
+  if (!ed || ed.etat !== 'confirmation') return { erreur: 'aucune confirmation en cours', code: 409 };
+  if (ed.confirmationFin == null || maintenant >= ed.confirmationFin) {
+    return { erreur: 'delai depasse', code: 409 };
+  }
+  const r = await db.prepare(
+    `UPDATE champ_selection SET statut = ?, repondu_le = ?
+      WHERE edition = ? AND name_key = ? AND statut = ?`
+  ).bind(reponse, maintenant, ed.id, k, depuis).run();
+  if (!(r && r.meta && r.meta.changes)) {
+    const cur = await db.prepare(
+      `SELECT statut FROM champ_selection WHERE edition = ? AND name_key = ?`).bind(ed.id, k).first();
+    if (!cur) return { erreur: 'pas dans la selection', code: 403 };
+    if (cur.statut !== reponse) return { erreur: 'reponse deja donnee', code: 409, statut: cur.statut };
+  }
+  oublierSelection(db, ed.id);
+  return rangSelection(db, k);
+}
+
+/**
+ * L'ATTRIBUTION — troisieme temps, une seule fois, a l'echeance.
+ */
+export async function attribuerSelection(db, edition, maintenant = Date.now()) {
+  await ensureChampTables(db);
+  const e = await db.prepare(
+    `SELECT id, echelon, zone, epreuve, etat FROM champ_editions WHERE id = ?`).bind(edition).first();
+  if (!e) return { erreur: 'edition introuvable' };
+  if (e.etat !== 'confirmation') return { erreur: 'pas en confirmation', etat: e.etat };
+  const ep = e.epreuve || EPREUVE_DEFAUT;
+  const places = formatDe(ep).partants;
+
+  await db.prepare(
+    `UPDATE champ_selection SET statut = 'forfait' WHERE edition = ? AND statut = 'a_confirmer'`
+  ).bind(e.id).run();
+  const { results } = await db.prepare(
+    `SELECT name_key AS cle, nom, rang, palier, lp, statut, doffice, tenant, fictif
+       FROM champ_selection WHERE edition = ? ORDER BY rang`).bind(e.id).all();
+  const lignes = results || [];
+
+  const confirmes = lignes.filter(l => l.statut === 'confirme');
+  const vacantes = Math.max(0, places - confirmes.length);
+  // Les disponibles dans l'ordre du classement, les vrais joueurs d'abord.
+  const dispo = lignes.filter(l => l.statut === 'disponible');
+  let repeches = [...dispo.filter(l => !l.fictif), ...dispo.filter(l => l.fictif)].slice(0, vacantes);
+
+  // Il manque encore du monde : des fictifs de la zone, hors de la liste.
+  const ops = [];
+  if (repeches.length < vacantes) {
+    const fz = filtreZone(e.echelon, e.zone);
+    const exclus = lignes.map(l => l.cle);
+    const { results: extra } = await db.prepare(
+      `SELECT d.name_key AS cle, d.name AS nom, d.palier AS palier, d.lp AS lp
+         FROM duel_players d JOIN player_pays g ON g.name_key = d.name_key
+        WHERE ${fz.ou} AND g.source = 'fictif' AND d.epreuve = ?
+          ${exclus.length ? `AND d.name_key NOT IN (${exclus.map(() => '?').join(',')})` : ''}
+        ORDER BY ${ordreClassement('d.')} LIMIT ?`
+    ).bind(...fz.args, ep, ...exclus, vacantes - repeches.length).all();
+    let rang = lignes.length;
+    for (const x of extra || []) {
+      rang += 1;
+      const l = { cle: x.cle, nom: x.nom, rang, palier: x.palier, lp: x.lp, statut: 'repeche', doffice: 0, tenant: 0, fictif: 1 };
+      ops.push(db.prepare(
+        `INSERT OR REPLACE INTO champ_selection (edition, name_key, nom, rang, palier, lp, retenu, statut, doffice, tenant, fictif)
+         VALUES (?, ?, ?, ?, ?, ?, 0, 'repeche', 0, 0, 1)`
+      ).bind(e.id, l.cle, l.nom, l.rang, l.palier ?? null, l.lp ?? null));
+      repeches.push(l);
+    }
+  }
+
+  const finale = [...confirmes, ...repeches];
+  const dedans = new Set(finale.map(l => l.cle));
+  ops.push(db.prepare(`UPDATE champ_selection SET retenu = 0 WHERE edition = ?`).bind(e.id));
+  for (const l of repeches) {
+    ops.push(db.prepare(`UPDATE champ_selection SET statut = 'repeche' WHERE edition = ? AND name_key = ?`).bind(e.id, l.cle));
+  }
+  if (finale.length) {
+    ops.push(db.prepare(
+      `UPDATE champ_selection SET retenu = 1 WHERE edition = ? AND name_key IN (${finale.map(() => '?').join(',')})`
+    ).bind(e.id, ...finale.map(l => l.cle)));
+  }
+  await db.batch(ops);
+  oublierSelection(db, e.id);
+
+  // La force (MMR) seme la grille ; elle ne sort jamais vers l'ecran.
+  const force = new Map();
+  if (finale.length) {
+    const { results: f } = await db.prepare(
+      `SELECT name_key, mmr FROM duel_players WHERE epreuve = ?
+          AND name_key IN (${finale.map(() => '?').join(',')})`).bind(ep, ...finale.map(l => l.cle)).all();
+    for (const r of f || []) force.set(r.name_key, r.mmr);
+  }
+  const t = await tenantDuTitre(db, e.echelon, e.zone, maintenant);
+  const p = {
+    joueurs: finale.map(l => ({ cle: l.cle, nom: l.nom, force: force.get(l.cle) || 0, palier: l.palier, lp: l.lp })),
+    suivants: [],
+    doffice: new Set(finale.filter(l => l.doffice).map(l => l.cle)),
+    tenant: t && !t.prive && dedans.has(t.cle) ? t : null,
+    tenantEcarte: t && t.prive ? t : null,
+  };
+  const r = await cloturerSelection(db, edition, maintenant, { p });
+  return { ...r, confirmes: confirmes.length, repeches: repeches.length };
 }
 
 /**
@@ -1538,14 +1781,30 @@ export async function cloturerEcheances(db, maintenant = Date.now()) {
       ORDER BY cloture`
   ).bind(maintenant).all();
 
-  const cloturees = [], annulees = [];
+  const cloturees = [], annulees = [], gelees = [], attribuees = [];
   for (const e of results || []) {
-    const r = await cloturerSelection(db, e.id, e.cloture);
+    // Une edition a engagement passe par la confirmation ; les autres ouvrent
+    // leur grille tout de suite, comme avant.
+    const r = await gelerSelection(db, e.id, e.cloture);
     if (r.annulee) annulees.push({ edition: e.id, raison: r.erreur });
     else if (r.erreur) annulees.push({ edition: e.id, raison: r.erreur, echec: true });
+    else if (r.etat === 'confirmation') gelees.push({ edition: e.id, confirmationFin: r.confirmationFin });
     else cloturees.push({ edition: e.id, zone: r.zone, partants: r.partants });
   }
-  return { vues: (results || []).length, cloturees, annulees };
+
+  // La fin des confirmations : l'attribution unique, a l'heure annoncee.
+  const { results: aAttribuer } = await db.prepare(
+    `SELECT id, confirmation_fin FROM champ_editions
+      WHERE etat = 'confirmation' AND confirmation_fin IS NOT NULL AND confirmation_fin <= ?
+      ORDER BY confirmation_fin`
+  ).bind(maintenant).all();
+  for (const e of aAttribuer || []) {
+    const r = await attribuerSelection(db, e.id, e.confirmation_fin);
+    if (r.annulee) annulees.push({ edition: e.id, raison: r.erreur });
+    else if (r.erreur) annulees.push({ edition: e.id, raison: r.erreur, echec: true });
+    else attribuees.push({ edition: e.id, zone: r.zone, partants: r.partants });
+  }
+  return { vues: (results || []).length + (aAttribuer || []).length, cloturees, gelees, attribuees, annulees };
 }
 
 /**
@@ -1589,9 +1848,9 @@ export async function prochaineEdition(db, zone, echelon = 'national') {
   const z = String(zone || '').toUpperCase();
   if (!z) return null;
   const e = await db.prepare(
-    `SELECT id, echelon, zone, epreuve, debut, cloture, etat, engagement
+    `SELECT id, echelon, zone, epreuve, debut, cloture, etat, engagement, confirmation_fin
        FROM champ_editions
-      WHERE echelon = ? AND zone = ? AND etat IN ('annoncee', 'ouverte')
+      WHERE echelon = ? AND zone = ? AND etat IN ('annoncee', 'confirmation', 'ouverte')
       ORDER BY debut, decalage_min LIMIT 1`
   ).bind(echelon, z).first();
   if (!e) return null;
@@ -1603,6 +1862,7 @@ export async function prochaineEdition(db, zone, echelon = 'national') {
          : ECHELONS[e.echelon].nom + ' ' + nom.avec,
     epreuve: e.epreuve || EPREUVE_DEFAUT,
     debut: e.debut, cloture: e.cloture, etat: e.etat,
+    confirmationFin: e.confirmation_fin ?? null,
     engagement: !!e.engagement,
     partants: formatDe(e.epreuve).partants,
     calendrier: calendrierDe(e.id, e.debut, e.decalage_min),
@@ -1617,7 +1877,8 @@ async function clesEngagees(db, edition) {
 }
 
 /**
- * S'ENGAGER — ou se retirer — pour l'edition nationale a venir de son pays.
+ * S'ENGAGER — ou se retirer — pour l'edition a venir qui le concerne : le
+ * national de son pays, le continental de son continent ou le mondial.
  *
  * Seulement pendant la selection : apres la cloture, la grille est gelee et
  * un engagement ne changerait plus rien. Rend la selection relue, pour que
@@ -1630,7 +1891,10 @@ export async function engager(db, nameKey, oui = true, maintenant = Date.now()) 
   const g = await db.prepare(
     `SELECT pays FROM player_pays WHERE name_key = ?`).bind(k).first();
   if (!g || !g.pays) return { erreur: 'pays inconnu', code: 400 };
-  const ed = await prochaineEdition(db, g.pays, 'national');
+  // L'edition qui concerne le joueur, a son echelon : on s'engage aussi pour
+  // un continental ou un mondial, qui selectionnent eux aussi les seuls
+  // engages.
+  const ed = await editionActive(db, g.pays);
   if (!ed) return { erreur: 'aucune edition annoncee', code: 404 };
   if (!ed.engagement) return { erreur: 'cette edition ne demande pas d engagement', code: 409 };
   if (ed.etat !== 'annoncee' || (ed.cloture != null && maintenant >= ed.cloture)) {
@@ -1641,13 +1905,14 @@ export async function engager(db, nameKey, oui = true, maintenant = Date.now()) 
   // egalite, 08/11). Chacune selectionne ensuite a son propre classement.
   const { results: memeWeekend } = await db.prepare(
     `SELECT id FROM champ_editions
-      WHERE echelon = 'national' AND zone = ? AND debut = ? AND etat = 'annoncee' AND engagement = 1`
-  ).bind(ed.zone, ed.debut).all();
+      WHERE echelon = ? AND zone = ? AND debut = ? AND etat = 'annoncee' AND engagement = 1`
+  ).bind(ed.echelon, ed.zone, ed.debut).all();
   const ids = (memeWeekend || []).map(r => r.id);
   if (!ids.includes(ed.id)) ids.push(ed.id);
   await db.batch(ids.map(id => oui
     ? db.prepare(`INSERT OR IGNORE INTO champ_engagements (edition, name_key, le) VALUES (?, ?, ?)`).bind(id, k, maintenant)
     : db.prepare(`DELETE FROM champ_engagements WHERE edition = ? AND name_key = ?`).bind(id, k)));
+  for (const id of ids) oublierSelection(db, id);
   return rangSelection(db, k);
 }
 
@@ -1669,6 +1934,165 @@ async function courseDe(db, edition, nameKey) {
   const rv = calendrierDe(edition, e ? e.debut : 0, e ? e.decalage_min : 0)
     .find(x => x.phase === r.phase && x.course === r.course);
   return { phase: r.phase, numero: r.course, at: rv ? rv.at : null };
+}
+
+/**
+ * L'EDITION QUI CONCERNE CE JOUEUR MAINTENANT, a tous les echelons.
+ *
+ * Le national de son pays, le continental de son continent, le mondial :
+ * celle qui part la premiere parmi celles qui sont annoncees ou en cours. Un
+ * cycle les enchaine a quelques semaines d'ecart, si bien qu'il n'y en a en
+ * pratique qu'une a la fois ; quand deux se chevauchent, la plus proche est
+ * celle dont la question « est-ce que j'y suis » se pose d'abord.
+ *
+ * Un joueur sans continent connu ne voit que le national et le mondial.
+ */
+export async function editionActive(db, pays) {
+  const p = String(pays || '').toUpperCase();
+  if (!p) return null;
+  const cont = continentDe(p);
+  const candidates = (await Promise.all([
+    prochaineEdition(db, p, 'national'),
+    cont ? prochaineEdition(db, cont, 'continental') : null,
+    prochaineEdition(db, 'MONDE', 'mondial'),
+  ])).filter(Boolean);
+  candidates.sort((a, b) => (a.debut - b.debut) || (a.id < b.id ? -1 : 1));
+  return candidates[0] || null;
+}
+
+/** La zone d'un echelon, en clause SQL sur `player_pays g`. */
+function filtreZone(echelon, zone) {
+  if (echelon === 'continental') return { ou: 'g.continent = ?', args: [zone] };
+  if (echelon === 'mondial') return { ou: '1 = 1', args: [] };
+  return { ou: 'g.pays = ?', args: [zone] };
+}
+
+/**
+ * La clause WHERE du classement de selection d'une zone.
+ *
+ * `engagesDe` : seuls comptent les engages et les fictifs (engages d'office).
+ * `moi` : ce joueur compte meme sans engagement — c'est son rang « s'il
+ * s'engageait ». `tete` : les qualifies d'office, deja places devant, a
+ * exclure du classement pour ne pas les compter deux fois.
+ */
+function whereSelection({ fz, epreuve, depuis, engagesDe = null, tete = [], moi = null }) {
+  let ou = `${fz.ou} AND d.epreuve = ?
+            AND d.wins + d.losses + d.draws > 0 AND d.updated_at >= ?`;
+  const args = [...fz.args, epreuve, depuis];
+  if (engagesDe) {
+    ou += ` AND (g.source = 'fictif'
+              OR EXISTS (SELECT 1 FROM champ_engagements ce
+                          WHERE ce.edition = ? AND ce.name_key = d.name_key)
+              ${moi ? 'OR d.name_key = ?' : ''})`;
+    args.push(engagesDe);
+    if (moi) args.push(moi);
+  }
+  if (tete.length) {
+    ou += ` AND d.name_key NOT IN (${tete.map(() => '?').join(',')})`;
+    args.push(...tete);
+  }
+  return { ou, args };
+}
+
+/**
+ * LE CACHE DE LA SELECTION — ce qui ne depend pas du joueur qui demande.
+ *
+ * La banderole de l'accueil interroge `rangSelection` a chaque ouverture du
+ * jeu. Les champions d'office (`pool`), la cle du dernier qualifie et
+ * l'effectif sont les memes pour tous les joueurs de la zone : on les garde
+ * SOIXANTE SECONDES par edition. Une barre en retard d'une minute sur un duel
+ * qui vient de finir ne change aucune decision ; un classement mondial relu a
+ * chaque ouverture de l'accueil finirait, lui, par couter cher.
+ *
+ * Rien de tout cela ne lit plus la zone entiere cote worker : la barre est une
+ * requete `LIMIT 1 OFFSET n`, l'effectif un `COUNT`, le rang une fenetre qui
+ * ne rend qu'une ligne. La base parcourt son index ; le worker ne recoit que
+ * des nombres.
+ *
+ * Le cache vit dans l'isolat (il disparait avec lui) et se range par base :
+ * deux bases — la production et le canal de test, ou deux tests — ne se
+ * pretent jamais leurs barres. S'engager l'efface pour son edition
+ * (`oublierSelection`) : la barre de qui vient de confirmer sa venue doit
+ * bouger tout de suite.
+ */
+const CACHE_SELECTION_MS = 60_000;
+const cacheSelection = new WeakMap();
+
+export function oublierSelection(db, edition) {
+  const m = cacheSelection.get(db);
+  if (!m) return;
+  for (const cle of m.keys()) if (cle.startsWith(String(edition) + '|')) m.delete(cle);
+}
+
+/**
+ * Garder une valeur une minute dans le cache de la selection. La cle commence
+ * toujours par l'identifiant de l'edition, pour que `oublierSelection` l'efface
+ * avec le reste.
+ */
+async function memoSelection(db, cle, calculer) {
+  let m = cacheSelection.get(db);
+  if (!m) { m = new Map(); cacheSelection.set(db, m); }
+  const vu = m.get(cle);
+  if (vu && Date.now() - vu.le < CACHE_SELECTION_MS) return vu.valeur;
+  const valeur = await calculer();
+  m.set(cle, { le: Date.now(), valeur });
+  return valeur;
+}
+
+async function communSelection(db, opts) {
+  const { ed, fz, ep } = opts;
+  return memoSelection(db, `${ed ? ed.id : '-'}|${fz.args.join(',')}|${ep}`, () => calculerCommun(db, opts));
+}
+
+async function calculerCommun(db, { ed, echelon, fz, ep, depuis, places, engagement }) {
+
+  // Au continental et au mondial, les champions de l'echelon du dessous
+  // passent devant le classement : qualifies d'office, ils prennent les
+  // premieres places et repoussent la barre d'autant. On les lit dans `pool`,
+  // la fonction meme qui remplira la grille, pour ne pas en tenir une seconde
+  // liste qui finirait par dire autre chose.
+  let tete = [];
+  if (ed && echelon !== 'national') {
+    const sec = await db.prepare(`SELECT secondaire FROM champ_editions WHERE id = ?`).bind(ed.id).first();
+    const p = await pool(db, echelon, ed.zone, Date.now(), ep,
+                         ed.engagement ? ed.id : null, !!(sec && sec.secondaire));
+    if (!p.erreur && p.doffice && p.doffice.size) {
+      tete = p.joueurs.filter(j => p.doffice.has(j.cle)).map(j => j.cle);
+    }
+  }
+
+  const w = whereSelection({ fz, epreuve: ep, depuis, engagesDe: engagement ? ed.id : null, tete });
+  const n = await db.prepare(
+    `SELECT COUNT(*) AS n FROM duel_players d JOIN player_pays g ON g.name_key = d.name_key
+      WHERE ${w.ou}`).bind(...w.args).first();
+  const classes = tete.length + ((n && n.n) || 0);
+
+  // Qui occupe la derniere place qualificative, nomme.
+  //
+  // Le jeu dessine une barre dans le classement, et il ne peut pas la placer
+  // seul : le classement affiche montre TOUT LE MONDE, tandis que la selection
+  // exige un duel classe dans les soixante derniers jours. Un joueur endormi
+  // depuis trois mois tient donc une ligne a l'ecran sans occuper de place
+  // dans le vivier — et compter trente-deux lignes cote client tracerait la
+  // barre trop bas, en silence.
+  //
+  // On rend donc la cle du dernier qualifie plutot qu'un compte. Le jeu trace
+  // apres cette ligne-la, ou ne trace rien s'il ne la voit pas.
+  let barre = null;
+  if (classes >= places) {
+    if (tete.length >= places) {
+      barre = tete[places - 1];
+    } else {
+      const r = await db.prepare(
+        `SELECT d.name_key AS cle FROM duel_players d JOIN player_pays g ON g.name_key = d.name_key
+          WHERE ${w.ou}
+          ORDER BY ${ordreClassement('d.')}
+          LIMIT 1 OFFSET ?`).bind(...w.args, places - tete.length - 1).first();
+      barre = r ? r.cle : null;
+    }
+  }
+
+  return { tete, barre, classes };
 }
 
 /**
@@ -1694,7 +2118,7 @@ export async function rangSelection(db, nameKey) {
     `SELECT pays FROM player_pays WHERE name_key = ?`).bind(k).first();
   if (!g || !g.pays) return { pays: null, raison: 'pays inconnu' };
 
-  const ed = await prochaineEdition(db, g.pays, 'national');
+  const ed = await editionActive(db, g.pays);
   const places = formatDe(ed && ed.epreuve).partants;
 
   // Le titre et l'epreuve voyagent avec le rang, et l'appel se suffit alors a
@@ -1715,20 +2139,45 @@ export async function rangSelection(db, nameKey) {
     `SELECT 1 AS x FROM champ_engagements WHERE edition = ? AND name_key = ?`
   ).bind(ed.id, k).first());
 
-  // Apres la cloture, la verite est dans l'instantane.
-  if (ed && ed.etat === 'ouverte') {
+  // Apres la cloture, la verite est dans l'instantane — pendant la
+  // confirmation comme apres l'attribution.
+  if (ed && (ed.etat === 'ouverte' || ed.etat === 'confirmation')) {
+    const confirmation = ed.etat === 'confirmation';
     const r = await db.prepare(
-      `SELECT rang, retenu FROM champ_selection WHERE edition = ? AND name_key = ?`
+      `SELECT rang, retenu, statut FROM champ_selection WHERE edition = ? AND name_key = ?`
     ).bind(ed.id, k).first();
+    // Les places liberees jusqu'ici (declins), et ou en sont les reponses :
+    // de quoi dire a la liste d'attente « tu passes si… ».
+    const compte = confirmation ? await db.prepare(
+      `SELECT SUM(statut = 'decline') AS libres, SUM(statut = 'confirme') AS confirmes,
+              SUM(statut = 'a_confirmer') AS aConfirmer
+         FROM champ_selection WHERE edition = ?`).bind(ed.id).first() : null;
+    const statut = r ? (r.statut || (r.retenu ? 'confirme' : 'attente')) : null;
+    const enAttente = statut === 'attente' || statut === 'disponible';
+    // Combien de places doivent se liberer pour qu'il passe : les disponibles
+    // devant lui, plus la sienne. C'est la phrase qui compte en liste
+    // d'attente, et elle ne se devine pas cote client.
+    const devant = confirmation && r && enAttente ? await db.prepare(
+      `SELECT COUNT(*) AS n FROM champ_selection
+        WHERE edition = ? AND statut = 'disponible' AND rang < ?`).bind(ed.id, r.rang).first() : null;
     return {
       pays: g.pays, ...ou, edition: ed.id, etat: ed.etat, places, engagement, engage,
       cloture: ed.cloture, debut: ed.debut,
+      phase: confirmation ? 'confirmation' : 'officielle',
+      confirmationFin: ed.confirmationFin ?? null,
+      statut,
+      // Sa place dans la liste d'attente : 1 = le premier a monter.
+      rangAttente: r && enAttente ? r.rang - places : null,
+      besoin: devant ? (devant.n || 0) + 1 : null,
+      libres: compte ? (compte.libres || 0) : null,
+      confirmes: compte ? (compte.confirmes || 0) : null,
+      aConfirmer: compte ? (compte.aConfirmer || 0) : null,
       // Pas de barre apres le gel : le classement du jour ne selectionne plus
       // rien, et une barre tracee dessus designerait des gens qui ne courent
       // pas. C'est la grille qui fait foi, et elle est ailleurs.
       barre: null,
       rang: r ? r.rang : null,
-      retenu: r ? !!r.retenu : false,
+      retenu: r ? (confirmation ? statut === 'confirme' || statut === 'a_confirmer' : !!r.retenu) : false,
       manque: r && !r.retenu ? r.rang - places : null,
       gele: true,
       // La course ou il part, quand il part. C'est LA nouvelle du gel, et elle
@@ -1747,41 +2196,37 @@ export async function rangSelection(db, nameKey) {
   // une edition du 400 m. `epreuve` voyage donc avec le rang — l'ecran ne
   // dessine la barre que dans le classement ou elle veut dire quelque chose.
   const epSelection = (ed && ed.epreuve) || epreuveParDefaut('national', g.pays);
-  const { results: tous } = await db.prepare(
-    `SELECT d.name_key AS cle, g.source AS source
-       FROM duel_players d JOIN player_pays g ON g.name_key = d.name_key
-      WHERE g.pays = ? AND d.epreuve = ?
-        AND d.wins + d.losses + d.draws > 0 AND d.updated_at >= ?
-      ORDER BY ${ordreClassement('d.')}`
-  ).bind(g.pays, epSelection,
-         Date.now() - ECHELONS.national.fenetreActiviteJours * JOUR).all();
+  // La zone de l'edition : le pays, le continent, ou le monde entier.
+  const echelon = ed ? ed.echelon : 'national';
+  const fz = filtreZone(echelon, ed ? ed.zone : g.pays);
+  const depuis = Date.now() - ECHELONS.national.fenetreActiviteJours * JOUR;
 
-  // Avec l'engagement, ne comptent que les engages (et les fictifs) : les
-  // autres laissent leur place. Le joueur lui-meme est compte meme s'il ne
-  // s'est pas engage — son rang dit ou il serait s'il le faisait. La barre,
-  // elle, ne le compte que s'il est engage.
-  const engages = engagement ? await clesEngagees(db, ed.id) : null;
-  const compte = (r) => !engages || r.source === 'fictif' || engages.has(r.cle);
-  const results = (tous || []).filter(r => compte(r) || r.cle === k);
-  const pourBarre = (tous || []).filter(compte);
+  // Ce qui est commun a tous les joueurs de la zone — les champions d'office,
+  // la barre, l'effectif — se calcule une fois par edition et se garde une
+  // minute (voir `communSelection`). Le rang du joueur, lui, se lit a chaque
+  // appel, en une requete qui ne rend qu'une ligne.
+  const commun = await communSelection(db, { ed, echelon, fz, ep: epSelection, depuis, places, engagement });
+  const { tete, barre, classes } = commun;
 
-  const i = results.findIndex(r => r.cle === k);
-  const rang = i < 0 ? null : i + 1;
+  let rang = null;
+  const iTete = tete.indexOf(k);
+  if (iTete >= 0) {
+    rang = iTete + 1;
+  } else {
+    // Le joueur lui-meme est compte meme s'il ne s'est pas engage — son rang
+    // dit ou il serait s'il le faisait. La barre, elle, ne le compte que s'il
+    // est engage : c'est pourquoi elle vit dans `commun` et pas ici.
+    const w = whereSelection({ fz, epreuve: epSelection, depuis, engagesDe: engagement ? ed.id : null, tete, moi: k });
+    const r = await db.prepare(
+      `SELECT rang FROM (
+         SELECT d.name_key AS cle, ROW_NUMBER() OVER (ORDER BY ${ordreClassement('d.')}) AS rang
+           FROM duel_players d JOIN player_pays g ON g.name_key = d.name_key
+          WHERE ${w.ou}
+       ) WHERE cle = ?`
+    ).bind(...w.args, k).first();
+    rang = r ? tete.length + r.rang : null;
+  }
 
-  // Qui occupe la derniere place qualificative, nomme.
-  //
-  // Le jeu dessine une barre dans le classement, et il ne peut pas la placer
-  // seul : le classement affiche montre TOUT LE MONDE, tandis que la selection
-  // exige un duel classe dans les soixante derniers jours. Un joueur endormi
-  // depuis trois mois tient donc une ligne a l'ecran sans occuper de place
-  // dans le vivier — et compter trente-deux lignes cote client tracerait la
-  // barre trop bas, en silence.
-  //
-  // On rend donc la cle du dernier qualifie plutot qu'un compte. Le jeu trace
-  // apres cette ligne-la, ou ne trace rien s'il ne la voit pas.
-  const barre = pourBarre.length >= places
-    ? (pourBarre[places - 1] || {}).cle || null
-    : null;
   return {
     pays: g.pays, ...ou,
     edition: ed ? ed.id : null,
@@ -1789,7 +2234,7 @@ export async function rangSelection(db, nameKey) {
     cloture: ed ? ed.cloture : null,
     debut: ed ? ed.debut : null,
     engagement, engage,
-    places, classes: pourBarre.length,
+    places, classes,
     barre,
     rang,
     // `null` quand le joueur n'est pas classe du tout : il n'a pas un ecart a
@@ -1798,10 +2243,154 @@ export async function rangSelection(db, nameKey) {
     retenu: rang != null && rang <= places,
     manque: rang != null && rang > places ? rang - places : null,
     gele: false,
+    phase: 'qualif',
     // Avant le gel, personne n'a de course : la grille n'existe pas. Le champ
     // est la quand meme, a `null`, pour que l'ecran n'ait pas deux formes de
     // reponse a distinguer selon le moment ou il a demande.
     course: null,
+  };
+}
+
+/**
+ * LA LISTE DES QUALIFIABLES d'une edition, et ou ce joueur s'y situe.
+ *
+ * La banderole de l'accueil dit « tu es 2e » ; ce que le joueur veut voir en
+ * la touchant, ce sont les noms qui l'entourent. La liste est celle qui
+ * remplirait la grille SI la selection fermait maintenant — la meme fonction
+ * `pool` que la cloture, champions d'office compris — puis, apres le gel,
+ * l'instantane de la cloture, qui ne bouge plus.
+ *
+ * LA PORTEE SUIT L'ECHELON. Un national se juge dans son pays, un continental
+ * sur le continent, un mondial sur la planete : `rangZone` est le rang du
+ * joueur dans le classement de cette zone-la (meme distance, memes actifs,
+ * meme ordre que le classement affiche). C'est la position qui compte pour
+ * CETTE edition, pas une autre.
+ *
+ * `edition` est facultative : sans elle, celle de la banderole (le national
+ * du pays du joueur).
+ */
+export async function listeSelection(db, nameKey, editionId = null, maintenant = Date.now()) {
+  await ensureChampTables(db);
+  await ensureDuelTables(db);
+  const k = String(nameKey || '').trim().toLowerCase();
+  if (!k) return null;
+  const g = await db.prepare(
+    `SELECT pays, continent FROM player_pays WHERE name_key = ?`).bind(k).first();
+  const pays = g && g.pays ? g.pays : null;
+  const continent = g ? (g.continent || continentDe(g.pays)) : null;
+
+  let e = null;
+  if (editionId) {
+    e = await db.prepare(
+      `SELECT id, echelon, zone, epreuve, cloture, etat, engagement, secondaire, confirmation_fin
+         FROM champ_editions WHERE id = ?`).bind(String(editionId)).first();
+  } else if (pays) {
+    const p = await editionActive(db, pays);
+    if (p) e = await db.prepare(
+      `SELECT id, echelon, zone, epreuve, cloture, etat, engagement, secondaire, confirmation_fin
+         FROM champ_editions WHERE id = ?`).bind(p.id).first();
+  }
+  if (!e) return { edition: null, lignes: [], moi: null };
+
+  const ep = e.epreuve || EPREUVE_DEFAUT;
+  const places = formatDe(ep).partants;
+  const nom = nomZone(e.zone, e.echelon);
+  const portee = e.echelon === 'continental' ? 'continental'
+               : e.echelon === 'mondial' ? 'mondial' : 'national';
+  const gele = e.etat !== 'annoncee';
+
+  // LE CACHE. La liste et l'effectif de la zone sont les memes pour tous ceux
+  // qui ouvrent la feuille : on les garde une minute par edition, comme la
+  // barre (voir `communSelection`), et s'engager les efface. Seul le rang du
+  // joueur se lit a chaque ouverture, en une requete qui rend une ligne.
+  const { ou: filtre, args: zoneArg } = filtreZone(portee, e.zone);
+  const depuis = maintenant - ECHELONS.national.fenetreActiviteJours * JOUR;
+  const { lignes, total } = await memoSelection(db, `${e.id}|liste`, async () => {
+    // Les lignes : rang de selection, nom, pays, d'office, retenu.
+    let lignes = [];
+    if (gele) {
+      const { results } = await db.prepare(
+        `SELECT s.rang, s.nom, s.name_key AS cle, s.palier, s.retenu, s.statut, s.doffice, g.pays AS pays
+           FROM champ_selection s LEFT JOIN player_pays g ON g.name_key = s.name_key
+          WHERE s.edition = ? ORDER BY s.rang LIMIT ?`
+      ).bind(e.id, 2 * places + Math.max(SUIVANTS_GARDES, LISTE_ATTENTE)).all();
+      lignes = (results || []).map(r => ({
+        rang: r.rang, nom: r.nom, cle: r.cle, pays: r.pays || null,
+        palier: r.palier, retenu: !!r.retenu, doffice: !!r.doffice,
+        statut: r.statut || null,
+      }));
+    } else {
+      const p = await pool(db, e.echelon, e.zone, maintenant, ep,
+                           e.engagement ? e.id : null, !!e.secondaire);
+      let ordre;
+      let doffice = new Set();
+      if (p.erreur) {
+        // Zone trop petite (ou champions manquants) : on montre quand meme le
+        // haut du classement de la zone. La grille ne s'ouvrira peut-etre pas,
+        // mais l'ordre, lui, existe.
+        ordre = await classement(db, {
+          pays: portee === 'national' ? e.zone : null,
+          continent: portee === 'continental' ? e.zone : null,
+          limite: places + SUIVANTS_GARDES, maintenant, epreuve: ep,
+        });
+      } else {
+        ordre = [...p.joueurs, ...p.suivants];
+        doffice = p.doffice || new Set();
+      }
+      const cles = ordre.map(r => r.cle);
+      const paysDe = new Map();
+      if (cles.length) {
+        const { results } = await db.prepare(
+          `SELECT name_key, pays FROM player_pays
+            WHERE name_key IN (${cles.map(() => '?').join(',')})`).bind(...cles).all();
+        for (const r of results || []) paysDe.set(r.name_key, r.pays);
+      }
+      // Le MMR (`force`) ne sort jamais d'ici : seuls le rang et le palier.
+      lignes = ordre.map((r, i) => ({
+        rang: i + 1, nom: r.nom, cle: r.cle, pays: paysDe.get(r.cle) || null,
+        palier: r.palier ?? null, retenu: !p.erreur && i < places,
+        doffice: doffice.has(r.cle),
+      }));
+    }
+
+    const n = await db.prepare(
+      `SELECT COUNT(*) AS n
+         FROM duel_players d JOIN player_pays g ON g.name_key = d.name_key
+        WHERE ${filtre} AND d.epreuve = ?
+          AND d.wins + d.losses + d.draws > 0 AND d.updated_at >= ?`
+    ).bind(...zoneArg, ep, depuis).first();
+    return { lignes, total: (n && n.n) || 0 };
+  });
+
+  // Ma position dans le classement de la zone de l'edition.
+  const r = await db.prepare(
+    `SELECT rang FROM (
+       SELECT d.name_key AS cle,
+              ROW_NUMBER() OVER (ORDER BY ${ordreClassement('d.')}) AS rang
+         FROM duel_players d JOIN player_pays g ON g.name_key = d.name_key
+        WHERE ${filtre} AND d.epreuve = ?
+          AND d.wins + d.losses + d.draws > 0 AND d.updated_at >= ?
+     ) WHERE cle = ?`
+  ).bind(...zoneArg, ep, depuis, k).first();
+
+  const mien = lignes.find(l => l.cle === k) || null;
+  return {
+    edition: e.id, echelon: e.echelon, portee, zone: e.zone,
+    zoneNom: nom.nom, zoneNomEn: nom.nomEn,
+    titre: e.echelon === 'mondial' ? ECHELONS.mondial.nom
+         : ECHELONS[e.echelon].nom + ' ' + nom.avec,
+    epreuve: ep, places, gele, cloture: e.cloture,
+    phase: e.etat === 'annoncee' ? 'qualif' : e.etat === 'confirmation' ? 'confirmation' : 'officielle',
+    confirmationFin: e.confirmation_fin ?? null,
+    // La cle n'a rien a faire a l'ecran : on ne garde que « c'est moi ».
+    lignes: lignes.map(({ cle, ...l }) => ({ ...l, moi: cle === k })),
+    moi: {
+      pays, continent,
+      rangSelection: mien ? mien.rang : null,
+      retenu: mien ? mien.retenu : false,
+      rangZone: r ? r.rang : null,
+      total,
+    },
   };
 }
 
@@ -1847,6 +2436,7 @@ export async function vainqueurDeLaCourse(db, edition, phase, course) {
 export async function poserMotDeCourse(db, { edition, phase, course, nom, texte, voix, voix_type }) {
   const k = cleNom(nom);
   if (!k) return { error: 'nom manquant' };
+  if (await estBanni(db, k)) return { error: 'depot refuse', code: 403 };
   if (!edition || !phase || !Number.isInteger(course)) return { error: 'course manquante' };
 
   const gagnant = await vainqueurDeLaCourse(db, edition, phase, course);
@@ -1918,6 +2508,7 @@ export async function poserBulle(db, { edition, phase, nom, texte }, maintenant 
   await ensureChampTables(db);
   const k = cleNom(nom);
   if (!k || k === 'anonyme') return { error: 'nom manquant', code: 400 };
+  if (await estBanni(db, k)) return { error: 'depot refuse', code: 403 };
   const id = String(edition || '').toUpperCase();
   if (!id) return { error: 'edition manquante', code: 400 };
   if (!PHASES_A_BULLE.includes(phase)) {
@@ -1983,6 +2574,8 @@ export async function bullesDe(db, edition, phase) {
 export async function moderer(db, corps) {
   await ensureChampTables(db);
   const { quoi } = corps || {};
+  // `au`, pose par un signalement : ne retirer que la version qui a ete signalee.
+  const au = (corps || {}).au ?? null;
   const edition = String((corps || {}).edition || '').toUpperCase();
   const phase = String((corps || {}).phase || '');
   if (!edition || !phase) return { error: 'edition ou phase manquante', code: 400 };
@@ -1992,7 +2585,8 @@ export async function moderer(db, corps) {
     if (!k) return { error: 'nom manquant', code: 400 };
     const r = await db.prepare(
       `UPDATE champ_bulles SET retire = 1
-        WHERE edition = ? AND phase = ? AND name_key = ?`).bind(edition, phase, k).run();
+        WHERE edition = ? AND phase = ? AND name_key = ? AND au = COALESCE(?, au)`
+    ).bind(edition, phase, k, au).run();
     const n = (r.meta && r.meta.changes) || 0;
     return n ? { ok: true, quoi, retire: n } : { error: 'bulle introuvable', code: 404 };
   }
@@ -2001,8 +2595,9 @@ export async function moderer(db, corps) {
     const course = Number((corps || {}).course);
     if (!Number.isInteger(course)) return { error: 'course manquante', code: 400 };
     const r = await db.prepare(
-      `DELETE FROM champ_mots WHERE edition = ? AND phase = ? AND course = ?`
-    ).bind(edition, phase, course).run();
+      `DELETE FROM champ_mots
+        WHERE edition = ? AND phase = ? AND course = ? AND au = COALESCE(?, au)`
+    ).bind(edition, phase, course, au).run();
     const n = (r.meta && r.meta.changes) || 0;
     return n ? { ok: true, quoi, retire: n } : { error: 'mot introuvable', code: 404 };
   }

@@ -1,0 +1,69 @@
+// LE RENDU FINAL DE LA COURSE 3D — halo lumineux (bloom) et rendu des couleurs (2/12/2026).
+//
+// LE HALO EST ACTIF PAR DEFAUT depuis le 2/12/2026 (« active le halo pour tout le monde », l'auteur) ;
+// ?bloom=0 rend le dessin direct d'avant, pour comparer ou mesurer. AgX reste a l'essai.
+//   halo      les LED, projecteurs, ciel de nuit et l'or debordent d'un halo doux. Seulement aux
+//             paliers 2 et 3 (le telephone faible garde le rendu direct). Le tampon intermediaire
+//             garde l'anticrenelage (4 echantillons), sinon les lignes de couloir s'escalieraient.
+//   ?ton=agx  rendu des couleurs AgX au lieu d'ACES : les blancs brulent moins, les couleurs vives
+//             tournent moins au jaune. Marche avec ou sans bloom.
+// Le film d'apres course recopie la toile juste apres : la derniere passe dessine a l'ecran, la
+// copie reste donc bonne.
+
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { Q } from './reglages';
+import { palier } from './paliers';
+
+export const BLOOM_DEMANDE = Q.get('bloom') !== '0';
+export const TON_AGX = Q.get('ton') === 'agx';
+
+let composeur: EffectComposer | null = null;
+let passeRendu: RenderPass | null = null;
+let passeHalo: UnrealBloomPass | null = null;
+const taille = new THREE.Vector2();
+let largeur = 0, hauteur = 0, ratio = 0, refuse = false;
+
+/** Le rendu des couleurs choisi (appele une fois, a la creation du renderer). */
+export function appliquerLeTon(r: THREE.WebGLRenderer) {
+  if (TON_AGX && r.toneMapping !== THREE.NoToneMapping) r.toneMapping = THREE.AgXToneMapping;
+}
+
+function preparer(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+  r.getSize(taille);
+  const pr = r.getPixelRatio();
+  if (!composeur) {
+    const cible = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+    composeur = new EffectComposer(r, cible);
+    passeRendu = new RenderPass(scene, camera);
+    // force, rayon, seuil : un halo discret, seules les vraies sources (au-dela du blanc) debordent
+    passeHalo = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.38, 0.45, 0.92);
+    composeur.addPass(passeRendu);
+    composeur.addPass(passeHalo);
+    composeur.addPass(new OutputPass());
+  }
+  passeRendu!.scene = scene;
+  passeRendu!.camera = camera;
+  if (taille.x !== largeur || taille.y !== hauteur || pr !== ratio) {
+    largeur = taille.x; hauteur = taille.y; ratio = pr;
+    composeur.setPixelRatio(pr);
+    composeur.setSize(largeur, hauteur);
+  }
+}
+
+/** Dessine l'image de la course : avec halo si demande et si le palier le permet, sinon comme avant. */
+export function dessinerLaCourse(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+  if (!BLOOM_DEMANDE || palier < 2 || refuse) { r.render(scene, camera); return; }
+  try {
+    preparer(r, scene, camera);
+    composeur!.render();
+  } catch {
+    // un appareil qui refuse le tampon flottant garde le rendu direct, pour toute la partie
+    composeur = null; refuse = true;
+    (globalThis as any).__bloomRefuse = true;
+    r.render(scene, camera);
+  }
+}

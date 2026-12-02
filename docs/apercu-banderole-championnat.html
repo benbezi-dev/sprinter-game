@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banderole championnat — aperçu</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@700;900&family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Space+Mono:wght@700&display=swap" rel="stylesheet">
+<style>
+/* Les jetons du jeu (src/index.css), tels quels. L'accent change avec le monde. */
+:root{
+  --background:#060913; --foreground:#EEF0F8; --card:#0B0F19; --border:#1E293B;
+  --muted-foreground:#94A3B8; --primary:#FFD426; --primary-foreground:#060913;
+  --primaire-rgb:255 212 38;
+  --font-display:'Outfit',sans-serif; --font-sans:'Plus Jakarta Sans',sans-serif; --font-mono:'Space Mono',monospace;
+}
+:root[data-jeu="hurdlers"]{ --primary:#22D3EE; --primaire-rgb:34 211 238; }
+:root[data-jeu="jumper"]{ --primary:#2BFF6E; --primaire-rgb:43 255 110; }
+*{box-sizing:border-box}
+body{margin:0;background:var(--background);color:var(--foreground);font-family:var(--font-sans);
+     -webkit-font-smoothing:antialiased}
+.page{max-width:430px;margin:0 auto;padding:16px}
+.num{font-variant-numeric:tabular-nums}
+
+/* ------------------------------------------------------------ réglages */
+.reglages{display:grid;gap:10px;margin-bottom:18px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--card)}
+.reglages label{font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--muted-foreground);display:flex;justify-content:space-between}
+.reglages input[type=range]{width:100%;accent-color:var(--primary)}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg button{flex:1;min-width:64px;font:700 10px var(--font-sans);letter-spacing:.1em;text-transform:uppercase;padding:7px 6px;border-radius:8px;
+  border:1px solid var(--border);background:transparent;color:var(--muted-foreground);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:var(--primary-foreground)}
+
+/* ------------------------------------------------------------ banderole */
+.ban{position:relative;overflow:hidden;width:100%;display:flex;align-items:center;gap:12px;text-align:left;
+  padding:12px 14px;border-radius:16px;border:2px solid var(--b-bord);background:var(--b-fond);color:var(--b-texte);
+  font:inherit;cursor:pointer;transition:transform .12s ease, background-color .4s, border-color .4s}
+.ban:hover{transform:translateY(-1px)}
+.ban:active{transform:scale(.985)}
+.ban:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
+.ban svg{flex-shrink:0}
+.ban .ico{color:var(--b-accent)}
+.ban .corps{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.ban .sur{display:flex;align-items:center;gap:6px;font-size:9px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;color:var(--b-accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ban .titre{font-weight:800;font-size:15px;line-height:1.15}
+.ban .sous{font-size:10px;color:var(--b-doux);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pastille{flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:62px;padding:5px 9px;border-radius:11px;
+  border:1px solid var(--p-bord);background:var(--p-fond);color:var(--p-texte)}
+.pastille .q{font-size:8px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;opacity:.8}
+.pastille .v{font:700 14px var(--font-mono);line-height:1.2;white-space:nowrap}
+.fleche{color:var(--b-accent);transition:transform .15s ease}
+.ban:hover .fleche{transform:translateX(2px)}
+
+/* Le balayage : une bande claire qui traverse, plus fréquente quand ça presse. */
+.balai{position:absolute;inset:0 auto 0 -40%;width:40%;pointer-events:none;
+  background:linear-gradient(100deg,transparent,rgb(255 255 255 / var(--balai-a)),transparent);
+  transform:translateX(0);animation:balai var(--balai-t) cubic-bezier(.4,0,.2,1) infinite}
+@keyframes balai{0%{transform:translateX(0)}22%{transform:translateX(360%)}100%{transform:translateX(360%)}}
+.pulse{animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+
+/* Les quatre paliers + l'état clos. Tout est dérivé de l'accent du monde. */
+.ban[data-palier="calme"]{--b-fond:color-mix(in srgb,var(--card) 92%,transparent);--b-bord:var(--border);--b-texte:var(--foreground);
+  --b-accent:var(--primary);--b-doux:var(--muted-foreground);--p-fond:rgb(0 0 0/.3);--p-bord:rgb(255 255 255/.12);--p-texte:var(--foreground)}
+.ban[data-palier="ligne"]{--b-fond:color-mix(in srgb,var(--primary) 8%,var(--card));--b-bord:rgb(var(--primaire-rgb)/.55);--b-texte:var(--foreground);
+  --b-accent:var(--primary);--b-doux:var(--muted-foreground);--p-fond:transparent;--p-bord:rgb(var(--primaire-rgb)/.7);--p-texte:var(--primary);
+  --balai-a:.05;--balai-t:9s}
+.ban[data-palier="urgence"]{--b-fond:color-mix(in srgb,var(--primary) 18%,var(--card));--b-bord:var(--primary);--b-texte:var(--foreground);
+  --b-accent:var(--primary);--b-doux:#C2CBDA;--p-fond:var(--primary);--p-bord:var(--primary);--p-texte:var(--primary-foreground);
+  --balai-a:.08;--balai-t:5.5s}
+.ban[data-palier="critique"]{--b-fond:var(--primary);--b-bord:var(--primary);--b-texte:var(--primary-foreground);
+  --b-accent:var(--primary-foreground);--b-doux:rgb(6 9 19/.72);--p-fond:var(--primary-foreground);--p-bord:var(--primary-foreground);--p-texte:var(--primary);
+  --balai-a:.28;--balai-t:3.2s}
+.ban[data-palier="clos"]{--b-fond:var(--card);--b-bord:var(--border);--b-texte:var(--foreground);
+  --b-accent:var(--muted-foreground);--b-doux:var(--muted-foreground);--p-fond:transparent;--p-bord:var(--border);--p-texte:var(--muted-foreground)}
+.ban[data-palier="clos"][data-dedans="1"]{--b-bord:rgb(var(--primaire-rgb)/.6);--b-accent:var(--primary)}
+
+/* ------------------------------------------------------------ feuille */
+.voile{position:fixed;inset:0;z-index:70;display:flex;align-items:flex-end;justify-content:center;background:rgb(0 0 0/.72);
+  opacity:0;pointer-events:none;transition:opacity .2s}
+.voile.ouvert{opacity:1;pointer-events:auto}
+.feuille{width:100%;max-width:430px;max-height:86vh;display:flex;flex-direction:column;background:var(--card);
+  border:1px solid var(--border);border-bottom:0;border-radius:20px 20px 0 0;transform:translateY(40px);opacity:0;
+  transition:transform .32s cubic-bezier(.22,.8,.3,1),opacity .2s;padding-bottom:env(safe-area-inset-bottom)}
+.voile.ouvert .feuille{transform:none;opacity:1}
+@media (min-width:768px){.voile{align-items:center}.feuille{border-bottom:1px solid var(--border);border-radius:20px}}
+.f-tete{padding:14px 18px 10px;position:relative}
+.poignee{width:36px;height:4px;border-radius:2px;background:rgb(255 255 255/.18);margin:0 auto 12px}
+.fermer{position:absolute;right:10px;top:10px;width:36px;height:36px;border-radius:10px;border:0;background:transparent;color:var(--muted-foreground);cursor:pointer;display:grid;place-items:center}
+.fermer:hover{background:rgb(255 255 255/.06);color:var(--foreground)}
+.f-sur{font-size:9px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;color:var(--primary)}
+.f-titre{font:900 24px/1.05 var(--font-display);text-transform:uppercase;margin:4px 0 2px}
+.f-sous{font-size:11px;color:var(--muted-foreground)}
+.echeance{margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;
+  border:1px solid var(--b-bord);background:var(--b-fond);color:var(--b-texte);font-size:11px;font-weight:700}
+.echeance .v{font:700 13px var(--font-mono)}
+.moi{margin:0 14px 10px;padding:12px 14px;border-radius:14px;border:1px solid var(--border);background:var(--background);display:flex;gap:14px;align-items:center}
+.moi .rang{display:flex;flex-direction:column;align-items:center;min-width:76px}
+.moi .portee{font-size:8px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:var(--muted-foreground);white-space:nowrap}
+.moi .grand{font:900 40px/1 var(--font-display);color:var(--primary)}
+.moi .grand sup{font-size:16px}
+.moi .info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.statut{align-self:flex-start;font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;padding:3px 7px;border-radius:6px}
+.statut.ok{background:var(--primary);color:var(--primary-foreground)}
+.statut.limite{border:1px solid var(--primary);color:var(--primary)}
+.statut.dehors{border:1px solid var(--border);color:var(--foreground)}
+.moi .ligne1{font-size:13px;font-weight:700}
+.moi .ligne2{font-size:11px;color:var(--muted-foreground)}
+.liste{flex:1;min-height:0;overflow-y:auto;padding:0 10px 10px;overscroll-behavior:contain}
+.l{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;margin-bottom:3px;background:rgb(255 255 255/.035);
+  animation:entree .28s cubic-bezier(.22,.8,.3,1) both}
+@keyframes entree{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.l .r{width:28px;text-align:right;font:700 13px var(--font-mono);color:var(--muted-foreground)}
+.l .n{flex:1;min-width:0;font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.l .tag{font-size:8px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--primary);display:flex;align-items:center;gap:3px}
+.l.top .r{color:var(--primary)}
+.l.limite{box-shadow:inset 2px 0 0 rgb(var(--primaire-rgb)/.6)}
+.l.dehors .n{color:rgb(238 240 248/.45)}
+.l.dehors{background:transparent}
+.l.moi-l{background:var(--primary);color:var(--primary-foreground)}
+.l.moi-l .r,.l.moi-l .tag{color:var(--primary-foreground)}
+.l.moi-l .n{color:var(--primary-foreground)}
+.coupe{display:flex;align-items:center;gap:8px;margin:8px 2px}
+.coupe i{height:2px;flex:1;background:var(--primary);transform-origin:center;animation:trait .5s .25s cubic-bezier(.16,1,.3,1) both}
+.coupe span{font-size:9px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:var(--primary);white-space:nowrap}
+@keyframes trait{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.epingle{margin:0 10px 10px;display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;border:1px solid var(--primary);background:rgb(var(--primaire-rgb)/.1)}
+.epingle .r{width:auto;min-width:28px;color:var(--primary)}
+.squelette{height:36px;border-radius:9px;background:rgb(255 255 255/.05);margin-bottom:3px;animation:souffle 1.4s ease-in-out infinite}
+@keyframes souffle{0%,100%{opacity:.5}50%{opacity:1}}
+.vide{text-align:center;color:var(--muted-foreground);font-size:12px;padding:24px 10px}
+
+@media (prefers-reduced-motion:reduce){
+  .balai,.pulse,.l,.coupe i,.squelette{animation:none!important}
+  .ban,.feuille,.voile,.fleche{transition:none!important}
+}
+.note{font-size:11px;color:var(--muted-foreground);line-height:1.5;margin-top:16px}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="reglages" aria-label="Simulation">
+    <div>
+      <label for="t"><span>Avant la clôture</span><span id="t-lib" class="num"></span></label>
+      <input id="t" type="range" min="0" max="400" step="1" value="336">
+    </div>
+    <div class="seg" id="seg-echelon"></div>
+    <div class="seg" id="seg-etat"></div>
+    <div class="seg" id="seg-monde"></div>
+  </div>
+
+  <div id="banderole"></div>
+
+  <p class="note">Aperçu isolé : les données sont simulées, les jetons de couleur et les polices sont ceux du jeu.
+  Le curseur du haut remplace l’horloge ; à 0 la sélection est close. Touchez la banderole pour ouvrir la liste.
+  « Réduire les animations » du système coupe le balayage, la pulsation et les entrées en cascade.</p>
+</div>
+
+<div class="voile" id="voile" role="dialog" aria-modal="true" aria-labelledby="f-titre">
+  <div class="feuille" id="feuille"></div>
+</div>
+
+<script>
+const ICONES = {
+  trophee:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>',
+  drapeau:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/></svg>',
+  chevron:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>',
+  x:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  couronne:'<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg>',
+};
+const drapeau = c => String.fromCodePoint(...[...c].map(x => 0x1F1E6 + x.charCodeAt(0) - 65));
+
+const ECHELONS = {
+  national:    { titre:'Championnat de France', portee:'national', zone:'FR', total:412, places:32 },
+  continental: { titre:'Championnat d’Europe', portee:'continental', zone:'EU', total:3870, places:32 },
+  mondial:     { titre:'Championnat du monde', portee:'mondial', zone:'MONDE', total:21450, places:32 },
+};
+const ETATS = {
+  dedans:   { lib:'Qualifié',     rang:7 },
+  limite:   { lib:'Proche du cut', rang:30 },
+  dehors:   { lib:'Dehors',       rang:41 },
+  inconnu:  { lib:'Non classé',   rang:null },
+};
+const MONDES = { sprinter:'Doré', hurdlers:'Cyan', jumper:'Vert' };
+const PAYS = ['FR','ES','IT','DE','GB','PT','BE','NL','PL','SE'];
+const PAYS_M = ['US','JM','FR','KE','GB','NG','JP','BR','CA','ET'];
+
+let S = { heures:336, echelon:'national', etat:'dedans', monde:'sprinter', ouvert:false, charge:false };
+
+/* Le palier se lit en paliers nets, pas en dégradé : chaque marche doit se voir. */
+function palier(h){
+  if (h <= 0) return 'clos';
+  if (h <= 24) return 'critique';
+  if (h <= 72) return 'urgence';
+  if (h <= 168) return 'ligne';
+  return 'calme';
+}
+function decompte(h){
+  if (h <= 0) return 'CLOS';
+  const j = Math.floor(h / 24), r = Math.floor(h % 24);
+  if (j >= 2) return j + ' j';
+  if (j === 1) return '1 j ' + r + ' h';
+  if (h >= 1) return Math.floor(h) + ' h ' + String(Math.round((h % 1) * 60)).padStart(2,'0');
+  return Math.max(1, Math.round(h * 60)) + ' min';
+}
+const ord = n => n + (n === 1 ? 'er' : 'e');
+const fmt = n => n.toLocaleString('fr-FR');
+
+function ligneBanderole(){
+  const e = ETATS[S.etat], E = ECHELONS[S.echelon], p = palier(S.heures);
+  if (p === 'clos') {
+    if (S.etat === 'dedans') return ['SÉLECTIONNÉ', 'série 2 · samedi 11:00'];
+    return [S.etat === 'inconnu' ? 'sélection close' : 'tu n’y es pas', 'le classement continue — la prochaine sélection viendra'];
+  }
+  if (e.rang == null) return ['pas encore classé', 'un duel joué, gagné ou perdu, et tu entres au classement'];
+  const date = 'clôture ' + new Date(Date.now() + S.heures * 3.6e6).toLocaleString('fr-FR',{weekday:'long',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  if (e.rang <= E.places) return ['tu es qualifiable', `${ord(e.rang)} · ${date}`];
+  const m = e.rang - E.places;
+  return [m === 1 ? 'il te manque une place' : `il te manque ${m} places`, `${ord(e.rang)} · ${date}`];
+}
+
+function rendreBanderole(){
+  const p = palier(S.heures), E = ECHELONS[S.echelon];
+  const dedans = S.etat === 'dedans';
+  const [titre, sous] = ligneBanderole();
+  const zone = E.portee === 'national' ? drapeau('FR') + ' ' : '';
+  document.getElementById('banderole').innerHTML = `
+    <button class="ban num" data-palier="${p}" data-dedans="${dedans ? 1 : 0}" id="ban" aria-haspopup="dialog">
+      ${p === 'ligne' || p === 'urgence' || p === 'critique' ? '<span class="balai" aria-hidden="true"></span>' : ''}
+      <span class="ico">${dedans ? ICONES.trophee : ICONES.drapeau}</span>
+      <span class="corps">
+        <span class="sur">${zone}${E.titre}</span>
+        <span class="titre">${titre}</span>
+        <span class="sous">${sous}</span>
+      </span>
+      <span class="pastille ${p === 'critique' ? 'pulse' : ''}">
+        <span class="q">${p === 'clos' ? 'sélection' : 'il reste'}</span>
+        <span class="v num">${decompte(S.heures)}</span>
+      </span>
+      <span class="fleche">${ICONES.chevron}</span>
+    </button>`;
+  document.getElementById('ban').onclick = ouvrir;
+}
+
+function lignes(){
+  const E = ECHELONS[S.echelon], e = ETATS[S.etat];
+  const pays = E.portee === 'national' ? ['FR'] : E.portee === 'continental' ? PAYS : PAYS_M;
+  return Array.from({length: E.places + 8}, (_, i) => ({
+    rang: i + 1, nom: e.rang === i + 1 ? 'Lab1' : ['Durand','Okafor','Silva','Moreau','Kowalski','Brown','Rossi','Petit','Weber','Ndiaye'][i % 10] + ' ' + (i + 1),
+    pays: pays[i % pays.length], doffice: E.portee !== 'national' && i < 4, moi: e.rang === i + 1,
+  }));
+}
+
+function rendreFeuille(){
+  const E = ECHELONS[S.echelon], e = ETATS[S.etat], p = palier(S.heures);
+  const clos = p === 'clos';
+  const porteeLib = { national:'national', continental:'continental', mondial:'mondial' }[E.portee];
+  const zone = E.portee === 'national' ? 'France' : E.portee === 'continental' ? 'Europe' : 'monde';
+  // Le rang dans la zone de l'édition : pays, continent ou monde. Il suit
+  // l'ordre de sélection, aux champions qualifiés d'office près.
+  const rangZone = e.rang;
+  let statut = '', l1 = '', l2 = '';
+  if (e.rang == null) { statut = '<span class="statut dehors">Non classé</span>'; l1 = 'un duel joué et tu entres au classement'; }
+  else if (e.rang <= E.places) {
+    statut = `<span class="statut ok">${clos ? 'Sélectionné' : 'Qualifiable'}</span>`;
+    l1 = `${ord(e.rang)} dans l’ordre de sélection`;
+    l2 = e.rang > E.places - 4 && !clos ? `${E.places - e.rang + 1} place${E.places - e.rang + 1 > 1 ? 's' : ''} d’avance sur la ligne` : '';
+    if (S.etat === 'limite') statut = `<span class="statut limite">Sur la ligne</span>`;
+  } else {
+    const m = e.rang - E.places;
+    statut = `<span class="statut dehors">${clos ? 'Pas sélectionné' : 'Hors sélection'}</span>`;
+    l1 = clos ? `${ord(e.rang)} à la clôture` : `il te manque ${m} place${m > 1 ? 's' : ''}`;
+    l2 = `${ord(e.rang)} dans l’ordre de sélection`;
+  }
+  const L = lignes();
+  const moiDans = L.some(x => x.moi);
+  const p2 = palier(S.heures);
+  document.getElementById('feuille').innerHTML = `
+    <div class="f-tete">
+      <div class="poignee"></div>
+      <button class="fermer" id="fermer" aria-label="Fermer">${ICONES.x}</button>
+      <div class="f-sur">${E.portee === 'national' ? drapeau('FR') + ' ' : ''}${E.titre}</div>
+      <h2 class="f-titre" id="f-titre">${clos ? 'La sélection' : 'Qualifiables'}</h2>
+      <div class="f-sous">${clos ? 'la grille est gelée' : 'si la sélection fermait maintenant'} · <span class="num">${E.places}</span> places</div>
+      <div class="ban echeance num" data-palier="${p2}" style="cursor:default">
+        <span>${clos ? 'Sélection close' : 'Clôture de la sélection'}</span>
+        <span class="v">${decompte(S.heures)}</span>
+      </div>
+    </div>
+    <div class="moi">
+      <div class="rang">
+        <span class="portee">Classement ${porteeLib}</span>
+        <span class="grand num">${rangZone == null ? '—' : fmt(rangZone) + '<sup>e</sup>'}</span>
+      </div>
+      <div class="info">
+        ${statut}
+        <span class="ligne1 num">${l1}</span>
+        <span class="ligne2 num">${rangZone == null ? '' : `sur ${fmt(E.total)} classés · ${zone}`}${l2 ? '<br>' + l2 : ''}</span>
+      </div>
+    </div>
+    <div class="liste" id="liste">
+      ${S.charge ? Array.from({length:8}, () => '<div class="squelette"></div>').join('') : L.map((x, i) => `
+        <div class="l num ${x.moi ? 'moi-l' : ''} ${i < 3 ? 'top' : ''} ${i >= E.places ? 'dehors' : ''} ${i >= E.places - 3 && i < E.places + 3 ? 'limite' : ''}"
+             style="animation-delay:${Math.min(i, 14) * 25}ms" ${x.moi ? 'id="moi"' : ''}>
+          <span class="r">${x.rang}</span>
+          ${E.portee !== 'national' ? `<span>${drapeau(x.pays)}</span>` : ''}
+          <span class="n">${x.nom}</span>
+          ${x.doffice ? `<span class="tag">${ICONES.couronne} Titre</span>` : ''}
+          ${x.moi ? '<span class="tag">Toi</span>' : ''}
+        </div>
+        ${i === E.places - 1 ? `<div class="coupe"><i></i><span>${clos ? 'Grille' : 'Ligne de sélection'}</span><i></i></div>` : ''}
+      `).join('')}
+    </div>
+    ${!S.charge && !moiDans ? `<div class="epingle num"><span class="r num">${e.rang == null ? '—' : e.rang}</span><span class="n" style="flex:1;font-weight:700">Lab1</span><span class="tag num" style="font-size:9px;font-weight:800;letter-spacing:.14em;color:var(--primary);text-transform:uppercase">${e.rang == null ? 'non classé' : `à ${e.rang - E.places} places de la ligne`}</span></div>` : ''}
+  `;
+  document.getElementById('fermer').onclick = fermer;
+  const m = document.getElementById('moi');
+  if (m) setTimeout(() => m.scrollIntoView({ block:'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 380);
+}
+
+function ouvrir(){
+  S.ouvert = true; S.charge = true;
+  rendreFeuille();
+  document.getElementById('voile').classList.add('ouvert');
+  setTimeout(() => { S.charge = false; if (S.ouvert) rendreFeuille(); }, 450);
+  setTimeout(() => document.getElementById('fermer')?.focus(), 50);
+}
+function fermer(){
+  S.ouvert = false;
+  document.getElementById('voile').classList.remove('ouvert');
+  document.getElementById('ban')?.focus();
+}
+document.getElementById('voile').addEventListener('click', e => { if (e.target.id === 'voile') fermer(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.ouvert) fermer(); });
+
+function segments(id, table, cle){
+  const el = document.getElementById(id);
+  el.innerHTML = Object.entries(table).map(([k, v]) =>
+    `<button data-k="${k}" aria-pressed="${S[cle] === k}">${typeof v === 'string' ? v : (v.lib || k)}</button>`).join('');
+  el.onclick = e => { const b = e.target.closest('button'); if (!b) return; S[cle] = b.dataset.k; tout(); };
+}
+function tout(){
+  document.documentElement.dataset.jeu = S.monde === 'sprinter' ? '' : S.monde;
+  segments('seg-echelon', { national:'National', continental:'Continental', mondial:'Mondial' }, 'echelon');
+  segments('seg-etat', ETATS, 'etat');
+  segments('seg-monde', MONDES, 'monde');
+  document.getElementById('t-lib').textContent = S.heures <= 0 ? 'close' : decompte(S.heures) + ' · palier ' + palier(S.heures);
+  rendreBanderole();
+  if (S.ouvert) rendreFeuille();
+}
+/* Le curseur va de 0 à 400 ; au-delà de 168 h on avance par jours, en deçà par heures. */
+const t = document.getElementById('t');
+t.oninput = () => { const v = +t.value; S.heures = v <= 240 ? v * 0.7 : 168 + (v - 240) * 1.5; tout(); };
+t.oninput();
+</script>
+</body>
+</html>

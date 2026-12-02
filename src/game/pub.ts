@@ -3,7 +3,7 @@
 // DECISION DU 3 NOVEMBRE 2026 : le faux depart elimine aussi en carriere, et
 // l'ecran de defaite offre trois sorties — payer des pieces, regarder une pub,
 // ou repartir de la premiere etape. La pub reprend l'etape perdue comme un
-// Continue, sans pieces, PUBS_PAR_CARRIERE fois par carriere.
+// Continue, sans pieces, sans limite par carriere.
 //
 // SEULE L'APPLI A DES PUBS. AdMob n'existe qu'en natif
 // (@capacitor-community/admob) ; sur le site le bouton ne se montre pas. Le
@@ -19,10 +19,10 @@
 // et l'ecran garde ses deux autres sorties.
 
 import { EST_NATIF, EST_TEST } from './canal';
+import { noterRevenu, type LieuRevenu } from './revenus';
 
-// 3 depuis le 10/11/2026 (l'auteur : « 3 pubs par carriere », comme par revanche
-// et par one shot ; a ajuster apres essai). Sert aussi a la Legende.
-export const PUBS_PAR_CARRIERE = 3;
+// Illimite depuis le 22/11/2026, a la demande de l'auteur. Sert aussi a la Legende et au one shot.
+export const PUBS_PAR_CARRIERE = Infinity;
 
 const DE_TEST = EST_TEST || import.meta.env.DEV;
 const UNITE_ANDROID = DE_TEST ? 'ca-app-pub-3940256099942544/5224354917' : 'ca-app-pub-7083823357804732/2214909768';
@@ -34,6 +34,18 @@ export function pubPossible(): boolean {
 }
 
 let pret: Promise<any> | null = null;
+
+/** Pourquoi la derniere pub n'a pas tourne : le code d'erreur de Google
+ *  (1 = aucune pub a servir, 2 = reseau, 0/3 = requete ou compte...), ou
+ *  « init » si le SDK n'a meme pas demarre. Affiche discretement sous le
+ *  message d'echec : sans lui, une panne iOS ne se distingue pas d'une autre. */
+export let raisonEchecPub: string | null = null;
+
+function noterEchec(e: any): void {
+  const code = e?.code ?? e?.data?.code;
+  raisonEchecPub = code != null && code !== '' ? String(code) : (e?.message ? String(e.message).slice(0, 40) : '?');
+  console.warn('[pub] echec', raisonEchecPub, e?.message ?? e);
+}
 
 /** Charge le greffon, l'initialise et passe le consentement (UMP) une fois. */
 function admob(): Promise<any> {
@@ -74,16 +86,32 @@ export async function gererConsentement(): Promise<void> {
   } catch { /* formulaire indisponible : rien a rouvrir */ }
 }
 
-/** Montre la video recompensee. Rend true seulement si elle a ete regardee jusqu'a la recompense. */
-export async function regarderUnePub(): Promise<boolean> {
+/** Montre la video recompensee. Rend true seulement si elle a ete regardee jusqu'a la recompense.
+ *  `lieu` dit au tableau de suivi ou la video a ete demandee (revenus.ts). */
+export async function regarderUnePub(lieu: LieuRevenu = 'autre'): Promise<boolean> {
+  if (pubPossible()) noterRevenu('pub_demandee', lieu);
+  const vue = await montrerLaPub();
+  if (pubPossible()) noterRevenu(vue ? 'pub_vue' : 'pub_ratee', lieu, vue ? null : (raisonEchecPub ?? 'fermee'));
+  return vue;
+}
+
+async function montrerLaPub(): Promise<boolean> {
   if (!EST_NATIF) {
     // shortcut: pub simulee (1,5 s) pour le canal de test du site, a retirer si le web recoit un jour de vraies pubs
     if (!EST_TEST) return false;
     await new Promise(r => setTimeout(r, 1500));
     return true;
   }
+  raisonEchecPub = null;
+  let m: any;
   try {
-    const m = await admob();
+    m = await admob();
+  } catch (e) {
+    raisonEchecPub = 'init';
+    console.warn('[pub] init', e);
+    return false;
+  }
+  try {
     const ios = (window as any).Capacitor?.getPlatform?.() === 'ios';
     const E = m.RewardAdPluginEvents;
     await m.AdMob.prepareRewardVideoAd({ adId: ios ? UNITE_IOS : UNITE_ANDROID, isTesting: DE_TEST });
@@ -95,16 +123,17 @@ export async function regarderUnePub(): Promise<boolean> {
     const ecoutes = await Promise.all([
       m.AdMob.addListener(E.Rewarded, () => { recompense = true; }),
       m.AdMob.addListener(E.Dismissed, () => fin()),
-      m.AdMob.addListener(E.FailedToShow, () => fin()),
+      m.AdMob.addListener(E.FailedToShow, (e: any) => { noterEchec(e); fin(); }),
     ]);
     try {
-      m.AdMob.showRewardVideoAd().catch(() => fin());
+      m.AdMob.showRewardVideoAd().catch((e: any) => { noterEchec(e); fin(); });
       await fermee;
     } finally {
       ecoutes.forEach((e: any) => e.remove());
     }
     return recompense;
-  } catch {
+  } catch (e) {
+    noterEchec(e);
     return false;
   }
 }

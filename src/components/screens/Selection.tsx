@@ -1,12 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { VOILE, PANNEAU, MONTEE, FONDU, SURGISSEMENT, TRANSITION, RESSORT, retarde, useAnimationsReduites } from '@/lib/mouvement';
-import { Flag, Trophy, ChevronRight } from 'lucide-react';
+import { VOILE, PANNEAU, MONTEE, FONDU, SURGISSEMENT, FEUILLE, TRANSITION, RESSORT, retarde, cascade, useAnimationsReduites } from '@/lib/mouvement';
+import { Flag, Trophy, ChevronRight, X, Crown } from 'lucide-react';
 import { SprinterApp, useGameStore } from '@/game/engine';
 import { Drapeau } from '@/components/Insignes';
 import { getSavedName } from '@/game/leaderboard';
-import { maSelection, restant, engager, type MaSelection } from '@/game/championnats';
+import { maSelection, restant, engager, qualifiables, repondre, type MaSelection, type Qualifiables, type StatutSelection } from '@/game/championnats';
+import { phaseSimulee, selectionSimulee, listeSimulee, repondreSimule } from './selection-simulation';
 import { useRetour } from '@/hooks/use-retour';
+import { EST_TEST } from '@/game/canal';
+import './banderole-championnat.css';
 
 /* ---------------------------------------------------------------------------
    LA SÉLECTION, VUE DU JEU
@@ -59,6 +63,8 @@ function useMaSelection() {
   const dernier = useRef(0);
 
   const demander = React.useCallback(() => {
+    // En développement : une sélection fabriquée, à la phase demandée.
+    if (phaseSimulee()) { setS(selectionSimulee(dureeSimulee())); return; }
     const nom = getSavedName();
     if (!nom) return;
     dernier.current = Date.now();
@@ -80,8 +86,16 @@ function useMaSelection() {
       // Apres une course, la revelation deplace les qualifies vers le tour
       // suivant : on redemande toutes les cinq minutes, pour que la banderole
       // passe a « DEMI-FINALE 1 » sans qu'on recharge le jeu.
+      if (phaseSimulee()) return;
       if (s0.gele && courue(s0.course)) {
         if (Date.now() - dernier.current >= 5 * 60_000) demander();
+        return;
+      }
+      // La fin des confirmations : la liste officielle tombe au passage du
+      // cron qui suit l'échéance, et l'écran doit basculer sans recharger.
+      if (s0.phase === 'confirmation') {
+        if (s0.confirmationFin != null && Date.now() >= s0.confirmationFin
+            && Date.now() - dernier.current >= 60_000) demander();
         return;
       }
       if (s0.gele || s0.cloture == null) return;
@@ -124,6 +138,65 @@ const presse = (echeance: number | null) => {
   const r = restant(echeance);
   return !!r && r.jours < 2;
 };
+
+/**
+ * LES PALIERS D'URGENCE de la banderole et de la feuille.
+ *
+ * Des marches nettes plutôt qu'un dégradé : une couleur qui gagne un pour
+ * cent par jour ne se remarque jamais, une marche se remarque le jour où elle
+ * tombe. Les seuils sont ceux où la question du joueur change :
+ *
+ *   - calme      plus de 7 jours  — « il y a un championnat » ;
+ *   - ligne      7 jours à 72 h   — « c'est la dernière semaine » ;
+ *   - urgence    72 h à 24 h      — « il reste quelques soirs » ;
+ *   - critique   moins de 24 h    — « c'est ce soir ou jamais » ;
+ *   - clos       la grille est gelée.
+ *
+ * Les couleurs vivent dans banderole-championnat.css, dérivées de l'accent
+ * du monde.
+ */
+export type Palier = 'calme' | 'ligne' | 'urgence' | 'critique' | 'clos';
+const HEURE = 3_600_000;
+export function palierDe(echeance: number | null, gele: boolean, maintenant = Date.now()): Palier {
+  if (gele) return 'clos';
+  if (echeance == null) return 'calme';
+  const h = (echeance - maintenant) / HEURE;
+  if (h <= 0) return 'clos';
+  if (h <= 24) return 'critique';
+  if (h <= 72) return 'urgence';
+  if (h <= 168) return 'ligne';
+  return 'calme';
+}
+
+/**
+ * Simuler l'échéance, pour voir chaque palier sans attendre la date.
+ *
+ * `?champ_simule=48h` (ou `5j`, `30min`, `0` pour une sélection close) dans
+ * l'adresse, en développement ou sur le canal de test seulement : en
+ * production le paramètre est ignoré, un joueur ne doit pas pouvoir se
+ * fabriquer une échéance. Rend la durée en millisecondes, ou `null`.
+ */
+function dureeSimulee(): number | null {
+  if (!(import.meta.env.DEV || EST_TEST)) return null;
+  try {
+    const v = new URLSearchParams(window.location.search).get('champ_simule');
+    if (v == null) return null;
+    const m = /^(\d+(?:\.\d+)?)\s*(j|h|min)?$/i.exec(v.trim());
+    if (!m) return null;
+    const n = Number(m[1]);
+    const u = (m[2] || 'h').toLowerCase();
+    return n * (u === 'j' ? 24 * HEURE : u === 'min' ? 60_000 : HEURE);
+  } catch {
+    return null;
+  }
+}
+
+/** L'échéance et le gel tels que l'écran doit les montrer, simulation comprise. */
+function echeanceVue(s: { cloture: number | null; gele: boolean }) {
+  const d = dureeSimulee();
+  if (d == null) return { cloture: s.cloture, gele: s.gele };
+  return { cloture: Date.now() + d, gele: s.gele || d <= 0 };
+}
 
 /**
  * Un instant dans le fuseau du joueur : « mercredi 16 sept., 02:00 ».
@@ -199,42 +272,171 @@ function aBientot(at: number | null): string {
 /* -------------------------------------------------------------- le décompte */
 
 /**
- * La pastille du temps restant.
- *
- * Elle s'allume — bordure et chiffre en or, souffle lent — sous les deux
- * jours. Pas avant : une pastille qui clignote pendant douze jours n'est plus
- * un signal, c'est un décor, et le jour où elle voudra dire quelque chose
- * personne ne la verra. L'urgence ne se dépense qu'une fois.
- *
- * Le souffle s'arrête si le joueur a demandé moins d'animations : un compte à
- * rebours qui bat dans le coin de l'écran est exactement ce que ce réglage
- * existe pour supprimer.
+ * La pastille du temps restant. Sa couleur vient du palier de la carte qui la
+ * porte ; elle ne se tend (légère pulsation) que dans les dernières vingt-
+ * quatre heures. Avant, une pastille qui bat n'est plus un signal, c'est un
+ * décor — et le jour où elle voudra dire quelque chose personne ne la verra.
  */
-function Decompte({ reste, urgent }: { reste: string; urgent: boolean }) {
+function Decompte({ reste, palier }: { reste: string; palier: Palier }) {
   const { N } = SprinterApp;
-  const reduit = useAnimationsReduites();
+  const clos = palier === 'clos';
   return (
-    <motion.span
-      {...SURGISSEMENT}
-      className={`shrink-0 flex flex-col items-center justify-center rounded-xl border px-2.5 py-1.5
-        ${urgent
-          ? 'border-primary/60 bg-primary/[0.12]'
-          : 'border-white/12 bg-black/30'}`}
-      {...(urgent && !reduit
-        ? { animate: { opacity: [1, 0.62, 1] }, transition: TRANSITION.battement }
-        : {})}
-    >
-      <span className={`text-[8px] font-bold tracking-[0.18em] uppercase leading-none
-        ${urgent ? 'text-primary/80' : 'text-muted-foreground/70'}`}>
-        {N.t('sel_reste')}
+    <span className={`bc-pastille shrink-0 flex flex-col items-center justify-center rounded-xl
+                      min-w-[62px] px-2.5 py-1.5 ${palier === 'critique' ? 'bc-pulse' : ''}`}>
+      <span className="text-[8px] font-bold tracking-[0.18em] uppercase leading-none opacity-80">
+        {clos ? N.t('selq_p_q') : N.t('sel_reste')}
       </span>
-      <span className={`font-mono font-black tabular-nums leading-tight whitespace-nowrap
-                        text-[13px] md:text-sm
-        ${urgent ? 'text-primary' : 'text-foreground/90'}`}>
-        {reste}
+      <span className="font-mono font-black tabular-nums leading-tight whitespace-nowrap text-[13px] md:text-sm">
+        {clos ? N.t('sel_clos') : reste}
       </span>
-    </motion.span>
+    </span>
   );
+}
+
+/* ------------------------------------------------------------ la réponse */
+
+type Reponse = 'confirme' | 'decline' | 'disponible' | 'attente';
+
+/**
+ * Répondre pendant la confirmation. Confirmer, décliner et se dire disponible
+ * passent par une boîte de confirmation explicite : les deux premiers sont
+ * définitifs, le troisième engage à courir. Se retirer de la liste d'attente
+ * ne demande rien — c'est revenir en arrière, pas s'engager.
+ *
+ * La réponse du serveur est la sélection relue : elle remplace celle de toutes
+ * les copies du hook. Si la réponse était déjà enregistrée (un autre appareil,
+ * un double appui), on relit la sélection pour montrer la vraie.
+ */
+function useReponse() {
+  const [demande, setDemande] = useState<Reponse | null>(null);
+  const [etat, setEtat] = useState<string>('');
+
+  const envoyer = async (rep: Reponse) => {
+    if (phaseSimulee()) { diffuser(repondreSimule(rep, dureeSimulee())); setDemande(null); return; }
+    const nom = getSavedName();
+    if (!nom || etat === 'attente') return;
+    setEtat('attente');
+    const r = await repondre(nom, rep);
+    if ('error' in r) {
+      setEtat(r.error === 'delai depasse' ? 'selc_err_delai'
+            : r.error === 'reponse deja donnee' ? 'selc_err_deja' : 'selc_err');
+      if (r.error === 'reponse deja donnee' || r.error === 'delai depasse') {
+        maSelection(nom).then(x => { if (x) diffuser(x); });
+      }
+      return;
+    }
+    setEtat(''); setDemande(null); diffuser(r);
+  };
+  const demander = (rep: Reponse) => {
+    setEtat('');
+    if (rep === 'attente') envoyer(rep); else setDemande(rep);
+  };
+  const dialogue = (
+    <DialogueReponse demande={demande} etat={etat}
+      annuler={() => { setDemande(null); setEtat(''); }}
+      valider={() => { if (demande) envoyer(demande); }} />
+  );
+  return { demander, dialogue, etat };
+}
+
+/** La boîte de confirmation : un titre, la conséquence en clair, deux boutons. */
+function DialogueReponse({ demande, etat, annuler, valider }: {
+  demande: Reponse | null; etat: string; annuler: () => void; valider: () => void;
+}) {
+  const { N } = SprinterApp;
+  const ok = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!demande) return;
+    const touche = (e: KeyboardEvent) => { if (e.key === 'Escape') annuler(); };
+    window.addEventListener('keydown', touche);
+    const id = setTimeout(() => ok.current?.focus(), 60);
+    return () => { window.removeEventListener('keydown', touche); clearTimeout(id); };
+  }, [demande, annuler]);
+  const cle = demande === 'decline' ? 'dec' : demande === 'disponible' ? 'dispo' : 'conf';
+  const destructif = demande === 'decline';
+  return createPortal(
+    <AnimatePresence>
+      {demande && (
+        <motion.div {...VOILE} onClick={annuler}
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 px-4 pointer-events-auto">
+          <motion.div {...PANNEAU} role="alertdialog" aria-modal="true" aria-labelledby="selc-d-titre"
+            onClick={(e: React.MouseEvent) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl border border-border bg-card p-5 flex flex-col gap-3">
+            <h2 id="selc-d-titre" className="text-lg font-black font-display uppercase tracking-tight text-foreground">
+              {N.t(`selc_d_${cle}_titre`)}
+            </h2>
+            <p className="text-sm text-muted-foreground leading-snug">{N.t(`selc_d_${cle}_texte`)}</p>
+            {etat && etat !== 'attente' && <p className="text-xs text-red-400">{N.t(etat)}</p>}
+            <div className="mt-1 flex flex-col-reverse sm:flex-row gap-2">
+              <button type="button" onClick={annuler}
+                className="flex-1 py-3 rounded-xl border border-border text-foreground font-bold text-xs tracking-widest uppercase hover:bg-white/5">
+                {N.t('selc_annuler')}
+              </button>
+              <button type="button" ref={ok} onClick={valider} disabled={etat === 'attente'}
+                className={`flex-1 py-3 rounded-xl font-black text-xs tracking-widest uppercase disabled:opacity-50
+                  ${destructif ? 'border border-foreground/40 text-foreground hover:bg-white/10' : 'bg-primary text-background'}`}>
+                {N.t(`selc_d_${cle}_ok`)}
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
+  );
+}
+
+/**
+ * Ce que la banderole dit pendant la confirmation et après : une puce de
+ * phase, une phrase, une précision, et les gestes possibles. `null` avant le
+ * gel, ou pour une édition d'avant la confirmation (sans statuts) : la
+ * banderole garde alors ses phrases d'origine.
+ */
+function texteConfirmation(s: MaSelection): {
+  puce: string; ligne: string; sous: string; gestes: Reponse[]; dedans: boolean; presse: boolean;
+} | null {
+  const { N } = SprinterApp;
+  if (!s.phase || s.phase === 'qualif' || s.statut === undefined) return null;
+  const st = s.statut;
+  const quand = dateLocale(s.confirmationFin ?? null) || '';
+  const officielleLe = N.t('selc_officielle_le', { d: quand });
+  if (s.phase === 'confirmation') {
+    const libres = s.libres ?? 0;
+    const txtLibres = libres === 0 ? N.t('selc_libres_0') : libres === 1 ? N.t('selc_libres_1') : N.t('selc_libres_n', { n: libres });
+    const besoin = s.besoin ?? null;
+    const passe = besoin == null ? txtLibres
+      : besoin === 1 ? N.t('selc_passe_si_1') : N.t('selc_passe_si_n', { n: besoin });
+    const r = N.ord(s.rangAttente ?? 0);
+    switch (st) {
+      case 'a_confirmer': return { puce: N.t('selc_puce_requise'), ligne: N.t('selc_a_confirmer'),
+        sous: N.t('selc_avant', { d: quand }), gestes: ['confirme', 'decline'], dedans: true, presse: true };
+      case 'confirme': return { puce: N.t('selc_puce_confirme'), ligne: N.t('selc_confirme'),
+        sous: officielleLe, gestes: [], dedans: true, presse: false };
+      case 'decline': return { puce: N.t('selc_puce_encours'), ligne: N.t('selc_decline'),
+        sous: officielleLe, gestes: [], dedans: false, presse: false };
+      // En attente sans s'être dit disponible : il ne montera pas tant qu'il
+      // ne l'a pas dit, et c'est la seule chose à lui apprendre.
+      case 'attente': return { puce: N.t('selc_puce_attente'), ligne: N.t('selc_attente', { r }),
+        sous: `${N.t('selc_attente_sous')} · ${txtLibres}`, gestes: ['disponible'], dedans: false, presse: true };
+      case 'disponible': return { puce: N.t('selc_puce_attente'), ligne: N.t('selc_disponible', { r }),
+        sous: `${passe} · ${txtLibres}`, gestes: ['attente'], dedans: false, presse: true };
+      default: return { puce: N.t('selc_puce_encours'), ligne: N.t('selc_dehors'),
+        sous: officielleLe, gestes: [], dedans: false, presse: false };
+    }
+  }
+  // La liste officielle.
+  const dedans = st === 'confirme' || st === 'repeche';
+  const sous = dedans && s.course
+    ? (courue(s.course) ? N.t('sel_courue', { c: maCourse(s.course) })
+                        : `${maCourse(s.course)} · ${heureLocale(s.course.at) || ''}`)
+    : N.t('sel_prochaine');
+  return {
+    puce: N.t('selc_puce_officielle'),
+    ligne: dedans ? N.t('sel_dedans_fige')
+         : st === 'forfait' ? N.t('selc_forfait')
+         : st === 'decline' ? N.t('selc_decline') : N.t('selc_pas_retenu'),
+    sous, gestes: [], dedans, presse: false,
+  };
 }
 
 /* ------------------------------------------------------------- la banderole */
@@ -259,6 +461,8 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
   const s = useMaSelection();
   const { N } = SprinterApp;
   const [envoi, setEnvoi] = useState<'' | 'attente' | 'erreur'>('');
+  const [liste, setListe] = useState(false);
+  const reponse = useReponse();
 
   // S'engager, ou se retirer. La réponse est la sélection relue par le
   // serveur : elle remplace celle de toutes les copies du hook.
@@ -278,7 +482,9 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
   if (!s || !s.edition) return null;
 
   const pays = s.pays;
-  const reste = decompte(s.cloture);
+  const vue = echeanceVue(s);
+  const gele = vue.gele;
+  const reste = decompte(vue.cloture);
   const nom = N.titreEdition(s) || N.t('sel_titre');
 
   // Trois situations, trois phrases. Elles se lisent de haut en bas dans
@@ -289,9 +495,9 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
   // qu'il aurait en s'engageant. Après la clôture, qui ne l'a pas fait lit
   // que sa place est partie.
   const engagement = !!s.engagement && !!pays;
-  const aEngager = engagement && !s.gele;
+  const aEngager = engagement && !gele;
   const pasEngage = engagement && !s.engage;
-  const cede = s.gele && pasEngage;
+  const cede = gele && pasEngage;
 
   const ligne = !pays
     ? N.t('sel_pas_de_pays')
@@ -302,41 +508,72 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
         : s.rang == null
           ? N.t('sel_pas_classe')
           : s.retenu
-            ? (s.gele ? N.t('sel_dedans_fige') : N.t('sel_dedans'))
+            ? (gele ? N.t('sel_dedans_fige') : N.t('sel_dedans'))
             : s.manque === 1
               ? N.t('sel_manque_1')
               : N.t('sel_manque_n', { n: s.manque ?? 0 });
 
   const dedans = !!s.retenu && !!pays && s.rang != null && !pasEngage;
-  const cliquable = dedans && s.gele && !!onVoir;
-  const Balise: any = cliquable ? 'button' : 'div';
+  // Toute la banderole ouvre la liste des qualifiables dès qu'il y a un pays :
+  // c'est là que « tu es 2e » devient des noms. L'accès au championnat gelé
+  // (`onVoir`) passe dans la feuille.
+  const ouvrable = !!pays;
+  // Pendant la confirmation et après, la banderole parle de la réponse : sa
+  // puce, sa phrase, ses gestes. L'urgence se compte alors jusqu'à la fin des
+  // confirmations, et seulement pour qui a encore quelque chose à faire.
+  const c = texteConfirmation(s);
+  const dedansVu = c ? c.dedans : dedans;
+  const finConf = s.confirmationFin ?? null;
+  const palier: Palier = !c ? palierDe(vue.cloture, gele)
+    : s.phase === 'officielle' ? 'clos'
+    : c.presse ? palierDe(dureeSimulee() != null ? Date.now() + (dureeSimulee() as number) : finConf, false)
+    : 'calme';
+  const resteVu = c && s.phase === 'confirmation' ? decompte(finConf) : reste;
+  const puce = c ? c.puce : (gele ? null : N.t('selc_puce_qualif'));
+  const balaye = palier === 'ligne' || palier === 'urgence' || palier === 'critique';
+  const ouvrir = () => { if (ouvrable) setListe(true); };
 
   return (
+    <>
     <motion.div {...MONTEE}>
-      <Balise
-        {...(cliquable ? { onClick: onVoir } : {})}
-        className={`w-full rounded-2xl border-2 px-4 py-3 serre:py-2 flex items-center gap-3 text-left
-          ${dedans
-            ? 'border-primary/60 bg-primary/[0.10]'
-            : 'border-white/15 bg-black/40'}
-          ${cliquable ? 'hover:bg-primary/[0.16] transition-colors' : ''}`}
+      <div
+        {...(ouvrable ? {
+          role: 'button', tabIndex: 0, onClick: ouvrir,
+          onKeyDown: (e: React.KeyboardEvent) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ouvrir(); }
+          },
+          'aria-haspopup': 'dialog',
+          'aria-label': `${nom} — ${N.t('selq_liste')}`,
+        } : {})}
+        data-palier={palier}
+        data-dedans={dedansVu ? '1' : '0'}
+        className="bc w-full rounded-2xl px-4 py-3 serre:py-2 flex items-center gap-3 text-left tabular-nums"
       >
-        {dedans
-          ? <Trophy className="w-5 h-5 text-primary shrink-0" />
-          : <Flag className="w-5 h-5 text-foreground/50 shrink-0" />}
+        {balaye && <span className="bc-balai" aria-hidden />}
 
-        <div className="flex-1 min-w-0 flex flex-col">
+        {dedansVu
+          ? <Trophy className="bc-accent w-5 h-5 shrink-0" />
+          : <Flag className="bc-accent w-5 h-5 shrink-0" />}
+
+        <div className="relative flex-1 min-w-0 flex flex-col">
+          {/* La phase, en un mot : c'est elle qui dit ce qu'on attend du joueur. */}
+          {puce && (
+            <span className="bc-accent self-start mb-1 rounded border border-current px-1.5 py-px
+                             text-[8px] font-black tracking-[0.18em] uppercase leading-tight">
+              {puce}
+            </span>
+          )}
           <span className="flex items-center gap-1.5 min-w-0">
-            <Drapeau pays={pays} className="text-[12px]" />
-            <span className={`text-[9px] font-bold tracking-[0.22em] uppercase truncate
-              ${dedans ? 'text-primary' : 'text-foreground/70'}`}>
+            {(s.echelon || 'national') === 'national' && <Drapeau pays={pays} className="text-[12px]" />}
+            {/* Le nom entier, quitte à passer sur deux lignes : tronqué, « Championnat
+                continental… » perdait justement le continent. */}
+            <span className="bc-accent text-[9px] font-bold tracking-[0.22em] uppercase leading-tight line-clamp-2">
               {nom}
             </span>
           </span>
 
-          <span className={`font-bold text-sm md:text-base leading-tight
-            ${dedans ? 'text-primary' : 'text-foreground'}`}>
-            {ligne}
+          <span className="bc-texte font-bold text-sm md:text-base leading-tight">
+            {c ? c.ligne : ligne}
           </span>
 
           {/* La deuxième ligne : ce qu'il reste à faire, ou ce qui est décidé.
@@ -345,10 +582,10 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
               quand. Les deux sont nécessaires : « 8 j » ne permet pas de
               décider quand jouer, « mercredi 02:00 » ne dit pas si c'est loin.
               Après le gel, c'est sa série. */}
-          <span className="text-[9px] md:text-[10px] text-muted-foreground truncate">
-            {cede
+          <span className="bc-doux text-[9px] md:text-[10px] truncate">
+            {c ? c.sous : cede
               ? N.t('sel_place_cedee')
-              : s.gele
+              : gele
               ? (dedans && s.course
                   ? (courue(s.course)
                       ? N.t('sel_courue', { c: maCourse(s.course) })
@@ -357,36 +594,71 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
               : s.rang == null
                 ? (pays ? N.t('sel_pour_entrer') : N.t('sel_places', { n: s.places }))
                 : `${N.t('sel_tu_es', { r: N.ord(s.rang) })} · ${
-                    dateLocale(s.cloture)
-                      ? N.t('sel_le', { d: dateLocale(s.cloture) })
+                    dateLocale(vue.cloture)
+                      ? N.t('sel_le', { d: dateLocale(vue.cloture) })
                       : N.t('sel_ferme')}`}
           </span>
 
           {/* LA CONFIRMATION DE PARTICIPATION, tant que la sélection est
               ouverte. Sans elle, la clôture passe au suivant de la liste. */}
-          {aEngager && (
+          {/* LES GESTES DE LA CONFIRMATION, directement sur la banderole. */}
+          {c && c.gestes.length > 0 && (
             <span className="mt-1.5 flex items-center gap-2 flex-wrap"
-                  onClick={(e: React.MouseEvent) => e.stopPropagation()}>
+                  onClick={(e: React.MouseEvent) => e.stopPropagation()}
+                  onKeyDown={(e: React.KeyboardEvent) => e.stopPropagation()}>
+              {c.gestes.includes('confirme') && (
+                <button type="button" onClick={() => reponse.demander('confirme')}
+                  className="bc-bouton rounded-full px-3 py-1.5 text-[10px] font-black tracking-widest uppercase">
+                  {N.t('selc_btn_confirmer_court')}
+                </button>
+              )}
+              {c.gestes.includes('decline') && (
+                <button type="button" onClick={() => reponse.demander('decline')}
+                  className="bc-doux text-[10px] underline underline-offset-2">
+                  {N.t('selc_btn_decliner')}
+                </button>
+              )}
+              {c.gestes.includes('disponible') && (
+                <button type="button" onClick={() => reponse.demander('disponible')}
+                  className="bc-bouton rounded-full px-3 py-1.5 text-[10px] font-black tracking-widest uppercase">
+                  {N.t('selc_btn_dispo')}
+                </button>
+              )}
+              {c.gestes.includes('attente') && (
+                <button type="button" onClick={() => reponse.demander('attente')}
+                  disabled={reponse.etat === 'attente'}
+                  className="bc-doux text-[10px] underline underline-offset-2 disabled:opacity-50">
+                  {N.t('selc_btn_retirer')}
+                </button>
+              )}
+              {reponse.etat && reponse.etat !== 'attente' && (
+                <span className="text-[9px] text-red-400">{N.t(reponse.etat)}</span>
+              )}
+            </span>
+          )}
+
+          {!c && aEngager && (
+            <span className="mt-1.5 flex items-center gap-2 flex-wrap"
+                  onClick={(e: React.MouseEvent) => e.stopPropagation()}
+                  onKeyDown={(e: React.KeyboardEvent) => e.stopPropagation()}>
               {s.engage ? (
                 <>
-                  <span className="text-[10px] font-bold tracking-widest uppercase text-primary">
+                  <span className="bc-accent text-[10px] font-bold tracking-widest uppercase">
                     ✓ {N.t('sel_engage')}
                   </span>
                   <button type="button" onClick={() => basculer(false)} disabled={envoi === 'attente'}
-                          className="text-[10px] text-muted-foreground underline underline-offset-2
-                                     hover:text-foreground transition-colors disabled:opacity-50">
+                          className="bc-doux text-[10px] underline underline-offset-2 disabled:opacity-50">
                     {N.t('sel_retirer')}
                   </button>
                 </>
               ) : (
                 <>
                   <button type="button" onClick={() => basculer(true)} disabled={envoi === 'attente'}
-                          className="rounded-full bg-primary text-background px-3 py-1.5
-                                     text-[10px] font-bold tracking-widest uppercase
-                                     hover:bg-primary/90 transition-colors disabled:opacity-50">
+                          className="bc-bouton rounded-full px-3 py-1.5 text-[10px] font-bold tracking-widest uppercase
+                                     disabled:opacity-50">
                     {N.t('sel_engager')}
                   </button>
-                  <span className="text-[9px] text-muted-foreground leading-tight">
+                  <span className="bc-doux text-[9px] leading-tight">
                     {N.t('sel_engage_regle')}
                   </span>
                 </>
@@ -398,20 +670,414 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
           )}
         </div>
 
-        {/* À droite : le décompte tant que la sélection est ouverte, l'accès au
-            championnat une fois qu'elle est close. Jamais les deux — ce sont
-            les deux moitiés du même moment, et il n'y en a qu'une de vraie à
-            la fois. */}
-        {!s.gele && reste
-          ? <Decompte reste={reste} urgent={presse(s.cloture)} />
-          : cliquable && (
-            <span className="shrink-0 flex items-center gap-0.5 text-[10px] font-bold
-                             uppercase tracking-widest text-primary">
-              {N.t('sel_voir')} <ChevronRight className="w-3.5 h-3.5" />
-            </span>
-          )}
-      </Balise>
+        {(resteVu || palier === 'clos') && <Decompte reste={resteVu || ''} palier={palier} />}
+        {ouvrable && <ChevronRight className="bc-fleche relative w-4 h-4 shrink-0 -ml-1" aria-hidden />}
+      </div>
     </motion.div>
+    <FeuilleQualifiables
+      ouvert={liste}
+      fermer={() => setListe(false)}
+      edition={s.edition}
+      selection={s}
+      onVoir={dedansVu && gele && s.phase !== 'confirmation' && onVoir ? () => { setListe(false); onVoir(); } : undefined}
+      demanderReponse={reponse.demander}
+      etatReponse={reponse.etat}
+    />
+    {reponse.dialogue}
+    </>
+  );
+}
+
+/* ------------------------------------------------- la feuille des qualifiables */
+
+/**
+ * LA LISTE DES QUALIFIABLES.
+ *
+ * Ce que la banderole résume en une phrase, en noms : qui est dedans si la
+ * sélection fermait maintenant, où passe la ligne, et où est le joueur. Sa
+ * position est donnée dans la portée de l'édition — nationale pour un
+ * championnat national, continentale pour un continental, mondiale pour un
+ * mondial — parce que c'est le classement qui décide de CETTE grille.
+ */
+/** Le badge d'un statut de confirmation, sur fond sombre ou sur la ligne du joueur. */
+const STYLE_STATUT: Record<StatutSelection | 'dehors', string> = {
+  a_confirmer: 'border border-primary text-primary',
+  confirme: 'bg-primary text-background',
+  repeche: 'bg-primary text-background',
+  decline: 'border border-border text-muted-foreground',
+  forfait: 'border border-border text-muted-foreground',
+  attente: 'border border-border text-foreground',
+  disponible: 'border border-primary/60 text-primary',
+  dehors: 'border border-border text-muted-foreground',
+};
+function BadgeStatut({ statut, surAccent = false }: { statut: StatutSelection | null | undefined; surAccent?: boolean }) {
+  const { N } = SprinterApp;
+  const st = statut || 'dehors';
+  return (
+    <span className={`shrink-0 rounded px-1.5 py-px text-[8px] font-black tracking-[0.14em] uppercase whitespace-nowrap
+      ${surAccent ? 'border border-background/40 text-background' : STYLE_STATUT[st]}`}>
+      {N.t('selc_s_' + st)}
+    </span>
+  );
+}
+
+function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir, demanderReponse, etatReponse }: {
+  ouvert: boolean;
+  fermer: () => void;
+  edition: string | null;
+  selection: MaSelection;
+  onVoir?: () => void;
+  demanderReponse?: (r: Reponse) => void;
+  etatReponse?: string;
+}) {
+  const { N } = SprinterApp;
+  const reduit = useAnimationsReduites();
+  const [q, setQ] = useState<Qualifiables | null>(null);
+  const [etat, setEtat] = useState<'' | 'attente' | 'erreur'>('');
+  const maLigne = useRef<HTMLDivElement | null>(null);
+  useRetour(fermer, ouvert);
+
+  useEffect(() => {
+    if (!ouvert) return;
+    if (phaseSimulee()) { setQ(listeSimulee(dureeSimulee())); setEtat(''); return; }
+    const nom = getSavedName();
+    if (!nom) return;
+    let vivant = true;
+    setEtat('attente');
+    qualifiables(nom, edition).then(r => {
+      if (!vivant) return;
+      if (!r) { setEtat('erreur'); return; }
+      setQ(r); setEtat('');
+    });
+    return () => { vivant = false; };
+    // Le statut du joueur change quand il répond : la liste se relit.
+  }, [ouvert, edition, selection.statut]);
+
+  // On amène sa propre ligne sous les yeux, une fois la cascade passée.
+  useEffect(() => {
+    if (!ouvert || !q) return;
+    const id = setTimeout(() => {
+      maLigne.current?.scrollIntoView({ block: 'center', behavior: reduit ? 'auto' : 'smooth' });
+    }, reduit ? 0 : 650);
+    return () => clearTimeout(id);
+  }, [ouvert, q, reduit]);
+
+  // Échap ferme, et le focus va au bouton de fermeture à l'ouverture : au
+  // clavier, on doit pouvoir entrer et sortir sans chercher.
+  const boutonFermer = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!ouvert) return;
+    const touche = (e: KeyboardEvent) => { if (e.key === 'Escape') fermer(); };
+    window.addEventListener('keydown', touche);
+    const id = setTimeout(() => boutonFermer.current?.focus(), 60);
+    return () => { window.removeEventListener('keydown', touche); clearTimeout(id); };
+  }, [ouvert, fermer]);
+
+  const portee = q?.portee || 'national';
+  const pNom = N.t('selq_p_' + portee);
+  const places = q?.places ?? selection.places;
+  const lignes = q?.lignes || [];
+  const moiDansListe = (q?.phase === 'officielle' && selection.statut !== undefined
+    ? (q?.lignes || []).filter(l => l.retenu) : (q?.lignes || [])).some(l => l.moi);
+  const vue = echeanceVue({ cloture: q?.cloture ?? selection.cloture, gele: q ? !!q.gele : selection.gele });
+  const gele = vue.gele;
+  // La phase : qualifications, confirmation, liste officielle. Une édition
+  // d'avant la confirmation n'a pas de phase : gelée, elle est officielle.
+  const phase = q?.phase ?? selection.phase ?? (gele ? 'officielle' : 'qualif');
+  const conf = phase === 'confirmation';
+  const off = phase === 'officielle';
+  const avecStatuts = phase !== 'qualif' && selection.statut !== undefined;
+  const c = texteConfirmation(selection);
+  const finConf = selection.confirmationFin ?? q?.confirmationFin ?? null;
+  const finVue = dureeSimulee() != null && conf ? Date.now() + (dureeSimulee() as number) : finConf;
+  const palier: Palier = conf ? (c && !c.presse ? 'calme' : palierDe(finVue, false))
+    : off ? 'clos' : palierDe(vue.cloture, gele);
+  const reste = conf ? decompte(finVue) : decompte(vue.cloture);
+  // La liste officielle ne montre que les sélectionnés : le reste n'est plus
+  // une information, c'est du bruit.
+  const lignesVues = off && avecStatuts ? lignes.filter(l => l.retenu) : lignes;
+  const nb = (st: StatutSelection) => lignes.filter(l => l.statut === st).length;
+  const titre = (q && N.titreEdition(q)) || N.titreEdition(selection) || N.t('sel_titre');
+  const drapeauParLigne = portee !== 'national';
+  const rz = q?.moi?.rangZone ?? null;
+  const zone = q ? (N.getLang() === 'en' ? (q.zoneNomEn || q.zoneNom) : q.zoneNom) : null;
+
+  // Le rang dans l'ordre de sélection : celui de la liste, ou, hors liste au
+  // national, celui que la banderole connaît déjà.
+  const rangSel = q?.moi?.rangSelection
+    ?? (portee === 'national' && q?.edition === selection.edition ? selection.rang : null);
+  const manque = rangSel != null && rangSel > places ? rangSel - places : null;
+  const avance = rangSel != null && rangSel <= places ? places - rangSel : null;
+
+  // Le statut, en un mot : c'est la première chose que le joueur doit lire.
+  type Statut = 'ok' | 'ligne' | 'dehors' | 'selectionne' | 'pas' | 'inconnu';
+  const statut: Statut = !q?.moi || (rz == null && rangSel == null)
+    ? 'inconnu'
+    : q.moi.retenu
+      ? (gele ? 'selectionne' : avance != null && avance <= 2 ? 'ligne' : 'ok')
+      : (gele ? 'pas' : 'dehors');
+  const styleStatut: Record<Statut, string> = {
+    ok: 'bg-primary text-background',
+    selectionne: 'bg-primary text-background',
+    ligne: 'border border-primary text-primary',
+    dehors: 'border border-border text-foreground',
+    pas: 'border border-border text-foreground',
+    inconnu: 'border border-border text-muted-foreground',
+  };
+  const precision = statut === 'ligne'
+    ? (avance === 0 ? N.t('selq_derniere') : avance === 1 ? N.t('selq_avance_1') : N.t('selq_avance_n', { n: avance }))
+    : statut === 'dehors' && manque != null
+      ? (manque === 1 ? N.t('sel_manque_1') : N.t('sel_manque_n', { n: manque }))
+      : rangSel != null
+        ? N.t('selq_sel_rang', { r: N.ord(rangSel) })
+        : statut === 'inconnu' ? N.t('sel_pour_entrer') : '';
+
+  // Rendue dans <body> : posée dans l'accueil, la feuille héritait de son
+  // contexte d'empilement et passait sous la bulle du tchat.
+  return createPortal(
+    <AnimatePresence>
+      {ouvert && (
+        <motion.div
+          className="fixed inset-0 z-[70] flex items-end md:items-center justify-center bg-black/75
+                     pointer-events-auto"
+          {...VOILE}
+          onClick={fermer}
+        >
+          <motion.div
+            {...FEUILLE}
+            transition={RESSORT.glissement}
+            role="dialog" aria-modal="true" aria-labelledby="selq-titre"
+            onClick={(e: React.MouseEvent) => e.stopPropagation()}
+            className="relative w-full md:max-w-md max-h-[86vh] flex flex-col rounded-t-3xl md:rounded-3xl
+                       border border-b-0 md:border-b border-border bg-card tabular-nums
+                       pb-[env(safe-area-inset-bottom)]"
+          >
+            {/* L'en-tête : le championnat, la promesse de la liste, l'échéance. */}
+            <div className="relative shrink-0 px-5 pt-4 pb-3">
+              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20 md:hidden" />
+              <button ref={boutonFermer} onClick={fermer} aria-label={N.t('selq_fermer')}
+                      className="absolute right-3 top-3 p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-white/10 transition-colors
+                                 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                <X className="w-4 h-4" />
+              </button>
+              <span className="flex items-center gap-1.5">
+                {portee === 'national' && <Drapeau pays={selection.pays} className="text-[13px]" />}
+                <span className="text-[9px] font-bold tracking-[0.25em] uppercase text-primary truncate pr-8">
+                  {titre}
+                </span>
+              </span>
+              <h2 id="selq-titre" className="mt-1 text-2xl font-black font-display tracking-tight uppercase text-foreground">
+                {conf ? N.t('selc_titre_conf') : off ? N.t('selc_titre_off')
+                  : gele ? N.t('selq_titre_gele') : N.t('selq_titre')}
+              </h2>
+              <span className="text-[11px] text-muted-foreground">
+                {conf ? N.t('selc_officielle_le', { d: dateLocale(finConf) || '' })
+                  : off ? N.t('selc_sous_off', { n: places })
+                  : `${gele ? N.t('selq_sous_gele') : N.t('selq_sous')} · ${N.t('selq_places', { n: places })}`}
+              </span>
+
+              {/* L'échéance, au même palier que la banderole. */}
+              <div data-palier={palier}
+                   className="bc mt-2.5 flex items-center justify-between gap-2 rounded-xl px-3 py-2">
+                <span className="bc-texte text-[11px] font-bold">
+                  {conf ? N.t('selc_fin') : gele ? N.t('selq_close') : N.t('selq_cloture')}
+                </span>
+                <span className="bc-accent font-mono font-black text-[13px] whitespace-nowrap">
+                  {conf ? reste : gele ? N.t('sel_clos') : reste}
+                </span>
+              </div>
+              {/* Où en sont les réponses : ce qui fait bouger la liste d'attente. */}
+              {conf && q && (
+                <p className="mt-1.5 text-[10px] text-muted-foreground tabular-nums">
+                  {N.t('selc_bilan', { c: nb('confirme'), a: nb('a_confirmer'), l: nb('decline') })}
+                </p>
+              )}
+            </div>
+
+            {/* MA POSITION, dans la portée de l'édition. */}
+            <div className="shrink-0 mx-4 mb-3 rounded-2xl border border-border bg-background px-4 py-3 flex items-center gap-4">
+              <div className="flex flex-col items-center min-w-[76px]">
+                <span className="text-[8px] font-bold tracking-[0.2em] uppercase text-muted-foreground whitespace-nowrap">
+                  {N.t('selq_classement', { p: String(pNom).toUpperCase() })}
+                </span>
+                <span className="font-display font-black text-4xl leading-none text-primary">
+                  {rz != null
+                    ? <>{rz}<span className="text-lg align-top">{String(N.ord(rz)).replace(/^\d+/, '')}</span></>
+                    : '—'}
+                </span>
+              </div>
+              <div className="flex-1 min-w-0 flex flex-col gap-1">
+                {etat === 'attente' && !q ? (
+                  <span className="text-sm text-muted-foreground">{N.t('selq_chargement')}</span>
+                ) : (
+                  <>
+                    {avecStatuts && c ? (
+                      <>
+                        <span className={`self-start rounded-md px-1.5 py-0.5 text-[10px] font-black tracking-[0.14em] uppercase
+                                          ${STYLE_STATUT[selection.statut || 'dehors']}`}>
+                          {N.t('selc_s_' + (selection.statut || 'dehors'))}
+                        </span>
+                        <span className="text-[13px] font-bold text-foreground leading-tight">{c.ligne}</span>
+                        <span className="text-[11px] text-muted-foreground">{c.sous}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className={`self-start rounded-md px-1.5 py-0.5 text-[10px] font-black tracking-[0.14em] uppercase
+                                          ${styleStatut[statut]}`}>
+                          {N.t('selq_statut_' + statut)}
+                        </span>
+                        {precision && (
+                          <span className="text-[13px] font-bold text-foreground leading-tight">{precision}</span>
+                        )}
+                      </>
+                    )}
+                    {rz != null && (
+                      <span className="text-[11px] text-muted-foreground">
+                        {N.t('selq_sur', { n: q?.moi?.total ?? 0 })}{zone ? ` · ${zone}` : ''}
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* LA LISTE. */}
+            <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-3 overscroll-contain">
+              {etat === 'erreur' && (
+                <p className="text-center text-xs text-red-400 py-6">{N.t('selq_erreur')}</p>
+              )}
+              {etat === 'attente' && !q && (
+                <div className="flex flex-col gap-1.5 py-1">
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <motion.div key={i} className="h-9 rounded-lg bg-white/[0.05]"
+                      animate={reduit ? undefined : { opacity: [0.4, 0.8, 0.4] }}
+                      transition={reduit ? undefined : { ...TRANSITION.battement, delay: i * 0.08 }} />
+                  ))}
+                </div>
+              )}
+              {q && lignes.length === 0 && (
+                <p className="text-center text-xs text-muted-foreground py-6">{N.t('selq_vide')}</p>
+              )}
+              {lignesVues.map((l, i) => (
+                <React.Fragment key={l.rang + ':' + l.nom}>
+                  <motion.div
+                    ref={l.moi ? maLigne : undefined}
+                    {...cascade(MONTEE, Math.min(i, 14), 0.035)}
+                    className={`relative flex items-center gap-2.5 px-3 py-2 rounded-lg mb-1
+                      ${l.moi
+                        ? 'bg-primary text-background'
+                        : l.retenu ? 'bg-white/[0.05]' : 'bg-transparent'}
+                      ${!l.moi && !off && Math.abs(i + 0.5 - places) <= 3 ? 'bc-limite' : ''}`}
+                  >
+                    <span className={`w-7 text-right font-mono font-black tabular-nums text-sm
+                      ${l.moi ? '' : l.rang <= 3 ? 'text-primary' : 'text-muted-foreground'}`}>
+                      {l.rang}
+                    </span>
+                    {drapeauParLigne && <Drapeau pays={l.pays} className="text-[12px]" />}
+                    <span className={`flex-1 min-w-0 truncate font-bold text-sm
+                      ${l.moi ? '' : (l.statut === 'decline' || l.statut === 'forfait') ? 'text-foreground/45 line-through decoration-foreground/30'
+                        : l.retenu || l.statut === 'disponible' ? 'text-foreground' : 'text-foreground/45'}`}>
+                      {l.nom}
+                    </span>
+                    {l.doffice && (
+                      <span className={`flex items-center gap-0.5 text-[8px] font-bold tracking-widest uppercase
+                        ${l.moi ? '' : 'text-primary'}`}>
+                        <Crown className="w-3 h-3" /> {N.t('selq_doffice')}
+                      </span>
+                    )}
+                    {avecStatuts && l.statut && <BadgeStatut statut={l.statut} surAccent={l.moi} />}
+                    {l.moi && (
+                      <span className="text-[9px] font-black tracking-widest uppercase">{N.t('selq_toi')}</span>
+                    )}
+                  </motion.div>
+                  {/* La ligne de sélection se trace sous la dernière place. */}
+                  {!off && i === places - 1 && i < lignesVues.length - 1 && (
+                    <div className="flex items-center gap-2 py-2 px-1 select-none">
+                      <motion.span className="h-[2px] flex-1 bg-primary origin-right"
+                        initial={{ scaleX: 0 }} animate={{ scaleX: 1 }}
+                        transition={{ duration: 0.6, delay: reduit ? 0 : 0.45, ease: [0.16, 1, 0.3, 1] }} />
+                      <motion.span {...retarde(SURGISSEMENT, reduit ? 0 : 0.7)}
+                        className="text-[8px] font-bold tracking-[0.2em] uppercase text-primary whitespace-nowrap">
+                        {conf ? N.t('selc_zone_attente') : gele ? N.t('selq_grille') : N.t('sel_barre')}
+                      </motion.span>
+                      <motion.span className="h-[2px] flex-1 bg-primary origin-left"
+                        initial={{ scaleX: 0 }} animate={{ scaleX: 1 }}
+                        transition={{ duration: 0.6, delay: reduit ? 0 : 0.45, ease: [0.16, 1, 0.3, 1] }} />
+                    </div>
+                  )}
+                </React.Fragment>
+              ))}
+            </div>
+
+            {/* Le joueur hors de la liste : sa ligne reste épinglée en bas. */}
+            {q && !moiDansListe && (
+              <motion.div {...retarde(MONTEE, 0.3)}
+                className="shrink-0 mx-3 mb-3 flex items-center gap-2.5 px-3 py-2 rounded-lg bg-primary/10 border border-primary">
+                <span className="min-w-7 text-right font-mono font-black text-sm text-primary">
+                  {rangSel ?? rz ?? '—'}
+                </span>
+                <span className="flex-1 min-w-0 truncate font-bold text-sm text-foreground">
+                  {getSavedName()}
+                </span>
+                {avecStatuts ? <BadgeStatut statut={selection.statut} /> :
+                <span className="text-[9px] font-bold tracking-widest uppercase text-primary whitespace-nowrap">
+                  {rangSel == null && rz == null
+                    ? N.t('selq_pas_classe')
+                    : manque != null
+                      ? (manque === 1 ? N.t('selq_a_1') : N.t('selq_a_n', { n: manque }))
+                      : N.t('selq_hors')}
+                </span>}
+              </motion.div>
+            )}
+
+            {/* SES GESTES, collés en bas : on ne doit pas chercher le bouton
+                dans une liste de quarante noms. */}
+            {conf && c && c.gestes.length > 0 && demanderReponse && (
+              <div className="shrink-0 border-t border-border px-4 pt-3 pb-4 flex flex-col gap-2">
+                {c.gestes.includes('confirme') && (
+                  <button type="button" onClick={() => demanderReponse('confirme')}
+                    className="w-full py-3 rounded-xl bg-primary text-background font-black tracking-widest text-xs uppercase">
+                    {N.t('selc_btn_confirmer')}
+                  </button>
+                )}
+                {c.gestes.includes('decline') && (
+                  <button type="button" onClick={() => demanderReponse('decline')}
+                    className="w-full py-2 text-muted-foreground text-xs underline underline-offset-2">
+                    {N.t('selc_btn_decliner')}
+                  </button>
+                )}
+                {c.gestes.includes('disponible') && (
+                  <button type="button" onClick={() => demanderReponse('disponible')}
+                    className="w-full py-3 rounded-xl bg-primary text-background font-black tracking-widest text-xs uppercase">
+                    {N.t('selc_btn_dispo')}
+                  </button>
+                )}
+                {c.gestes.includes('attente') && (
+                  <button type="button" onClick={() => demanderReponse('attente')}
+                    disabled={etatReponse === 'attente'}
+                    className="w-full py-2 text-muted-foreground text-xs underline underline-offset-2 disabled:opacity-50">
+                    {N.t('selc_btn_retirer')}
+                  </button>
+                )}
+                {etatReponse && etatReponse !== 'attente' && (
+                  <p className="text-center text-[11px] text-red-400">{N.t(etatReponse)}</p>
+                )}
+              </div>
+            )}
+
+            {onVoir && (
+              <div className="shrink-0 px-4 pb-4">
+                <button onClick={onVoir}
+                  className="w-full py-3 rounded-xl bg-primary text-background font-bold tracking-widest text-xs uppercase">
+                  {N.t('selq_champ')}
+                </button>
+              </div>
+            )}
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
   );
 }
 
@@ -452,13 +1118,14 @@ export function useBarreSelection(rows: { name: string }[], epreuve?: string) {
     if (epreuve && s.epreuve && s.epreuve !== epreuve) return null;
     const visible = rows.some(r => r.name.trim().toLowerCase() === s.barre);
     if (!visible) return null;
-    return { apres: s.barre, titre: s.titre, places: s.places, cloture: s.cloture };
+    return { apres: s.barre, titre: SprinterApp.N.titreEdition(s) || s.titre, places: s.places, cloture: s.cloture,
+             echelon: s.echelon || 'national' };
   }, [s, rows, epreuve]);
 }
 
 /** La ligne elle-même : un trait, un nom, un décompte. */
 export function LigneSelection({ barre }: {
-  barre: { titre: string | null; places: number; cloture: number | null };
+  barre: { titre: string | null; places: number; cloture: number | null; echelon?: string };
 }) {
   const { N } = SprinterApp;
   const reste = decompte(barre.cloture);
@@ -475,7 +1142,9 @@ export function LigneSelection({ barre }: {
           </span>}
         </span>
         <span className="text-[8px] text-muted-foreground/80 text-center leading-tight">
-          {N.t('sel_barre_desc', { t: barre.titre || '', n: barre.places })}
+          {N.t(barre.echelon === 'continental' ? 'sel_barre_desc_continental'
+               : barre.echelon === 'mondial' ? 'sel_barre_desc_mondial' : 'sel_barre_desc',
+               { t: barre.titre || '', n: barre.places })}
           {/* L'échéance datée sous la barre. C'est ici qu'un joueur compare sa
               ligne aux autres, donc c'est ici qu'il décide s'il a le temps
               d'aller chercher un duel — et « dans 8 j » ne suffit pas pour ça. */}
@@ -535,6 +1204,9 @@ export function SceneSelection() {
   useEffect(() => {
     if (state !== 'title') return;
     if (!s || !s.edition || !s.gele || s.rang == null) return;
+    // Pendant la confirmation, la nouvelle n'est pas encore tombée : la
+    // scène attend la liste officielle.
+    if (s.phase === 'confirmation') return;
     if (decide.current === s.edition) return;
     decide.current = s.edition;
     if (dejaVue(s.edition)) return;
@@ -631,10 +1303,18 @@ export function SceneSelection() {
                 <span className="font-black font-display text-2xl md:text-3xl text-foreground">
                   {N.t('sel_tu_es', { r: N.ord(s.rang || 0) })}
                 </span>
+                {/* Avec la confirmation, ce n'est plus le classement qui a
+                    tranché pour qui était dans la zone : c'est sa réponse, ou
+                    son rang en liste d'attente. « Il te manque 0 places »
+                    disait l'inverse de ce qui s'est passé. */}
                 <span className="text-sm font-bold text-foreground/70">
-                  {s.manque === 1
-                    ? N.t('sel_manque_1')
-                    : N.t('sel_manque_n', { n: s.manque ?? 0 })}
+                  {s.statut === 'forfait' ? N.t('selc_forfait')
+                    : s.statut === 'decline' ? N.t('selc_decline')
+                    : (s.statut === 'attente' || s.statut === 'disponible') && s.rangAttente != null
+                      ? N.t('selc_attente', { r: N.ord(s.rangAttente) })
+                    : s.manque === 1
+                      ? N.t('sel_manque_1')
+                      : N.t('sel_manque_n', { n: s.manque ?? 0 })}
                 </span>
                 <span className="text-[11px] text-muted-foreground mt-1">
                   {N.t('sel_prochaine')}

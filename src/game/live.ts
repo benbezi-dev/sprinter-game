@@ -17,7 +17,7 @@
 //    la physique tourne chez lui. Le serveur borne ce qu'il accepte.
 
 import { getSavedName, getDeviceId } from './leaderboard';
-import { avecAcces, codeAcces, EST_TEST } from './canal';
+import { avecAcces, codeAcces, EST_TEST, adressePublique } from './canal';
 import { brancherRapide, debrancherRapide, recevoirRapide, refusRapide } from './tchat-rapide';
 import type { Etage } from './duels';
 
@@ -492,6 +492,9 @@ export class Salle {
     this.coupee = false;
     const q = new URLSearchParams({
       name: getSavedName() || 'Anonyme',
+      // La preuve du nom, comme au championnat. A envoyer avant que le serveur
+      // ne l'exige : les applis installees ne se mettent pas a jour seules.
+      device: getDeviceId(),
       races: epreuves.join(','),
       level: String(niveau),
       // Seul le premier arrive fixe la taille ; pour les autres le serveur
@@ -793,7 +796,7 @@ export class Salle {
 
 /** Le lien a partager pour rejoindre une salle. */
 export function lienSalle(code: string): string {
-  const u = new URL(window.location.href);
+  const u = new URL(adressePublique());
   u.search = `?direct=${encodeURIComponent(code)}`;
   u.hash = '';
   return u.toString();

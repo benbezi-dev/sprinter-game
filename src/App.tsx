@@ -12,12 +12,13 @@ import {
 } from 'wouter';
 
 import { SprinterApp, useGameStore } from '@/game/engine';
+import { brancherBoutonsArcade } from '@/game/boutons-arcade';
 import { useBackGuard } from '@/hooks/use-back-guard';
 import { useGesteRetour } from '@/hooks/use-geste-retour';
 import { GameCanvas } from '@/components/GameCanvas';
 import { TouchControls } from '@/components/TouchControls';
 import { CoachPremiereCourse } from '@/components/screens/CoachPremiereCourse';
-import { EST_TEST, RELAIS_OUVERT, TCHAT_RAPIDE_OUVERT } from '@/game/canal';
+import { EST_TEST, EST_ENVELOPPE, RELAIS_OUVERT, TCHAT_RAPIDE_OUVERT } from '@/game/canal';
 import { preparerLaPub } from '@/game/pub';
 import { envoyerLeFauxDepartEnAttente } from '@/game/dsq-attente';
 import { verifierAchats } from '@/game/achats';
@@ -65,6 +66,7 @@ import { InviteNotifs } from '@/components/screens/InviteNotifs';
 import { TchatRapide } from '@/components/screens/TchatRapide';
 import { Bienvenue } from '@/components/screens/Bienvenue';
 import { LiaisonEntrante } from '@/components/screens/LiaisonEntrante';
+import { PseudoAChanger } from '@/components/screens/PseudoAChanger';
 import { Dashboard } from '@/components/screens/Dashboard';
 import { FileRecuperations } from '@/components/screens/FileRecuperations';
 import { FeteRecords } from '@/components/screens/FeteRecords';
@@ -107,6 +109,17 @@ import { caseEnCours } from '@/game/avent';
 
    Ce qu'on verifie : tools/molosse-canal-test.mjs bâtit le vrai paquet de
    production et exige qu'aucun fichier Halloween n'en sorte. */
+/* LA MISE A JOUR AU LANCEMENT, DANS L'APPLICATION INSTALLEE SEULEMENT.
+   Le site se met a jour tout seul : il n'a ni store ni version a comparer.
+   EST_ENVELOPPE est fixe a la compilation (game/canal.ts) : dans le build du
+   site la constante vaut null et le module — plugin compris — n'y part pas.
+   En developpement (`npm run dev`) on la garde pour pouvoir la simuler avec
+   VITE_MAJ=optionnelle|obligatoire (game/mise-a-jour/config.ts). */
+/* L'APERCU DE L'ARENE DES DUELS — `?apercu-duels` (voir screens/arene/ApercuArene). Page a part,
+   chargee seulement quand on la demande : le jeu n'en emporte rien de plus au demarrage. */
+const ApercuArene = /* @__PURE__ */ lazy(() => import('@/components/screens/arene/ApercuArene'));
+const MiseAJour = (EST_ENVELOPPE || import.meta.env.DEV)
+  ? /* @__PURE__ */ lazy(() => import('@/components/screens/MiseAJour')) : null;
 const PanneauMolosse = /* @__PURE__ */ lazy(() => import('@/components/screens/Halloween')
   .then(m => ({ default: m.PanneauMolosse })));
 const FinDeLaNuit = /* @__PURE__ */ lazy(() => import('@/components/screens/Halloween')
@@ -224,6 +237,8 @@ function MainGame() {
     if (quoi === 'objectif') void ouvrirDepuisNotification();
   }), []);
   useVisualViewportHeight();
+  // Le son et le clignotement d'arcade de tous les boutons (game/boutons-arcade.ts).
+  useEffect(() => { brancherBoutonsArcade(); }, []);
   useBackGuard();
   // Le glissement depuis le bord gauche referme le panneau ouvert. Pose
   // ici, une fois pour tout le jeu : c'est un geste sur la fenetre, pas sur
@@ -527,6 +542,13 @@ function MainGame() {
           et se pose au-dessus de tout le reste — c'est la seule chose que ce
           joueur-la ait demandee en ouvrant le jeu. */}
       <LiaisonEntrante />
+      {/* Un pseudo interdit ferme le jeu jusqu'a ce qu'il change : l'ecran
+          passe au-dessus de tout, y compris de la liaison. */}
+      <PseudoAChanger />
+      {/* Une version trop ancienne de l'application : proposee, ou exigee si
+          elle est sous la minimale. Au-dessus de tout, pseudo compris —
+          sans la mise a jour, le reste du jeu ne sert a rien. */}
+      {MiseAJour && <Suspense fallback={null}><MiseAJour /></Suspense>}
       {/* Les confettis d'un record personnel et les feux d'artifice d'un
           record du monde. Montes ici, au-dessus de tous les ecrans de fin :
           une course de carriere comme une epreuve one shot ont droit a la
@@ -578,9 +600,14 @@ function App() {
     catch { return false; }
   });
 
+  const [apercuArene] = useState(() => {
+    try { return new URLSearchParams(window.location.search).has('apercu-duels'); }
+    catch { return false; }
+  });
+
   // Un passage compte une fois par session, et seulement pour le jeu : ouvrir
   // le tableau de bord ne doit pas gonfler ses propres chiffres.
-  useEffect(() => { if (!stats && !file) pingVisit(); }, [stats, file]);
+  useEffect(() => { if (!stats && !file && !apercuArene) pingVisit(); }, [stats, file, apercuArene]);
   // la demande d'accord pour la pub (RGPD) au lancement de l'appli, pas au premier clic sur une pub
   useEffect(() => { preparerLaPub(); void verifierAchats(); }, []);
   // Un duel perdu sur faux depart, laisse en suspens a la fermeture : il part maintenant.
@@ -595,9 +622,10 @@ function App() {
   const [regarder] = useState(() => !!demandeDeLUrl());
   // Le tunnel des premiers pas, meme regle : le jeu, pas ses tableaux.
   // La page d'un championnat (`?regarder=`) n'est pas le jeu non plus.
-  useEffect(() => { if (!stats && !file && !regarder) demarrerTunnel(); }, [stats, file, regarder]);
+  useEffect(() => { if (!stats && !file && !regarder && !apercuArene) demarrerTunnel(); }, [stats, file, regarder, apercuArene]);
 
   if (file) return <FileRecuperations />;
+  if (apercuArene) return <Suspense fallback={null}><ApercuArene /></Suspense>;
   if (stats) return <Dashboard />;
   if (regarder && !EST_TEST) return <Regarder />;
 

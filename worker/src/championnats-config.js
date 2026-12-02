@@ -350,6 +350,25 @@ export const ENGAGEMENT_REQUIS = true;
 export const SUIVANTS_GARDES = 8;
 
 /**
+ * LA CONFIRMATION — entre le gel du classement et la liste officielle.
+ *
+ * Au gel (la cloture annoncee), les places sont figees sur le classement : les
+ * qualifies passent « a confirmer », les suivants en liste d'attente. Ils ont
+ * CONFIRMATION_HEURES pour repondre ; a l'echeance, une seule attribution :
+ * les non-reponses deviennent forfait, et les places libres vont aux
+ * disponibles de la liste d'attente dans l'ordre du classement, puis aux
+ * fictifs. Aucune place ne se prend au clic : il n'y a donc aucune course
+ * entre deux joueurs a arbitrer.
+ *
+ * Vingt-quatre heures : du mercredi au jeudi, la grille tombe encore deux jours
+ * avant le premier depart.
+ */
+export const CONFIRMATION_HEURES = 24;
+
+/** La liste d'attente gardee au gel : les suivants, au-dela des places. */
+export const LISTE_ATTENTE = 16;
+
+/**
  * Departage des joueurs a egalite pour la derniere place qualificative.
  *
  * `DEPARTAGE`, plus bas, tranche deux chronos identiques a l'arrivee. Celui-ci

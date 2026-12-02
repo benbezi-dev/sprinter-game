@@ -13,6 +13,9 @@ import { SprinterApp } from './engine';
 
 export const SON_CHOIX = 'ui-choix';
 export const SON_SELECTION = 'ui-selection';
+export const SON_ARENE = 'ui-arene';
+export const SON_DEFI = 'ui-defi';
+export const SON_DEFIANCE = 'ui-defiance';
 
 function moteur(): any {
   const A = SprinterApp as any;
@@ -50,12 +53,84 @@ function selection(ctx: AudioContext): AudioBuffer {
   return buf;
 }
 
+/*
+ * LES SONS D'ARCADE DU BLOC DES DUELS (30/11, « un bruitage type arcade lorsque le bouton est
+ * selectionne »). Des ondes CARREES, comme les puces sonores des bornes : c'est la forme d'onde
+ * qui fait « 8 bits », pas la note.
+ *
+ *   - L'ARENE (ouvrir le classement) : deux bips qui montent d'une quarte, si puis mi — le
+ *     « credit » d'une borne. 150 ms.
+ *   - LE DEFI (l'epee) : un arpege montant do-mi-sol-do, tres serre, puis un coup de bruit bref
+ *     dessous — le « FIGHT » avant le combat. 330 ms.
+ */
+function carre(phase: number, cycle = 0.5): number {
+  return (phase / (2 * Math.PI)) % 1 < cycle ? 1 : -1;
+}
+
+/** Une suite de notes carrees ; chaque note a sa duree et son enveloppe propres. */
+function arpege(ctx: AudioContext, notes: { f: number; d: number }[], fin = 0, bruitFinal = 0): AudioBuffer {
+  const sr = ctx.sampleRate;
+  const total = notes.reduce((a, n) => a + n.d, 0) + fin;
+  const n = Math.floor(total * sr);
+  const buf = ctx.createBuffer(1, n, sr), out = buf.getChannelData(0);
+  let i0 = 0, g = 9876;
+  notes.forEach((note, k) => {
+    const last = k === notes.length - 1;
+    const len = Math.floor((note.d + (last ? fin : 0)) * sr);
+    let phase = 0;
+    for (let j = 0; j < len && i0 + j < n; j++) {
+      const t = j / sr;
+      phase += (2 * Math.PI * note.f) / sr;
+      const env = Math.min(1, t * 1500) * (last ? Math.exp(-t * 9) : Math.exp(-t * 14));
+      out[i0 + j] += carre(phase, last ? 0.25 : 0.5) * env * 0.32;
+    }
+    i0 += Math.floor(note.d * sr);
+  });
+  if (bruitFinal > 0) {
+    const debut = Math.floor((total - fin) * sr) - Math.floor(notes[notes.length - 1].d * sr);
+    for (let j = 0; j < Math.floor(0.12 * sr) && debut + j < n; j++) {
+      const t = j / sr;
+      g = (g * 16807) % 2147483647;
+      out[debut + j] += ((g / 2147483647) * 2 - 1) * Math.exp(-t * 40) * bruitFinal;
+    }
+  }
+  return buf;
+}
+
+function arene(ctx: AudioContext): AudioBuffer {
+  return arpege(ctx, [{ f: 987.8, d: 0.055 }, { f: 1318.5, d: 0.05 }], 0.05);
+}
+
+function defi(ctx: AudioContext): AudioBuffer {
+  return arpege(ctx, [
+    { f: 523.3, d: 0.04 }, { f: 659.3, d: 0.04 }, { f: 784.0, d: 0.04 }, { f: 1046.5, d: 0.06 },
+  ], 0.15, 0.22);
+}
+
+/*
+ * LA DEFIANCE (cocher un nom dans « Choisir qui defier »). Apres deux essais trop longs et hors
+ * famille (impact sature, puis un essai dans Logic), l'auteur (01/12) : « va dans le sens des sons
+ * de selection et de validation », puis « choisis le plus iconique et coherent ».
+ *
+ * La moquerie en deux notes : sol puis mi, la tierce mineure qui redescend — le « na-nyaa » qu'on
+ * reconnait partout. Meme fonction que le credit (arpege, ondes carrees, memes enveloppes), meme
+ * registre, et la meme note d'arrivee : le credit MONTE vers mi (si -> mi), la defiance y
+ * REDESCEND en narguant. 160 ms, la duree d'une selection : on la rejoue pour chaque nom coche,
+ * elle doit rester breve. Retirer quelqu'un rejoue la meme, plus grave et plus douce (rate 0,75).
+ */
+function defiance(ctx: AudioContext): AudioBuffer {
+  return arpege(ctx, [{ f: 1568.0, d: 0.05 }, { f: 1318.5, d: 0.05 }], 0.06);
+}
+
 function preparer(): any {
   const A = moteur();
   if (!A || !A.ctx || !A.buf) return null;
   try {
     if (!A.buf[SON_CHOIX]) A.buf[SON_CHOIX] = choix(A.ctx);
     if (!A.buf[SON_SELECTION]) A.buf[SON_SELECTION] = selection(A.ctx);
+    if (!A.buf[SON_ARENE]) A.buf[SON_ARENE] = arene(A.ctx);
+    if (!A.buf[SON_DEFI]) A.buf[SON_DEFI] = defi(A.ctx);
+    if (!A.buf[SON_DEFIANCE]) A.buf[SON_DEFIANCE] = defiance(A.ctx);
     return A;
   } catch { return null; }
 }
@@ -70,4 +145,22 @@ export function sonChoix() {
 export function sonSelection(oui = true) {
   const A = preparer();
   try { A?.sfx(SON_SELECTION, { gain: 0.4, rate: oui ? 1 : 0.75 }); } catch { /* muet */ }
+}
+
+/** Le « credit » d'arcade : on ouvre l'arene des duels. Muet si le son est coupe. */
+export function sonArene() {
+  const A = preparer();
+  try { A?.sfx(SON_ARENE, { gain: 0.38 }); } catch { /* muet */ }
+}
+
+/** Le « FIGHT » d'arcade : on part en duel depuis l'accueil. Muet si le son est coupe. */
+export function sonDefi() {
+  const A = preparer();
+  try { A?.sfx(SON_DEFI, { gain: 0.42 }); } catch { /* muet */ }
+}
+
+/** La defiance : on vient de choisir quelqu'un a defier ; `oui` a false = on le retire (plus grave). */
+export function sonDefiance(oui = true) {
+  const A = preparer();
+  try { A?.sfx(SON_DEFIANCE, { gain: oui ? 0.4 : 0.3, rate: oui ? 1 : 0.75 }); } catch { /* muet */ }
 }

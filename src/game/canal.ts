@@ -148,6 +148,15 @@ export const POUSSEE_OUVERTE = true;
 export const DEPART_STARTER = EST_TEST;
 
 /**
+ * L'ARÈNE DES DUELS (30/11/2026, « remplace DuelRanking par ArenaDuels partout, lance-le
+ * dans test pour commencer »). Vraie partout ou s'ouvre le classement des duels — accueil,
+ * fin de course, resultat d'un duel, direct, relais, Jumper — mais sur le canal de test
+ * seulement. Ouverte au public le meme jour (« met-le pour le public ») : refermer tient en
+ * un mot, `EST_TEST`. Voir screens/DuelRanking.tsx.
+ */
+export const ARENE_OUVERTE = true;
+
+/**
  * HURDLERS SE JOUE. Le 100 m, le 110 m et le 400 m haies, dans l'enveloppe de
  * Sprinter (game/jeux.ts).
  *
@@ -322,8 +331,12 @@ export const APPEL_JOUEUR = true;
  * pose. Ce sont des portes, pas le saut ; sans lui elles ne font rien.
  *
  * Pour ouvrir a tout le monde : `true` en dur, et rien d'autre a toucher.
+ *
+ * OUVERT A TOUT LE MONDE le 2 decembre 2026 (demande de l'auteur : « ouvrir
+ * longueur + triple », pour que le ramene parte dans les applis). Le saut en
+ * hauteur, lui, reste ferme : son ecran sort toujours du build public.
  */
-export const LONGUEUR_OUVERTE = EST_TEST;
+export const LONGUEUR_OUVERTE = true;
 
 /**
  * LE TRIPLE SAUT — la seconde epreuve de Jumper.
@@ -335,8 +348,10 @@ export const LONGUEUR_OUVERTE = EST_TEST;
  * triple-jeu.js — ne s'atteint que par lui, et sort du build public avec.
  *
  * Pour ouvrir a tout le monde : `true` en dur, et rien d'autre a toucher.
+ *
+ * OUVERT A TOUT LE MONDE le 2 decembre 2026, avec la longueur.
  */
-export const TRIPLE_OUVERT = EST_TEST;
+export const TRIPLE_OUVERT = true;
 
 /**
  * LE SAUT EN HAUTEUR — la troisieme epreuve de Jumper.
@@ -686,4 +701,15 @@ export function relais2D(): boolean {
 }
 export function poserRelais2D(oui: boolean): void {
   try { localStorage.setItem(CLE_RELAIS_2D, oui ? '2d' : '3d'); } catch { /* sans memoire : 3D */ }
+}
+
+/**
+ * L'adresse a partager. Dans l'application des magasins la page vit a
+ * `localhost` : un lien fabrique sur `window.location` y est mort chez l'ami.
+ */
+export function adressePublique(
+  ici: string = window.location.origin + window.location.pathname,
+): string {
+  if (!EST_ENVELOPPE && !EST_NATIF) return ici;
+  return 'https://sprinter-game.com/' + (EST_TEST ? 'test/' : '');
 }

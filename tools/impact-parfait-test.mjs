@@ -7,7 +7,7 @@ const { outputFiles } = await build({
 });
 const preference = { matches: false };
 globalThis.matchMedia = () => preference;
-const { mouvementImpact, dureeFlash, FIN_IMPACT } = await import(
+const { mouvementImpact, dureeFlash, FIN_IMPACT, impactsOuverts } = await import(
   'data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64')
 );
 
@@ -27,4 +27,6 @@ for (const [type, duree] of Object.entries(dureeFlash)) {
   assert.equal(mouvementImpact(type, duree - 0.2, 'choc'), null);
   assert.deepEqual(mouvementImpact(type, duree - 0.2), mouvementImpact(type, duree - 0.7));
 }
+assert.equal(impactsOuverts(Date.parse('2026-12-19T23:59:59+01:00')), false);
+assert.equal(impactsOuverts(Date.parse('2026-12-20T00:00:00+01:00')), true);
 console.log('Départ et transition vérifiés au pas de 1/120 s, mouvements réduits compris.');

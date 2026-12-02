@@ -49,6 +49,8 @@ export type Ligne = { s: number; fr: string; en: string };
 
 export type Athlete = {
   v: 2;
+  /** L'heure de creation (ms) : distingue une carriere recommencee de l'ancienne (profil-fusion.js). */
+  nee?: number;
   nom: string;
   origine: Origine;
   voie: Voie;
@@ -71,6 +73,8 @@ export type Athlete = {
   coach: string | null;
   objectif: Objectif | null;
   materiel: string[];
+  /** L'usure de chaque piece, de 0 (neuve) a 100 (usee : plus de bonus tant qu'on ne la rachete pas). */
+  usureMat?: Record<string, number>;
   /** Le niveau de la prochaine competition (index de COMPETITIONS). */
   niveau: number;
   /** La semaine ou elle a lieu. */
@@ -121,6 +125,8 @@ export type Athlete = {
   faitAujourdhui?: string[];
   /** Les nuits dormies en ville cette semaine : le tableau ne les repare pas une seconde fois. */
   nuits?: number;
+  /** LA SERIE (vie.ts) : les jours reels d'affilee ou l'on est venu, le dernier (AAAA-MM-JJ), les gels, le record, le dernier cadeau. */
+  serie?: { n: number; j: string; gels: number; record: number; total?: number; gain?: [string, string] | null };
   /** La garde-robe (garde-robe.ts) : les tenues possedees, et celle de chaque moment. */
   garde?: import('./garde-robe').GardeRobe;
   /** La semaine du dernier meeting couru : un par dimanche. */
@@ -145,6 +151,15 @@ export type Athlete = {
   vus: string[];
   journal: Ligne[];
   palmares: { s: number; niveau: number; epreuve: Course; place: number; chrono: number | null; meeting?: string }[];
+  /** Toutes les seances faites (hors samedi) depuis le debut : `assiduite`, elle, repart a zero a chaque championnat. */
+  seances?: number;
+  /** L'XP (vie.ts) : le niveau deja fete, l'XP au debut de la semaine. */
+  niveauXp?: number;
+  xpDebut?: number;
+  /** LES FILIERES (vie.ts) : les seances faites en club, les jours de travail (la competence du metier), les echelons deja fetes. */
+  seancesClub?: number;
+  metier?: number;
+  echelons?: { club: number; metier: number };
   /** L'assiduite du cycle : seances proposees, seances faites. */
   assiduite: { proposees: number; faites: number };
   /** Les Grands Jeux courus (la semaine, l'epreuve, la place). */
@@ -153,6 +168,10 @@ export type Athlete = {
   apresJeux?: boolean;
   /** Les changements de discipline (la semaine, la nouvelle epreuve). */
   disciplines?: { s: number; epreuve: Epreuve }[];
+  /** LA VIE (vie.ts) : le reve choisi, les paliers atteints, la retraite (semaine, age). */
+  aspiration?: string | null;
+  paliers?: number;
+  retraite?: { s: number; age: number } | null;
 };
 
 /* ------------------------------------------------------------ les seances */
@@ -257,21 +276,60 @@ export type Piece = {
   recup?: number;
   /** Remplace une autre piece (les pointes montent en gamme). */
   remplace?: string;
+  /** Toutes les seances +x (0,05 = 5 %). */
+  toutes?: number;
+  /** Il faut un club (maillot, survetement du club). */
+  club?: boolean;
+  /**
+   * L'USURE (24/11, l'auteur : « ajoute de l'usure sur les objets ») : le nombre d'utilisations avant d'etre use —
+   * une course pour ce qui sert en course, la seance du jour pour un outil, toute seance pour les chaussures,
+   * une semaine pour la recuperation. Usee, la piece ne donne plus rien ; on la rachete au meme prix.
+   */
+  duree: number;
 };
 
 export const MATERIEL: Piece[] = [
-  { id: 'pointes1', prix: 60, course: { vitesse: 3 } },
-  { id: 'pointes2', prix: 180, course: { vitesse: 6, technique: 2 }, remplace: 'pointes1' },
-  { id: 'pointes3', prix: 450, course: { vitesse: 9, technique: 4 }, remplace: 'pointes2' },
-  { id: 'tenue', prix: 70, course: { endurance: 2 } },
-  { id: 'elastiques', prix: 25, seance: 'mercredi' },
-  { id: 'plots', prix: 20, seance: 'vendredi' },
-  { id: 'montre', prix: 90, seance: 'samedi' },
-  { id: 'starting', prix: 140, seance: 'lundi', course: { force: 2 } },
-  { id: 'recup', prix: 120, recup: 15 },
+  { id: 'pointes1', prix: 60, course: { vitesse: 3 }, duree: 12 },
+  { id: 'pointes2', prix: 180, course: { vitesse: 6, technique: 2 }, remplace: 'pointes1', duree: 10 },
+  { id: 'pointes3', prix: 450, course: { vitesse: 9, technique: 4 }, remplace: 'pointes2', duree: 8 },
+  { id: 'tenue', prix: 70, course: { endurance: 2 }, duree: 20 },
+  { id: 'maillot_club', prix: 35, course: { technique: 1 }, club: true, duree: 25 },
+  { id: 'survet_club', prix: 60, recup: 5, club: true, duree: 30 },
+  { id: 'baskets', prix: 55, toutes: 0.05, duree: 40 },
+  { id: 'elastiques', prix: 25, seance: 'mercredi', duree: 20 },
+  { id: 'traineau', prix: 110, seance: 'mercredi', duree: 60 },
+  { id: 'plots', prix: 20, seance: 'vendredi', duree: 30 },
+  { id: 'haies_basses', prix: 40, seance: 'vendredi', duree: 40 },
+  { id: 'montre', prix: 90, seance: 'samedi', duree: 80 },
+  { id: 'starting', prix: 140, seance: 'lundi', course: { force: 2 }, duree: 50 },
+  { id: 'gilet', prix: 65, seance: 'lundi', duree: 40 },
+  { id: 'rouleau', prix: 15, recup: 6, duree: 20 },
+  { id: 'recup', prix: 120, recup: 15, duree: 40 },
 ];
 
 export const piece = (id: string) => MATERIEL.find(p => p.id === id) || null;
+/** L'usure d'une piece possedee, de 0 a 100. */
+export const usureDuMateriel = (a: Athlete, id: string) => a.usureMat?.[id] ?? 0;
+/** La piece sert-elle encore ? Usee a 100 %, elle ne donne plus rien. */
+export const enEtat = (a: Athlete, id: string) => a.materiel.includes(id) && usureDuMateriel(a, id) < 100;
+/** Une utilisation de plus pour chaque piece possedee qui repond a `sert`. */
+export function user(a: Athlete, sert: (p: Piece) => boolean) {
+  for (const id of a.materiel) {
+    const p = piece(id);
+    if (!p || !sert(p) || !enEtat(a, id)) continue;
+    const u = usureDuMateriel(a, id) + 100 / p.duree;
+    (a.usureMat ||= {})[id] = u > 99.9 ? 100 : u;   // 12 fois 100/12 ne tombe pas pile sur 100 en flottants
+  }
+}
+/** Le gain des seances apporte par le materiel en etat, le jour `j` : +15 % par outil du jour, chaussures comprises, 30 % au plus. */
+export function outilDuJour(a: Athlete, j: Jour) {
+  let b = 0;
+  for (const id of a.materiel) {
+    const p = piece(id);
+    if (p && enEtat(a, id)) b += (p.seance === j ? 0.15 : 0) + (p.toutes || 0);
+  }
+  return 1 + Math.min(0.3, b);
+}
 
 /* ------------------------------------------------------- les petits boulots */
 
@@ -403,7 +461,7 @@ export const APPARENCE: Apparence = { corps: 'f', peau: 'miel', coiffure: 'ponyt
 
 /* ------------------------------------------------------------ outils */
 
-const borne = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+export const borne = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const rond = (v: number) => Math.round(v * 10) / 10;
 
 /**
@@ -424,6 +482,20 @@ export type Etape = 'college' | 'lycee' | 'adulte';
 export const etape = (a: Athlete): Etape => ((a.age ?? 14) <= 14 ? 'college' : (a.age ?? 14) <= 17 ? 'lycee' : 'adulte');
 export const LOYER = 110;
 export const SALAIRE = 65;
+/**
+ * LE METIER D'UN ADULTE (docs/carriere-athlete.md, tranche 5, point 5) : il progresse avec la competence,
+ * les jours deja travailles. Chaque echelon paie mieux la journee ; il ne donne jamais de qualites.
+ */
+export const METIERS: { nom: [string, string]; jours: number; salaire: number }[] = [
+  { nom: ['Intérimaire', 'Temp'], jours: 0, salaire: SALAIRE },
+  { nom: ['En CDI', 'Permanent staff'], jours: 20, salaire: 75 },
+  { nom: ['Spécialiste', 'Specialist'], jours: 60, salaire: 85 },
+  { nom: ['Chef d’équipe', 'Team lead'], jours: 120, salaire: 100 },
+  { nom: ['Responsable', 'Manager'], jours: 220, salaire: 120 },
+];
+export const metierDe = (a: Athlete) => METIERS.reduce((n, m, i) => ((a.metier ?? 0) >= m.jours ? i : n), 0);
+/** La paie d'une journee de travail, selon l'echelon du metier. */
+export const salaireDe = (a: Athlete) => METIERS[metierDe(a)].salaire;
 
 /**
  * GRANDIR (lot 3 de l'audit, accepte par l'auteur le 15/11) : le plus haut championnat ouvert a
@@ -472,6 +544,7 @@ export function nouvelAthlete(nom: string, origine: Origine, voie: Voie, special
   const adulte = age >= 18;
   const a: Athlete = {
     v: 2,
+    nee: Date.now(),
     nom: nom || 'TOI',
     origine,
     voie,
@@ -502,6 +575,7 @@ export function nouvelAthlete(nom: string, origine: Origine, voie: Voie, special
     vus: [],
     journal: [],
     palmares: [],
+    seances: 0, niveauXp: 0, xpDebut: 0,
     assiduite: { proposees: 0, faites: 0 },
     jour: 0,
     heure: 7 * 60,
@@ -527,6 +601,47 @@ export function seancePossible(a: Athlete, j: Jour): null | 'faite' | 'blesse' |
   return null;
 }
 
+/* ------------------------------------------------------------ l'humeur */
+
+/**
+ * L'HUMEUR (docs/carriere-athlete.md, tranche 3), comme les emotions des Sims : elle se lit dans l'etat
+ * de l'athlete, rien n'est tire au hasard ni garde. Elle teinte la seance (`seance`, un facteur du gain) ;
+ * jamais la course : le bonus de carriere reste <= 0,1 s.
+ */
+export type Humeur = 'triste' | 'epuise' | 'stresse' | 'inspire' | 'motive' | 'calme';
+export const HUMEURS: Record<Humeur, { nom: [string, string]; dit: [string, string]; seance: number; couleur: string }> = {
+  triste:  { nom: ['Triste', 'Sad'], dit: ['Le moral est bas : la séance rend moins (−15 %).', 'Morale is low: training gives less (−15%).'], seance: 0.85, couleur: '#7A8BA8' },
+  epuise:  { nom: ['Épuisé·e', 'Exhausted'], dit: ['Le corps demande du repos.', 'Your body needs rest.'], seance: 1, couleur: '#F5A623' },
+  stresse: { nom: ['Stressé·e', 'Nervous'], dit: ['Course dimanche : la tête est ailleurs (−5 %).', 'Race on Sunday: your mind is elsewhere (−5%).'], seance: 0.95, couleur: '#FF7A59' },
+  inspire: { nom: ['Inspiré·e', 'Inspired'], dit: ['Tout te réussit : la séance rend plus (+10 %).', 'Everything clicks: training gives more (+10%).'], seance: 1.1, couleur: '#FFD34D' },
+  motive:  { nom: ['Motivé·e', 'Motivated'], dit: ['Prêt·e à bosser.', 'Ready to work.'], seance: 1, couleur: '#3DDC84' },
+  calme:   { nom: ['Calme', 'Calm'], dit: ['Une journée comme les autres.', 'Just another day.'], seance: 1, couleur: '#9AA4B2' },
+};
+export function humeurDe(a: Athlete): Humeur {
+  if (a.moral < 30) return 'triste';
+  if (a.fatigue >= 75 || (a.besoins && a.besoins.energie < 15)) return 'epuise';
+  if (a.prochaine === a.semaine && a.blessure === 0 && a.moral < 80) return 'stresse';
+  if (a.moral >= 85) return 'inspire';
+  if (a.moral >= 55) return 'motive';
+  return 'calme';
+}
+
+/**
+ * CE QUI FAIT L'HUMEUR, en clair (29/11 : le tableau montrait « Épuisé·e » a cote d'une fatigue de 40, parce
+ * que c'est l'ENERGIE de la ville qui etait vide). La meme lecture que `humeurDe`, dans le meme ordre.
+ */
+export function causeHumeur(a: Athlete): [string, string] | null {
+  const h = humeurDe(a), m = Math.round(a.moral);
+  if (h === 'triste' || h === 'inspire' || h === 'motive') return [`moral ${m}`, `morale ${m}`];
+  if (h === 'epuise') {
+    if (a.fatigue >= 75) return [`fatigue ${Math.round(a.fatigue)}`, `fatigue ${Math.round(a.fatigue)}`];
+    const e = Math.round(a.besoins?.energie ?? 0);
+    return [`énergie ${e}`, `energy ${e}`];
+  }
+  if (h === 'stresse') return ['compétition cette semaine', 'race this week'];
+  return null;
+}
+
 /** Ce que rapporte une qualite a ce niveau : plus elle est haute, moins on y gagne. */
 // Plus on monte, plus chaque point coute : au-dessus de 50, le frein s'ajoute (15/11, carriere bouclee en une
 // semaine par un testeur : 100 partout en 106 semaines) ; a 77, un gain vaut le tiers d'avant, a 90 le cinquieme.
@@ -544,11 +659,11 @@ export function gainDeSeance(a: Athlete, j: Jour, score: number, bonus = 0): Par
   const c = club(a.club);
   const encadrement = a.coach && c ? c.bonus : 1;
   const forme = 1 - Math.max(0, a.fatigue - 50) / 100;
-  const outil = a.materiel.some(id => piece(id)?.seance === j) ? 1.15 : 1;
+  const outil = outilDuJour(a, j);
   const moral = 0.85 + 0.3 * (a.moral / 100);
   // 2,5 (7 jusqu'au 15/11 : champion du monde en moins d'une saison) : avec le plafond par age
   // (niveauMaxDe), une carriere de 14 ans au sommet dure environ six saisons
-  const base = 2.5 * q * encadrement * forme * outil * moral * formeDuJour(a) * (1 + bonus);
+  const base = 2.5 * q * encadrement * forme * outil * moral * HUMEURS[humeurDe(a)].seance * formeDuJour(a) * (1 + bonus);
   const cles = a.specialite ? CLES_EPREUVE[a.specialite] : [];
   const spe = (st: Stat) => (a.voie === 'specialiste' && cles.includes(st) ? 1.2 : 1);
   // Le polyvalent gagne moins vite sur l'essentiel mais plus sur le reste.
@@ -569,11 +684,14 @@ export type Seance = { gains: Partial<Record<Stat, number>>; blessure: boolean; 
 export function faireLaSeance(a: Athlete, j: Jour, score: number, alea: () => number, bonus = 0): Seance | null {
   if (seancePossible(a, j)) return null;
   a.faites.push(j);
-  if (j !== 'samedi') a.assiduite.faites += 1;
+  if (j !== 'samedi') { a.assiduite.faites += 1; a.seances = (a.seances ?? 0) + 1; }
+  // la filiere du club (vie.ts) : chaque seance avec le groupe compte, et rapproche du club
+  if (a.club) { a.seancesClub = (a.seancesClub ?? 0) + 1; a.relations.club = borne(a.relations.club + 1, -100, 100); }
   // le corps : la charge, la fatigue, l'energie decident du risque (voir « le corps »)
   const corps = tirerLeCorps(a, exerciceDuJour(a, j));
   if (corps.blessure) return { gains: {}, blessure: true, type: corps.blessure };
   const gains = gainDeSeance(a, j, score, bonus);
+  user(a, p => p.seance === j || !!p.toutes);
   // Au plafond du niveau, la seance entretient sans faire monter : c'est la competition qui ouvre la suite.
   const plafond = COMPETITIONS[a.niveau].plafond;
   for (const k of Object.keys(gains) as Stat[]) {
@@ -604,11 +722,13 @@ export function prendreUnBoulot(a: Athlete, id: string): boolean {
 }
 
 /** Peut-on acheter cette piece ? Rend la raison sinon. */
-export function achatPossible(a: Athlete, id: string): null | 'possede' | 'argent' | 'avant' | 'inconnu' {
+export function achatPossible(a: Athlete, id: string): null | 'possede' | 'argent' | 'avant' | 'club' | 'inconnu' {
   const p = piece(id);
   if (!p) return 'inconnu';
-  if (a.materiel.includes(id) || MATERIEL.some(q => q.remplace === id && a.materiel.includes(q.id))) return 'possede';
-  if (p.remplace && !a.materiel.includes(p.remplace)) return 'avant';
+  if (p.club && !a.club) return 'club';
+  // usee, une piece se rachete ; remplacee par mieux, elle ne se rachete plus
+  if (enEtat(a, id) || MATERIEL.some(q => q.remplace === id && a.materiel.includes(q.id))) return 'possede';
+  if (p.remplace && !a.materiel.includes(p.remplace) && !a.materiel.includes(id)) return 'avant';
   if (a.argent < prixDuMateriel(a, p.prix)) return 'argent';
   return null;
 }
@@ -618,7 +738,8 @@ export function acheter(a: Athlete, id: string): boolean {
   const p = piece(id)!;
   payer(a, -prixDuMateriel(a, p.prix), 'Matériel', 'Kit');
   if (p.remplace) a.materiel = a.materiel.filter(x => x !== p.remplace);
-  a.materiel.push(id);
+  if (!a.materiel.includes(id)) a.materiel.push(id);
+  if (a.usureMat) delete a.usureMat[id];
   return true;
 }
 
@@ -627,7 +748,7 @@ export function bonusMateriel(a: Athlete): Record<Stat, number> {
   const b: Record<Stat, number> = { vitesse: 0, force: 0, technique: 0, endurance: 0 };
   for (const id of a.materiel) {
     const p = piece(id);
-    if (p && p.course) for (const k of Object.keys(p.course) as Stat[]) b[k] += p.course[k] || 0;
+    if (p && p.course && enEtat(a, id)) for (const k of Object.keys(p.course) as Stat[]) b[k] += p.course[k] || 0;
   }
   return b;
 }
@@ -652,6 +773,63 @@ export const STATUTS: Record<Statut, { nom: [string, string]; phrase: [string, s
   3: { nom: ['aidé·e', 'helped'], phrase: ['Club et sponsor paient une partie : 35 % de ta saison sort de ta poche, il te faut un travail à côté.', 'Club and sponsor cover part: 35% of your season comes out of your pocket, you need a job on the side.'] },
   4: { nom: ['laissé·e pour compte', 'left behind'], phrase: ['Ton travail paie ta vie ET 100 % de ton sport : matériel, déplacements, soins.', 'Your job pays for your life AND 100% of your sport: kit, travel, care.'] },
 };
+/* ------------------------------------------------------------ les sponsors */
+
+/**
+ * LES SPONSORS (24/11, l'auteur : « plusieurs sponsors, être réaliste : un athlète en 12 secondes ne peut pas avoir de
+ * sponsor, sauf s'il gère très très bien ses réseaux ou s'il est très jeune »). Plusieurs a la fois, un de chaque sorte,
+ * quatre au plus. Aucun ne vient au-dessus de 10"80 au 100 m (11"90 pour une femme), sauf avec 20 000 abonnes, ou a
+ * 15 ans et moins avec un chrono rare pour son age. Les noms sont INVENTES, comme les clubs.
+ */
+export type Sponsor = {
+  id: string;
+  nom: [string, string];
+  /** Ce qu'il verse chaque semaine. */
+  paie: number;
+  /** Ce qu'il demande en plus du niveau de base. */
+  exige: (a: Athlete) => boolean;
+  /** Les pointes qu'il fournit. */
+  pointes?: 'pointes2' | 'pointes3';
+  abonnes: number;
+};
+export const SPONSORS_MAX = 4;
+/** Le record au 100 m, ou rien. */
+const rec100 = (a: Athlete) => a.records?.['100'] ?? null;
+const femme = (a: Athlete) => a.apparence?.corps === 'f';
+/** Le chrono qu'un sponsor attend : homme, femme. */
+const sous = (a: Athlete, h: number, f: number) => { const r = rec100(a); return r !== null && r <= (femme(a) ? f : h); };
+/** Le seuil de base : un vrai niveau, des reseaux tres suivis, ou un tres jeune talent. */
+export function sponsorisable(a: Athlete) {
+  return sous(a, 10.8, 11.9) || a.abonnes >= 20000 || ((a.age ?? 99) <= 15 && sous(a, 11.6, 12.6));
+}
+export const SPONSORS: Sponsor[] = [
+  { id: 'magasin', nom: ['Le magasin de sport du coin', 'The local sports shop'], paie: 40, abonnes: 100, exige: a => a.reputation >= 15 },
+  { id: 'equipementier', nom: ['Un équipementier régional', 'A regional kit brand'], paie: 60, abonnes: 300, pointes: 'pointes2', exige: a => a.reputation >= 30 },
+  { id: 'nutrition', nom: ['Une marque de boisson pour sportifs', 'A sports drink brand'], paie: 50, abonnes: 500, exige: a => a.abonnes >= 5000 },
+  { id: 'banque', nom: ['Une banque régionale', 'A regional bank'], paie: 80, abonnes: 400, exige: a => a.niveau >= NATIONAL && a.reputation >= 60 },
+  { id: 'marque', nom: ['Une grande marque de sport', 'A major sports brand'], paie: 120, abonnes: 2000, pointes: 'pointes3', exige: a => a.reputation >= 90 && sous(a, 10.3, 11.3) },
+];
+export const sponsor = (id: string) => SPONSORS.find(s => s.id === id) || null;
+/** Ce sponsor peut-il faire une offre ? */
+export const sponsorPossible = (a: Athlete, s: Sponsor) =>
+  !a.sponsors.includes(s.id) && a.sponsors.length < SPONSORS_MAX && sponsorisable(a) && s.exige(a);
+/** Signer : la paie chaque semaine, les abonnes, les pointes promises (sans reprendre une meilleure paire). */
+export function signer(a: Athlete, id: string) {
+  const s = sponsor(id);
+  if (!s || a.sponsors.includes(id)) return;
+  a.sponsors.push(id);
+  a.abonnes += s.abonnes;
+  const rang = (x: string) => ['pointes1', 'pointes2', 'pointes3'].indexOf(x);
+  if (s.pointes && !a.materiel.some(x => rang(x) >= rang(s.pointes!))) {
+    a.materiel = a.materiel.filter(x => !x.startsWith('pointes'));
+    a.materiel.push(s.pointes);
+  }
+  // les pointes fournies sont neuves
+  if (s.pointes && a.usureMat) for (const k of Object.keys(a.usureMat)) if (k.startsWith('pointes')) delete a.usureMat[k];
+}
+/** Ce que versent les sponsors chaque semaine. */
+export const paieDesSponsors = (a: Athlete) => a.sponsors.reduce((t, id) => t + (sponsor(id)?.paie ?? 60), 0);
+
 export function statutDe(a: Athlete): Statut {
   const s = a.sponsors.length;
   if (s >= 2 && a.niveau >= 4) return 1;            // deux contrats et l'Europe : on vit du sport
@@ -667,7 +845,7 @@ export const deTaPoche = (a: Athlete, prix: number, parents = true) =>
 /** Ce que le sport rapporte chaque semaine : un salaire en categorie 1, sponsors et aides ensuite. */
 export function revenuDuSport(a: Athlete): number {
   const st = statutDe(a);
-  return st === 1 ? 300 : st === 2 ? 150 : a.sponsors.length * 60;
+  return Math.max(st === 1 ? 300 : st === 2 ? 150 : 0, paieDesSponsors(a));
 }
 /** En categorie 1, le sport est le metier : plus d'obligation d'aller au travail. */
 export const vitDuSport = (a: Athlete) => statutDe(a) === 1;
@@ -783,6 +961,7 @@ export function conclureLaCompetition(a: Athlete, epreuve: Epreuve, place: numbe
   const prime = podium ? Math.round(c.prime * (place === 1 ? 1 : place === 2 ? 0.6 : 0.4)) : 0;
   const rep = podium ? Math.round(c.reputation * (place === 1 ? 1 : 0.6)) : Math.round(c.reputation * 0.15);
   payer(a, prime, 'Prime de course', 'Prize money');
+  user(a, p => !!p.course);
   a.reputation += rep;
   a.abonnes += rep * (a.niveau >= NATIONAL ? 40 : 10);
   a.moral = borne(a.moral + (place === 1 ? 15 : podium ? 8 : -10), 0, 100);
@@ -914,7 +1093,8 @@ export const ARGENT_DE_POCHE = 30;
  */
 export function finirLaSemaine(a: Athlete) {
   a.nuits = 0;
-  const recup = a.materiel.reduce((s, id) => s + (piece(id)?.recup || 0), 0);
+  const recup = a.materiel.reduce((s, id) => s + (enEtat(a, id) ? piece(id)?.recup || 0 : 0), 0);
+  user(a, p => !!p.recup);
   a.fatigue = borne(a.fatigue - 45 - recup, 0, 100);
   if (a.origine === 'aisee' && etape(a) !== 'adulte') payer(a, ARGENT_DE_POCHE, 'Argent de poche', 'Pocket money');
   if (etape(a) === 'adulte') payer(a, -LOYER, 'Loyer', 'Rent');
@@ -1034,6 +1214,8 @@ export type Action = {
   /** Debut et fin en minutes ; un debut apres la fin passe minuit. */
   quand?: [number, number];
   semaine?: boolean;
+  /** Un coin du lieu (lieux.ts, COINS) : on y va d'un toucher, sans seance ni gain de qualite. */
+  coin?: boolean;
 };
 
 export const ACTIONS: Action[] = [
@@ -1053,8 +1235,28 @@ export const ACTIONS: Action[] = [
   { id: 'fruits', lieu: 'marche', duree: 15, cout: 5, effets: { faim: 25, energie: 4 }, quand: [8 * 60, 13 * 60] },
   { id: 'discuter_parc', lieu: 'parc', duree: 30, effets: { social: 22, plaisir: 8 } },
   { id: 'discuter_club', lieu: 'club', duree: 30, effets: { social: 25 } },
+  // les coins (lieux.ts) : du plaisir et un peu de fatigue, jamais de qualites (le gain passe par les seances)
+  { id: 'couloirs', lieu: 'stade', duree: 20, effets: { plaisir: 10, energie: -4, hygiene: -10 }, coin: true, quand: [7 * 60, 21 * 60 + 30] },
+  { id: 'sautoir', lieu: 'stade', duree: 15, effets: { plaisir: 14, energie: -3, hygiene: -8 }, coin: true, quand: [7 * 60, 21 * 60 + 30] },
+  { id: 'tribune', lieu: 'stade', duree: 20, effets: { plaisir: 8, social: 8, energie: 3 }, coin: true, quand: [7 * 60, 21 * 60 + 30] },
+  { id: 'muscu', lieu: 'club', duree: 30, effets: { plaisir: 4, energie: -6, hygiene: -15 }, moral: 2, coin: true, quand: [9 * 60, 21 * 60 + 30] },
 ];
 export const action = (id: string) => ACTIONS.find(x => x.id === id);
+
+/**
+ * L'ENVIE DU JOUR (docs/carriere-athlete.md, « envies ») : une petite chose qui fait plaisir,
+ * differente chaque jour sans hasard (la semaine et le jour la choisissent). La faire : moral +6.
+ */
+export const ENVIES: { id: string; t: [string, string] }[] = [
+  { id: 'pizza', t: ['Manger une pizza', 'Eat a pizza'] },
+  { id: 'discuter_parc', t: ['Voir du monde au parc', 'See people at the park'] },
+  { id: 'console', t: ['Jouer à la console', 'Play video games'] },
+  { id: 'telephone', t: ['Appeler un ami', 'Call a friend'] },
+  { id: 'fruits', t: ['Des fruits frais du marché', 'Fresh fruit from the market'] },
+  { id: 'discuter_club', t: ['Traîner avec le groupe au club', 'Hang out with the squad'] },
+];
+export const envieDuJour = (a: Athlete) => ENVIES[(a.semaine * 7 + jourDe(a)) % ENVIES.length];
+export const ENVIE_MORAL = 6;
 
 /** Peut-on faire cette action maintenant ? Rend la raison sinon. */
 export function actionPossible(a: Athlete, id: string): null | 'heure' | 'argent' | 'fait' | 'week-end' | 'etape' {
@@ -1079,13 +1281,18 @@ export function actionPossible(a: Athlete, id: string): null | 'heure' | 'argent
 export function faireUneAction(a: Athlete, id: string): null | string {
   const r = actionPossible(a, id); if (r) return r;
   const x = action(id)!;
+  // l'envie du jour, une fois
+  const premiere = !a.faitAujourdhui?.includes(id);
+  if (id === envieDuJour(a).id && premiere) a.moral = borne(a.moral + ENVIE_MORAL, 0, 100);
+  // trainer avec le groupe rapproche du club (une fois par jour : la filiere du club, vie.ts)
+  if (id === 'discuter_club' && premiere) a.relations.club = borne(a.relations.club + 3, -100, 100);
   (a.faitAujourdhui ||= []).push(id);
   if (x.cout) payer(a, -x.cout, x.id === 'pizza' ? 'Pizzeria' : 'Marché', x.id === 'pizza' ? 'Pizzeria' : 'Market');
   if (x.duree === 'nuit') { dormir(a); return null; }
   if (x.duree === 'cours') {
     a.cours = true;
     // la journee de travail finit a 17 h et se paie ; la journee de cours finit a 16 h 30
-    if (id === 'travail') { avancer(a, Math.max(30, 17 * 60 - heureDe(a)), x.effets); payer(a, SALAIRE, 'Salaire', 'Wages'); return null; }
+    if (id === 'travail') { avancer(a, Math.max(30, 17 * 60 - heureDe(a)), x.effets); payer(a, salaireDe(a), 'Salaire', 'Wages'); a.metier = (a.metier ?? 0) + 1; return null; }
     a.ecole = borne((a.ecole ?? 60) + 3, 0, 100);
     avancer(a, Math.max(30, 16 * 60 + 30 - heureDe(a)), x.effets);
     return null;

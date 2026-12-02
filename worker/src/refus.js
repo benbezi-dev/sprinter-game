@@ -33,7 +33,7 @@
  *  de frappe dans un appel creerait une categorie fantome, et personne ne
  *  verrait la difference entre « /submitt » et une route qui ne refuse plus. */
 export const ROUTES = new Set([
-  '/submit', '/race', '/profil', '/objectif/tentative',
+  '/submit', '/race', '/profil', '/objectif/tentative', '/athlete/record',
   '/champ/pays', '/direct/inviter', '/notifications/rythme',
   // Le mot du vainqueur et la bulle de presentation (26/09) : diffuses a des
   // inconnus, ils exigent eux aussi que l'appareil porte le nom.

@@ -3,25 +3,27 @@ import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import {
   MessageCircle, CalendarDays, Trophy, ListOrdered, Wallet, Users, Map as Carte, ChevronLeft,
-  Footprints, Bike, Bus, Wifi, BatteryFull, Phone,
+  Footprints, Bike, Bus, Wifi, BatteryFull, Phone, Newspaper, Check,
 } from 'lucide-react';
 import {
   type Athlete, type Epreuve, COMPETITIONS, EPREUVES, libelleEpreuve, etape, categorie, jourDe, heureDe,
 } from '@/game/athlete/regles';
 import { type Personne, GENS, PERSONNES, ouEst, lienDe, etiquette, interagir, roleDe } from '@/game/athlete/gens';
-import { type Mode, type Auteur, toutLire, nonLus, classement, trajet, agenda } from '@/game/athlete/telephone';
+import { type Mode, type Auteur, type Echelle, ECHELLES, toutLire, nonLus, classement, nomDeLEchelle, trajet, agenda } from '@/game/athlete/telephone';
 import { mot, dans } from '@/game/athlete/mots';
+import { aVenir, filDActus, troisChoses, type Actu } from '@/game/athlete/actus';
+import { chargerJoueurs, joueursEnCache } from '@/game/athlete/joueurs';
 import { nomDuClub } from '@/game/athlete/partenaires';
-import { type Ville, type Lieu, type Donnees, LIEUX, chargerVille } from '@/game/athlete/ville';
+import { type VueVille, type Lieu, type Donnees, LIEUX, chargerVille } from '@/game/athlete/ville';
 
 /* ---------------------------------------------------------------------------
    LE TELEPHONE — le centre de commande de la carriere, comme dans Lagos Life
-   (docs/carriere-athlete.md). Sept applis : Messages, Agenda, Carriere,
+   (docs/carriere-athlete.md). Huit applis : Messages, Actus, Agenda, Carriere,
    Classement, Banque, Contacts, Carte (avec les trajets a pied, a velo, en
    bus). La logique est dans game/athlete/telephone.ts ; ici, l'ecran.
 --------------------------------------------------------------------------- */
 
-export type App = 'accueil' | 'messages' | 'agenda' | 'carriere' | 'classement' | 'banque' | 'contacts' | 'carte';
+export type App = 'accueil' | 'messages' | 'actus' | 'agenda' | 'carriere' | 'classement' | 'banque' | 'contacts' | 'carte';
 
 const VERT = '#3DDC84';
 const JOURS: [string, string][] = [['Lundi', 'Monday'], ['Mardi', 'Tuesday'], ['Mercredi', 'Wednesday'], ['Jeudi', 'Thursday'], ['Vendredi', 'Friday'], ['Samedi', 'Saturday'], ['Dimanche', 'Sunday']];
@@ -29,6 +31,7 @@ const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${Stri
 
 const APPS: { id: Exclude<App, 'accueil'>; nom: [string, string]; icone: typeof Phone; fond: string }[] = [
   { id: 'messages', nom: ['Messages', 'Messages'], icone: MessageCircle, fond: 'linear-gradient(160deg,#4ADE80,#16A34A)' },
+  { id: 'actus', nom: ['Actus', 'News'], icone: Newspaper, fond: 'linear-gradient(160deg,#F9A8D4,#BE185D)' },
   { id: 'agenda', nom: ['Agenda', 'Calendar'], icone: CalendarDays, fond: 'linear-gradient(160deg,#FB7185,#E11D48)' },
   { id: 'carriere', nom: ['Carrière', 'Career'], icone: Trophy, fond: 'linear-gradient(160deg,#FCD34D,#D97706)' },
   { id: 'classement', nom: ['Classement', 'Rankings'], icone: ListOrdered, fond: 'linear-gradient(160deg,#60A5FA,#2563EB)' },
@@ -39,7 +42,7 @@ const APPS: { id: Exclude<App, 'accueil'>; nom: [string, string]; icone: typeof 
 
 type Props = {
   a: Athlete;
-  ville: Ville | null;
+  ville: VueVille | null;
   depart?: App;
   /** Le lieu a montrer en ouvrant la carte. */
   vise?: Lieu | null;
@@ -76,6 +79,7 @@ export function Telephone(p: Props) {
               </div>
               <div className="flex-1 min-h-0 overflow-y-auto">
                 {app === 'messages' && <Messages a={p.a} />}
+                {app === 'actus' && <ActusApp a={p.a} montrer={l => ouvrir('carte', l)} />}
                 {app === 'agenda' && <AgendaApp a={p.a} nom={p.nom} montrer={l => ouvrir('carte', l)} />}
                 {app === 'carriere' && <CarriereApp a={p.a} />}
                 {app === 'classement' && <ClassementApp a={p.a} />}
@@ -121,6 +125,18 @@ function Accueil({ a, ouvrir }: { a: Athlete; ouvrir: (x: App) => void }) {
           );
         })}
       </div>
+      {/* POUR COMMENCER (actus.ts, troisChoses) : trois choses, cochees a mesure, puis l'aide disparait */}
+      {troisChoses(a) && (
+        <div className="mt-6 rounded-2xl bg-white/15 backdrop-blur p-3 text-white flex flex-col gap-1.5">
+          <span className="text-[11px] font-bold text-white/60">{dans(['POUR COMMENCER · 3 CHOSES', 'TO START · 3 THINGS'])}</span>
+          {troisChoses(a)!.map((x, i) => (
+            <span key={i} className={`flex items-start gap-2 text-[12px] leading-snug ${x.fait ? 'text-white/45 line-through' : ''}`}>
+              <span className="w-4 h-4 mt-0.5 shrink-0 rounded-full flex items-center justify-center text-[10px] font-black" style={{ background: x.fait ? VERT : 'rgba(255,255,255,.2)', color: x.fait ? '#000' : '#fff' }}>{x.fait ? <Check size={10} /> : i + 1}</span>
+              {dans(x.texte)}
+            </span>
+          ))}
+        </div>
+      )}
       {n > 0 && (
         <button onClick={() => ouvrir('messages')} className="mt-auto mb-4 rounded-2xl bg-white/15 backdrop-blur p-3 text-left">
           <span className="text-[11px] font-bold text-white/60">{dans(['MESSAGES', 'MESSAGES'])}</span>
@@ -163,6 +179,45 @@ function Messages({ a }: { a: Athlete }) {
   );
 }
 const couleurAuteur = (d: Auteur) => ({ maman: '#E879F9', papa: '#60A5FA', prof: '#94A3B8', coach: '#F59E0B', amie: '#F472B6', rival: '#EF4444', partenaire: '#2DD4BF', club: '#22C55E', banque: '#0EA5E9' } as Record<string, string>)[d] || '#64748B';
+
+const PUCE_ACTU: Record<Actu['genre'], [string, [string, string]]> = {
+  resultat: ['#60A5FA', ['RÉSULTAT', 'RESULT']], record: ['#3DDC84', ['RECORD', 'PB']], rang: ['#FCD34D', ['CLASSEMENT', 'RANKING']],
+  rumeur: ['#F472B6', ['RUMEUR', 'RUMOUR']], rival: ['#94A3B8', ['LE DÉPARTEMENT', 'COUNTY']],
+};
+
+/** LES ACTUS (actus.ts) : ce qui vient, puis ce qui s'est passe. Une appli, pas cinquante. */
+function ActusApp({ a, montrer }: { a: Athlete; montrer: (l: Lieu) => void }) {
+  const fil = filDActus(a);
+  return (
+    <div className="flex flex-col gap-3 p-3 text-white">
+      <Bloc t={['À VENIR', 'COMING UP']}>
+        {aVenir(a).map((r, i) => (
+          <button key={i} onClick={() => montrer(r.ou)} className="flex items-start gap-2 py-1 text-left">
+            <span className="w-20 shrink-0 text-[11px] font-black" style={{ color: r.dans === 0 ? VERT : undefined }}>
+              {r.dans === 0 ? dans(['CETTE SEMAINE', 'THIS WEEK']) : dans([`DANS ${r.dans} SEM.`, `IN ${r.dans} WK`])}</span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-[13px] font-black">{dans(r.quoi)}</span>
+              <span className="block text-[11px] text-white/55 leading-snug">{dans(r.detail)}</span>
+            </span>
+            <span className="text-[11px] font-bold shrink-0" style={{ color: VERT }}>›</span>
+          </button>
+        ))}
+      </Bloc>
+      <Bloc t={['LE FIL', 'THE FEED']}>
+        {!fil.length && <span className="text-[12px] text-white/45">{dans(['Rien encore : cours une compétition.', 'Nothing yet: race a meet.'])}</span>}
+        {fil.map((x, i) => (
+          <div key={i} className="flex flex-col gap-0.5 py-1.5 border-b border-white/5 last:border-0">
+            <span className="flex items-center gap-2 text-[9px] font-black tracking-widest">
+              <span style={{ color: PUCE_ACTU[x.genre][0] }}>{dans(PUCE_ACTU[x.genre][1])}</span>
+              <span className="text-white/35">S{x.s}</span>
+            </span>
+            <span className="text-[13px] leading-snug">{dans(x.texte)}</span>
+          </div>
+        ))}
+      </Bloc>
+    </div>
+  );
+}
 
 function AgendaApp({ a, nom, montrer }: { a: Athlete; nom: (l: Lieu) => string; montrer: (l: Lieu) => void }) {
   const jours = agenda(a), auj = jourDe(a);
@@ -229,8 +284,16 @@ function CarriereApp({ a }: { a: Athlete }) {
 
 function ClassementApp({ a }: { a: Athlete }) {
   const [ep, setEp] = useState<Epreuve>(a.specialite || '100');
-  const c = classement(a, ep);
-  const top = c.lignes.slice(0, 10);
+  const [z, setZ] = useState<Echelle>('dep');
+  // les vrais joueurs de la carriere (joueurs.ts) : lus aux trois echelles, meles aux inventes des leur arrivee
+  const [, relu] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => { let vivant = true; for (const x of ECHELLES) chargerJoueurs(a, ep, x).then(() => { if (vivant) relu(); }); return () => { vivant = false; }; }, [a, ep]);
+  const reels = (x: Echelle) => joueursEnCache(a, ep, x) || [];
+  const c = classement(a, ep, z, reels(z));
+  const joueurs = c.lignes.filter(l => l.joueur);
+  const rangJoueur = c.moi.temps === null ? null : joueurs.filter(l => (l.temps ?? 999) < c.moi.temps!).length + 1;
+  const top = c.lignes.slice(3, 10);
+  const MEDAILLES = ['#F5C542', '#C9D1D9', '#D08A4E'];
   return (
     <div className="flex flex-col gap-3 p-3 text-white">
       <div className="flex gap-2">
@@ -238,15 +301,38 @@ function ClassementApp({ a }: { a: Athlete }) {
           <button key={e} onClick={() => setEp(e)} className={`flex-1 rounded-xl py-2 text-sm font-black ${ep === e ? 'text-black' : 'bg-white/10 text-white'}`} style={ep === e ? { background: VERT } : undefined}>{e} m</button>
         ))}
       </div>
-      <div className="text-[12px] text-white/60">{dans(['Bilan de la saison', 'Season list'])} · {dans(c.categorie)} · {dans(['Val-de-Reuil et alentours', 'Val-de-Reuil and around'])}</div>
+      <div className="flex gap-1.5">
+        {ECHELLES.map(x => (
+          <button key={x} onClick={() => setZ(x)} className={`flex-1 truncate rounded-lg px-1 py-1.5 text-[11px] font-black ${z === x ? 'bg-white text-black' : 'bg-white/10 text-white/80'}`}>{dans(nomDeLEchelle(a, x))}</button>
+        ))}
+      </div>
+      <div className="text-[12px] text-white/60">{dans(['Bilan de la saison', 'Season list'])} · {dans(c.categorie)} · {dans(nomDeLEchelle(a, z))}</div>
       {c.moi.temps === null
         ? <div className="rounded-xl bg-white/5 p-3 text-[13px] text-white/70">{dans(['Cours une compétition sur cette épreuve pour entrer au classement.', 'Race this event in a meet to get on the list.'])}</div>
-        : <div className="rounded-xl p-3 font-black text-lg" style={{ background: `${VERT}22`, color: VERT }}>#{c.moi.rang} / {c.total} · {c.moi.temps!.toFixed(2)}</div>}
+        : <div className="rounded-xl p-3 flex flex-col gap-0.5" style={{ background: `${VERT}22`, color: VERT }}>
+            <span className="font-black text-lg">{dans(['Ton rang', 'Your rank'])} : #{c.moi.rang} / {c.total} · {c.moi.temps!.toFixed(2)}</span>
+            <span className="text-[11px] font-bold text-white/60">{ECHELLES.map(x => `${dans(nomDeLEchelle(a, x))} #${classement(a, ep, x, reels(x)).moi.rang}`).join(' · ')}</span>
+            {rangJoueur !== null && <span className="text-[11px] font-bold text-sky-300">{dans([`Parmi les vrais joueurs : ${rangJoueur}${rangJoueur === 1 ? 'er' : 'e'} sur ${joueurs.length + 1}`, `Among real players: #${rangJoueur} of ${joueurs.length + 1}`])}</span>}
+          </div>}
+      <div className="text-[10px] text-white/45">{joueursEnCache(a, ep, z) === null
+        ? dans(['Les vrais joueurs n’ont pas pu être lus : classement des athlètes du jeu seulement.', 'Real players couldn’t be loaded: game athletes only.'])
+        : dans([`${joueurs.length} vrai${joueurs.length > 1 ? 's' : ''} joueur${joueurs.length > 1 ? 's' : ''} ici, complété${joueurs.length > 1 ? 's' : ''} par des athlètes du jeu. Ton record y entre avec un pseudo réservé.`, `${joueurs.length} real player${joueurs.length > 1 ? 's' : ''} here, filled in with game athletes. Your record counts with a reserved name.`])}</div>
+      {/* le podium de l'epreuve, a cette echelle */}
+      <div className="grid grid-cols-3 items-end gap-1.5">
+        {[1, 0, 2].map(i => { const l = c.lignes[i]; return (
+          <div key={i} className="flex flex-col items-center gap-1 min-w-0">
+            <span className={`w-full truncate text-center text-[11px] ${l.moi ? 'font-black' : l.joueur ? 'font-bold text-sky-300' : 'text-white/80'}`} style={l.moi ? { color: VERT } : undefined}>{l.nom}</span>
+            <span className="text-[10px] tabular-nums text-white/60">{l.temps?.toFixed(2) ?? '—'}</span>
+            <span className="w-full rounded-t-lg flex items-start justify-center pt-1 font-black text-black" style={{ height: [56, 40, 30][i], background: MEDAILLES[i] }}>{i + 1}</span>
+          </div>
+        ); })}
+      </div>
       <div className="rounded-2xl bg-white/5 overflow-hidden">
         {[...top, ...(c.moi.rang > 10 && c.moi.temps !== null ? [c.moi] : [])].map(l => (
           <div key={l.rang} className={`flex items-center gap-3 px-3 py-2 text-[13px] border-b border-white/5 ${l.moi ? 'font-black' : ''}`} style={l.moi ? { background: `${VERT}22`, color: VERT } : undefined}>
             <span className="w-7 tabular-nums text-white/50">{l.rang}</span>
-            <span className="flex-1 truncate">{l.nom}</span>
+            <span className={`flex-1 truncate ${l.joueur ? 'text-sky-300 font-bold' : ''}`}>{l.nom}</span>
+            {l.joueur && <span className="shrink-0 rounded bg-sky-400/20 px-1 text-[9px] font-black tracking-wider text-sky-300">{dans(['JOUEUR', 'PLAYER'])}</span>}
             {l.statut && <span className="shrink-0 text-[11px] font-bold text-white/55" title={dans(['Catégorie d’athlète', 'Athlete category'])}>{dans(['Cat.', 'Cat.'])} {l.statut}</span>}
             <span className="tabular-nums">{l.temps?.toFixed(2) ?? '—'}</span>
           </div>
@@ -312,8 +398,9 @@ function Contacts({ a, nom, changer }: { a: Athlete; nom: (l: Lieu) => string; c
 
 const COULEURS_CARTE: Record<string, string> = { herbe: '#2F5D3A', bois: '#244A2E', terrain: '#33653D', jeux: '#4A4636', champ: '#4C4A2E', ecole: '#2E3D33', dalle: '#3A3A3A' };
 
-function CarteApp({ a, ville, nom, vise, setVise, aller }: {
-  a: Athlete; ville: Ville | null; nom: (l: Lieu) => string; vise: Lieu | null; setVise: (l: Lieu | null) => void; aller: (l: Lieu, mode: Mode) => void;
+/** La carte de Val-de-Reuil : l'appli du telephone, et la ville elle-meme dans la vue legere (CarriereAthlete). */
+export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
+  a: Athlete; ville: VueVille | null; nom: (l: Lieu) => string; vise: Lieu | null; setVise: (l: Lieu | null) => void; aller: (l: Lieu, mode: Mode) => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [d, setD] = useState<Donnees | null>(null);

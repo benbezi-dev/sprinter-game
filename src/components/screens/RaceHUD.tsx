@@ -1,6 +1,7 @@
 import React, { lazy, Suspense } from 'react';
 import { departCanon, transitionParfaite } from '@/game/poussee-gestes';
 import { ImpactParfait } from './ImpactParfait';
+import { impactsOuverts } from '@/game/impact-parfait';
 import { SprinterApp, useGameStore } from '@/game/engine';
 import { motion, AnimatePresence } from 'motion/react';
 import { SURGISSEMENT } from '@/lib/mouvement';
@@ -593,7 +594,7 @@ export function RaceHUD() {
             <div className="text-xs sm:text-sm md:text-base font-bold text-cyan-400 font-mono tracking-wide bg-black/50 px-2 py-0.5 sm:px-3 sm:py-1 rounded-full mt-1">
               {player.reaction.toFixed(3)} s &nbsp;+{player.reactBonus.toFixed(2)} m/s
             </div>
-            {departParfait && <ImpactParfait type="depart" reste={reactFlash} />}
+            {departParfait && impactsOuverts() && <ImpactParfait type="depart" reste={reactFlash} />}
           </div>
         )}
         
@@ -607,7 +608,7 @@ export function RaceHUD() {
                 +{C.TRANS_BOOST[player.transGrade].toFixed(2)} m/s &nbsp;&mdash;&nbsp; {Math.round((1 - C.TRANS_DRAG[player.transGrade]) * 100)}% drag
               </div>
             )}
-            {transitionParfaite(player) && <ImpactParfait type="transition" reste={transFlash} />}
+            {transitionParfaite(player) && impactsOuverts() && <ImpactParfait type="transition" reste={transFlash} />}
           </div>
         )}
         

@@ -25,6 +25,9 @@
    s'est passe, et c'est le serveur qu'on interroge apres — mais aussi pour une
    autre : une notification s'affiche sur un ecran verrouille, que n'importe
    qui peut lire par-dessus l'epaule.
+   UNE EXCEPTION, voulue (25/11/2026) : le record battu nomme celui qui passe
+   et la place ou l'on tombe (depassement.js). Un pseudo s'affiche deja au
+   Top 500 ; jamais un pseudo interdit, jamais un chrono.
 --------------------------------------------------------------------------- */
 
 const VAPID_SUBJECT = 'mailto:contact@sprinter-game.com';
@@ -101,7 +104,27 @@ const MESSAGES = {
     fr: ['Ta demande est acceptée', 'Ouvre Sprinter : ton nom t\u2019attend.'],
     en: ['Your request was accepted', 'Open Sprinter: your name is waiting for you.'],
   },
+  // Une demande de changement de pseudo tranchee (pseudo-demandes.js).
+  pseudo_accepte: {
+    fr: ['Nouveau pseudo validé', 'Ouvre Sprinter : ton nouveau pseudo est actif.'],
+    en: ['New name approved', 'Open Sprinter: your new name is live.'],
+  },
+  pseudo_refuse: {
+    fr: ['Pseudo refusé', 'Ta demande de changement de pseudo n\u2019a pas été acceptée.'],
+    en: ['Name change declined', 'Your name change request was not accepted.'],
+  },
 };
+
+/**
+ * Les nouvelles qui n'attendent pas : une invitation en direct expire en
+ * quelques minutes. Sur Android elles passent par le canal `invitations`
+ * (cree par le jeu, importance haute : bandeau en haut de l'ecran, son,
+ * vibration) au lieu du canal par defaut de Firebase, qui ne montre qu'une
+ * icone dans la barre d'etat. Une appli trop ancienne pour avoir ce canal
+ * retombe sur le canal par defaut : rien ne se perd.
+ */
+export const URGENTS = new Set(['direct', 'relais_defi']);
+export const CANAL_URGENT = 'invitations';
 
 const DEFAUT = { fr: ['Sprinter', 'Il y a du nouveau.'], en: ['Sprinter', 'Something new.'] };
 
@@ -480,7 +503,15 @@ async function envoyerFcm(acces, projet, jeton, titre, corps, type) {
           data: { t: String(type) },
           android: {
             priority: 'HIGH',
-            notification: { sound: 'default', default_vibrate_timings: true },
+            notification: {
+              sound: 'default', default_vibrate_timings: true,
+              // Le texte ne porte ni nom ni chrono (voir l'en-tete) : il peut
+              // s'afficher en entier sur l'ecran verrouille.
+              visibility: 'PUBLIC',
+              ...(URGENTS.has(type)
+                ? { channel_id: CANAL_URGENT, notification_priority: 'PRIORITY_MAX' }
+                : {}),
+            },
           },
           apns: {
             headers: { 'apns-priority': '10' },

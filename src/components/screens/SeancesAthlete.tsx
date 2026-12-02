@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { SprinterApp, SprinterCore } from '@/game/engine';
 import {
   type Athlete, type Jour, type Exercice, type Stat, type Seance as ResultatSeance,
-  SEANCES, BLESSURES, exerciceDuJour, faireLaSeance,
+  SEANCES, BLESSURES, exerciceDuJour, faireLaSeance, humeurDe, HUMEURS,
 } from '@/game/athlete/regles';
 import { mot, dans, EXOS } from '@/game/athlete/mots';
 import { lookDe, apparenceDe } from '@/game/athlete/apparence';
@@ -868,11 +868,19 @@ function Gammes({ fini, couleur, scene }: JeuProps) {
     if (!debut.current) debut.current = performance.now() / 1000 - tt;
     setT(tt);
     // le geste : il monte vite, redescend en 0,3 s ; entre deux, l'athlete avance au pas
-    const g = geste.current, a = Math.max(0, 1 - (tt - g.t) / 0.32), h = Math.sin(Math.min(1, a) * Math.PI / 2);
-    e.corps.posture = h > 0.02
+    // (24/11, l'auteur : « le personnage ne bouge pas sur les gammes ») il ne bougeait que sur une note reussie : a 0 %,
+    // il restait fige. Il fait maintenant l'educatif sur CHAQUE note, en rythme ; reussie, le geste est entier, ratee, a moitie.
+    let auto: (typeof notes.current)[number] | null = null;
+    for (const n of notes.current) { if (n.t <= tt) auto = n; else break; }
+    const reussi = geste.current.t >= (auto ? auto.t - 0.13 : -9);
+    const g = reussi || !auto ? geste.current : { t: auto.t, cote: auto.c === 'g' ? 1 : -1, pose: EDUCATIFS[auto.ed].pose };
+    const a = Math.max(0, 1 - (tt - g.t) / 0.32), h = Math.sin(Math.min(1, a) * Math.PI / 2) * (reussi ? 1 : 0.55);
+    const c = e.corps;
+    c.posture = h > 0.02
       ? (g.pose === 'talons' || g.pose === 'griffes' ? POSTURES.talons(g.cote, h * (g.pose === 'griffes' ? 0.6 : 1)) : POSTURES.genoux(g.cote, h * (g.pose === 'chasses' ? 0.45 : 1)))
       : { w: 0 };
-    e.corps.debout = h > 0.02 ? 0 : 1;
+    c.debout = h > 0.02 ? 0 : 1;
+    c.marche = h > 0.02 ? 0 : 1; c.marcheT = (c.marcheT || 0) + dt * 5; c.v = 0;
     e.defile += dt * 1.1;
     if (tt >= fin) { fini(borne(touches.current / notes.current.length - fautes.current * 0.02)); return true; }
   });
@@ -1215,6 +1223,10 @@ function SeanceDessinee({ jour, a, onFin, ex }: { jour: Jour; a: Athlete; onFin:
         </span>
         <h2 className="font-black font-display text-2xl leading-tight">{dans(e.nom)}</h2>
         <p className="text-xs text-white/70">{dans(a.coach ? e.serie : e.seul)}</p>
+        {/* l'humeur teinte la seance (regles.ts, HUMEURS) : on le dit avant de jouer */}
+        {phase !== 'jeu' && HUMEURS[humeurDe(a)].seance !== 1 && (
+          <p className="text-[11px] font-black" style={{ color: HUMEURS[humeurDe(a)].couleur }}>{dans(HUMEURS[humeurDe(a)].nom)} · {dans(HUMEURS[humeurDe(a)].dit)}</p>
+        )}
       </div>
 
       {phase === 'jeu' ? <EnJeu ex={ex} fini={finir} couleur={couleur} scene={scene} /> : (

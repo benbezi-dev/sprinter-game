@@ -35,8 +35,8 @@ export const MOTS_SAUTS = {
                     'In the last metre, press: your foot lands on the board. Past the line, it’s a foul.'],
   saut_aide_3:     ['Garde le doigt appuyé : l’angle monte. Relâche vers 21° pour t’envoler.',
                     'Keep your finger down: the angle rises. Release near 21° to take off.'],
-  saut_aide_4:     ['En l’air, alterne pour pédaler, puis les deux pouces ensemble pour ramener les jambes.',
-                    'In the air, alternate to hitch-kick, then both thumbs together to bring your legs forward.'],
+  saut_aide_4:     ['En l’air, alterne pour pédaler, puis les deux pouces ensemble pour ramener les jambes. Décalés, un pied part plus loin : quelques centimètres de plus si tout est juste.',
+                    'In the air, alternate to hitch-kick, then both thumbs together to bring your legs forward. Staggered, one foot reaches further: a few extra centimetres if everything is right.'],
   saut_regle:      ['1 minute par essai · 3 essais',
                     '1 minute per attempt · 3 attempts'],
   saut_verrou:     ['un podium ouvre l’étape suivante', 'a podium unlocks the next stage'],
@@ -58,6 +58,12 @@ export const MOTS_SAUTS = {
   saut_r_assis:    ['ASSIS EN ARRIÈRE', 'FELL BACK'],
   saut_r_tard:     ['RAMENÉ TARD', 'LATE LANDING'],
   saut_r_sans:     ['PIEDS SOUS LE BASSIN', 'FEET UNDER THE HIPS'],
+  // Le ramene decale, « a la francaise » : les deux pouces decales, un pied
+  // plus loin devant (sauts-ramene.js). Reussi, il gagne quelques centimetres ;
+  // rate, le corps part de cote ou en arriere.
+  saut_r_decale:        ['RAMENÉ À LA FRANÇAISE +{n} CM', 'STAGGERED LANDING +{n} CM'],
+  saut_r_chute_cote:    ['DÉCALÉ : MAIN DANS LE SABLE', 'STAGGERED: HAND IN THE SAND'],
+  saut_r_chute_arriere: ['DÉCALÉ : CHUTE EN ARRIÈRE', 'STAGGERED: FELL BACK'],
   saut_ciseau:     ['CISEAU', 'HITCH-KICK'],
   saut_vent:       ['vent {v} m/s', 'wind {v} m/s'],
   saut_vent_trop:  ['vent {v} m/s : non homologable', 'wind {v} m/s: not ratified'],

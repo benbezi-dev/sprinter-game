@@ -61,6 +61,7 @@ import { poserLeRelais } from './course-3d/relais';
 import { chargerLaBete, poserLaBete } from './course-3d/bete';
 import { initialiserLesEffets, dessinerLesEffets } from './course-3d/effets';
 import { lacherLaCamera, cadrer } from './course-3d/camera';
+import { dessinerLaCourse } from './course-3d/rendu-final';
 
 let imagePrecedente3D: number | null = null;
 const _camLocale = new THREE.Vector3(), _camCap = new THREE.Vector3();
@@ -272,7 +273,7 @@ export function rendre(App: any, dt: number) {
     if (f) { camera.position.set(f[0], f[1], f[2]); camera.lookAt(f[3], f[4], f[5]); }
     if (z) { const t = renderer!.getSize(new THREE.Vector2()); camera.setViewOffset(t.x, t.y, z[0] * t.x, z[1] * t.y, z[2] * t.x, z[3] * t.y); }
   }
-  renderer!.render(scene, camera);
+  dessinerLaCourse(renderer!, scene, camera);
   // LE FILM D'APRES COURSE (review.ts) recopie l'image 3D ici, juste apres son trace : plus tard
   // dans l'image, le navigateur a deja vide le tampon WebGL et la copie sortait noire
   const filmer = (globalThis as any).__filmer3D;

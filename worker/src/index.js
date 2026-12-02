@@ -1,6 +1,6 @@
 import { PANNEAUX, panneauxDuMoment, noterVue, bilanPanneau } from './panneaux.js';
 import {
-  recalculerClassement, ETAGES, DIVISIONS, LEGENDE, LP_PAR_PALIER, LP, rangDe,
+  recalculerClassement, maLigne, ETAGES, DIVISIONS, LEGENDE, LP_PAR_PALIER, LP, rangDe,
   ensureDuelTables, duelBoard, appliquerDuel, compterLance,
   mesDisciplines, disciplineValide, DISCIPLINES_SIMPLES,
 } from './duels.js';
@@ -22,12 +22,14 @@ import {
 } from './pieces.js';
 import { identifiantsTurn } from './turn.js';
 import { notifierAppareil, diagnostiquerAppareil } from './push.js';
+import { prevenirRecordsBattus, ordreDesDuels, prevenirDepassesAuxDuels } from './depassement.js';
+import { cleDiscipline as disciplineDuDuel } from './epreuves.js';
 import {
   ensureChampTables, noterPays, choisirPays, imposerPays, demanderPays, demandeDe, demandesEnAttente, traiterDemande, paysEligibles, effectifPays,
   ouvrirNational, ouvrirEchelon, ouvrirCycle, calendrierCycle,
   annoncerEchelon, annoncerCycle, cloturerSelection, cloturerEcheances, courirSansPersonne, engager,
   cloturerAuxHeures,
-  prochaineEdition, rangSelection,
+  prochaineEdition, rangSelection, listeSelection, gelerSelection, attribuerSelection, repondreSelection,
   titresDe, continentDe,
   etatEdition, editionDe, editionsDe, enregistrerCourse, cloturerPhase,
   medaillesDe, paysDe, listeNations, fichesDe,
@@ -52,7 +54,7 @@ import {
   fantomesRelais, fantomeRelais, annuaireRelais, lancerDefi, defisDe,
 } from './relais.js';
 import {
-  noterRecord, recordDuJoueur, recalculerRecords, SANS_PARCOURS_MS,
+  noterRecord, recordDuJoueur, recalculerRecords, ligneDuNom, appareilDe, SANS_PARCOURS_MS,
 } from './records.js';
 import { noterRefus, refusResume } from './refus.js';
 import {
@@ -69,6 +71,14 @@ import {
   ensureObjectifTables, heureLocale, midiDuJour,
 } from './objectif.js';
 import { directionDe, CLES } from './epreuves.js';
+import { faceAFace } from './face-a-face.js';
+import {
+  ensurePseudoTables, creerDemande, alerterDemande, demandeDuJeton, trancherDemande,
+  forcerChangement, etatPseudo, nomReserveParDemande, pageRecap, pageMessage, PREFIXE_PROVISOIRE,
+} from './pseudo-demandes.js';
+import {
+  pseudoRecevable, pseudoInterdit, nomAffichable, PSEUDO_INTERDIT, PSEUDO_A_CHANGER,
+} from './pseudo.js';
 
 import {
   verifierAcces, creerAcces, revoquerAcces, rendreAcces, listerAcces, estAdmin,
@@ -95,19 +105,23 @@ import {
   listerRecuperations, trancherRecuperation, estUnCode, COMPTE_JEU,
 } from './identite.js';
 import { alerterRecuperation } from './courriel.js';
+import { versionsDesStores } from './app-version.js';
 import { empreinteIp, sousLimite, quotaAtteint, noterCodeRate, purgerLimites } from './limites.js';
 import {
   MESSAGE_PLANCHER, sousLePlancher, sousLePlancherTotal, traceIncoherente,
 } from './plancher.js';
 import { noterVoix, tableauEpreuves, fantomeAAffronter, noterCourseEpreuves } from './duel-epreuves.js';
 import { etapeConnue, noterEtape, etapeHalloweenPlausible, noterAppareil, lireTunnel, lireHalloween } from './tunnel.js';
+import { noterRevenu, lireRevenus } from './revenus.js';
 import { PROFIL_MAX_OCTETS, donneesValides, appareilRelie, lireProfil, ecrireProfil } from './profil.js';
+import { refusDuRecord, noterRecordAthlete, classementAthletes, EPREUVES_ATHLETE, CATEGORIES_ATHLETE, REGIONS_ATHLETE } from './athletes.js';
 import {
   ensureComptage, compterCourse, sourceDeLaVisite, compterArrivee,
   lireComptage, lireSessions, lireArrivees,
 } from './comptage.js';
 import {
   signaler as signalerMot, bloquer, debloquer, listeBloques, estBanni,
+  signalerAuChampionnat, estContenuDeChampionnat,
   nombreEnAttente, listeSignalements, trancher, cleDe, MOTIFS,
 } from './moderation.js';
 
@@ -275,6 +289,110 @@ function json(data, status = 200) {
 function cleanName(raw) {
   const s = String(raw || '').trim().slice(0, MAX_NAME_LEN);
   return s.replace(/[<>]/g, '') || 'Anonyme';
+}
+
+/* ------------------------------------------------- les pseudos interdits
+   Le filtre lui-meme vit dans pseudo.js. Ici, ce que le worker en fait :
+   refuser la reservation, fermer la course a qui porte deja un pseudo
+   interdit, et le masquer dans les classements publics.
+
+   Le canal de test n'est pas concerne (decision du 24/11/2026) : tout passe
+   par `filtrePseudosActif`, une seule ligne a changer pour l'y etendre. */
+export function filtrePseudosActif(canal) {
+  return !canal.test;
+}
+
+/** Le pays d'un joueur pour le filtre : celui qu'il a choisi ou qu'on a vu,
+ *  sinon celui d'ou vient la requete. */
+async function paysPourPseudo(db, key, paysRequete) {
+  try {
+    const r = await db.prepare(`SELECT pays FROM player_pays WHERE name_key = ?`)
+      .bind(key).first();
+    if (r && r.pays) return r.pays;
+  } catch { /* table pas encore creee : pas de pays connu */ }
+  return paysRequete || null;
+}
+
+/** Ce nom, porte par ce joueur, est-il interdit ? Le test sans pays (toutes
+ *  les langues) est un tamis : un nom qu'il laisse passer n'a pas besoin de
+ *  la base. */
+export async function nomPorteInterdit(db, nom, paysRequete) {
+  const propre = String(nom || '').trim();
+  if (!propre || propre.toLowerCase() === 'anonyme') return false;
+  if (!pseudoInterdit(propre, null, { toutes: true })) return false;
+  const pays = await paysPourPseudo(db, propre.toLowerCase(), paysRequete);
+  return pseudoInterdit(propre, pays);
+}
+
+/** Les routes qui lancent, rejoignent ou enregistrent une partie. */
+const ROUTES_JEU = new Set([
+  '/submit', '/race', '/challenge', '/challenge/lance', '/challenge/attempt',
+  '/challenge/camera', '/objectif/tentative', '/duel-epreuves/course',
+  '/live/nouveau', '/etape', '/reprise', '/pieces/etape', '/pieces/doubler',
+  '/pieces/continue', '/direct/inviter', '/duel/reponse', '/duel/mot',
+  '/athlete/record',
+]);
+const PREFIXES_JEU = ['/marques/', '/noel', '/relay/', '/champ/'];
+const PREFIXES_SALLES = ['/live/', '/relay/', '/champ/salle/'];
+
+/** Les classements publics, ou un pseudo interdit est masque. */
+const ROUTES_MASQUEES = new Set([
+  '/leaderboard', '/duels', '/presence', '/record', '/rank',
+  '/objectif/classement', '/duel-epreuves', '/marques', '/noel',
+  '/noel-equipes', '/ghost', '/athlete/classement',
+]);
+
+function estRouteDeJeu(request, url) {
+  const p = url.pathname;
+  if (request.method === 'POST') {
+    return ROUTES_JEU.has(p) || PREFIXES_JEU.some(x => p.startsWith(x));
+  }
+  return request.method === 'GET'
+    && request.headers.get('Upgrade') === 'websocket'
+    && PREFIXES_SALLES.some(x => p.startsWith(x));
+}
+
+/**
+ * La garde : rend la reponse de refus si la requete lance une partie sous un
+ * pseudo interdit, `null` sinon. Le nom vient de l'adresse (`name`, `nom`)
+ * ou du corps JSON — lu sur une copie, la route relira l'original.
+ */
+async function gardePseudo(request, url, db) {
+  if (!estRouteDeJeu(request, url)) return null;
+  let nom = url.searchParams.get('name') || url.searchParams.get('nom') || '';
+  if (!nom && request.method === 'POST') {
+    try {
+      const b = await request.clone().json();
+      nom = (b && (typeof b.name === 'string' ? b.name : b.nom)) || '';
+    } catch { nom = ''; }
+  }
+  if (!nom) return null;
+  const paysRequete = request.cf && request.cf.country;
+  if (!(await nomPorteInterdit(db, cleanName(nom), paysRequete))) return null;
+  return json({ error: 'pseudo a changer', code: PSEUDO_A_CHANGER }, 403);
+}
+
+/** Remplace, dans une reponse JSON, chaque nom interdit par le nom masque. */
+export function masquerNoms(v) {
+  if (Array.isArray(v)) return v.map(masquerNoms);
+  if (!v || typeof v !== 'object') return v;
+  const o = {};
+  for (const [k, x] of Object.entries(v)) {
+    o[k] = (k === 'name' || k === 'nom' || k === 'owner_name') && typeof x === 'string'
+      ? nomAffichable(x) : masquerNoms(x);
+  }
+  return o;
+}
+
+async function masquerReponse(reponse) {
+  if (!reponse || reponse.status !== 200) return reponse;
+  if (!(reponse.headers.get('Content-Type') || '').includes('application/json')) return reponse;
+  try {
+    const corps = await reponse.clone().json();
+    return new Response(JSON.stringify(masquerNoms(corps)), reponse);
+  } catch {
+    return reponse;
+  }
 }
 
 function isValidDeviceId(id) {
@@ -543,7 +661,7 @@ async function ciblesDuDefi(db, body, deviceId) {
   };
   for (const sid of [...new Set(ids)].slice(0, MAX_CIBLES_DEFI)) {
     const row = await db.prepare(`SELECT device_id, name FROM scores WHERE rowid = ?`).bind(sid).first();
-    if (row) ajouter(row.device_id, row.name);
+    if (row) ajouter(appareilDe(row.device_id), row.name);
   }
   for (const nom of [...new Set(noms)].slice(0, MAX_CIBLES_DEFI)) {
     let appareils = await appareilsDe(db, [nom]);
@@ -551,7 +669,7 @@ async function ciblesDuDefi(db, body, deviceId) {
       const row = await db.prepare(
         `SELECT device_id FROM scores WHERE name = ? COLLATE NOCASE ORDER BY rowid DESC LIMIT 1`
       ).bind(nom).first();
-      if (row) appareils = [row.device_id];
+      if (row) appareils = [appareilDe(row.device_id)];
     }
     for (const a of appareils) ajouter(a, nom);
   }
@@ -635,39 +753,55 @@ async function ensureChallengeLance(db) {
 async function cibleDeLaRevanche(db, { duelRef, deviceId, nom, tMs }) {
   const ref = String(duelRef || '').toUpperCase();
   if (!/^[A-Z0-9]{4,10}$/.test(ref)) return null;
+  const p = await rencontrePerdue(db, ref, deviceId, cleanName(nom).trim().toLowerCase());
+  if (!p || !(tMs < p.ms) || !p.device || p.device === deviceId) return null;
+  return { device: p.device, nom: p.nom };
+}
+
+/**
+ * La rencontre que CE joueur a perdue sur ce defi, et qui l'y a battu. Un defi
+ * a plusieurs releveurs : on part de qui demande, jamais de la premiere ligne.
+ * Le lanceur battu retrouve le meilleur de ceux qui l'ont battu.
+ *
+ * Partagee par le fantome et par la revanche : ils doivent designer la meme
+ * personne et le meme chrono.
+ */
+async function rencontrePerdue(db, id, deviceId, nomKey) {
+  await ensureChallengeTables(db);
   await ensureDuelTables(db);
+  const c = await db.prepare(
+    `SELECT owner_device, owner_name, races, level_idx, splits, traces
+       FROM challenges WHERE id = ?`).bind(id).first();
+  if (!c) return null;
+  // « anonyme » ne designe personne : seul l'appareil fait foi.
+  const nom = nomKey === 'anonyme' ? '' : nomKey;
+  const cle = n => String(n || '').trim().toLowerCase();
+  const { races, level_idx } = c;
+
+  if ((!!deviceId && c.owner_device === deviceId) || (!!nom && cle(c.owner_name) === nom)) {
+    const d = await db.prepare(
+      `SELECT opponent_key, opponent_name, opponent_ms FROM duel_results
+        WHERE challenge_id = ? AND outcome = 'opponent'
+        ORDER BY opponent_ms ASC LIMIT 1`).bind(id).first();
+    if (!d) return null;
+    const { results } = await db.prepare(
+      `SELECT device_id, name, splits, traces FROM challenge_attempts
+        WHERE id = ? ORDER BY total_ms ASC`).bind(id).all();
+    const lui = (results || []).find(t => cle(t.name) === d.opponent_key);
+    return { races, level_idx, device: lui?.device_id, nom: d.opponent_name || '',
+             ms: d.opponent_ms, splits: lui?.splits, traces: lui?.traces };
+  }
+
+  const mienne = deviceId ? await db.prepare(
+    `SELECT name FROM challenge_attempts WHERE id = ? AND device_id = ?`
+  ).bind(id, deviceId).first() : null;
   const d = await db.prepare(
-    `SELECT r.outcome, r.challenger_ms, r.opponent_ms, r.opponent_key, r.opponent_name,
-            c.owner_device, c.owner_name
-       FROM duel_results r JOIN challenges c ON c.id = r.challenge_id
-      WHERE r.challenge_id = ?`
-  ).bind(ref).first();
-  if (!d || d.outcome === 'draw') return null;
-
-  // L'appareil de celui qui a releve : la rencontre ne garde que son nom, sa
-  // tentative garde son appareil.
-  const rep = await db.prepare(
-    `SELECT device_id, name FROM challenge_attempts
-      WHERE id = ? ORDER BY total_ms ASC LIMIT 1`
-  ).bind(ref).first();
-
-  const moiCle = cleanName(nom).trim().toLowerCase();
-  const suisLanceur = d.owner_device === deviceId ||
-    (!!moiCle && String(d.owner_name || '').trim().toLowerCase() === moiCle);
-  const suisReleveur = (!!rep && rep.device_id === deviceId) ||
-    (!!moiCle && String(d.opponent_key || '') === moiCle);
-  const monRole = suisLanceur ? 'challenger' : suisReleveur ? 'opponent' : null;
-  const perdant = d.outcome === 'opponent' ? 'challenger' : 'opponent';
-  // Le chrono du vainqueur, celui qu'il fallait battre.
-  const aBattre = d.outcome === 'opponent' ? d.opponent_ms : d.challenger_ms;
-  if (!monRole || monRole !== perdant || !(tMs < aBattre)) return null;
-
-  const cible = suisLanceur ? (rep ? rep.device_id : null) : d.owner_device;
-  const cibleNom = suisLanceur
-    ? (d.opponent_name || (rep && rep.name) || '')
-    : (d.owner_name || '');
-  if (!cible || cible === deviceId) return null;
-  return { device: cible, nom: cibleNom };
+    `SELECT challenger_ms FROM duel_results
+      WHERE challenge_id = ? AND outcome = 'challenger' AND opponent_key IN (?, ?)`
+  ).bind(id, nom, cle(mienne?.name)).first();
+  if (!d) return null;
+  return { races, level_idx, device: c.owner_device, nom: c.owner_name || '',
+           ms: d.challenger_ms, splits: c.splits, traces: c.traces };
 }
 
 // Historique des courses. Indexe sur le nom autant que sur l'appareil : c'est
@@ -1310,6 +1444,9 @@ async function envelopper(request, env, ctx) {
     throw e;
   }
 
+  // Les classements publics ne montrent pas un pseudo interdit.
+  if (porteur.masquer) reponse = await masquerReponse(reponse);
+
   // Une reponse 101 porte une WebSocket : ses en-tetes ne se modifient plus,
   // et la salle en direct ne lit aucun signet de toute facon.
   if (!porteur.session || !reponse || reponse.status === 101) return reponse;
@@ -1474,6 +1611,15 @@ async function servir(request, env, ctx, porteur) {
       if (!(await sousLimite(env.DB, empreinte, url.pathname))) {
         return json({ error: 'trop de tentatives, reessayez dans une minute' }, 429);
       }
+    }
+
+    // ---------------------------------------------- les pseudos interdits
+    // Apres l'anti-abus, avant toute route : un pseudo interdit ne lance plus
+    // de partie, ou qu'il essaie (voir `gardePseudo`).
+    if (filtrePseudosActif(canal)) {
+      const refus = await gardePseudo(request, url, env.DB);
+      if (refus) return refus;
+      if (request.method === 'GET' && ROUTES_MASQUEES.has(url.pathname)) porteur.masquer = true;
     }
 
     // ------------------------------------------------------ acces au test
@@ -1892,6 +2038,40 @@ async function servir(request, env, ctx, porteur) {
     }
 
     /* -----------------------------------------------------------------
+       LA CARRIERE D'ATHLETE : les records des vrais joueurs (athletes.js)
+       Un nom reserve, un appareil relie, une trace qui tient — sinon rien.
+    ----------------------------------------------------------------- */
+
+    if (url.pathname === '/athlete/record' && request.method === 'POST') {
+      let b;
+      try { b = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
+      if (!b || !isValidDeviceId(b.device_id)) return json({ error: 'device_id invalide' }, 400);
+      const nom = cleanName(b.name), key = nom.trim().toLowerCase();
+      if (!(await appareilRelie(env.DB, key, b.device_id))) return json({ ok: false, non_relie: true }, 403);
+      const refus = refusDuRecord(b);
+      if (refus) {
+        ctx.waitUntil(noterRefus(env.DB, { route: '/athlete/record', nameKey: key, deviceId: b.device_id }));
+        return json({ error: refus }, 400);
+      }
+      return json(await noterRecordAthlete(env.DB, {
+        nameKey: key, nom, deviceId: b.device_id, epreuve: b.epreuve, categorie: b.categorie, sexe: b.sexe,
+        departement: b.departement, region: b.region, chronoMs: Number(b.chrono_ms),
+      }));
+    }
+
+    if (url.pathname === '/athlete/classement' && request.method === 'GET') {
+      const q = url.searchParams, echelle = q.get('echelle') || 'dep';
+      const epreuve = q.get('epreuve'), categorie = q.get('categorie'), sexe = q.get('sexe');
+      if (!EPREUVES_ATHLETE.includes(epreuve) || !CATEGORIES_ATHLETE.includes(categorie) || (sexe !== 'f' && sexe !== 'm')
+          || !['dep', 'region', 'france'].includes(echelle)
+          || (echelle === 'region' && !REGIONS_ATHLETE.includes(q.get('region')))
+          || (echelle === 'dep' && !/^[0-9AB]{2,3}$/.test(q.get('code') || ''))) {
+        return json({ error: 'parametres invalides' }, 400);
+      }
+      return json({ lignes: await classementAthletes(env.DB, { epreuve, categorie, sexe, echelle, code: q.get('code'), region: q.get('region') }) });
+    }
+
+    /* -----------------------------------------------------------------
        LE RECORD PERSONNEL
        -----------------------------------------------------------------
        Par le NOM, tous appareils confondus — c'est la difference avec
@@ -1958,6 +2138,14 @@ async function servir(request, env, ctx, porteur) {
       return json({ ms: Date.now() });
     }
 
+    // Les versions des stores, que l'application compare a la sienne au
+    // lancement (voir app-version.js). Meme reponse pour tous, en cache court.
+    if (url.pathname === '/app/version' && request.method === 'GET') {
+      const r = json(versionsDesStores(env));
+      r.headers.set('Cache-Control', 'public, max-age=300');
+      return r;
+    }
+
     // La salle noire : fermee tant que la premiere serie du Championnat de France en salle n'est pas partie.
     // Hors du verrou /champ/ (canal de test) : le jour J, elle s'ouvre pour tout le monde.
     if (url.pathname === '/salle-noire' && request.method === 'GET') {
@@ -2013,9 +2201,10 @@ async function servir(request, env, ctx, porteur) {
       const now = Date.now();
       await ensureScoreGhost(env.DB);
 
-      const existing = await env.DB.prepare(
-        `SELECT time_ms, best_split_ms FROM scores WHERE device_id = ? AND race_key = ?`
-      ).bind(device_id, race_key).first();
+      // La ligne de CE nom sur cet appareil (records.js, ligneDuNom) : sans
+      // cela, une carriere finie sous un nouveau nom renommait la ligne de
+      // l'ancien et lui prenait son record.
+      const { cle: cleLigne, ligne: existing } = await ligneDuNom(env.DB, device_id, race_key, cleanedName);
 
       // Le meilleur chrono individuel doit survivre indefiniment pour cet
       // appareil/course, meme si c'est un run avec un moins bon temps total
@@ -2042,11 +2231,11 @@ async function servir(request, env, ctx, porteur) {
            ON CONFLICT(device_id, race_key) DO UPDATE SET
              name = excluded.name, time_ms = excluded.time_ms,
              best_split_ms = excluded.best_split_ms, updated_at = excluded.updated_at`
-        ).bind(device_id, race_key, cleanedName, t, bestSplit, now).run();
+        ).bind(cleLigne, race_key, cleanedName, t, bestSplit, now).run();
       } else {
         await env.DB.prepare(
           `UPDATE scores SET name = ?, best_split_ms = ? WHERE device_id = ? AND race_key = ?`
-        ).bind(cleanedName, bestSplit, device_id, race_key).run();
+        ).bind(cleanedName, bestSplit, cleLigne, race_key).run();
       }
 
       // La trace n'accompagne que le meilleur chrono par course : c'est elle
@@ -2059,7 +2248,7 @@ async function servir(request, env, ctx, porteur) {
       if (split === bestSplit && tr.length && !traceIncoherente(race_key, split, tr)) {
         await env.DB.prepare(
           `UPDATE scores SET trace = ?, trace_ms = ? WHERE device_id = ? AND race_key = ?`
-        ).bind(JSON.stringify(tr), bestSplit, device_id, race_key).run();
+        ).bind(JSON.stringify(tr), bestSplit, cleLigne, race_key).run();
       }
 
       const bestTime = existing && existing.time_ms < t ? existing.time_ms : t;
@@ -2114,6 +2303,11 @@ async function servir(request, env, ctx, porteur) {
       // n'a pas a payer l'ecriture d'une ligne qui ne le concerne pas. Si le
       // signalement echoue, il echoue seul et en silence — voir `noter()`.
       ctx.waitUntil(regarderClassement(canal, race_key, cleanedName, bestSplit, entries));
+      if (nouveauMeilleur) {
+        ctx.waitUntil(prevenirRecordsBattus(env, env.DB, {
+          epreuve: race_key, deviceId: cleLigne, ancien: existing?.best_split_ms, ms: split,
+        }));
+      }
 
       // Les caps de frequentation. Ils se regardent ici plutot que dans /stats :
       // /stats est une lecture, et une lecture ne doit pas ecrire — un tableau
@@ -2392,7 +2586,7 @@ async function servir(request, env, ctx, porteur) {
           return json({ error: 'ce nom ne t appartient pas' }, 403);
         }
         const r = await choisirPays(env.DB, key, pays);
-        return r.erreur ? json({ error: r.erreur }, 400) : json(r);
+        return r.erreur ? json({ error: r.erreur, pays: r.pays }, r.code || 400) : json(r);
       }
 
       // Poser ou corriger la nationalite d'un joueur. Le seul geste qui passe
@@ -2468,7 +2662,8 @@ async function servir(request, env, ctx, porteur) {
         try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
         const id = String((body && body.edition) || '').toUpperCase();
         if (!id) return json({ error: 'edition manquante' }, 400);
-        const r = await cloturerSelection(env.DB, id);
+        // Une edition a engagement passe par la confirmation, comme au cron.
+        const r = await gelerSelection(env.DB, id);
         return r.erreur ? json({ error: r.erreur, ...r }, 400) : json(r);
       }
 
@@ -2511,6 +2706,44 @@ async function servir(request, env, ctx, porteur) {
         }
         const r = await engager(env.DB, key, engage !== false);
         return r.erreur ? json({ error: r.erreur }, r.code || 400) : json(r);
+      }
+
+      // LA CONFIRMATION : confirmer, decliner, se dire disponible (liste
+      // d'attente) ou s'en retirer. Meme garde que l'engagement : le nom doit
+      // appartenir a l'appareil qui repond.
+      if (sous === 'repondre' && request.method === 'POST') {
+        let body;
+        try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
+        const { device_id, name, reponse } = body || {};
+        if (!isValidDeviceId(device_id)) return json({ error: 'device_id invalide' }, 400);
+        const key = cleanName(name).trim().toLowerCase();
+        if (!key || key === 'anonyme') return json({ error: 'nom invalide' }, 400);
+        if (!(await peutUtiliser(env.DB, key, device_id))) {
+          ctx.waitUntil(noterRefus(env.DB, { route: '/champ/repondre', nameKey: key, deviceId: device_id }));
+          return json({ error: 'ce nom ne t appartient pas' }, 403);
+        }
+        const r = await repondreSelection(env.DB, key, String(reponse || ''));
+        return r.erreur ? json({ error: r.erreur, statut: r.statut }, r.code || 400) : json(r);
+      }
+
+      // Forcer la fin de la confirmation : l'attribution unique, avant l'heure.
+      // Pour repeter un weekend sur le canal de test sans attendre un jour.
+      if (sous === 'attribuer-selection' && request.method === 'POST') {
+        if (!estAdmin(request, env)) return json({ error: 'refuse' }, 403);
+        let body;
+        try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
+        const id = String((body && body.edition) || '').toUpperCase();
+        if (!id) return json({ error: 'edition manquante' }, 400);
+        const r = await attribuerSelection(env.DB, id);
+        return r.erreur ? json({ error: r.erreur, ...r }, 400) : json(r);
+      }
+
+      if (sous === 'qualifiables' && request.method === 'GET') {
+        const key = String(url.searchParams.get('name') || '').trim().toLowerCase();
+        if (!key) return json({ error: 'nom manquant' }, 400);
+        const ed = url.searchParams.get('edition');
+        return json(await listeSelection(env.DB, key, ed ? String(ed).slice(0, 80) : null)
+                    || { edition: null, lignes: [], moi: null });
       }
 
       if (sous === 'selection' && request.method === 'GET') {
@@ -2964,6 +3197,10 @@ async function servir(request, env, ctx, porteur) {
               WHERE p.name_key = ? AND d.device_id = ?`
           ).bind(cleanName(demande).trim().toLowerCase(), appareil).first();
           if (p && p.name) nom = String(p.name);
+          // Un pseudo interdit est compte, pas nomme : il ne s'affiche pas
+          // dans la liste « en ligne ».
+          if (nom && filtrePseudosActif(canal)
+              && await nomPorteInterdit(env.DB, nom, request.cf && request.cf.country)) nom = '';
         } catch (e) { nom = ''; }
       }
       const entetes = new Headers(request.headers);
@@ -3043,7 +3280,22 @@ async function servir(request, env, ctx, porteur) {
       if (sous === 'invitations' && request.method === 'GET') {
         const deviceId = url.searchParams.get('device_id');
         if (!isValidDeviceId(deviceId)) return json({ error: 'device_id invalide' }, 400);
-        return json({ invitations: await mesInvitationsDirectes(env.DB, deviceId) });
+        const toutes = await mesInvitationsDirectes(env.DB, deviceId);
+        if (!env.SALLES) return json({ invitations: toutes });
+        // On ne propose qu'une salle ou quelqu'un attend. `existe` n'y suffit
+        // pas : il reste vrai apres le depart du dernier joueur. Dans le doute
+        // (salle injoignable), l'invitation reste.
+        const ouvertes = await Promise.all(toutes.map(async inv => {
+          try {
+            const id = env.SALLES.idFromName(canal.test ? 'T-' + inv.code : inv.code);
+            const cible = `https://salle/etat?code=${encodeURIComponent(inv.code)}`
+              + (canal.test ? '&canal=test' : '');
+            const e = await (await env.SALLES.get(id).fetch(new Request(cible))).json();
+            return e.joueurs.length > 0 && !e.complete && !e.en_cours
+              && (!e.depart_a || !!e.termine);
+          } catch { return true; }
+        }));
+        return json({ invitations: toutes.filter((_, i) => ouvertes[i]) });
       }
 
       if (sous === 'trancher' && request.method === 'POST') {
@@ -3524,6 +3776,15 @@ async function servir(request, env, ctx, porteur) {
       return json({ ...tableau, nations: listeNations() });
     }
 
+    // Les face-a-face d'un joueur (face-a-face.js) : bete noire, victime
+    // favorite et bilans, par epreuve et toutes epreuves confondues.
+    if (url.pathname === '/duels/face-a-face' && request.method === 'GET') {
+      await ensureDuelTables(env.DB);
+      const r = json(await faceAFace(env.DB, url.searchParams.get('name') || ''));
+      r.headers.set('Cache-Control', 'no-store');
+      return r;
+    }
+
     if (url.pathname === '/duels' && request.method === 'GET') {
       await ensureDuelTables(env.DB);
       const nom = (url.searchParams.get('name') || '').trim().toLowerCase();
@@ -3553,7 +3814,11 @@ async function servir(request, env, ctx, porteur) {
         if (m) r.medaille = m;
       }
 
-      const moi = nom ? board.find(r => r.name.trim().toLowerCase() === nom) || null : null;
+      let moi = nom ? board.find(r => r.name.trim().toLowerCase() === nom) || null : null;
+      if (!moi && nom) {
+        moi = await maLigne(env.DB, nom, epreuve);
+        if (moi) moi.pays = (await paysDe(env.DB, [nom])).get(nom) || null;
+      }
       // Mes divisions sur les AUTRES distances. L'accueil n'a la place que
       // d'un ecusson et doit bien dire duquel il parle ; l'ecran du classement
       // s'en sert pour montrer, sous le selecteur, ou en est le joueur sur ce
@@ -4092,12 +4357,23 @@ async function servir(request, env, ctx, porteur) {
     if (url.pathname.startsWith('/moderation/')) {
       const sous = url.pathname.slice('/moderation/'.length);
 
-      // Signaler un mot. Reserve a celui a qui il etait adresse — la
-      // verification vit dans `signalerMot()`, avec la raison qui l'impose.
+      // Signaler un mot. Celui d'un duel est reserve a celui a qui il etait
+      // adresse (voir `signalerMot()`) ; ceux du championnat sont publics.
       if (sous === 'signaler' && request.method === 'POST') {
         let body;
         try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
         const { duel, device_id, name, motif } = body || {};
+        if (estContenuDeChampionnat(duel)) {
+          if (!championnatsOuverts(canal)) return json({ error: 'championnats reserves au canal de test' }, 403);
+          if (!isValidDeviceId(device_id)) return json({ error: 'device_id invalide' }, 400);
+          // Un nom libre n'est a personne : il ne signe pas un signalement.
+          const cle = cleanName(name).trim().toLowerCase();
+          const r = await signalerAuChampionnat(env.DB, {
+            contenu: duel, deviceId: device_id, motif,
+            cle: (await nomReserveIci(env.DB, cle, device_id)) ? cle : '',
+          });
+          return r.erreur ? json({ error: r.erreur }, 400) : json(r);
+        }
         if (!await peutUtiliser(env.DB, String(name || '').trim().toLowerCase(), String(device_id || ''))) {
           return json({ error: 'nom reserve', pris: true }, 403);
         }
@@ -4150,6 +4426,83 @@ async function servir(request, env, ctx, porteur) {
       return json({ error: 'route inconnue' }, 404);
     }
 
+
+    // ------------------------------------------- changer de pseudo
+    // Les regles vivent dans pseudo-demandes.js ; ici, l'aiguillage.
+    if (url.pathname.startsWith('/pseudo/')) {
+      const sous = url.pathname.slice('/pseudo/'.length);
+      const paysReq = request.cf && request.cf.country;
+      await ensurePseudoTables(env.DB);
+
+      // Ce que le jeu lit a l'ouverture : doit-il changer, sa demande en cours.
+      if (sous === 'etat' && request.method === 'GET') {
+        const nom = cleanName(url.searchParams.get('name') || '');
+        const deviceId = url.searchParams.get('device_id') || '';
+        if (!isValidDeviceId(deviceId)) return json({ error: 'device_id invalide' }, 400);
+        const pays = await paysPourPseudo(env.DB, nom.trim().toLowerCase(), paysReq);
+        const e = await etatPseudo(env.DB, { nom: nom === 'Anonyme' ? '' : nom, deviceId, pays });
+        // Hors production le filtre ne s'applique pas : un pseudo interdit n'y
+        // oblige a rien (le pseudo repris, lui, oblige partout).
+        if (e.raison === 'interdit' && !filtrePseudosActif(canal)) { e.a_changer = false; e.raison = null; }
+        const r = json(e);
+        r.headers.set('Cache-Control', 'no-store');
+        return r;
+      }
+
+      if ((sous === 'demande' || sous === 'forcer') && request.method === 'POST') {
+        let body;
+        try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
+        const { device_id, name } = body || {};
+        if (!isValidDeviceId(device_id)) return json({ error: 'device_id invalide' }, 400);
+        const nom = cleanName(name);
+        const voulu = String((sous === 'demande' ? body.demande : body.nouveau) || '').trim().slice(0, 40);
+        const pays = await paysPourPseudo(env.DB, nom.trim().toLowerCase(), paysReq);
+        await ensurePlayerTables(env.DB);
+        if (sous === 'demande') {
+          const r = await creerDemande(env.DB, env, { nom, deviceId: device_id, demande: voulu, pays });
+          if (r.erreur) return json({ error: r.erreur, code: r.code }, r.statut || 400);
+          ctx.waitUntil(alerterDemande(env, r.demande, url.origin, r.jeton)
+            .catch(e => console.log('pseudo : courriel KO', String(e && e.message || e))));
+          return json({ ok: true, statut: 'PENDING', demande: r.demande.demande,
+            expire_le: r.demande.expire_le, reprise: !!r.demande.cible });
+        }
+        const r = await forcerChangement(env.DB, env, { nom, deviceId: device_id, nouveau: voulu, pays });
+        if (r.erreur) return json({ error: r.erreur, code: r.code }, r.statut || 400);
+        return json({ ok: true, name: r.name, code: r.code });
+      }
+
+      // Les liens du courriel. Le GET montre, seul le POST agit : un antivirus
+      // de messagerie qui suit les liens ne tranche rien.
+      if (sous === 'admin') {
+        const html = (corps, status = 200) => new Response(corps, { status, headers: {
+          'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+          'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex',
+        } });
+        if (request.method === 'GET') {
+          const jeton = url.searchParams.get('t') || '';
+          const d = await demandeDuJeton(env.DB, jeton);
+          if (!d) return html(pageMessage('Lien inutilisable',
+            'Ce lien est invalide, expiré, ou la demande a déjà été tranchée.'), 410);
+          return html(pageRecap(d, jeton, url.searchParams.get('action')));
+        }
+        if (request.method === 'POST') {
+          let f;
+          try { f = await request.formData(); } catch { return html(pageMessage('Erreur', 'Formulaire illisible.'), 400); }
+          const action = String(f.get('action') || '');
+          const r = await trancherDemande(env.DB, env, String(f.get('t') || ''), action);
+          if (r.erreur) return html(pageMessage('Rien n\'a été changé', r.erreur), 409);
+          const d = r.demande;
+          ctx.waitUntil(notifierAppareil(env.DB, d.appareil,
+            r.statut === 'APPROVED' ? 'pseudo_accepte' : 'pseudo_refuse', env));
+          return html(r.statut === 'APPROVED'
+            ? pageMessage('Changement confirmé', `${d.pseudo_actuel} s'appelle désormais « ${d.demande_nom} ».`
+                + (r.provisoire ? ` L'ancien porteur est devenu ${r.provisoire} et devra choisir un pseudo.` : ''))
+            : pageMessage('Demande refusée', `${d.pseudo_actuel} garde son pseudo. La réservation de « ${d.demande_nom} » est levée.`));
+        }
+      }
+      return json({ error: 'not found' }, 404);
+    }
+
     // ------------------------------------------------------------- identite
     // Reserver un nom. Si personne ne l'a pris, il est a nous et on recoit un
     // code ; s'il est deja a nous, on le recupere ; sinon il faut le code.
@@ -4161,12 +4514,17 @@ async function servir(request, env, ctx, porteur) {
       const propre = cleanName(name);
       const key = propre.trim().toLowerCase();
       if (!key || propre === 'Anonyme') return json({ error: 'nom invalide' }, 400);
+      // Le filtre passe avant tout : un nom interdit ne se reserve pas, et un
+      // nom interdit DEJA reserve ne se reconfirme pas non plus — c'est par
+      // ici que le jeu valide le nom avant chaque course en direct.
+      if (filtrePseudosActif(canal)) {
+        await ensureChampTables(env.DB);
+        const pays = await paysPourPseudo(env.DB, key, request.cf && request.cf.country);
+        if (!pseudoRecevable(propre, pays).ok) {
+          return json({ error: 'pseudo interdit', code: PSEUDO_INTERDIT }, 400);
+        }
+      }
       await ensurePlayerTables(env.DB);
-      // Plus bas, le rattachement des appareils lit la table des scores. Sur
-      // une base neuve — celle du canal de test, ou n'importe quel deploiement
-      // avant le premier chrono — cette table n'existe pas encore, et toute
-      // reservation de nom echouait sur un D1_ERROR muet.
-      await ensureScoreGhost(env.DB);
 
       const existe = await env.DB.prepare(
         `SELECT name, code FROM players WHERE name_key = ?`).bind(key).first();
@@ -4181,6 +4539,12 @@ async function servir(request, env, ctx, porteur) {
       // que l'ecran puisse proposer la liaison au lieu d'un refus sec.
       // Le nom du jeu dans le tchat (tchat-marques.js) : personne ne le prend.
       if (!existe && imiteOfficiel(propre)) return json({ ok: false, pris: true });
+      // Un pseudo reserve par une demande de changement en cours, ou la forme
+      // des pseudos provisoires (pseudo-demandes.js) : personne ne le prend.
+      if (!existe && (propre.toLowerCase().startsWith(PREFIXE_PROVISOIRE.toLowerCase())
+                      || await nomReserveParDemande(env.DB, propre))) {
+        return json({ ok: false, pris: true });
+      }
 
       if (!existe) {
         const proprietaire = await estUnCode(env.DB, propre);
@@ -4189,27 +4553,33 @@ async function servir(request, env, ctx, porteur) {
         }
       }
 
-      if (existe) {
+      const dejaReserve = async (p) => {
         const lie = await env.DB.prepare(
           `SELECT 1 AS ok FROM player_devices WHERE name_key = ? AND device_id = ?`
         ).bind(key, device_id).first();
-        if (lie) return json({ ok: true, name: existe.name, code: existe.code, deja: true });
+        if (lie) return json({ ok: true, name: p.name, code: p.code, deja: true });
         return json({ ok: false, pris: true });     // il faudra fournir le code
-      }
+      };
+      if (existe) return dejaReserve(existe);
 
       const code = makeCode();
-      await env.DB.prepare(
-        `INSERT INTO players (name_key, name, code, created_at) VALUES (?, ?, ?, ?)`
-      ).bind(key, propre, code, Date.now()).run();
-      // Les appareils qui jouaient deja sous ce nom sont rattaches : sans
-      // cela, reserver son propre nom couperait le joueur de son historique.
-      await env.DB.prepare(
-        `INSERT OR IGNORE INTO player_devices (name_key, device_id, added_at)
-         SELECT DISTINCT ?, device_id, ? FROM scores WHERE lower(trim(name)) = ?`
-      ).bind(key, Date.now(), key).run();
-      await env.DB.prepare(
-        `INSERT OR IGNORE INTO player_devices (name_key, device_id, added_at) VALUES (?, ?, ?)`
-      ).bind(key, device_id, Date.now()).run();
+      const t = Date.now();
+      // Seul l'appareil qui reserve est relie, les autres passent par le code :
+      // avoir couru sous un nom libre ne prouve pas qu'il est a soi. Un seul
+      // lot : de deux reservations simultanees, la perdante ne relie rien.
+      const [cree] = await env.DB.batch([
+        env.DB.prepare(
+          `INSERT OR IGNORE INTO players (name_key, name, code, created_at) VALUES (?, ?, ?, ?)`
+        ).bind(key, propre, code, t),
+        env.DB.prepare(
+          `INSERT OR IGNORE INTO player_devices (name_key, device_id, added_at)
+           SELECT name_key, ?, ? FROM players WHERE name_key = ? AND code = ?`
+        ).bind(device_id, t, key, code),
+      ]);
+      if (cree?.meta?.changes === 0) {
+        return dejaReserve(await env.DB.prepare(
+          `SELECT name, code FROM players WHERE name_key = ?`).bind(key).first());
+      }
       return json({ ok: true, name: propre, code });
     }
 
@@ -4417,7 +4787,7 @@ async function servir(request, env, ctx, porteur) {
           return json({ error: 'nationalite deja choisie', pays: deja.pays }, 409);
         }
         const r = await choisirPays(env.DB, key, pays);
-        if (r.erreur) return json({ error: r.erreur }, 400);
+        if (r.erreur) return json({ error: r.erreur, pays: r.pays }, r.code || 400);
         paysPose = r.pays;
       }
 
@@ -4589,7 +4959,7 @@ async function servir(request, env, ctx, porteur) {
         const r = await noterRecord(env.DB, {
           deviceId: device_id, epreuve: race_key, nom, valeur: t,
         });
-        if (r.record) record = { ancien_ms: r.ancien, ms: r.valeur };
+        if (r.record) record = { ancien_ms: r.ancien, ms: r.valeur, cle: r.cle };
       } catch (e) { /* le record se rattrapera au recalcul */ }
 
       // Un record qui entre ici n'entrait pas dans la file des reseaux.
@@ -4604,12 +4974,17 @@ async function servir(request, env, ctx, porteur) {
       // Meme regard que `/submit`, sur le classement relu apres l'ecriture.
       // Un nom refuse court sous « Anonyme » et n'a pas de ligne : rien a dire.
       if (record && !nomRefuse) {
+        ctx.waitUntil(prevenirRecordsBattus(env, env.DB, {
+          // La ligne ecrite, pas l'appareil : sous un second nom, ce n'est pas la meme.
+          epreuve: race_key, deviceId: record.cle || device_id, ancien: record.ancien_ms, ms: record.ms,
+        }));
         ctx.waitUntil((async () => {
           const entries = await getLeaderboard(env.DB, race_key);
           await regarderClassement(canal, race_key, nom, record.ms, entries);
         })().catch(() => { /* signaler n'est jamais bloquant */ }));
       }
-      return json({ ok: true, record, nom_refuse: nomRefuse, voix });
+      // `cle` porte l'identifiant de l'appareil : il ne sort pas d'ici.
+      return json({ ok: true, record: record && { ancien_ms: record.ancien_ms, ms: record.ms }, nom_refuse: nomRefuse, voix });
     }
 
     // Historique : celui du nom quand il est connu — c'est ce qui suit d'un
@@ -4682,6 +5057,16 @@ async function servir(request, env, ctx, porteur) {
     // du chemin, `navigateur` (une classe de la liste blanche) et `chargement_ms`
     // (entier de 0 a 120000) : valeur absente ou invalide, elle est ignoree et
     // l'etape est notee quand meme.
+    // Une video recompensee ou un achat (revenus.js) : de quoi savoir enfin ce
+    // que le jeu rapporte. Rien de nominatif, aucun montant venu du client.
+    if (url.pathname === '/revenu' && request.method === 'POST') {
+      let body;
+      try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
+      if (!isValidDeviceId(body?.device_id)) return json({ error: 'device_id invalide' }, 400);
+      const r = await noterRevenu(env.DB, body.device_id, body);
+      return r.erreur ? json({ error: r.erreur }, 400) : json(r);
+    }
+
     if (url.pathname === '/etape' && request.method === 'POST') {
       let body;
       try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
@@ -5277,6 +5662,8 @@ async function servir(request, env, ctx, porteur) {
       const tunnel = await bloc(() => lireTunnel(DB, 30, now), null);
       // --- les treize nuits d'Halloween, tentees et tenues (tunnel.js) ---
       const halloween = await bloc(() => lireHalloween(DB), null);
+      // --- l'argent : videos recompensees et achats (revenus.js) ---
+      const revenus = await bloc(() => lireRevenus(DB, 30, now), null);
       // --- ce qui manquait : vrai mode, compte complet, retention sur le
       // jeu, sessions, provenance des visites (voir comptage.js) ---------
       const comptage = await bloc(() => lireComptage(DB, now), null);
@@ -5301,7 +5688,7 @@ async function servir(request, env, ctx, porteur) {
         defis: { ...(c || {}), ...defisPlus },
         // --- ajouts ---
         parties, reprises, retention, duels, joueurs, geo, relais, championnats, tunnel,
-        comptage, sessions, arrivees, halloween,
+        comptage, sessions, arrivees, halloween, revenus,
         signalements,
         releve_a: now,
       });
@@ -5447,7 +5834,7 @@ async function servir(request, env, ctx, porteur) {
         const row = await env.DB.prepare(
           `SELECT device_id, name FROM scores WHERE rowid = ?`
         ).bind(sid).first();
-        if (row && row.device_id !== device_id) { target = row.device_id; targetName = row.name; }
+        if (row && appareilDe(row.device_id) !== device_id) { target = appareilDe(row.device_id); targetName = row.name; }
       }
 
       // La revanche : un defi qui repart chez celui qui vient de nous battre.
@@ -5562,11 +5949,11 @@ async function servir(request, env, ctx, porteur) {
         const row = await env.DB.prepare(
           `SELECT device_id, name FROM scores WHERE rowid = ?`
         ).bind(sid).first();
-        if (row && row.device_id !== device_id) { target = row.device_id; targetName = row.name; }
+        if (row && appareilDe(row.device_id) !== device_id) { target = appareilDe(row.device_id); targetName = row.name; }
       } else if (target) {
         const row = await env.DB.prepare(
-          `SELECT name FROM scores WHERE device_id = ? ORDER BY rowid DESC LIMIT 1`
-        ).bind(target).first();
+          `SELECT name FROM scores WHERE device_id = ? OR device_id LIKE ? || '~%' ORDER BY rowid DESC LIMIT 1`
+        ).bind(target, target).first();
         targetName = row ? row.name : '';
       }
 
@@ -5690,53 +6077,23 @@ async function servir(request, env, ctx, porteur) {
       if (!/^[A-Z0-9]{4,10}$/.test(id)) return json({ error: 'code invalide' }, 400);
       if (!isValidDeviceId(deviceId) && !nom) return json({ found: false });
       if (nom && !(await peutUtiliser(env.DB, nom, deviceId))) nom = '';
-      await ensureChallengeTables(env.DB);
-      await ensureDuelTables(env.DB);
-
-      const d = await env.DB.prepare(
-        `SELECT r.outcome, r.challenger_ms, r.opponent_ms, r.opponent_key, r.opponent_name,
-                c.owner_device, c.owner_name, c.races, c.level_idx, c.splits, c.traces
-           FROM duel_results r JOIN challenges c ON c.id = r.challenge_id
-          WHERE r.challenge_id = ?`
-      ).bind(id).first();
-      if (!d || d.outcome === 'draw') return json({ found: false });
-
-      // L'appareil de celui qui a releve : la rencontre ne garde que son nom,
-      // sa tentative garde son appareil et sa trace.
-      const rep = await env.DB.prepare(
-        `SELECT device_id, name, splits, traces FROM challenge_attempts
-          WHERE id = ? ORDER BY total_ms ASC LIMIT 1`
-      ).bind(id).first();
-
-      const suisLanceur = (!!deviceId && d.owner_device === deviceId) ||
-        (!!nom && String(d.owner_name || '').trim().toLowerCase() === nom);
-      const suisReleveur = (!!rep && !!deviceId && rep.device_id === deviceId) ||
-        (!!nom && String(d.opponent_key || '') === nom);
-      const monRole = suisLanceur ? 'challenger' : suisReleveur ? 'opponent' : null;
-      const perdant = d.outcome === 'opponent' ? 'challenger' : 'opponent';
-      if (!monRole || monRole !== perdant) return json({ found: false });
-
-      // Le fantome est celui du vainqueur : la course du lanceur si c'est lui
-      // qui l'emporte, la tentative du repondant sinon.
-      const lanceurGagne = d.outcome === 'challenger';
-      const brut = lanceurGagne ? d.traces : (rep ? rep.traces : null);
-      const bruts = lanceurGagne ? d.splits : (rep ? rep.splits : null);
+      const p = await rencontrePerdue(env.DB, id, deviceId, nom);
+      if (!p) return json({ found: false });
       let epreuves = [];
-      try { epreuves = JSON.parse(d.races || '[]') || []; } catch { /* illisible */ }
+      try { epreuves = JSON.parse(p.races || '[]') || []; } catch { /* illisible */ }
       let traces = [], splits = [];
-      try { traces = cleanTraces(JSON.parse(brut || '[]'), epreuves.length) || []; }
+      try { traces = cleanTraces(JSON.parse(p.traces || '[]'), epreuves.length) || []; }
       catch { traces = []; }
-      try { splits = (JSON.parse(bruts || '[]') || []).map(v => Math.max(0, Math.round(Number(v)) || 0)); }
+      try { splits = (JSON.parse(p.splits || '[]') || []).map(v => Math.max(0, Math.round(Number(v)) || 0)); }
       catch { splits = []; }
 
       return json({
         found: true,
         id,
-        name: lanceurGagne ? (d.owner_name || '')
-                           : (d.opponent_name || (rep && rep.name) || ''),
-        total_ms: lanceurGagne ? d.challenger_ms : d.opponent_ms,
+        name: p.nom,
+        total_ms: p.ms,
         races: epreuves,
-        level_idx: d.level_idx,
+        level_idx: p.level_idx,
         splits,
         traces,
       });
@@ -5802,6 +6159,8 @@ async function servir(request, env, ctx, porteur) {
       // Le premier resultat fait foi : un defi ne se rejoue pas, et une
       // seconde tentative ne redistribue donc aucun point. Le bareme vit dans
       // duels.js, partage avec la course en direct.
+      const discipline = disciplineDuDuel(epreuvesDuDefi);
+      const classementAvant = await ordreDesDuels(env.DB, discipline);
       const duel = await appliquerDuel(env.DB, {
         id: code,
         challengerName: ch.owner_name,
@@ -5841,6 +6200,15 @@ async function servir(request, env, ctx, porteur) {
         ctx.waitUntil(regarderDuel(canal,
           { nom: ch.owner_name, total_ms: ch.total_ms, epreuves },
           { nom: cleanName(name), total_ms: t, epreuves }));
+      }
+
+      // Un duel sans-nom a un verdict, mais `lp` manque : personne n'a bouge.
+      if (duel && !duel.deja && typeof duel.lp === 'number' && duel.issue !== 'draw') {
+        const gagnant = duel.issue === 'opponent' ? cleanName(name) : String(ch.owner_name || '');
+        ctx.waitUntil(prevenirDepassesAuxDuels(env, env.DB, {
+          discipline, avant: classementAvant, gagnants: [gagnant.trim().toLowerCase()],
+          saufAppareil: duel.issue === 'opponent' ? device_id : ch.owner_device,
+        }));
       }
 
       // Celui qui a lance le defi n'est pas la : c'est tout l'objet de sa

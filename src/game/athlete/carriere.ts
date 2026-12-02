@@ -18,7 +18,7 @@ import {
   faireUneAction, avancer, heureDe, DIMANCHE, payer, tirerLeCorps, BLESSURES,
   type RendezVousReel, type Tour, apresLeTour, HEURE_DU_TOUR, SEMAINES_AVANT_FRANCE, rendezVousAvantFrance,
   conclureLeMeeting, meetingDe, coutDuMeeting, type Course, enSalle, libelleEpreuve, saisonEnSalle,
-  etape, SALAIRE, soulager, jourDe, REVEIL, BESOINS_PLEINS,
+  etape, salaireDe, soulager, jourDe, REVEIL, BESOINS_PLEINS, SAISON,
 } from './regles';
 import { tirerLaSemaine } from './recit';
 import { MOTS } from './mots';
@@ -27,6 +27,8 @@ import { lookDe, apparenceDe } from './apparence';
 import { laSemainePasse } from './gens';
 import { messagesDuReveil, messagesDeCourse, envoyer } from './telephone';
 import { certificatRequis } from './sante';
+import { suivreAspiration, vieillir, suivreNiveau, nouvelleSemaineXp, suivreFilieres } from './vie';
+import { envoyerRecord } from './joueurs';
 
 const CLE = 'sprinter_athlete_v1';
 
@@ -61,7 +63,7 @@ export function sauver(a: Athlete | null) {
 export function agir(a: Athlete, id: string): null | string {
   const s = a.semaine;
   const r = faireUneAction(a, id);
-  if (!r) siLaSemaineATourne(a, s);
+  if (!r) { siLaSemaineATourne(a, s); suivreFilieres(a); }
   // au reveil, le telephone vibre : le coach, Ines, la famille (telephone.ts)
   if (!r && id === 'dormir') messagesDuReveil(a);
   sauver(a);
@@ -77,6 +79,12 @@ export function agir(a: Athlete, id: string): null | string {
 export function siLaSemaineATourne(a: Athlete, avant: number, alea: () => number = Math.random) {
   if (a.semaine === avant) return;
   laSemainePasse(a);
+  // un anniversaire vient de passer (regles.ts, finirLaSemaine) : apres 30 ans, le corps vieillit
+  if (avant % SAISON === 0) vieillir(a);
+  suivreAspiration(a);
+  suivreNiveau(a);
+  suivreFilieres(a);
+  nouvelleSemaineXp(a);
   if (!a.evenement) a.evenement = tirerLaSemaine(a, alea);
 }
 
@@ -103,7 +111,7 @@ export function passerLaSemaine(a: Athlete) {
   if (etape(a) === 'adulte') {
     // du jour ou l'on est jusqu'au vendredi ; la journee deja travaillee ne se repaie pas
     const j = jourDe(a), restants = j < 5 ? 5 - j - (a.cours ? 1 : 0) : 0;
-    if (restants > 0) payer(a, SALAIRE * restants, 'Salaire', 'Wages');
+    if (restants > 0) { payer(a, salaireDe(a) * restants, 'Salaire', 'Wages'); a.metier = (a.metier ?? 0) + restants; }
   }
   semaineSuivante(a);
   a.jour = 0; a.heure = REVEIL; a.cours = false;
@@ -242,6 +250,21 @@ let dernier: Resultat | null = null;
  * le dimanche).
  */
 export function conclureLaCourse(a: Athlete): Resultat | null {
+  // LE CLASSEMENT DES VRAIS JOUEURS (joueurs.ts) : un record homologue tout neuf part au serveur, avec la
+  // trace de la course qui l'a fait. Lus AVANT de conclure : conclure efface la course en cours.
+  const G = SprinterApp.G;
+  const neuve = !(dernier && G && concluPour === G.runners);
+  const ep = enCourse?.epreuve, avant = ep ? a.records?.[ep] : undefined;
+  const trace: number[] | null = G ? (G.shotTraces?.[G.shotTraces.length - 1] || G.recTrace || null) : null;
+  const r = conclure(a);
+  const apres = ep ? a.records?.[ep] : undefined;
+  if (r && neuve && (ep === '100' || ep === '200' || ep === '400') && apres !== undefined && apres !== avant) {
+    void envoyerRecord(a, ep, apres, trace ? [...trace] : null);
+  }
+  return r;
+}
+
+function conclure(a: Athlete): Resultat | null {
   const G = SprinterApp.G;
   if (dernier && G && concluPour === G.runners) return dernier;
   if (!enCourse || !G) return null;
@@ -285,6 +308,9 @@ export function conclureLaCourse(a: Athlete): Resultat | null {
   const r = conclureLaCompetition(a, enCourse.epreuve as Epreuve, suite ? suite.placeFinale : place, moi, enCourse.vent);
   if (tour !== 'unique') r.tour = tour;
   messagesDeCourse(a, r);
+  suivreAspiration(a);
+  suivreNiveau(a);
+  suivreFilieres(a);
   // le corps a couru lui aussi : sans echauffement, les ischios en premier
   const corps = tirerLeCorps(a, 'course');
   if (corps.blessure) {

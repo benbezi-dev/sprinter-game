@@ -31,6 +31,7 @@
 import { G, FOSSE, ESSAIS, marque } from './longueur.js';
 import { PROFILS_LONGUEUR, STYLES_LONGUEUR } from './sauts-profils.js';
 import { journaliser } from './sauts-telemetrie.js';
+import { RAMENE, jugerRamene, receptionRamene } from './sauts-ramene.js';
 
 /* ------------------------------------------------------------- l'appel */
 
@@ -172,50 +173,35 @@ export function hauteurA(v, t) {
 /* ------------------------------------------------------------ le ramene */
 
 /**
- * LE RAMENE, et ce qu'il rend a la reception.
+ * LE RAMENE, et ce qu'il rend a la reception : il vit dans sauts-ramene.js,
+ * une seule fois pour la longueur et le triple saut — la note, la variante
+ * (deux pieds ou decale), les marques laissees dans le sable, et tous leurs
+ * reglages (RAMENE). Les noms d'ici restent ceux que lisent la mise en piste
+ * et les tests.
  *
  * Le juge mesure la trace LA PLUS PROCHE de la ligne. Des talons qui
  * touchent loin devant le bassin gagnent donc tout ce qu'ils avancent — un
  * demi-metre chez les meilleurs — a condition que le corps passe ensuite
  * au-dessus d'eux. S'il retombe en arriere, c'est la marque des fesses, ou
  * celle d'une main, qui compte.
- *
- * Le moment juste est une affaire de trois dixiemes : c'est le temps que
- * mettent deux jambes a se tendre devant. On le vise en temps de jeu restant
- * avant le contact, a l'instant ou les deux pouces sont baisses.
  */
-export const RAMENE_VISE = 0.30;
+export const RAMENE_VISE = RAMENE.fenetre.vise;
 /** La tolerance, en secondes de part et d'autre. Le ciseau l'elargit. */
-export const RAMENE_TOLERANCE = 0.07;
-export const CISEAU_TOLERANCE = 1.4;
+export const RAMENE_TOLERANCE = RAMENE.fenetre.tolerance;
+export const CISEAU_TOLERANCE = RAMENE.fenetre.ciseauTolerance;
 /** Le nombre d'appuis alternes en l'air qui font un ciseau. */
-export const CISEAU_APPUIS = 2;
+export const CISEAU_APPUIS = RAMENE.fenetre.ciseauAppuis;
 
 /** Ce que les talons gagnent devant le centre de masse, selon le ramene. */
-export const RECEPTION = {
-  parfait: 0.55, bon: 0.45,
-  sans: 0.05,              // jamais ramene : les pieds sous le bassin
-  plancherTard: 0.08,
-  plancherTot: -0.30,      // assis en arriere, la marque est derriere
-};
+export const RECEPTION = RAMENE.gain;
+
+export { jugerRamene };
 
 /**
- * Le ramene, note. `avance` est le temps restant avant le contact quand les
- * deux pouces sont baisses (null s'ils ne l'ont jamais ete).
+ * L'ANGLE QUI REND LE PLUS en longueur (voir perteImpulsion) : la jauge de
+ * l'impulsion le vise, et le ramene decale demande de l'avoir tenu.
  */
-export function jugerRamene(avance, ciseau = false) {
-  if (avance == null) return { note: 'sans', gain: RECEPTION.sans, ecart: null };
-  const tol = RAMENE_TOLERANCE * (ciseau ? CISEAU_TOLERANCE : 1);
-  const e = avance - RAMENE_VISE;
-  if (Math.abs(e) <= tol * 0.5) return { note: 'parfait', gain: RECEPTION.parfait, ecart: e };
-  if (Math.abs(e) <= tol) return { note: 'bon', gain: RECEPTION.bon, ecart: e };
-  if (e > 0) {
-    const gain = Math.max(RECEPTION.plancherTot, RECEPTION.bon - (e - tol) * 3.0);
-    return { note: gain < 0 ? 'assis' : 'tot', gain, ecart: e };
-  }
-  const gain = Math.max(RECEPTION.plancherTard, RECEPTION.bon - (-e - tol) * 1.6);
-  return { note: 'tard', gain, ecart: e };
-}
+export const ANGLE_VISE = 21.5;
 
 /* --------------------------------------------------------------- le vent */
 
@@ -247,14 +233,21 @@ export function tirerVent(alea) {
  *   avance  le temps restant avant le contact au ramene (null : aucun)
  *   ciseau  l'athlete a-t-il pedale en l'air
  *   vent    en m/s, positif dans le dos
+ *   decalage  l'ecart entre les deux pouces du ramene, en secondes de jeu
+ *           (null : ensemble, ou le premier tenu d'avant le vol)
  *
  * Rend toujours le meme objet, mordu ou non : un essai mordu reste un essai,
  * il compte dans les six, et l'ecran doit pouvoir le montrer.
  */
-export function sauter({ vElan, ecart, angle, avance = null, ciseau = false, vent = 0, profil = null }) {
+export function sauter({ vElan, ecart, angle, avance = null, ciseau = false, vent = 0, decalage = null, profil = null }) {
   const planche = jugerPlanche(ecart);
   const v = vol(vElan, angle, profil);
-  const r = jugerRamene(avance, ciseau);
+  // L'axe du saut : un appel pose sur la planche ou tout pres, sans dernier
+  // appui allonge ni pietine (RAMENE.decale.planches).
+  const r = receptionRamene({
+    avance, ciseau, decalage, angle, angleVise: ANGLE_VISE,
+    axe: RAMENE.decale.planches.includes(planche),
+  });
   const brut = DISTANCE_ENVOL + v.longueur + r.gain;
   const porte = VENT_PAR_MS * vent * (brut / 8.5);
   // La mesure part de la ligne, pas de la pointe : l'ecart est perdu.
@@ -263,6 +256,9 @@ export function sauter({ vElan, ecart, angle, avance = null, ciseau = false, ven
   return {
     mordu, planche, ecart, angle, vElan, vent,
     ramene: r.note, ciseau,
+    // la variante du ramene, la chute s'il y en a une, et la trace mesuree
+    variante: r.variante, chute: r.chute, bonus: r.bonus, marqueMesuree: r.marque,
+    talons: r.talons, avancePied: r.avancePied,
     vol: v,
     // ou le corps retombe, depuis la pointe : c'est la que l'animation le pose
     contact: DISTANCE_ENVOL + v.longueur,
