@@ -9,10 +9,14 @@ import * as THREE from 'three';
 import { monde } from './scene';
 import { ici } from './repere';
 import { MONTANTS, BARRE, TAPIS } from '../hauteur.js';
+import { ecarterDuSautoir } from '../stades-classiques-3d';
 
 const LARGEUR_PISTE = 1.22;   // longueur.js, PISTE_ELAN.largeur
 const PLANCHE = 0.20;         // la planche d'appel, le long de l'elan
 const CADRE = 0.12;           // la bordure de la fosse
+// m de part et d'autre de l'axe de la piste, et au-dela de ses bouts : le decor ne s'y pose pas (la fosse,
+// le juge, et la vue sur la planche). Le meme degagement que G.zoneReservee du decor 2D (longueur-course.js).
+const DEGAGE = 4.6;
 
 type Piece = THREE.Mesh;
 let pieces: {
@@ -60,6 +64,7 @@ export function poserLeSautoir(G: any, T: any) {
   const e = s && s.etat();
   if (!e || s.hauteur) { if (pieces) toutes(pieces).forEach(m => { m.visible = false; }); }
   if (!e || !s.hauteur) { if (hauteur) toutesH(hauteur).forEach(m => { m.visible = false; }); }
+  if (!e || s.hauteur) ecarterDuSautoir(null);
   if (!e) return;
   if (s.hauteur) { poserLaHauteur(s, e, T); return; }
   if (!pieces) pieces = creer();
@@ -79,6 +84,15 @@ export function poserLeSautoir(G: any, T: any) {
   };
   const F = s.fosse, y = e.pisteY;
   const fin = e.fosseX + (F.fond - F.debut);
+  // la zone du sautoir, dans le monde : la haie fleurie de la Riviera s'y efface (stades-classiques-3d.ts)
+  {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const xs of [e.depart - 3 - DEGAGE, fin + CADRE + DEGAGE]) for (const ys of [y - DEGAGE, y + DEGAGE]) {
+      const [d, h] = s.monde(xs, ys), p = ici(T.posDemi(d, 0, h));
+      x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]);
+    }
+    ecarterDuSautoir({ x0, x1, y0, y1 });
+  }
   // la piste d'elan, de la marque de depart jusqu'au sable, et ses deux lignes blanches
   pave(P.piste, e.depart - 3, e.fosseX, y, LARGEUR_PISTE, 0, 0.012);
   P.lignes.forEach((m, i) => pave(m, e.depart - 3, e.fosseX, y + (i ? 1 : -1) * (LARGEUR_PISTE / 2 + 0.025), 0.05, 0, 0.014));

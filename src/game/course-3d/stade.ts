@@ -13,7 +13,7 @@ import { construireMenole } from '../menole-3d';
 import { construireChamp, BLEU, BLANC, ROUGE } from '../champ-de-mars-3d';
 import { pisteMouillee } from '../piste-mouillee';
 import { flotter, toileDeDrapeau } from '../drapeau-3d';
-import { arbresDuLieu, riviera, nuitEtoilee, pelouseAuPinceau, zeroGames } from '../stades-classiques-3d';
+import { arbresDuLieu, riviera, nuitEtoilee, pelouseAuPinceau, zeroGames, oublierLaHaie } from '../stades-classiques-3d';
 import { DROITE1, DROITE0_100, LANE_W, tourDuChamp, Q, R_CORDE, VIRAGE_SEG, PUBLIC } from './reglages';
 import { ULTRA, palier } from './paliers';
 import { monde, texteCanvas, scene, hemi, soleil, renderer } from './scene';
@@ -159,6 +159,7 @@ export function construireLeStade(nCouloirs: number, th: any, T: any, C: any, st
   if (miroir) { miroir.dispose(); miroir = null; }
   stade = new THREE.Group();
   monde.add(stade);
+  oublierLaHaie();
   toitsStade.length = 0;
   const W = nCouloirs * LANE_W;
   let alea = 7;

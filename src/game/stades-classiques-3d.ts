@@ -53,6 +53,32 @@ class Lot {
   }
 }
 
+// LA HAIE FLEURIE ET LE SAUTOIR (l'auteur, 2/12 : « la haie de fleur empeche de voir la planche [...]
+// et elle va aussi dans le sable »). La haie de la Riviera longe la ligne droite a 4,20 m de la corde,
+// la ou le concours pose sa piste d'elan (PISTE_Y, 4,40 m) : elle couvrait la planche et entrait dans
+// la fosse. Le decor 2D epargne deja la zone du sautoir (G.zoneReservee) ; ici, le sautoir 3D donne la
+// sienne a chaque image, et les troncons qui la touchent s'effacent.
+const TRONCON_HAIE = 2.5;   // m : assez court pour ne retirer que ce qui gene
+type Troncon = { x: number; y: number; demiX: number; demiY: number; m: THREE.Matrix4; cache: boolean };
+let haie: { lot: THREE.InstancedMesh; troncons: Troncon[] } | null = null;
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+
+/** Un stade neuf : l'ancienne haie part avec l'ancien stade. */
+export function oublierLaHaie() { haie = null; }
+
+/** La zone du sautoir, dans le repere du monde (null hors concours) : la haie s'y efface. */
+export function ecarterDuSautoir(zone: { x0: number; x1: number; y0: number; y1: number } | null) {
+  if (!haie) return;
+  let change = false;
+  haie.troncons.forEach((t, i) => {
+    const cache = !!zone && t.x + t.demiX > zone.x0 && t.x - t.demiX < zone.x1 && t.y + t.demiY > zone.y0 && t.y - t.demiY < zone.y1;
+    if (cache === t.cache) return;
+    t.cache = cache; change = true;
+    haie!.lot.setMatrixAt(i, cache ? ZERO : t.m);
+  });
+  if (change) haie.lot.instanceMatrix.needsUpdate = true;
+}
+
 /** Les arbres du lieu, tout autour du stade, au-dela des tribunes. Rend vrai s'il en a pose. */
 export function arbresDuLieu(o: ContexteClassique): boolean {
   const { stade, th, R, D0, D1, hasard } = o;
@@ -228,11 +254,19 @@ export function riviera(o: ContexteClassique): (t: number) => void {
       c.beginPath(); c.arc(hasard() * w, hasard() * h, 1.5 + hasard() * 3, 0, Math.PI * 2); c.fill();
     }
   }, 256, 64);
-  fleurs.wrapS = THREE.RepeatWrapping; fleurs.repeat.set((D1 - D0) / 4, 1);
-  const matHaie = new THREE.MeshLambertMaterial({ map: fleurs });
-  for (const y of [-4.2, -2 * R + 4.2]) {
-    const h = ajoute(new THREE.Mesh(new THREE.BoxGeometry(D1 - D0 - 10, 0.9, 0.75), matHaie)); h.position.set(xc, y, 0.37);
+  // En troncons d'un seul lot : un concours de saut ote ceux qui tombent sur son sautoir (ecarterDuSautoir).
+  const longueur = D1 - D0 - 10, n = Math.max(1, Math.round(longueur / TRONCON_HAIE)), pas = longueur / n;
+  fleurs.wrapS = THREE.RepeatWrapping; fleurs.repeat.set(pas / 4, 1);
+  const lot = new THREE.InstancedMesh(new THREE.BoxGeometry(pas, 0.9, 0.75), new THREE.MeshLambertMaterial({ map: fleurs }), 2 * n);
+  lot.frustumCulled = false; lot.receiveShadow = true;
+  const troncons: Troncon[] = [];
+  for (const y of [-4.2, -2 * R + 4.2]) for (let k = 0; k < n; k++) {
+    const x = xc - longueur / 2 + (k + 0.5) * pas, m = new THREE.Matrix4().makeTranslation(x, y, 0.37);
+    lot.setMatrixAt(troncons.length, m);
+    troncons.push({ x, y, demiX: pas / 2, demiY: 0.375, m, cache: false });
   }
+  ajoute(lot);
+  haie = { lot, troncons };
   // L'AVION, qui traverse le ciel avec sa trainee
   const avion = ajoute(new THREE.Group());
   const fuselage = new THREE.MeshLambertMaterial({ color: 0xf2f4f8 });

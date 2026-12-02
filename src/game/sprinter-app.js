@@ -9367,6 +9367,11 @@ import { sponsorDeLaCourse } from './panneaux';
     if (r.echauffe && G.state === 'cut') return;
     // un adversaire du saut qui attend son tour (sauts-attente.js) : debout, il fait ses gestes d'attente
     if (r.attend) { r.enBloc = 0; r.attitudeW = 1; r.attitudeT = G.elapsed || 0; return; }
+    // LE SAUTEUR NE SORT PAS DE BLOCS (l'auteur, 2/12 : « on ne part pas comme ca pour un triple saut »).
+    // Sa marque est rapportee a la piste du moteur : celle du triple tombe a -1 m (planche a 13 m du
+    // sable, 40 m d'elan), dans la zone des blocs ci-dessous, et il s'accroupissait comme au 100 m. La
+    // longueur part a +10 m et y echappait. Sa posture d'attente, debout, vient de longueur-rendu.js.
+    if (r.sauteur) { r.enBloc = 0; r.attitudeW = 0; return; }
     const doux = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
     if (!(r.d <= SORTIE_BLOCS + 0.3)) { r.enBloc = 0; r.attitudeW = 0; return; }
     // Elimine au faux depart : la piste est figee, et chacun reste la ou le
