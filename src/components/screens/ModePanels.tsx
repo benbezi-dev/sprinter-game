@@ -14,6 +14,7 @@ import { GraduationCap, Swords } from 'lucide-react';
 import { motion } from 'motion/react';
 import { InterrupteurLieu, LigneEpreuves, equivalente, type Lieu } from './ChoixEpreuves';
 import { Repliable } from './Repliable';
+import { ChoixNiveau } from './ChoixNiveau';
 import { useJeu, epreuvesDuJeu, nomCourt, nomEnLigne, epreuvesDuLieu } from '@/game/jeux';
 import { stadeDebloque, VEDETTES, defiPossible } from '@/game/vedettes';
 import { mot } from '@/game/vedettes-mots';
@@ -124,59 +125,36 @@ export function OneShotPanel() {
               {N.levelName(idxSalle)}
             </motion.div>
           ) : (
-          <select
+          <ChoixNiveau
             value={level}
-            onChange={e => setLevel(Number(e.target.value))}
-            className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary/50"
-          >
-            {/* Les six etapes du championnat, numerotees comme dans la
-                carriere : le chiffre est ce qui dit la difficulte. */}
-            {LEVELS.map((l: any, i: number) => (l.horsSerie ? null : (
-              <option key={i} value={i} className="bg-neutral-900">
-                {i + 1}. {N.levelName(i)}
-              </option>
-            )))}
-            {/* Les stades hors serie, a part et SANS numero. Les numeroter
-                les ferait passer pour une septieme etape, alors qu'ils ne
-                sont pas sur l'echelle : ce sont des lieux ou courir, que le
-                championnat ignore. Un <optgroup> vide ne s'affiche pas, si
-                bien que le groupe disparait quand aucun stade n'est ouvert. */}
-            {LEVELS.some((l: any) => l.horsSerie) && (
-              <optgroup label={N.t('pick_venue')} className="bg-neutral-900">
-                {/* Un lieu `reserve` n'est pas a choisir : c'est une
-                    competition qui l'ouvre (le Champ-de-Mars, reserve au
-                    premier Championnat de France). Sur le canal de test,
-                    il se choisit comme les autres. Un stade d'`evenement`
-                    (le defi Aurel Manga) ne se choisit nulle part : on n'y
-                    entre que par sa banniere, pour l'epreuve qu'il met en jeu. */}
-                {/* Un lieu qui SE GAGNE (`debloque` : le Stade de la Riviera,
-                    contre Meba-Mickael Zeze battu au 100 m et au 200 m) ne se
-                    choisit qu'une fois gagne. Avant, il se montre grise, avec
-                    ce qu'il faut faire — tant que son defi est ouvert. */}
-                {/* Les lieux de la carriere Legende (`legende`, inscrits par
-                    game/legende/stades.ts sur le canal de test) ne se
-                    choisissent pas non plus : on y arrive etape par etape. */}
-                {LEVELS.map((l: any, i: number) => {
-                  if (!l.horsSerie || l.evenement || l.legende || (l.reserve && import.meta.env.VITE_CANAL !== 'test')) return null;
-                  // (le stade couvert Jesse Owens n'existe qu'en 3D : il attend sa sortie, canal.ts)
-                  if (l.avecLa3D && !TROIS_D_OUVERTE) return null;
-                  // la salle ne se choisit plus ici : on y va en prenant une de ses epreuves
-                  if (l.salle) return null;
-                  if (stadeDebloque(l)) return (
-                    <option key={i} value={i} className="bg-neutral-900">
-                      {N.levelName(i)}
-                    </option>
-                  );
-                  const v = VEDETTES[l.debloque];
-                  return v && defiPossible(v) ? (
-                    <option key={i} value={i} disabled className="bg-neutral-900">
-                      🔒 {mot('vd_stade_verrou', { nom: N.levelName(i), qui: `${v.prenom} ${v.nom}` }, v.cle)}
-                    </option>
-                  ) : null;
-                })}
-              </optgroup>
-            )}
-          </select>
+            onChange={setLevel}
+            titre={N.t('pick_level')}
+            titreStades={N.t('pick_venue')}
+            /* Les six etapes du championnat, numerotees comme dans la
+               carriere : le chiffre est ce qui dit la difficulte. */
+            etapes={LEVELS.flatMap((l: any, i: number) => (l.horsSerie ? [] : [
+              { value: i, numero: i + 1, label: N.levelName(i) },
+            ]))}
+            /* Les stades hors serie, a part et SANS numero : ce ne sont pas des
+               etapes de l'echelle, mais des lieux ou courir. Un lieu `reserve`
+               (le Champ-de-Mars) s'ouvre par sa competition, sauf sur le canal
+               de test ; un stade d'`evenement` ne s'ouvre que par sa banniere ;
+               un lieu de la carriere Legende, etape par etape ; la salle, en
+               prenant une de ses epreuves. Un lieu qui SE GAGNE (`debloque`) se
+               montre verrouille, avec ce qu'il faut faire, tant que son defi
+               est ouvert. */
+            stades={LEVELS.flatMap((l: any, i: number) => {
+              if (!l.horsSerie || l.evenement || l.legende || (l.reserve && import.meta.env.VITE_CANAL !== 'test')) return [];
+              // (le stade couvert Jesse Owens n'existe qu'en 3D : il attend sa sortie, canal.ts)
+              if (l.avecLa3D && !TROIS_D_OUVERTE) return [];
+              if (l.salle) return [];
+              if (stadeDebloque(l)) return [{ value: i, label: N.levelName(i) }];
+              const v = VEDETTES[l.debloque];
+              return v && defiPossible(v)
+                ? [{ value: i, label: N.levelName(i), verrou: mot('vd_stade_verrou', { nom: N.levelName(i), qui: `${v.prenom} ${v.nom}` }, v.cle) }]
+                : [];
+            })}
+          />
           )}
         </div>
       </div>
