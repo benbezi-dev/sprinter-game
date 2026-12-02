@@ -112,6 +112,7 @@ import {
 } from './plancher.js';
 import { noterVoix, tableauEpreuves, fantomeAAffronter, noterCourseEpreuves } from './duel-epreuves.js';
 import { etapeConnue, noterEtape, etapeHalloweenPlausible, noterAppareil, lireTunnel, lireHalloween } from './tunnel.js';
+import { noterRevenu, lireRevenus } from './revenus.js';
 import { PROFIL_MAX_OCTETS, donneesValides, appareilRelie, lireProfil, ecrireProfil } from './profil.js';
 import { refusDuRecord, noterRecordAthlete, classementAthletes, EPREUVES_ATHLETE, CATEGORIES_ATHLETE, REGIONS_ATHLETE } from './athletes.js';
 import {
@@ -5056,6 +5057,16 @@ async function servir(request, env, ctx, porteur) {
     // du chemin, `navigateur` (une classe de la liste blanche) et `chargement_ms`
     // (entier de 0 a 120000) : valeur absente ou invalide, elle est ignoree et
     // l'etape est notee quand meme.
+    // Une video recompensee ou un achat (revenus.js) : de quoi savoir enfin ce
+    // que le jeu rapporte. Rien de nominatif, aucun montant venu du client.
+    if (url.pathname === '/revenu' && request.method === 'POST') {
+      let body;
+      try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
+      if (!isValidDeviceId(body?.device_id)) return json({ error: 'device_id invalide' }, 400);
+      const r = await noterRevenu(env.DB, body.device_id, body);
+      return r.erreur ? json({ error: r.erreur }, 400) : json(r);
+    }
+
     if (url.pathname === '/etape' && request.method === 'POST') {
       let body;
       try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
@@ -5651,6 +5662,8 @@ async function servir(request, env, ctx, porteur) {
       const tunnel = await bloc(() => lireTunnel(DB, 30, now), null);
       // --- les treize nuits d'Halloween, tentees et tenues (tunnel.js) ---
       const halloween = await bloc(() => lireHalloween(DB), null);
+      // --- l'argent : videos recompensees et achats (revenus.js) ---
+      const revenus = await bloc(() => lireRevenus(DB, 30, now), null);
       // --- ce qui manquait : vrai mode, compte complet, retention sur le
       // jeu, sessions, provenance des visites (voir comptage.js) ---------
       const comptage = await bloc(() => lireComptage(DB, now), null);
@@ -5675,7 +5688,7 @@ async function servir(request, env, ctx, porteur) {
         defis: { ...(c || {}), ...defisPlus },
         // --- ajouts ---
         parties, reprises, retention, duels, joueurs, geo, relais, championnats, tunnel,
-        comptage, sessions, arrivees, halloween,
+        comptage, sessions, arrivees, halloween, revenus,
         signalements,
         releve_a: now,
       });

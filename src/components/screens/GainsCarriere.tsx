@@ -52,7 +52,7 @@ export function GainsCarriere() {
     setEtat('envoi');
     // Sans pubs (game/achats.ts) : le meme doublement, sans la video.
     if (!offert && !pubVue) {
-      if (!(await regarderUnePub())) { setEtat('rate'); return; }
+      if (!(await regarderUnePub('gains'))) { setEtat('rate'); return; }
       setPubVue(true);
     }
     const n = await doublerCarriere(parcours, course);

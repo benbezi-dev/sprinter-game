@@ -11,6 +11,7 @@
  * Le site n'a pas de boutique : tout ici ne fait rien hors de l'appli.
  */
 import { EST_NATIF } from './canal';
+import { noterRevenu } from './revenus';
 
 export const ID_SANS_PUBS = 'sans_pubs';
 /** Evenement leve quand l'etat de l'achat change (acheté, restauré, retiré). */
@@ -61,14 +62,19 @@ export async function acheterSansPubs(): Promise<boolean> {
   if (!EST_NATIF) return false;
   try {
     const { NativePurchases, PURCHASE_TYPE } = await greffon();
+    noterRevenu('achat_lance', 'parametres', ID_SANS_PUBS);
     await NativePurchases.purchaseProduct({
       productIdentifier: ID_SANS_PUBS, productType: PURCHASE_TYPE.INAPP,
       // acquitté tout de suite : sinon Google rembourse l'achat au bout de 3 jours
       autoAcknowledgePurchases: true,
     });
   } catch { /* annulé ou refusé : on relit quand même, un achat peut avoir abouti */ }
+  const avant = sansPubs();
   await verifierAchats();
-  return sansPubs();
+  const ok = sansPubs();
+  // un joueur qui le possédait déjà ne compte pas comme un nouvel achat
+  noterRevenu(ok && !avant ? 'achat_ok' : ok ? 'restauration' : 'achat_rate', 'parametres', ID_SANS_PUBS);
+  return ok;
 }
 
 /** « Restaurer mes achats » (exigé par Apple) : nouveau téléphone, réinstallation. */
@@ -79,5 +85,6 @@ export async function restaurerAchats(): Promise<boolean> {
     await NativePurchases.restorePurchases();
   } catch { /* on relit quand même */ }
   await verifierAchats();
+  if (sansPubs()) noterRevenu('restauration', 'parametres', ID_SANS_PUBS);
   return sansPubs();
 }

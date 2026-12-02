@@ -19,6 +19,7 @@
 // et l'ecran garde ses deux autres sorties.
 
 import { EST_NATIF, EST_TEST } from './canal';
+import { noterRevenu, type LieuRevenu } from './revenus';
 
 // Illimite depuis le 22/11/2026, a la demande de l'auteur. Sert aussi a la Legende et au one shot.
 export const PUBS_PAR_CARRIERE = Infinity;
@@ -85,8 +86,16 @@ export async function gererConsentement(): Promise<void> {
   } catch { /* formulaire indisponible : rien a rouvrir */ }
 }
 
-/** Montre la video recompensee. Rend true seulement si elle a ete regardee jusqu'a la recompense. */
-export async function regarderUnePub(): Promise<boolean> {
+/** Montre la video recompensee. Rend true seulement si elle a ete regardee jusqu'a la recompense.
+ *  `lieu` dit au tableau de suivi ou la video a ete demandee (revenus.ts). */
+export async function regarderUnePub(lieu: LieuRevenu = 'autre'): Promise<boolean> {
+  if (pubPossible()) noterRevenu('pub_demandee', lieu);
+  const vue = await montrerLaPub();
+  if (pubPossible()) noterRevenu(vue ? 'pub_vue' : 'pub_ratee', lieu, vue ? null : (raisonEchecPub ?? 'fermee'));
+  return vue;
+}
+
+async function montrerLaPub(): Promise<boolean> {
   if (!EST_NATIF) {
     // shortcut: pub simulee (1,5 s) pour le canal de test du site, a retirer si le web recoit un jour de vraies pubs
     if (!EST_TEST) return false;
