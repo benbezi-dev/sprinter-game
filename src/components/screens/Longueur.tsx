@@ -75,7 +75,9 @@ const virgule = (m: number) => m.toFixed(2).replace('.', SprinterApp.N.getLang()
 
 type Essai = { mordu: boolean; marque: number | null; metres: number; vent: number;
                raison?: string | null; ramene?: string; ciseau?: boolean; ecart?: number;
-               angle?: number; vElan?: number; passe?: boolean; bonds?: number[] };
+               angle?: number; vElan?: number; passe?: boolean; bonds?: number[];
+               // le ramene (sauts-ramene.js) : deux pieds ou decale, la chute, le gain
+               variante?: 'deux' | 'decale' | null; chute?: 'arriere' | 'cote' | null; bonus?: number };
 type Fait = { index: number; nom: string; tour: number; essai: Essai };
 
 type Proprietes = {
@@ -237,11 +239,18 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
         : { sorte: 'envol', texte: '', sous, couleur: '#fff' });
     }
     if (evt.type === 'contact' && !evt.resultat.mordu) {
-      const r = evt.resultat;
+      const r = evt.resultat as Essai;
+      // Le ramene decale se dit pour lui-meme : ce qu'il a gagne, ou la chute.
+      const decale = r.variante === 'decale';
+      const texte = decale
+        ? (r.chute ? N.t('saut_r_chute_' + r.chute)
+          : N.t('saut_r_decale', { n: String(Math.round((r.bonus || 0) * 100)) }))
+        : N.t('saut_r_' + r.ramene);
+      const rate = r.ramene === 'assis' || !!r.chute;
       setAnnonce(a => ({ sorte: 'ramene',
-        texte: N.t('saut_r_' + r.ramene) + (r.ciseau ? ' · ' + N.t('saut_ciseau') : ''),
-        sous: (a && a.sous) || undefined, couleur: r.ramene === 'parfait' ? 'rgb(74,222,128)'
-          : r.ramene === 'assis' ? '#f87171' : 'rgb(250,214,60)' }));
+        texte: texte + (r.ciseau ? ' · ' + N.t('saut_ciseau') : ''),
+        sous: (a && a.sous) || undefined, couleur: rate ? '#f87171'
+          : r.ramene === 'parfait' || decale ? 'rgb(74,222,128)' : 'rgb(250,214,60)' }));
     }
     if (evt.type === 'marque') {
       const r = evt.resultat as Essai;
@@ -277,6 +286,7 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
       inscrire(c.current, {
         mordu: !!r.mordu, marque: r.mordu ? null : r.marque, metres: r.metres || 0, vent: r.vent,
         raison: r.raison, ramene: r.ramene, ciseau: r.ciseau, ecart: r.ecart, angle: r.angle,
+        variante: r.variante, chute: r.chute, bonus: r.bonus,
       });
       setRecord(null);
       rafraichir(x => x + 1);

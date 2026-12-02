@@ -17,12 +17,17 @@
 -->
 <h2>ciseau — un cycle de jambes, huit images</h2><canvas id="ciseau" width="1180" height="300"></canvas>
 <h2>suspension, puis ramene</h2><canvas id="vol" width="1180" height="230"></canvas>
-<h2>reception — les talons devant</h2><canvas id="normale" width="1180" height="260"></canvas>
+<h2>ramene sur deux pieds — tuck_prepare, puis leg_extension (geste juste)</h2><canvas id="ramene" width="1180" height="230"></canvas>
+<h2>ramene decale — la jambe du premier pouce devant</h2><canvas id="decaleVol" width="1180" height="230"></canvas>
+<h2>reception — les talons devant (heel_impact_absorb, puis forward_exit)</h2><canvas id="normale" width="1180" height="260"></canvas>
+<h2>reception — decale reussi</h2><canvas id="decale" width="1180" height="260"></canvas>
+<h2>reception — decale rate, de cote : la main dans le sable</h2><canvas id="main" width="1180" height="260"></canvas>
 <h2>reception — assis en arriere</h2><canvas id="assis" width="1180" height="260"></canvas>
 <h2>reception — pieds sous le bassin</h2><canvas id="pieds" width="1180" height="200"></canvas>
 <script type="module">
   import { SprinterApp, SprinterCore } from '/src/game/engine.ts';
   import { postureDe } from '/src/game/longueur-rendu.js';
+  import { RAMENE, sousPhaseVol, sousPhaseReception } from '/src/game/sauts-ramene.js';
 
   const C = SprinterCore.C;
   const perso = () => ({
@@ -53,26 +58,46 @@
   const vol = (t, o = {}) => ({
     phase: 'vol', jambeAppel: 0, horlogeT: 0, legende: o.legende,
     vol: { t, duree: T, pose: false, hauteur, ciseaux: o.ciseaux || 0, phase: o.phi || 0,
-           tRamene: o.tRamene == null ? null : o.tRamene },
+           tRamene: o.tRamene == null ? null : o.tRamene, coteDevant: o.coteDevant || null },
   });
   // Le bassin, en vol, est tres haut : on redescend le dessin pour qu'il tienne.
   dessine('ciseau', Array.from({ length: 8 }, (_, i) =>
     vol(0.4, { ciseaux: 2, phi: i * Math.PI / 4, legende: `phi ${(i * 45)}°` })), 210);
   dessine('vol', [0.05, 0.15, 0.3, 0.45, 0.55, 0.65, 0.75, 0.88].map((t, i) =>
     vol(t, { tRamene: i >= 4 ? 0.55 : null, legende: `t ${t.toFixed(2)}${i >= 4 ? ' ramene' : ''}` })), 150);
+  // Le geste juste : les deux pouces trois dixiemes avant le contact.
+  const tR = T - RAMENE.fenetre.vise;
+  const tRam = [tR, tR + 0.04, tR + 0.08, tR + 0.12, tR + 0.17, tR + 0.22, tR + 0.26, T - 0.001];
+  const nom = (t) => { const s = sousPhaseVol(t, T, tR); return s ? s.nom.replace('_', ' ') : '—'; };
+  dessine('ramene', tRam.map(t => vol(t, { tRamene: tR, legende: `${nom(t)} ${t.toFixed(2)}` })), 150);
+  dessine('decaleVol', tRam.map(t => vol(t, { tRamene: tR, coteDevant: 'left', legende: `${nom(t)} ${t.toFixed(2)}` })), 150);
 
-  // Comme au jeu (longueur-course.js) : au contact, les talons sont 0,85 m
-  // devant le bassin ; a une bonne reception le bassin glisse jusqu'a leur
-  // trace, assis il ne bouge pas, pieds sous lui il avance de 0,36 m.
+  // Comme au jeu (longueur-course.js, RAMENE.reception) : au contact, les
+  // talons sont 0,85 m devant le bassin ; a une bonne reception le bassin
+  // glisse jusqu'a eux, assis il ne bouge pas, pieds sous lui il avance.
+  // La posture du dernier instant en l'air se fond dans la reception, comme
+  // au jeu : on la prend au vol, au contact.
   const lisse = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
-  const GLISSE = { normale: 0.85 - 0.12, assis: -0.04, pieds: 0.36 };
-  const reception = (variante, tau) => ({
-    phase: 'reception', jambeAppel: 0, horlogeT: 0, legende: `${variante} ${tau.toFixed(2)} s`,
-    d: GLISSE[variante] * lisse(tau / 0.40),
-    reception: { t: tau, talonX: 0.85, variante, hz0: (0.62 - 0.08) * (C.MODEL_H / perso().look.h) },
+  const Rc = RAMENE.reception;
+  const GLISSE = { avant: 0.85 - Rc.bassinDerriereTalons, decale: 0.85 - Rc.bassinDerriereTalons,
+                   main: Rc.glisse.main, assis: Rc.glisse.assis, pieds: Rc.glisse.pieds };
+  const departDe = (coteDevant) => {
+    const man = perso(), e = vol(T - 0.001, { tRamene: tR, coteDevant });
+    const P = postureDe(e, man, C.MODEL_H / man.look.h);
+    return { jambes: P.jambes.map(a => a.slice()), bras: P.bras.map(a => a.slice()), buste: P.buste, leve: P.leve };
+  };
+  const reception = (variante, tau, coteDevant = null) => ({
+    phase: 'reception', jambeAppel: 0, horlogeT: 0,
+    legende: `${sousPhaseReception(tau).split('_')[0]} ${tau.toFixed(2)} s`,
+    d: GLISSE[variante] * lisse(tau / RAMENE.sequence.absorbe),
+    reception: { t: tau, talonX: 0.85, variante,
+                 hz0: (0.62 - 0.08) * (C.MODEL_H / perso().look.h),
+                 depart: departDe(coteDevant), coteDevant, devantX: 0.85 + RAMENE.decale.avancePied },
   });
   const temps = [0, 0.1, 0.25, 0.4, 0.55, 0.75, 1.1, 1.6];
-  dessine('normale', temps.map(t => reception('normale', t)), 260);
+  dessine('normale', temps.map(t => reception('avant', t)), 260);
+  dessine('decale', temps.map(t => reception('decale', t, 'left')), 260);
+  dessine('main', temps.map(t => reception('main', t, 'left')), 260);
   dessine('assis', temps.map(t => reception('assis', t)), 260);
   dessine('pieds', temps.map(t => reception('pieds', t)));
 </script>
