@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { brancherKTX2 } from '../chargeur-gltf';
 import { Q, OMBRES, MAX_TRONCS } from './reglages';
 import { palier, RATIO } from './paliers';
+import { appliquerLeTon } from './rendu-final';
 
 export let renderer: THREE.WebGLRenderer | null = null;
 export let hemi: THREE.HemisphereLight;
@@ -61,6 +62,7 @@ export function initialiser(nCouloirs: number, toileDuJeu: HTMLCanvasElement | n
   // rien au processeur graphique, meme sur le plus faible des telephones.
   renderer.toneMapping = Q.get('aces') === '0' ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
+  appliquerLeTon(renderer);
   const vignette = document.createElement('div');
   vignette.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:0;'
     + 'background:radial-gradient(ellipse at 50% 55%,rgba(0,0,0,0) 55%,rgba(0,0,0,0.38) 100%)';
