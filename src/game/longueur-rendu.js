@@ -27,6 +27,10 @@ import MANIFESTE from './longueur-manifeste.json';
 import {
   SENSATIONS, plancherBassin, dessinerGrains, dessinerOnde, dessinerTrainee,
 } from './longueur-sensations.js';
+import { RAMENE, sousPhaseVol } from './sauts-ramene.js';
+
+/** Le signe d'un cote dans le repere du sautoir : la gauche vers -y. */
+const signeCote = (cote) => (cote === 'left' ? -1 : 1);
 
 /* ------------------------------------------------------------ le rig */
 
@@ -92,8 +96,11 @@ export function postureDe(e, r, ech) {
   const J = P.jambes, BR = P.bras;
   P.hanche = 0;
   // La tete, que le rig sait pencher (positif : en arriere) : droite en
-  // course, un rien renversee dans la suspension, rentree pour le canif.
+  // course, un rien renversee dans la suspension, haute pendant le ramene.
   r.tete = 0;
+  // Le roulis du corps (positif vers +y) : nul, sauf le decale qui compense
+  // et la chute de cote qui bascule.
+  r.roulis = 0;
 
   switch (e.phase) {
     case 'attente': {
@@ -225,39 +232,72 @@ export function postureDe(e, r, ech) {
       jb = mix3(depart.b, jb, sortie);
       ba = mix2(depart.ba, ba, sortie);
       bb = mix2(depart.bb, bb, sortie);
-      // LE RAMENE — le canif. Les jambes montent tendues devant, le buste se
-      // plie au-dessus d'elles, et les bras, partis de derriere la tete,
-      // balaient vers l'avant puis vers le bas : ils passent devant les genoux
-      // au moment ou les talons cherchent le sable, et finiront derriere les
-      // hanches a l'impact. L'angle des jambes se deduit de la hauteur du
-      // bassin a la reception : les talons touchent pile au contact.
-      // SANS LE GESTE, LES JAMBES VIENNENT QUAND MEME — tard et a moitie
-      // (SENSATIONS.ramene). Aucun sauteur ne tombe jambes pendantes ; la note
-      // `sans` le paie deja : les talons a peine devant le bassin.
-      const R = SENSATIONS.ramene;
-      const auto = v.tRamene == null;
-      const tR = auto ? (t >= T - R.auto ? T - R.auto : null) : v.tRamene;
-      if (tR != null) {
-        const ampleur = auto ? R.ampleurAuto : 1;
-        const k = lisse((t - tR) / (auto ? R.auto * 0.85 : R.montee)) * ampleur;
-        const bal = lisse((t - tR) / (auto ? R.auto : 0.30));
+      // LE RAMENE, EN DEUX TEMPS (sauts-ramene.js, RAMENE.posture) :
+      //   tuck_prepare   les genoux montent vers la poitrine. Le buste et le
+      //                  regard restent HAUTS : un buste qui pique trop tot
+      //                  ecraserait la trajectoire.
+      //   leg_extension  les jambes se tendent loin devant, dans l'axe, et le
+      //                  tronc revient un peu en arriere pour equilibrer.
+      //                  L'angle des jambes se deduit de la hauteur du bassin
+      //                  a la reception : les talons touchent pile au contact.
+      // Les bras, partis de derriere la tete, balaient vers l'avant puis vers
+      // le bas : ils passent devant les genoux quand les talons cherchent le
+      // sable. SANS LE GESTE, LES JAMBES VIENNENT QUAND MEME — tard et a
+      // moitie (RAMENE.declenchement) ; la note `sans` le paie deja.
+      // LE DECALE (le ramene a la francaise) : la jambe du premier pouce part
+      // plus loin, l'autre reste un peu pliee derriere ; les bras se croisent
+      // en sens inverse et le corps roule a peine, pour compenser.
+      const sp = sousPhaseVol(t, T, v.tRamene);
+      let tete = v.ciseaux > 0 ? 0.05 : 0.22 * lisse((t - 0.05) / 0.3);
+      if (sp) {
+        const Po = RAMENE.posture, tk = Po.tuck, ex = Po.extension;
+        const k1 = lisse(sp.tuck) * sp.ampleur, k2 = lisse(sp.extension) * sp.ampleur;
+        const replie = [tk.cuisse, tk.cuisse - tk.plie, tk.cuisse - tk.plie + tk.pied];
         const hzC = (v.hauteur(T) - 0.08) * ech;
         const th = Math.acos(Math.max(-1, Math.min(1, (hzC - 0.02 - CHEVILLE) / (CUISSE + JAMBE))));
-        const leve = Math.max(th, 1.50 - 0.35 * lisse(t / T));
-        const tendue = [leve, leve + 0.04, leve + 0.55];
-        ja = mix3(ja, tendue, k);
-        jb = mix3(jb, [leve - 0.05, leve, leve + 0.50], k);
+        // Les jambes montent haut devant, puis, dans les derniers centiemes,
+        // s'abaissent juste assez pour que les talons touchent le sable pile
+        // au contact : ce sont eux qui touchent les premiers.
+        const fin = lisse((t - (T - Po.extension.abaisse)) / Po.extension.abaisse);
+        const leve = mix(Math.max(th, 1.50 - 0.35 * lisse(t / T)), th, fin);
+        // l'ecart releve la jambe d'appel : la plus basse touche pile au contact
+        let tendueA = [leve + ex.ecart, leve + ex.ecart + 0.04, leve + ex.ecart + ex.pied];
+        let tendueB = [leve, leve + 0.04, leve + ex.pied - 0.05];
+        const iDevant = v.coteDevant ? (v.coteDevant === 'left' ? 0 : 1) : -1;
+        let dBras = 0;
+        if (iDevant >= 0) {
+          // La jambe de devant, tendue, va plus loin ; celle de derriere plie
+          // le genou pour poser son talon au niveau de l'autre, `avancePied`
+          // derriere lui — jamais plus bas : il ne doit pas entrer dans le
+          // sable avant le contact.
+          const D = Po.decale, L = CUISSE + JAMBE;
+          const aL = leve + D.cuisse * (1 - fin);
+          const xL = L * Math.sin(aL), zL = hz - 0.02 - L * Math.cos(aL);
+          const [t1, s1] = ik(0, hz - 0.02, xL - RAMENE.decale.avancePied * ech, Math.max(zL + D.talonArriere, CHEVILLE + D.talonArriere));
+          const devant = [aL, aL + 0.04, aL + ex.pied];
+          const derriere = [t1, s1, s1 + ex.pied - 0.10];
+          if (iDevant === A) { tendueA = devant; tendueB = derriere; }
+          else { tendueB = devant; tendueA = derriere; }
+          // le bras oppose a la jambe de devant passe devant, l'autre recule
+          dBras = (iDevant === A ? -1 : 1) * D.bras * k2;
+          r.roulis = signeCote(v.coteDevant) * D.roulis * k2;
+        }
+        ja = mix3(mix3(ja, replie, k1), tendueA, k2);
+        jb = mix3(mix3(jb, [replie[0] - 0.06, replie[1] - 0.06, replie[2] - 0.06], k1), tendueB, k2);
         // les bras : de derriere la tete a devant, puis vers le bas
+        const bal = lisse((t - sp.debut) / (sp.auto ? RAMENE.declenchement.auto
+          : RAMENE.sequence.tuck + RAMENE.sequence.extension));
         const bras = bal < 0.6 ? mix2([3.3, 3.55], [1.55, 1.65], bal / 0.6) : mix2([1.55, 1.65], [0.75, 0.95], (bal - 0.6) / 0.4);
-        ba = mix2(ba, bras, k);
-        bb = mix2(bb, [bras[0] - 0.08, bras[1] - 0.08], k);
-        buste = mix(buste, -0.66, k);
-        P.hanche = mix(P.hanche || 0, 0, k);
+        const kb = Math.max(k1, k2);
+        ba = mix2(ba, [bras[0] + dBras, bras[1] + dBras], kb);
+        bb = mix2(bb, [bras[0] - 0.08 - dBras, bras[1] - 0.08 - dBras], kb);
+        buste = mix(mix(buste, tk.buste, k1), tk.buste + ex.compense, k2);
+        P.hanche = mix(P.hanche || 0, 0, k1);
+        tete = mix(mix(tete, tk.tete, k1), ex.tete, k2);
       }
       J[A] = ja; J[B] = jb; BR[A] = ba; BR[B] = bb;
       P.buste = buste;
-      r.tete = v.ciseaux > 0 ? 0.05 : 0.22 * lisse((t - 0.05) / 0.3);
-      if (tR != null) r.tete = mix(r.tete, -0.38, lisse((t - tR) / 0.2));
+      r.tete = tete;
       P.w = 1;
       return P;
     }
@@ -269,18 +309,42 @@ export function postureDe(e, r, ech) {
       const talon = (c.talonX - r.d) * ech;
       const assis = c.variante === 'assis';
       const pieds = c.variante === 'pieds';
-      // QUATRE TEMPS, pour toutes les receptions :
-      //   0 - 0,10 s   les talons entrent les premiers, jambes encore tendues
-      //   0,10 - 0,40  le sable gicle, les genoux plient, le bassin vient se
-      //                POSER — sur le sable, pas dedans (plancherBassin)
-      //   0,40 - 0,75  les jambes chassent le sable devant, le buste passe
-      //                par-dessus les genoux
-      //   0,90 - 1,70  il se releve
+      const decale = c.variante === 'decale';
+      const main = c.variante === 'main';
+      // le pied de devant du decale ; la chute de cote part du cote de l'autre
+      const iDevant = c.coteDevant ? (c.coteDevant === 'left' ? 0 : 1) : -1;
+      const sDevant = c.coteDevant ? signeCote(c.coteDevant) : 0;
+      // LES DEUX TEMPS DU SABLE (sauts-ramene.js), pour toutes les receptions :
+      //   heel_impact_absorb   0 - 0,10 s   les talons entrent les premiers,
+      //                                     jambes encore tendues
+      //                        0,10 - 0,40  le sable gicle, les genoux plient
+      //                                     en amortisseur, le bassin vient se
+      //                                     POSER au niveau des pieds — sur le
+      //                                     sable, pas dedans (plancherBassin)
+      //   forward_exit         0,40 - 0,75  les jambes chassent le sable devant,
+      //                                     le buste passe par-dessus les genoux
+      //                        0,90 - 1,70  il se releve et sort devant
       const impact = lisse(tau / 0.10);
       const tombe = lisse((tau - 0.06) / 0.32), releve = lisse((tau - 0.9) / 0.8);
-      const pousse = lisse((tau - 0.40) / 0.35);
+      const pousse = lisse((tau - RAMENE.sequence.absorbe) / 0.35);
       let hz, buste, bras;
-      if (assis) {
+      if (main) {
+        // LE DECALE RATE, DE COTE : les talons entrent, le corps roule du cote
+        // du pied de derriere et une main va chercher le sable derriere eux —
+        // c'est la marque qu'on mesure. Puis il se redresse et sort devant.
+        const De = RAMENE.posture.desequilibre;
+        const bascule = lisse((tau - De.debut) / (De.appui - De.debut)) * (1 - lisse((tau - De.retour) / 0.5));
+        const amorti = lisse(tau / 0.16);
+        hz = mix(mix(c.hz0, 0.40, amorti), De.bassin, lisse((tau - 0.10) / 0.30)) + 0.05 * pousse;
+        buste = mix(mix(-0.30, -0.45, amorti), De.buste, bascule) - 0.30 * pousse;
+        // le bras du cote de la chute part en arriere, vers le sable ; l'autre
+        // reste devant pour se rattraper
+        const appui = mix2([0.40, 0.70], [-0.95, -0.70], bascule);
+        const devant = mix2([0.40, 0.70], [1.20, 1.50], tombe);
+        const iChute = iDevant >= 0 ? 1 - iDevant : B;
+        bras = iChute === A ? [appui, devant] : [devant, appui];
+        r.roulis = -sDevant * De.roulis * bascule;
+      } else if (assis) {
         // ASSIS : le bassin touche le sable derriere les talons — c'est ce
         // qui coute la marque —, puis les jambes chassent le sable devant et
         // le corps REPART VERS L'AVANT, par-dessus les genoux, bras devant.
@@ -298,16 +362,21 @@ export function postureDe(e, r, ech) {
         buste = mix(mix(-0.40, -0.70, amorti), -0.82, tombe) - 0.08 * pousse;
         bras = [mix2([0.40, 0.70], [1.05, 1.30], tombe), mix2([0.35, 0.65], [1.00, 1.25], tombe)];
       } else {
-        // LES FESSES DANS LE TROU (la reference, 9:31) : les talons entrent,
-        // les genoux plient, et le bassin — que le moteur fait glisser jusqu'a
-        // la trace — vient s'y poser, juste derriere les talons. Puis les
-        // jambes chassent le sable devant elles et le buste passe par-dessus
-        // les genoux. A l'impact, les bras filent derriere les hanches, puis
-        // reviennent devant a mesure qu'il passe.
+        // LES FESSES AU NIVEAU DES PIEDS (la reference, 9:31) : les talons
+        // entrent, les genoux plient, et le bassin — que le moteur fait glisser
+        // jusqu'a eux — vient s'y poser. Puis les jambes chassent le sable
+        // devant elles et le buste passe par-dessus les genoux. Le buste,
+        // reste haut pendant le ramene, ne plonge qu'a l'amorti : il part de
+        // la ou le vol l'a laisse. A l'impact, les bras filent derriere les
+        // hanches, puis reviennent devant a mesure qu'il passe.
+        const b0 = c.depart ? c.depart.buste : -0.66;
         hz = mix(mix(c.hz0, c.hz0 - 0.06, impact), 0.10, tombe) + 0.07 * pousse;
-        buste = mix(mix(-0.66, -0.72, impact), -0.84, tombe) - 0.10 * pousse;
+        buste = mix(mix(b0, b0 - 0.10, impact), -0.84, tombe) - 0.10 * pousse;
         const re = lisse((tau - 0.35) / 0.45);
         bras = [mix2([-0.85, -0.55], [1.10, 1.40], re), mix2([-0.90, -0.60], [1.05, 1.35], re)];
+        // le decale : le roulis du vol s'efface a l'amorti, et la sortie
+        // penche un rien du cote du pied de devant
+        if (decale) r.roulis = sDevant * RAMENE.posture.decale.roulis * (1 - tombe + 0.6 * pousse * (1 - releve));
       }
       // LE CONTACT : le bassin se pose SUR le sable meuble, il n'y entre pas.
       // Le plancher depend du buste (SENSATIONS.contact) ; on releve le bassin
@@ -317,9 +386,16 @@ export function postureDe(e, r, ech) {
       const avance = 0.30 * ech * pousse;
       const pied = assis ? mix(0.55, 0.30, pousse) : mix(0.55, 0.20, tombe);
       let cA = talon + avance, cB = talon - 0.03 + avance;
-      // Pieds sous lui, le bassin passe devant ses talons en s'asseyant : les
-      // talons glissent devant, sinon les genoux plongeraient dans le sable.
-      if (pieds) { const g = 0.34 * ech * tombe; cA += g; cB += g; }
+      // Le decale : le pied de devant reste plante ou il est entre, devant
+      // l'autre (RAMENE.decale.avancePied).
+      if (decale && iDevant >= 0 && c.devantX != null) {
+        const devant = (c.devantX - r.d) * ech + avance;
+        if (iDevant === A) cA = devant; else cB = devant;
+      }
+      // Pieds sous lui (ou parti de cote), le bassin passe devant ses talons en
+      // s'asseyant : les talons glissent devant, sinon les genoux plongeraient
+      // dans le sable.
+      if (pieds || main) { const g = (main ? 0.20 : 0.34) * ech * tombe; cA += g; cB += g; }
       // Le genou ne descend pas dans le sable : s'il le ferait, le bassin monte.
       hz = genouAuDessus(hz, cA, CHEVILLE);
       hz = genouAuDessus(hz, cB, CHEVILLE);
@@ -462,6 +538,22 @@ function trait(ctx, api, x0, y0, x1, y1, style, largeur, z = 0) {
   ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
 }
 
+/** Un creux ovale dans le sable, a plat : demi-axes `rx` (le long) et `ry`, en metres. */
+function creuser(ctx, api, x, y, rx, ry, c, alpha) {
+  if (!(alpha > 0.01)) return;
+  ctx.save();
+  ctx.beginPath();
+  for (let i = 0; i <= 16; i++) {
+    const t = (i / 16) * Math.PI * 2;
+    const p = api.solid(x + Math.cos(t) * rx, y + Math.sin(t) * ry, 0.003);
+    if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]);
+  }
+  ctx.closePath();
+  ctx.fillStyle = rgb(c, alpha);
+  ctx.fill();
+  ctx.restore();
+}
+
 /** Une image vue d'aplomb, plaquee sur le sol : `x0, y0` son coin, en metres. */
 function plaquer(ctx, api, im, x0, y0, mw, alpha = 1) {
   const o = api.ground(x0, y0), ex = api.ground(x0 + 1, y0), ey = api.ground(x0, y0 + 1);
@@ -558,16 +650,32 @@ export function dessinerSol(ctx, api, e, th) {
   // proche de la ligne tombe exactement la ou le juge mesure.
   const emp = e.empreinte;
   if (emp) {
-    const me = MANIFESTE.empreintes && MANIFESTE.empreintes[s] && MANIFESTE.empreintes[s][emp.variante];
+    // Le decale et la chute de cote empruntent l'image d'une reception voisine
+    // (RAMENE.empreintes) ; leur marque propre se dessine par-dessus.
+    const nom = RAMENE.empreintes[emp.variante] || emp.variante;
+    const me = MANIFESTE.empreintes && MANIFESTE.empreintes[s] && MANIFESTE.empreintes[s][nom];
     const im = me && image(me.f);
     const a = lisse(emp.age / 0.18);
+    // ou poser l'image : sur la trace mesuree, ou sur les talons quand la trace
+    // est une main posee derriere eux
+    const xi = emp.xImage != null ? emp.xImage : emp.x;
     if (im) {
-      plaquer(ctx, api, im, emp.x + (me.x0 - me.trace), emp.y + me.y0, me.mw, a);
+      plaquer(ctx, api, im, xi + (me.x0 - me.trace), emp.y + me.y0, me.mw, a);
     } else {
       ctx.save();
       ctx.globalAlpha = 0.45 * a;
-      dalle(ctx, api, emp.x, emp.y - 0.16, emp.x + 0.35, emp.y + 0.16, 'rgb(120,96,60)', 0.003);
+      dalle(ctx, api, xi, emp.y - 0.16, xi + 0.35, emp.y + 0.16, 'rgb(120,96,60)', 0.003);
       ctx.restore();
+    }
+    const creux = s === 'cosmos' ? [90, 70, 120] : [120, 92, 52];
+    // LE TALON DE DEVANT du decale : une entaille de plus, devant l'autre.
+    if (emp.talonDevant) creuser(ctx, api, emp.talonDevant.x, emp.talonDevant.y, 0.20, 0.06, creux, 0.55 * a);
+    // LA MAIN d'une chute de cote : la paume et quatre doigts, derriere les
+    // talons — la trace la plus proche de la planche, celle qu'on mesure.
+    if (emp.main) {
+      const { x, y } = emp.main;
+      creuser(ctx, api, x + 0.05, y, 0.06, 0.045, creux, 0.6 * a);
+      for (let k = 0; k < 4; k++) creuser(ctx, api, x + 0.11 + 0.012 * Math.abs(k - 1.5), y - 0.045 + k * 0.03, 0.022, 0.011, creux, 0.6 * a);
     }
   }
   // L'onde de l'impact dans le sable, et l'arc du vol qui s'efface.

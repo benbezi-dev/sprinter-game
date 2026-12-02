@@ -56,13 +56,10 @@ export const SENSATIONS = {
    */
   arret: { appel: 55, impact: 85, tempo: 0.04 },
 
-  /**
-   * LE RAMENE VISUEL. Le ramene NOTE reste le geste du joueur (les deux
-   * pouces). Mais aucun sauteur n'arrive jambes pendantes : sans le geste, les
-   * jambes viennent quand meme devant, tard et a moitie — ce que la note
-   * `sans` / `tard` compte deja (les pieds a peine devant le bassin).
+  /*
+   * LE RAMENE VISUEL — son declenchement sans geste, sa montee des genoux,
+   * son extension — vit avec le reste du ramene : RAMENE, sauts-ramene.js.
    */
-  ramene: { auto: 0.17, ampleurAuto: 0.72, montee: 0.18 },
 
   /** LE FONDU du vol vers la reception, en secondes : plus de saut de posture. */
   fonduReception: 0.09,
@@ -83,6 +80,8 @@ export const SENSATIONS = {
     impact: { n: 150, vitesse: 4.6, ouverture: 0.95, montee: 3.4, dispersion: 0.55 },
     chasse: { n: 70, vitesse: 2.6, ouverture: 0.7, montee: 2.0, dispersion: 0.35 },
     fesses: { n: 45, vitesse: 1.4, ouverture: 3.1, montee: 1.4, dispersion: 0.30 },
+    // la main d'une chute de cote (ramene decale rate, sauts-ramene.js)
+    main: { n: 34, vitesse: 1.2, ouverture: 3.1, montee: 1.1, dispersion: 0.25 },
     appel: { n: 16, vitesse: 1.3, ouverture: 2.2, montee: 0.9, dispersion: 0.15 },
     taille: [0.014, 0.034],
     vie: [0.55, 1.05],

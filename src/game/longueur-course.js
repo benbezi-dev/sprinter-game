@@ -42,8 +42,11 @@ import { ELAN, FOSSE, TEMPS_ESSAI } from './longueur.js';
 import {
   AVANCE_PIED, APPEL_MAXI, angleDe, TENUE_MAXI, ANGLE_MIN, ANGLE_PAR_S, RALENTI,
   vol as volDe, hauteurA, sauter, DISTANCE_ENVOL, RAMENE_VISE, RAMENE_TOLERANCE,
-  CISEAU_TOLERANCE, CISEAU_APPUIS,
+  CISEAU_TOLERANCE, CISEAU_APPUIS, ANGLE_VISE,
 } from './longueur-jeu.js';
+import {
+  RAMENE, estDecale, empreinteDe, rameneOuvert, sousPhaseVol, sousPhaseReception,
+} from './sauts-ramene.js';
 import { plancheDe, BONDS } from './triple.js';
 import {
   bond as bondDe, hauteurBond, jugerPose, POSE, sauterTriple, ANGLES_VISES, BONDS_JEU, vitesseTriple,
@@ -113,12 +116,14 @@ const EPREUVE = {
  */
 const VOL_RALENTI = 0.75;
 
-/** Ce que chaque ramene laisse dans le sable (voir sable.py). */
-const VARIANTE = { parfait: 'avant', bon: 'avant', tot: 'cote', assis: 'assis', tard: 'pieds', sans: 'pieds' };
-/** Ou sont les talons par rapport a la trace mesuree, selon l'empreinte. */
-const TALONS = { avant: 0, cote: 0, pieds: 0, assis: 0.45 };
-/** De combien le bassin glisse en avant une fois les talons plantes. */
-const GLISSE = { avant: 0.42, cote: 0.25, pieds: 0.36, assis: -0.04 };
+/*
+ * Ce que chaque ramene laisse dans le sable, ou sont les talons par rapport a
+ * la trace mesuree, de combien le bassin glisse ensuite : sauts-ramene.js
+ * (empreinteDe, receptionRamene, RAMENE.reception), commun aux deux epreuves.
+ */
+
+/** Le signe du cote d'un pouce dans le repere du sautoir : la gauche vers -y. */
+const signeDe = (cote) => (cote === 'left' ? -1 : 1);
 
 const lisse = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 
@@ -190,7 +195,7 @@ const triple = () => !!e && e.epreuve === 'triple';
 
 /** L'angle que vise l'impulsion en cours : celui du bond qu'elle lance. */
 function angleVise() {
-  if (!triple()) return 21.5;
+  if (!triple()) return ANGLE_VISE;
   return ANGLES_VISES[Math.min(2, e.bond)];
 }
 
@@ -434,7 +439,8 @@ function appui(cote) {
       const v = e.vol;
       // LES DEUX PREMIERS BONDS DU TRIPLE SAUT : un appui dans les derniers
       // centiemes du vol est la pose. Plus tot, le pied n'est pas la — rien.
-      if (v.pose) {
+      // Le ramene ne s'y ouvre jamais : ces bonds-la finissent sur un pied.
+      if (!rameneOuvert(v)) {
         if (v.tPose == null && v.duree - v.t <= POSE.bonAvance) {
           v.tPose = v.t;
           v.tPoseReel = performance.now();
@@ -444,11 +450,21 @@ function appui(cote) {
         return 'rien';
       }
       const autre = cote === 'left' ? 'right' : 'left';
-      // LES DEUX POUCES ENSEMBLE : les deux jambes devant. On le reconnait a
-      // ce que l'autre pave est encore tenu quand celui-ci s'abaisse.
+      // Quand chaque pouce s'est abaisse en l'air : l'ecart entre les deux
+      // dit si le ramene est sur deux pieds ou decale (sauts-ramene.js).
+      const appuis = v.appuis || (v.appuis = { left: null, right: null });
+      const tAutre = appuis[autre];
+      appuis[cote] = v.t;
+      // LES DEUX POUCES : les deux jambes devant. On le reconnait a ce que
+      // l'autre pave est encore tenu quand celui-ci s'abaisse. Ensemble, les
+      // deux pieds arrivent ensemble ; DECALES — le second un peu apres le
+      // premier —, le pied du premier part plus loin devant : le ramene a la
+      // francaise. Un premier pouce tenu d'avant le vol fait deux pieds.
       if (v.tRamene == null && G.touches && G.touches[autre]) {
         v.tRamene = v.t;
-        annoncer({ type: 'ramene', avance: v.duree - v.t });
+        v.decalage = tAutre == null ? null : v.t - tAutre;
+        v.coteDevant = estDecale(v.decalage) ? autre : null;
+        annoncer({ type: 'ramene', avance: v.duree - v.t, decale: v.coteDevant != null });
         return 'ramene';
       }
       // Sinon, un pas en l'air : le ciseau.
@@ -651,6 +667,10 @@ function pas(j, dt, elapsed) {
       const w = 18, ecart = v.phase - v.phaseVise;
       v.phaseV = (v.phaseV || 0) + (-w * w * ecart - 2 * w * (v.phaseV || 0)) * dt;
       v.phase += v.phaseV * dt;
+      // Le temps du ramene en cours — tuck_prepare puis leg_extension —, au
+      // dernier bond seulement : l'ecran et le rendu le lisent ici.
+      const sp = rameneOuvert(v) ? sousPhaseVol(v.t, v.duree, v.tRamene) : null;
+      v.sousPhase = sp ? sp.nom : null;
       pousserTrainee(e, j.d, PISTE_Y, v.hauteur(v.t));
       if (v.t >= v.duree) {
         if (v.pose && v.sable) dansLeSable();
@@ -690,18 +710,24 @@ function pas(j, dt, elapsed) {
     }
     case 'reception': {
       const c = e.reception;
+      const Rc = RAMENE.reception, S = RAMENE.sequence;
       c.t += dt;
+      // heel_impact_absorb, puis forward_exit (sauts-ramene.js)
+      c.sousPhase = sousPhaseReception(c.t);
       // Record personnel : les bras montent quand il se releve.
       if (e.celebre) j.celebrate = lisse((c.t - 1.5) / 0.45);
       if (c.t > 0.3) rendreLeTempo();
-      if (c.t < 1.75) {
-        // LES FESSES DANS LE TROU. A une bonne reception, le bassin ne glisse
-        // pas de quarante centimetres puis s'arrete a mi-chemin : les genoux
-        // plient et il vient se poser dans la trace des talons, douze
-        // centimetres derriere eux. Voir postureDe (longueur-rendu.js).
-        const glisse = c.variante === 'avant'
-          ? Math.max(GLISSE.avant, c.talonX - c.x - 0.12) : GLISSE[c.variante];
-        j.d = c.x + glisse * lisse(c.t / 0.40);
+      if (c.t < S.sortie) {
+        // LES FESSES AU NIVEAU DES PIEDS. A une bonne reception, le bassin ne
+        // glisse pas de quarante centimetres puis s'arrete a mi-chemin : les
+        // genoux plient en amortisseur et il vient se poser au niveau de
+        // l'impact des talons, pas derriere (RAMENE.reception). Voir postureDe
+        // (longueur-rendu.js).
+        const reussi = c.variante === 'avant' || c.variante === 'decale';
+        const glisse = reussi
+          ? Math.max(Rc.glisse[c.variante], c.talonX - c.x - Rc.bassinDerriereTalons)
+          : Rc.glisse[c.variante];
+        j.d = c.x + glisse * lisse(c.t / S.absorbe);
         j.v = 0;
       } else {
         // Il sort de la fosse en marchant, droit devant — revenir en arriere
@@ -709,6 +735,23 @@ function pas(j, dt, elapsed) {
         j.v = 1.25;
         j.d += j.v * dt;
         j.stride += j.v * dt * (Math.PI / j.strideLength());
+      }
+      // LA SORTIE CONTROLEE DU DECALE : l'elan passe devant et un peu du cote
+      // du pied de devant — jamais en arriere.
+      if (c.variante === 'decale' && c.coteDevant) {
+        j.demi = c.demi0 + signeDe(c.coteDevant) * Rc.sortieCote * lisse((c.t - S.absorbe) / 0.6);
+      }
+      // LE SECOND TALON DU DECALE, un rien apres le premier : celui qu'on mesure.
+      if (c.secondTalon && !c.secondTalon.fait && c.t >= RAMENE.sable.retard) {
+        c.secondTalon.fait = true;
+        grains('impact', c.secondTalon.x, c.secondTalon.y, c.secondTalon.force);
+      }
+      // LA MAIN DANS LE SABLE (decale rate, de cote) : un petit nuage, et la
+      // marque qu'on mesurera.
+      if (c.main && !c.main.fait && c.t >= RAMENE.posture.desequilibre.appui) {
+        c.main.fait = true;
+        grains('main', c.main.x, c.main.y, RAMENE.sable.main);
+        secouer(SENSATIONS.secousse.fesses);
       }
       // PUIS LES JAMBES CHASSENT LE SABLE DEVANT ELLES — c'est ce qui fait
       // passer le corps par-dessus les pieds au lieu de le laisser retomber
@@ -811,14 +854,15 @@ function contact() {
   const a = e.appel, v = e.vol, pl = e.planche;
   const avance = v.tRamene == null ? null : v.duree - v.tRamene;
   const ciseau = v.ciseaux >= CISEAU_APPUIS;
+  const decalage = v.tRamene == null ? null : (v.decalage ?? null);
   let r;
   if (triple()) {
     r = sauterTriple({
       vElan: pl.vElan, ecart: pl.ecart, angles: e.angles, poses: e.poses, pieds: e.pieds,
-      avance, ciseau, vent: e.vent,
+      avance, ciseau, vent: e.vent, decalage,
     });
   } else {
-    r = sauter({ vElan: pl.vElan, ecart: pl.ecart, angle: a.angle, avance, ciseau, vent: e.vent });
+    r = sauter({ vElan: pl.vElan, ecart: pl.ecart, angle: a.angle, avance, ciseau, vent: e.vent, decalage });
     r.raison = r.mordu ? 'planche' : null;
     r.bonds = [];
   }
@@ -832,17 +876,42 @@ function contact() {
     r.mordu = true; r.raison = 'hors'; r.metres = 0; r.marque = null;
   }
   e.resultat = r;
-  const variante = VARIANTE[r.ramene] || 'avant';
+  // LA RECEPTION ET SES MARQUES (sauts-ramene.js) : l'empreinte, et les talons
+  // — celui de derriere en decale — devant la trace que le juge mesure, qui
+  // est la plus proche de la planche : les talons, les fesses ou une main.
+  const variante = empreinteDe(r);
   const y = PISTE_Y + (Math.sin(trace * 7.3) * 0.08);
-  const talonX = trace + TALONS[variante];
+  const talonX = trace + (r.talons || 0);
+  const decale = r.variante === 'decale';
+  // le pied de devant du decale, et le cote ou part une chute de cote (celui
+  // du pied de derriere)
+  const coteDevant = decale ? (v.coteDevant || 'left') : null;
+  const sDevant = coteDevant ? signeDe(coteDevant) : 0;
+  const devantX = talonX + (r.avancePied || 0);
   // LE CHOC : proportionne a la vitesse horizontale qui arrive dans le sable.
   const choc = Math.max(0.6, Math.min(1.25, v.vx / 9));
+  const force = choc * RAMENE.sable.impact;
+  let secondTalon = null, main = null;
   if (dansLeSable) {
     e.empreinte = { x: trace, y, variante, age: 0 };
-    gerbe(talonX, y, choc);
-    // les talons d'abord : le sable gicle devant eux, en eventail
-    grains('impact', talonX, y, choc);
-    lancerOnde(e, talonX, y, choc);
+    if (variante === 'decale') {
+      // le talon de devant, que l'image des deux pieds n'a pas
+      e.empreinte.talonDevant = { x: devantX, y: y + sDevant * 0.09 };
+    } else if (variante === 'main') {
+      // l'image se pose sur les talons ; la main, derriere eux, est la trace
+      e.empreinte.xImage = talonX;
+      main = { x: trace, y: y - sDevant * 0.30, fait: false };
+      e.empreinte.main = { x: main.x, y: main.y };
+    }
+    // LES TALONS D'ABORD : le sable gicle devant eux et sur les cotes, en
+    // eventail. En decale, le pied de devant touche le premier, l'autre suit.
+    const premierX = r.avancePied ? devantX : talonX;
+    gerbe(premierX, y, choc);
+    grains('impact', premierX, y + sDevant * 0.09, force);
+    lancerOnde(e, premierX, y, choc);
+    if (r.avancePied) {
+      secondTalon = { x: talonX, y: y - sDevant * 0.09, force: force * RAMENE.sable.secondTalon, fait: false };
+    }
   }
   const S = SENSATIONS;
   secouer(S.secousse.impactMin + (S.secousse.impactMax - S.secousse.impactMin) * Math.max(0, Math.min(1, (choc - 0.6) / 0.65)));
@@ -855,6 +924,10 @@ function contact() {
   e.reception = {
     t: 0, x: j.d, variante, talonX, mordu: r.mordu, depart,
     hz0: (v.hauteur(v.duree) - 0.08) * (SprinterCore.C.MODEL_H / j.look.h),
+    sousPhase: sousPhaseReception(0),
+    // le decale : le pied de devant (son cote, son talon), le second talon,
+    // et ou etait l'athlete en travers, pour la sortie de cote
+    coteDevant, devantX, secondTalon, main, demi0: j.demi,
   };
   e.phase = 'reception'; e.t = 0;
   e.trainee = [];
