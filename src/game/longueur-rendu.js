@@ -284,14 +284,21 @@ export function postureDe(e, r, ech) {
         }
         ja = mix3(mix3(ja, replie, k1), tendueA, k2);
         jb = mix3(mix3(jb, [replie[0] - 0.06, replie[1] - 0.06, replie[2] - 0.06], k1), tendueB, k2);
-        // les bras : de derriere la tete a devant, puis vers le bas
+        // LES BRAS (RAMENE.posture.bras, la video de reference) : ils restent
+        // au-dessus de la tete tant que les genoux montent, puis sont LANCES
+        // DEVANT, VERS LES PIEDS, a mesure que les jambes se tendent — ils y
+        // sont au contact. Ils ne plongent plus vers le sable.
+        const Br = Po.bras;
         const bal = lisse((t - sp.debut) / (sp.auto ? RAMENE.declenchement.auto
           : RAMENE.sequence.tuck + RAMENE.sequence.extension));
-        const bras = bal < 0.6 ? mix2([3.3, 3.55], [1.55, 1.65], bal / 0.6) : mix2([1.55, 1.65], [0.75, 0.95], (bal - 0.6) / 0.4);
+        const bras = mix2(Br.haut, Br.pieds, lisse((bal - Br.lance) / (1 - Br.lance)));
         const kb = Math.max(k1, k2);
         ba = mix2(ba, [bras[0] + dBras, bras[1] + dBras], kb);
         bb = mix2(bb, [bras[0] - 0.08 - dBras, bras[1] - 0.08 - dBras], kb);
-        buste = mix(mix(buste, tk.buste, k1), tk.buste + ex.compense, k2);
+        // le tronc revient un peu en arriere a l'extension, puis se penche
+        // vers les jambes au dernier moment, avec les bras
+        buste = mix(mix(buste, tk.buste, k1), tk.buste + ex.compense, k2)
+          - ex.penche * lisse((bal - 0.55) / 0.45) * sp.ampleur;
         P.hanche = mix(P.hanche || 0, 0, k1);
         tete = mix(mix(tete, tk.tete, k1), ex.tete, k2);
       }
@@ -327,8 +334,77 @@ export function postureDe(e, r, ech) {
       const impact = lisse(tau / 0.10);
       const tombe = lisse((tau - 0.06) / 0.32), releve = lisse((tau - 0.9) / 0.8);
       const pousse = lisse((tau - RAMENE.sequence.absorbe) / 0.35);
-      let hz, buste, bras;
-      if (main) {
+      let hz, buste, bras, ja, jb;
+      // LA RECEPTION REUSSIE (le ramene juste, decale compris) a son geste a
+      // elle ; les autres gardent le leur, plus bas.
+      const reussi = c.variante === 'avant' || decale;
+      if (reussi) {
+        // ASSIS EN « V », PUIS LA SORTIE DE COTE (la video de reference,
+        // references-ramene/ ; RAMENE.posture.assisV et .pivot) :
+        //   0 - 0,10 s     les talons entrent, jambes tendues, bras vers les
+        //                  pieds ;
+        //   jusqu'a 0,30   le bassin se pose juste derriere eux — la ou le
+        //                  moteur le fait glisser — et les jambes, au lieu de
+        //                  plier, RESTENT TENDUES ET SE LEVENT : assis en V, le
+        //                  buste un peu en arriere, les bras tendus vers les
+        //                  pieds ;
+        //   0,62 - 1,05    il pivote sur la hanche, genoux replies, une main
+        //                  posee a cote de lui — jamais derriere les talons ;
+        //                  le moteur le fait passer devant eux (avanceDuPivot,
+        //                  longueur-course.js) ;
+        //   1,05 - 1,28    a genoux, devant l'empreinte ;
+        //   1,28 - 1,75    un pied devant, il se releve et sort droit devant.
+        const V = RAMENE.posture.assisV, Pv = RAMENE.posture.pivot;
+        const Sq = RAMENE.sequence;
+        const s = decale && sDevant ? sDevant : 1;
+        const b0 = c.depart ? c.depart.buste : -0.30;
+        const pose = lisse((tau - V.debut) / (V.pose - V.debut));
+        const tourne = lisse((tau - V.tenue) / (Pv.hanche - V.tenue));
+        const genoux = lisse((tau - Pv.hanche) / (Pv.genoux - Pv.hanche));
+        const pas = lisse((tau - Pv.genoux) / (Pv.pas - Pv.genoux));
+        const debout = lisse((tau - Pv.pas) / (Sq.sortie - 0.05 - Pv.pas));
+        // le bassin : il se pose sur le sable (plancherBassin), puis a genoux,
+        // le genou sur le sable, puis debout
+        buste = mix(mix(b0, b0 - 0.08, impact), V.buste, pose);
+        const hzSol = Math.max(mix(mix(c.hz0, c.hz0 - 0.06, impact), 0.10, tombe), plancherBassin(buste));
+        const hzGenoux = Pv.genou + 0.02 + CUISSE * Math.cos(Pv.cuisse);
+        hz = mix(mix(mix(hzSol, Pv.bassinHanche, tourne), hzGenoux, genoux), hzGenoux + 0.03, pas);
+        // les jambes : talons plantes, puis levees en V, un peu redescendues
+        // a la fin de la tenue
+        const iA = jambeVers(0, hz, talon, CHEVILLE, 0.55);
+        const iB = jambeVers(0, hz, talon - 0.03, CHEVILLE, 0.55);
+        const aV = V.jambes - V.baisse * lisse((tau - V.pose) / (V.tenue - V.pose));
+        ja = mix3(iA, [aV + V.ecart, aV + V.ecart + 0.03, aV + V.ecart + 0.55], pose);
+        jb = mix3(iB, [aV, aV + 0.03, aV + 0.50], pose);
+        // sur la hanche, genoux replies ; puis a genoux, les tibias a plat
+        // derriere, sur la pointe des pieds
+        ja = mix3(ja, [1.25, -0.15, 0.05], tourne); jb = mix3(jb, [1.05, -0.40, -0.20], tourne);
+        const kA = [Pv.cuisse + 0.02, -1.50, -1.40], kB = [Pv.cuisse - 0.02, -1.52, -1.42];
+        ja = mix3(ja, kA, genoux); jb = mix3(jb, kB, genoux);
+        // un pied devant, pose a plat
+        ja = mix3(ja, jambeVers(0, hz, Pv.piedDevant, CHEVILLE, 0.0), pas);
+        buste = mix(mix(mix(buste, Pv.buste, tourne), -0.12, genoux), -0.35, pas);
+        // les bras : vers les pieds en V ; sur la hanche, celui du cote de la
+        // chute se pose a cote de lui, l'autre reste devant ; a genoux, devant
+        const iCote = s < 0 ? 0 : 1;
+        const vb = [V.bras, [V.bras[0] - 0.06, V.bras[1] - 0.06]];
+        const appui = mix2(vb[0], [0.30, 0.45], tourne), devant = mix2(vb[1], [1.20, 1.50], tourne);
+        bras = iCote === A ? [appui, devant] : [devant, appui];
+        bras = [mix2(mix2(bras[0], [0.35, 0.70], genoux), [0.55, 0.95], pas),
+                mix2(mix2(bras[1], [0.30, 0.65], genoux), [0.50, 0.90], pas)];
+        // se relever : debout, les bras le long du corps
+        if (debout > 0) {
+          hz = mix(hz, DEBOUT_Z - 0.02, debout);
+          buste = mix(buste, -0.05, debout);
+          ja = mix3(ja, [0.05, 0.02, 0.0], debout);
+          jb = mix3(jb, [-0.05, -0.08, -0.05], debout);
+          bras = [mix2(bras[0], [0.05, 0.25], debout), mix2(bras[1], [-0.05, 0.20], debout)];
+        }
+        // le roulis : celui du decale s'efface au contact ; le pivot couche
+        // le corps sur la hanche, puis le redresse a genoux
+        r.roulis = s * Pv.roulis * tourne * (1 - genoux)
+          + (decale ? sDevant * RAMENE.posture.decale.roulis * (1 - pose) : 0);
+      } else if (main) {
         // LE DECALE RATE, DE COTE : les talons entrent, le corps roule du cote
         // du pied de derriere et une main va chercher le sable derriere eux —
         // c'est la marque qu'on mesure. Puis il se redresse et sort devant.
@@ -362,7 +438,8 @@ export function postureDe(e, r, ech) {
         buste = mix(mix(-0.40, -0.70, amorti), -0.82, tombe) - 0.08 * pousse;
         bras = [mix2([0.40, 0.70], [1.05, 1.30], tombe), mix2([0.35, 0.65], [1.00, 1.25], tombe)];
       } else {
-        // LES FESSES AU NIVEAU DES PIEDS (la reference, 9:31) : les talons
+        // LA RECEPTION « cote » (un ramene un peu tot). LES FESSES AU NIVEAU
+        // DES PIEDS (la reference, 9:31) : les talons
         // entrent, les genoux plient, et le bassin — que le moteur fait glisser
         // jusqu'a eux — vient s'y poser. Puis les jambes chassent le sable
         // devant elles et le buste passe par-dessus les genoux. Le buste,
@@ -376,8 +453,8 @@ export function postureDe(e, r, ech) {
         bras = [mix2([-0.85, -0.55], [1.10, 1.40], re), mix2([-0.90, -0.60], [1.05, 1.35], re)];
         // le decale : le roulis du vol s'efface a l'amorti, et la sortie
         // penche un rien du cote du pied de devant
-        if (decale) r.roulis = sDevant * RAMENE.posture.decale.roulis * (1 - tombe + 0.6 * pousse * (1 - releve));
       }
+      if (!reussi) {
       // LE CONTACT : le bassin se pose SUR le sable meuble, il n'y entre pas.
       // Le plancher depend du buste (SENSATIONS.contact) ; on releve le bassin
       // plutot que de laisser le moteur ecraser les capsules sous le sol.
@@ -399,8 +476,8 @@ export function postureDe(e, r, ech) {
       // Le genou ne descend pas dans le sable : s'il le ferait, le bassin monte.
       hz = genouAuDessus(hz, cA, CHEVILLE);
       hz = genouAuDessus(hz, cB, CHEVILLE);
-      let ja = jambeVers(0, hz, cA, CHEVILLE, pied);
-      let jb = jambeVers(0, hz, cB, CHEVILLE, pied);
+      ja = jambeVers(0, hz, cA, CHEVILLE, pied);
+      jb = jambeVers(0, hz, cB, CHEVILLE, pied);
       // Se relever : debout, les bras le long du corps.
       if (releve > 0) {
         hz = mix(hz, DEBOUT_Z - 0.02, releve);
@@ -408,6 +485,7 @@ export function postureDe(e, r, ech) {
         ja = mix3(ja, [0.05, 0.02, 0.0], releve);
         jb = mix3(jb, [-0.05, -0.08, -0.05], releve);
         bras = [mix2(bras[0], [0.05, 0.25], releve), mix2(bras[1], [-0.05, 0.20], releve)];
+      }
       }
       // LE FONDU DU VOL : la posture du dernier instant en l'air (longueur-
       // course.js la garde au contact) se fond dans celle-ci, sans saut.

@@ -727,7 +727,7 @@ function pas(j, dt, elapsed) {
         const glisse = reussi
           ? Math.max(Rc.glisse[c.variante], c.talonX - c.x - Rc.bassinDerriereTalons)
           : Rc.glisse[c.variante];
-        j.d = c.x + glisse * lisse(c.t / S.absorbe);
+        j.d = c.x + glisse * lisse(c.t / S.absorbe) + (reussi ? avanceDuPivot(c.t) : 0);
         j.v = 0;
       } else {
         // Il sort de la fosse en marchant, droit devant — revenir en arriere
@@ -937,6 +937,17 @@ function contact() {
 }
 
 /** Le decametre du juge, puis le drapeau blanc. */
+/**
+ * LA SORTIE DE COTE D'UNE BONNE RECEPTION (RAMENE.posture.pivot) : en pivotant
+ * sur la hanche, le corps passe DEVANT ses talons avant de se mettre a genoux
+ * — a genoux sur place, les tibias couches derriere lui laisseraient une
+ * marque plus pres de la planche que celle des talons.
+ */
+export function avanceDuPivot(t) {
+  const V = RAMENE.posture.assisV, Pv = RAMENE.posture.pivot;
+  return RAMENE.reception.avancePivot * lisse((t - V.tenue) / (Pv.genoux - V.tenue));
+}
+
 function mesurer() {
   e.mesure = { x: e.empreinte.x, y: e.empreinte.y, a: 1 };
   e.drapeau = { blanc: true, age: 0 };

@@ -127,12 +127,35 @@ export const RAMENE = {
    *                inverse (`bras`) ; le corps roule un peu (`roulis`).
    *   desequilibre la chute de cote : le roulis, le bras qui part chercher le
    *                sable, la hauteur ou le bassin s'arrete.
+   *   bras         en l'air : `haut` au-dessus de la tete tant que les genoux
+   *                montent, puis lances vers les pieds (`pieds`), a partir de
+   *                la part `lance` du geste ; l'extension penche alors le
+   *                buste de `penche` vers les jambes.
+   *   assisV       la reception reussie : le bassin se pose juste derriere les
+   *                talons et les jambes restent tendues, levees a `jambes`
+   *                (rad, au-dessus de l'horizontale passe pi/2), puis
+   *                redescendues de `baisse` a la fin de la tenue ; le buste un
+   *                peu en arriere, les bras tendus vers les pieds. Les temps,
+   *                en secondes depuis le contact : `debut`, `pose`, `tenue`.
+   *   pivot        puis la sortie de cote : couche sur la hanche (`roulis`) a
+   *                `hanche` s, a genoux a `genoux` s (cuisse a `cuisse`, genou
+   *                a `genou` du sable), un pied pose `piedDevant` devant a
+   *                `pas` s, debout a la sortie.
+   *
+   *   La video de reference de ces trois-la : references-ramene/ (YouTube
+   *   tcLpTPQAEWM, 2/12/2026) — bras au-dessus de la tete puis vers les pieds,
+   *   assis en V au contact, pivot sur la hanche pour sortir.
    */
   posture: {
     tuck: { cuisse: 1.92, plie: 2.15, pied: 0.30, buste: -0.18, tete: 0.10 },
-    extension: { compense: 0.12, ecart: 0.05, pied: 0.55, tete: 0.04, abaisse: 0.06 },
+    extension: { compense: 0.12, ecart: 0.05, pied: 0.55, tete: 0.04, abaisse: 0.06, penche: 0.24 },
     decale: { cuisse: 0.10, talonArriere: 0.03, bras: 0.35, roulis: 0.06 },
     desequilibre: { roulis: 0.38, bassin: 0.16, buste: -0.22, debut: 0.08, appui: 0.30, retour: 1.0 },
+    bras: { haut: [3.10, 3.35], pieds: [1.50, 1.62], lance: 0.35 },
+    assisV: { jambes: 1.90, baisse: 0.16, ecart: 0.04, buste: 0.22, bras: [1.62, 1.80],
+              debut: 0.06, pose: 0.30, tenue: 0.62 },
+    pivot: { roulis: 0.50, hanche: 1.05, genoux: 1.28, pas: 1.45, bassinHanche: 0.20,
+             cuisse: 0.20, genou: 0.06, piedDevant: 0.34, buste: -0.30 },
   },
 
   /**
@@ -144,9 +167,13 @@ export const RAMENE = {
    *   glisse                de combien le bassin avance une fois les talons
    *                         plantes, pour les autres receptions
    *   sortieCote            le pas de cote de la sortie controlee (decale), m
+   *   avancePivot           de combien le corps passe devant ses talons en
+   *                         pivotant sur la hanche, apres un ramene reussi
+   *                         (RAMENE.posture.pivot), m
    */
   reception: {
     bassinDerriereTalons: 0.04,
+    avancePivot: 0.50,
     glisse: { avant: 0.42, decale: 0.42, cote: 0.25, pieds: 0.36, assis: -0.04, main: 0.10 },
     sortieCote: 0.22,
   },
