@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Mascottes qui dansent</title>
+<style>
+body{margin:0;background:#15181c;color:#ddd;font:15px sans-serif}
+#v{display:flex;gap:4px}#v>div{position:relative;flex:1}
+canvas{width:100%;height:88vh;display:block}
+.lab{position:absolute;top:8px;left:0;right:0;text-align:center;font-weight:600;font-size:20px;text-shadow:0 1px 3px #000}
+p{margin:6px 10px}
+.seul canvas{height:100vh}.seul #t{display:none}.seul #v{gap:0}
+</style></head><body>
+<p id="t">chargement…</p><div id="v"></div>
+<script type="module" src="./mascotte-danse.ts"></script>
+</body></html>

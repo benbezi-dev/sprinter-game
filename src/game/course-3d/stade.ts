@@ -255,6 +255,13 @@ export function construireLeStade(nCouloirs: number, th: any, T: any, C: any, st
     // contre-jour — un liseré chaud (les bateaux) et la lumiere de face du Stade Neon
     uLisere.value = 1; uLisereCoul.value.set(0xffc890); uLisereForce.value = 0.35; uLisereFace.value = 1;
   }
+  // LE JOUR AUSSI, UN FIL DE LUMIERE SUR LE CONTOUR (refonte 3D, 03/12) : sous le ciel des stades de jour, les coureurs
+  // n'avaient aucun lisere et se fondaient dans la piste rouge et la foule. Un fil chaud et discret (le quart du Stade d Or),
+  // sans lumiere de face. Les stades qui ont deja leur reglage le gardent (Or, Neon, nuits, plage, palais, Noel ; la salle
+  // et la ruelle remettent le leur plus bas). ?lisere=0 rend l'ancien rendu, pour comparer.
+  if (!nuit && !luxe && !cyber && !plage && !palais && !th.noel && Q.get('lisere') !== '0') {
+    uLisere.value = 0.5; uLisereCoul.value.set(0xffe2b8); uLisereForce.value = 0.22; uLisereFace.value = 0;
+  }
   uFoule.uSiege.value.set(luxe ? 0x1a1714 : cyber ? 0x14121e : plage ? 0xec7860 : palais ? 0x8a0f1e : 0x2457b8);
   // la couleur des sieges du stade (tribune.js, SIEGES) : un stade a UNE couleur de sieges
   const siegeDuStade = stadeCle && (globalThis as any).Tribune?.SIEGES?.[stadeCle];

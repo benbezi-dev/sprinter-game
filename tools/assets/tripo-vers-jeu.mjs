@@ -1,6 +1,6 @@
 // UN CORPS RIGGE PAR TRIPO (squelette UE5 Mannequin) -> LE SQUELETTE ET LE REPOS DU JEU, sans Blender.
 //
-//   node tools/assets/tripo-vers-jeu.mjs <tripo-rig.glb> <reference coureur-homme.glb> <sortie.glb> [--normale 1024] [--couleur 2048] [--pied 0.06] [--bras 0] [--garder-pieds]
+//   node tools/assets/tripo-vers-jeu.mjs <tripo-rig.glb> <reference coureur-homme.glb> <sortie.glb> [--normale 1024] [--couleur 2048] [--pied 0.06] [--bras 0] [--garder-pieds] [--pieds-droits]
 //   puis : node tools/assets/optimiser-glb.mjs <sortie.glb> && node tools/assets/textures-ktx2.mjs <sortie.glb>
 //
 // POURQUOI (12-13/11/2026) : la chaine Blender (remaillage voxel) deformait les corps crees dans Tripo — l'auteur :
@@ -24,7 +24,7 @@ import sharp from 'sharp';
 import * as THREE from 'three';
 
 // (--garder-pieds est un drapeau sans valeur : l'argument qui le suit reste un chemin)
-const DRAPEAUX = new Set(['--garder-pieds', '--complet']);
+const DRAPEAUX = new Set(['--garder-pieds', '--complet', '--pieds-droits']);
 const [src, ref, sortie] = process.argv.slice(2).filter((a, i, t) => !a.startsWith('--') && !(t[i - 1]?.startsWith('--') && !DRAPEAUX.has(t[i - 1])));
 const opt = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : Number(process.argv[i + 1]); };
 // LA MASCOTTE GARDE SES POINTES (--garder-pieds, 19/11/2026) : ses chaussures de sprint sont dans son maillage et sa
@@ -38,6 +38,11 @@ const GARDER_PIEDS = process.argv.includes('--garder-pieds');
 // suivent leur parent avec leur orientation de repos — la meme pose qu'avant, sans perte. Un clip anime
 // (course-3d/gestes.ts) les pilote aussi : le buste plie sur toute sa hauteur, l'avant-bras se tord sans « papillote ».
 const COMPLET = process.argv.includes('--complet');
+// LES PIEDS DANS L'AXE (--pieds-droits, 3/12/2026 ; l'auteur, sur les mascottes Meshy : « les appuis des jambes sont
+// tordus », pieds en canard comme sur les images sources). Au repos, le pied tourne autour de la verticale seulement
+// jusqu'a ce que cheville -> ball regarde l'avant du jeu (+x) ; sa pente reste celle du modele. Sans le drapeau, le pied
+// garde l'ouverture du modele.
+const PIEDS_DROITS = process.argv.includes('--pieds-droits');
 const COTE_NORMALE = opt('normale', 1024), COTE_COULEUR = opt('couleur', 2048), PIED = GARDER_PIEDS ? -Infinity : opt('pied', 0.06), BRAS = opt('bras', 0);
 if (!sortie) { console.error('usage : tripo-vers-jeu.mjs <tripo-rig.glb> <reference.glb> <sortie.glb>'); process.exit(1); }
 
@@ -122,6 +127,11 @@ for (const i of ordreTopo) {
   const [, base, cote] = noms[i].match(/^(.*)(_[lr])$/) || [];
   const fils = VISE[base] ? rang.get(VISE[base] + cote) : undefined;
   if (noms[i].startsWith('tissu_')) { P0[i] = P0[p].clone().add(posRef[i].clone().sub(posRef[p])); P1[i] = P1[p].clone().add(posRef[i].clone().sub(posRef[p])); Rj[i] = Rp; continue; }
+  if (base === 'foot' && PIEDS_DROITS && pT.has('ball' + cote)) {
+    const d = pT.get('ball' + cote).clone().applyMatrix4(G).sub(P0[i]).applyQuaternion(Rp);
+    Rj[i] = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(d.z, d.x)).multiply(Rp);
+    continue;
+  }
   if (fils === undefined) { Rj[i] = Rp; continue; }
   const dir = P0[fils].clone().sub(P0[i]).applyQuaternion(Rp).normalize(), cible = posRef[fils].clone().sub(posRef[i]).normalize();
   // LES BRAS UN PEU ECARTES (--bras, degres ; 13/11, l'auteur : « les bras sont trop colles au corps ») : ces corps sont

@@ -9,6 +9,7 @@ import { chargeurGLTF, brancherKTX2 } from '../../src/game/chargeur-gltf';
 import { appliquerGeste, sourceDe, dureeDuGeste } from '../../src/game/course-3d/gestes';
 import type { Modele } from '../../src/game/vedette-3d';
 import { tenueTripo, reglerTenueTripo } from '../../src/game/athlete/corps-gens';
+import { peauVolume } from '../../src/game/course-3d/peau-volume';
 
 const Q = new URLSearchParams(location.search);
 const nomClip = Q.get('clip') || 'Toumouler';
@@ -37,7 +38,9 @@ function scene(label: string): { r: THREE.WebGLRenderer; s: THREE.Scene; cam: TH
   if (fond) (sol.material as THREE.MeshStandardMaterial).color.set('#' + fond).offsetHSL(0, 0, 0.06);
   const cam = new THREE.PerspectiveCamera(32, 1, 0.05, 50);
   const dist = +(Q.get('dist') || 4.6);   // (?dist= : l'aperçu de la boutique cadre plus serré)
-  cam.position.set(Math.sin(angle) * dist, 1.35, Math.cos(angle) * dist); cam.lookAt(0, 0.9, 0);
+  // (?cible=hauteur visee, ?haut=hauteur de l'objectif : gros plans des genoux ou des mains)
+  const cible = +(Q.get('cible') || 0.9), haut = +(Q.get('haut') || 1.35);
+  cam.position.set(Math.sin(angle) * dist, haut, Math.cos(angle) * dist); cam.lookAt(0, cible, 0);
   return { r, s, cam };
 }
 
@@ -72,6 +75,8 @@ async function jeu(cle: string) {
   const { r, s, cam } = scene(`Jeu : ${cle}v2 premium${doigts ? ' · doigts' : ''}`);
   const g = await chargeurGLTF().loadAsync('/modeles/premium/' + cle + 'v2.glb');
   // LA TENUE, teinte comme en course (corps.ts) : ?maillot=f2b705&bas=1f2430
+  // LA PEAU DU JEU (course-3d/peau-volume.ts, comme lisere() dans corps.ts) : ?peau=lbs pour l'avant
+  g.scene.traverse((o: any) => { if (o.isSkinnedMesh) for (const m of [].concat(o.material)) peauVolume(m); });
   let tissu: THREE.MeshStandardMaterial | null = null;
   g.scene.traverse((o: any) => { if (o.isSkinnedMesh && /tripo/i.test(o.material?.name || '')) tissu = o.material; });
   if (tissu) reglerTenueTripo(tenueTripo(g.scene, tissu), new THREE.Color('#' + (Q.get('maillot') || 'f2b705')), new THREE.Color('#' + (Q.get('bas') || '1f2430')), false, false, null);
@@ -91,6 +96,13 @@ async function jeu(cle: string) {
   const solRepos = bas(), y0 = m.racine.position.y;
   // la source de gestes se charge à la première demande
   while (!sourceDe(SOURCE)) await new Promise((ok) => setTimeout(ok, 100));
+  // LA FLEXION DU GENOU (degres, 0 = jambe tendue) : angle entre la cuisse et le mollet, au monde
+  const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
+  (window as any).flexion = (cote: 'l' | 'r') => {
+    const h = m.os.get('thigh_' + cote)!, g = m.os.get('calf_' + cote)!, f = m.os.get('foot_' + cote)!;
+    h.getWorldPosition(_a); g.getWorldPosition(_b); f.getWorldPosition(_c);
+    return THREE.MathUtils.radToDeg(_b.clone().sub(_a).angleTo(_c.clone().sub(_b)));
+  };
   vues.push({
     r, s, cam, maj: (t) => {
       for (const o of m.ordre) o.quaternion.copy(m.reposLocal.get(o)!);

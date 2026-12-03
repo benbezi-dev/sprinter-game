@@ -12,7 +12,7 @@
 // clip (regard, cote, haut) sur celui du jeu. K se calcule une fois : quand le clip met l'os dans la
 // direction qu'il a au repos dans le jeu (rotation minimale A), le jeu doit etre au repos :
 //     K = (A · G · R_clip)⁻¹ · R_jeu
-// Un os sans enfant suivi (la tete, le pied) prend le A de son parent.
+// Un os sans enfant suivi (le pied, une torsion) prend le A de son parent ; la tete prend A = 1 (le regard du clip).
 import * as THREE from 'three';
 import { chargeurGLTF } from '../chargeur-gltf';
 import type { Modele } from '../vedette-3d';
@@ -178,7 +178,11 @@ function lienDe(m: Modele, s: Source): Lien | null {
       const dj = Pj.get(suite)!.clone().sub(Pj.get(n)!);
       if (ds.lengthSq() > 1e-6 && dj.lengthSq() > 1e-6) a = new THREE.Quaternion().setFromUnitVectors(ds.normalize(), dj.normalize());
     }
-    // (sans enfant suivi — torsions, tete, os en bout — l'os prend le A de son parent dans le jeu)
+    // (sans enfant suivi — torsions, os en bout — l'os prend le A de son parent dans le jeu)
+    // LA TETE GARDE LE REGARD DU CLIP (3/12/2026) : le A du cou redresse le cou du corps sur celui du clip ; herite par
+    // la tete, il basculait le visage d'autant. Le corps Meshy (h1v2 regenere) porte la tete 20° plus en avant que le
+    // clip au repos : il regardait le ciel en courant. La tete prend donc l'orientation de la tete du clip (a = 1).
+    if (!a && n === 'head') a = new THREE.Quaternion();
     if (!a) { const pn = (b.parent as any)?.name; a = (pn && A.get(pn)) ? A.get(pn)!.clone() : new THREE.Quaternion(); }
     A.set(n, a);
     // K = (A · G · R_clip)⁻¹ · R_jeu

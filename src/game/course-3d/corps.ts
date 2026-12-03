@@ -13,6 +13,7 @@ import { monde } from './scene';
 import { salleActive } from './repere';
 import { c3, refaireLeStade } from './stade';
 import { SANS_PREMIUM, premiumCle, tenueTripo, reglerTenueTripo } from '../athlete/corps-gens';
+import { peauVolume } from './peau-volume';
 
 // --- LE CORPS EN VRAI MAILLAGE -------------------------------------------------
 //
@@ -190,6 +191,7 @@ function ceintureHaute(m: THREE.MeshStandardMaterial, couleur: THREE.Color, haut
 }
 
 export function lisere(m: THREE.MeshStandardMaterial) {
+  peauVolume(m);   // (le genou plie garde son volume : skinning a quaternions duaux, course-3d/peau-volume.ts)
   eclairerCorps(m);
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uLisere = uLisere; sh.uniforms.uLisereCoul = uLisereCoul; sh.uniforms.uLisereForce = uLisereForce; sh.uniforms.uLisereFace = uLisereFace;
