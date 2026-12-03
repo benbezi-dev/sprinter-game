@@ -55,6 +55,7 @@ import { chargerLePublic, uFoule } from './course-3d/public';
 import { voute, pluie, filante } from './course-3d/decors';
 import { videoPub, stade, themeVu, formeVue, stadeVu, construireLeStade, ruelle, pubAnim, hologrammes } from './course-3d/stade';
 import { chargerLeCorps, chargerLeBloc, corps, poserLeCorps } from './course-3d/corps';
+import { gestesDuSaut } from './course-3d/gestes-saut';
 import { poserLesHaies } from './course-3d/haies';
 import { poserLeSautoir } from './course-3d/sautoir';
 import { poserLeRelais } from './course-3d/relais';
@@ -156,6 +157,8 @@ export function rendre(App: any, dt: number) {
     r.squelette3D = true;
     // le saut d'une haie : c'est l'obstacle qui pose la posture, a chaque image (drawRunner, sprinter-app.js)
     if (G.obstacles && (G.obstacles.haies3D || G.obstacles.saut3D)) G.obstacles.preparer(r, G, C);
+    // les gestes animes du sauteur (course-3d/gestes-saut.ts) : sortie de fosse, celebration, deception
+    if (G.obstacles && G.obstacles.saut3D && G.obstacles.saut3D.etat) r.geste3D = r.gesteForce || (r === G.player ? gestesDuSaut(G.obstacles.saut3D.etat(), r) : null);   // (gesteForce : essai a la console)
     let caps = App.personCapsules(r, cap, lean, false, false, r === G.player ? 0 : 1);
     // SUR LE TAPIS DE LA HAUTEUR, rien ne passe dessous (sautoir.ts) : le corps est remonte de ce qui depasse
     const plancher = r === G.player && r.posture && G.obstacles && G.obstacles.saut3D && G.obstacles.saut3D.plancher ? G.obstacles.saut3D.plancher() : null;

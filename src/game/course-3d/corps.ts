@@ -5,6 +5,7 @@ import { chargeurGLTF } from '../chargeur-gltf';
 import { clone as clonerSquelette } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { poser, type Modele } from '../vedette-3d';
+import { appliquerGeste } from './gestes';
 import { zSol } from '../salle-3d';
 import { OMBRES } from './reglages';
 import { ULTRA } from './paliers';
@@ -892,6 +893,8 @@ export function poserLeCorps(App: any, r: any, p: number[], cap: number, lean: n
     }
   }
   poser(c.m, r.squelette);
+  // un geste anime (clip UE5) par-dessus la pose du jeu : course-3d/gestes.ts
+  if (r.geste3D) for (const g of Array.isArray(r.geste3D) ? r.geste3D : [r.geste3D]) appliquerGeste(c.m, g);
   const [ex, ey, ez] = App.repereDuCoureur(r, cap, lean, false, false);
   _M.set(ex[0], ey[0], ez[0], 0, ex[1], ey[1], ez[1], 0, ex[2], ey[2], ez[2], 0, 0, 0, 0, 1);
   const ke = k * (c.echelle || 1);

@@ -24,7 +24,7 @@ import sharp from 'sharp';
 import * as THREE from 'three';
 
 // (--garder-pieds est un drapeau sans valeur : l'argument qui le suit reste un chemin)
-const DRAPEAUX = new Set(['--garder-pieds']);
+const DRAPEAUX = new Set(['--garder-pieds', '--complet']);
 const [src, ref, sortie] = process.argv.slice(2).filter((a, i, t) => !a.startsWith('--') && !(t[i - 1]?.startsWith('--') && !DRAPEAUX.has(t[i - 1])));
 const opt = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : Number(process.argv[i + 1]); };
 // LA MASCOTTE GARDE SES POINTES (--garder-pieds, 19/11/2026) : ses chaussures de sprint sont dans son maillage et sa
@@ -32,6 +32,12 @@ const opt = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ?
 // cheville et les tiges de la reference ne sont pas recopiees ; le jeu la charge en look.maillage avec piedsNus,
 // sans ajouter de pointes.
 const GARDER_PIEDS = process.argv.includes('--garder-pieds');
+// LE RIG COMPLET (--complet, 2/12/2026 ; l'auteur : « mieux riggés », sans refaire les modeles) : les 80 os du rig
+// Tripo restent, avec leurs poids (cinq os de colonne, deux de cou, torsions des bras et des jambes, metacarpes, ball).
+// Les 57 os du jeu viennent d'abord, dans son ordre et avec ses axes : poser() les pilote comme avant, et les os en plus
+// suivent leur parent avec leur orientation de repos — la meme pose qu'avant, sans perte. Un clip anime
+// (course-3d/gestes.ts) les pilote aussi : le buste plie sur toute sa hauteur, l'avant-bras se tord sans « papillote ».
+const COMPLET = process.argv.includes('--complet');
 const COTE_NORMALE = opt('normale', 1024), COTE_COULEUR = opt('couleur', 2048), PIED = GARDER_PIEDS ? -Infinity : opt('pied', 0.06), BRAS = opt('bras', 0);
 if (!sortie) { console.error('usage : tripo-vers-jeu.mjs <tripo-rig.glb> <reference.glb> <sortie.glb>'); process.exit(1); }
 
@@ -52,6 +58,25 @@ const posRef = osRef.map(pos), rotRef = osRef.map((j) => new THREE.Quaternion().
 const peauT = T.listSkins()[0], osT = peauT.listJoints(), parT = parents(T);
 const prim = T.listMeshes()[0].listPrimitives()[0];
 const garde = osT.map((j) => { let n = j; while (n && !rang.has(n.getName())) n = parT.get(n); if (!n) throw new Error('os sans ancetre garde : ' + j.getName()); return rang.get(n.getName()); });
+// (--complet) les os Tripo hors du jeu, parents d'abord, accroches a leur parent Tripo
+const profT = (j) => { let k = 0; for (let n = parT.get(j); n; n = parT.get(n)) k++; return k; };
+const enPlus = COMPLET ? osT.filter((j) => !rang.has(j.getName())).sort((a, b) => profT(a) - profT(b)) : [];
+for (const j of enPlus) {
+  const p = parT.get(j);
+  if (!p || !rang.has(p.getName())) throw new Error('os en plus sans parent connu : ' + j.getName());
+  rang.set(j.getName(), noms.length); noms.push(j.getName()); parentRef.push(rang.get(p.getName()));
+  posRef.push(null); rotRef.push(null);
+}
+if (COMPLET) osT.forEach((j, i) => { garde[i] = rang.get(j.getName()); });
+// (--complet) chaque os prend son parent Tripo : le cou et les clavicules pendent de spine_05, pas de spine_03 — sinon
+// un clip qui plie le haut du dos laisserait les epaules en arriere. poser() ecrit des orientations monde : la
+// hierarchie ne change rien a ses poses.
+if (COMPLET) for (let i = 0; i < 57; i++) {
+  const j = osT.find((o) => o.getName() === noms[i]), p = j && parT.get(j);
+  if (p && rang.has(p.getName()) && !noms[i].startsWith('tissu_')) parentRef[i] = rang.get(p.getName());
+}
+const profR = (i) => { let k = 0; for (let p = parentRef[i]; p >= 0; p = parentRef[p]) k++; return k; };
+const ordreTopo = noms.map((_, i) => i).sort((a, b) => profR(a) - profR(b));
 const absents = noms.filter((n) => !n.startsWith('tissu_') && !osT.some((j) => j.getName() === n));
 if (absents.length) throw new Error('os du jeu absents du rig Tripo : ' + absents.join(' '));
 const ibmT = peauT.getInverseBindMatrices();
@@ -91,7 +116,7 @@ for (let i = 0; i < N; i++) {
 // --- le repos du jeu : chaque membre prend la direction qu'il a dans la reference, de la racine vers le bout
 const VISE = { upperarm: 'lowerarm', lowerarm: 'hand', hand: 'middle_01', thigh: 'calf', calf: 'foot' };
 const Rj = [], P1 = [];
-for (let i = 0; i < noms.length; i++) {
+for (const i of ordreTopo) {
   const p = parentRef[i], Rp = p < 0 ? new THREE.Quaternion() : Rj[p];
   P1[i] = p < 0 ? P0[i].clone() : P0[i].clone().sub(P0[p]).applyQuaternion(Rp).add(P1[p]);
   const [, base, cote] = noms[i].match(/^(.*)(_[lr])$/) || [];
@@ -127,6 +152,8 @@ const iT = prim.getIndices().getArray(), osPied = new Set([rang.get('foot_l'), r
 // (13/11) le cou-de-pied Tripo, pese surtout par le MOLLET, depassait au-dessus de la pointe : on juge sur l'os dominant,
 // pied ou mollet, et on coupe jusqu'a la hauteur du col de la chaussure (--pied).
 const osBas = new Set([...osPied, rang.get('calf_l'), rang.get('calf_r')]);
+// (--complet : les orteils ont leur os, ball_*, et les torsions du mollet le leur)
+for (const n of noms) if (/^(ball|calf_twist)/.test(n)) osBas.add(rang.get(n));
 const dominant = (i) => { let k = 0; for (let c = 1; c < 4; c++) if (WE[i * 4 + c] > WE[i * 4 + k]) k = c; return JO[i * 4 + k]; };
 const sousLaPointe = (i) => osBas.has(dominant(i)) && V[i * 3 + 1] < PIED;
 const tris = [];
@@ -134,7 +161,11 @@ for (let t = 0; t < iT.length; t += 3) if (!(sousLaPointe(iT[t]) && sousLaPointe
 
 // --- le fichier : squelette de la reference (noms, ordre, axes), positions du corps Tripo
 const doc = new Document(), tampon = doc.createBuffer(), scene = doc.createScene('Scene');
-const monde = noms.map((_, i) => new THREE.Matrix4().compose(P1[i], rotRef[i], new THREE.Vector3(1, 1, 1)));
+const qGy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+const osParNom = new Map(osT.map((j) => [j.getName(), j]));
+// (un os en plus : son orientation Tripo, tournee dans le repere du jeu puis comme son membre au nouveau repos)
+const orient = (i) => rotRef[i] || Rj[i].clone().multiply(qGy).multiply(new THREE.Quaternion().fromArray(osParNom.get(noms[i]).getWorldRotation()));
+const monde = noms.map((_, i) => new THREE.Matrix4().compose(P1[i], orient(i), new THREE.Vector3(1, 1, 1)));
 const noeuds = noms.map((n, i) => {
   const loc = parentRef[i] < 0 ? monde[i] : monde[parentRef[i]].clone().invert().multiply(monde[i]);
   const t = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); loc.decompose(t, q, s);
@@ -202,9 +233,9 @@ await io.write(sortie, doc);
 // --- controle : ce que le jeu exige, sinon on ne livre pas
 const sommes = []; for (let i = 0; i < N; i++) sommes.push(WE[i * 4] + WE[i * 4 + 1] + WE[i * 4 + 2] + WE[i * 4 + 3]);
 const droit = (a, b, c) => { const d = P1[rang.get(b)].clone().sub(P1[rang.get(a)]).normalize(); return d.dot(posRef[rang.get(b)].clone().sub(posRef[rang.get(a)]).normalize()) > 0.9999 && c; };
-console.assert(noeuds.length === 57 && noms.every((n, i) => peau.listJoints()[i].getName() === n), 'les 57 os du jeu, dans l ordre');
+console.assert(noeuds.length === 57 + enPlus.length && noms.every((n, i) => peau.listJoints()[i].getName() === n), 'les 57 os du jeu, dans l ordre (puis les os en plus)');
 console.assert(Math.max(...sommes.map((s) => Math.abs(s - 1))) < 1e-5, 'poids normalises');
 console.assert((BRAS || droit('upperarm_l', 'lowerarm_l', true)) && droit('thigh_r', 'calf_r', true), 'membres dans la direction de la reference');
 let haut = 0; for (let i = 0; i < N; i++) haut = Math.max(haut, V[i * 3 + 1]);
-console.log(`${sortie} : ${tris.length / 3} triangles (corps), ${N} sommets, 57 os, echelle x${ech.toFixed(4)}, sommet du crane ${haut.toFixed(3)} m, ` +
+console.log(`${sortie} : ${tris.length / 3} triangles (corps), ${N} sommets, ${noms.length} os, echelle x${ech.toFixed(4)}, sommet du crane ${haut.toFixed(3)} m, ` +
   `deplacement max de la peau pour le repos ${(ecartMax * 100).toFixed(1)} cm, pied nu retire : ${(iT.length - tris.length) / 3} triangles`);

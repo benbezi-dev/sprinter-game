@@ -1,0 +1,53 @@
+// LES GESTES DU SAUTEUR EN 3D (2/12/2026, etape 2) : ce que le corps premium joue en clips animes
+// (course-3d/gestes.ts) pendant la longueur et le triple. Le moteur (longueur-course.js) decide de tout ;
+// ici on ne fait que lire sa phase et son horloge pour choisir le clip, son instant et son poids.
+//
+// Premier lot (gratuit) : les clips de la bibliotheque Tripo deja reciblés pour la mascotte, sur le meme
+// squelette UE5 — la marche de sortie de fosse, le poing leve d'un record, la deception d'un essai nul.
+// L'appel, le vol et la reception viendront de clips dedies (Tripo, animation sur mesure).
+import type { Geste } from './gestes';
+import { dureeDuGeste } from './gestes';
+import { RAMENE } from '../sauts-ramene.js';
+
+const SOURCE = 'modeles/mascotte/anime/heros-gestes.glb';
+/** Le pas du clip de marche, ramene a la marche du moteur (1,25 m/s en sortie de fosse). */
+const CADENCE_MARCHE = 1.0;
+const lisse = (x: number) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
+
+/** Un geste qui entre en `entree` s, dure `d` s (le clip, s'il est connu) et sort en `sortie` s. */
+function enveloppe(t: number, d: number, entree = 0.4, sortie = 0.5): number {
+  return lisse(t / entree) * (1 - lisse((t - d) / sortie));
+}
+
+export function gestesDuSaut(e: any, r: any): Geste[] | null {
+  if (!e) return null;
+  const res = e.resultat;
+  if (e.phase === 'reception' && e.reception) {
+    const tc = e.reception.t - RAMENE.sequence.sortie;
+    if (tc <= 0) return null;                       // assis puis releve : la pose du jeu (le ramene)
+    const out: Geste[] = [];
+    const dm = dureeDuGeste(SOURCE, 'demarche') || 1;
+    out.push({ source: SOURCE, nom: 'demarche', t: (tc * CADENCE_MARCHE) % dm, w: lisse(tc / 0.5) });
+    // par-dessus la marche, le haut du corps : le poing d'un record, ou la deception d'un essai nul
+    if (e.celebre) {
+      const d = dureeDuGeste(SOURCE, 'numero1') || 2.5;
+      out.push({ source: SOURCE, nom: 'numero1', t: tc, w: enveloppe(tc, d), masque: 'haut' });
+    } else if (res && res.mordu) {
+      const d = dureeDuGeste(SOURCE, 'frustre') || 2.5;
+      out.push({ source: SOURCE, nom: 'frustre', t: tc, w: enveloppe(tc, d), masque: 'haut' });
+    } else if (tc > 0.6) {
+      // un saut ordinaire : il chasse le sable de ses cuisses en sortant
+      const d = dureeDuGeste(SOURCE, 'depoussiere') || 2.5;
+      out.push({ source: SOURCE, nom: 'depoussiere', t: tc - 0.6, w: 0.85 * enveloppe(tc - 0.6, d), masque: 'haut' });
+    }
+    return out;
+  }
+  // LE BOND CASSE : il trebuche, court, s'arrete — puis la deception, tout le corps, une fois arrete
+  if (e.phase === 'casse' && r && !(r.v > 0.05)) {
+    const t = e.t - 1.2;
+    if (t <= 0) return null;
+    const d = dureeDuGeste(SOURCE, 'frustre') || 2.5;
+    return [{ source: SOURCE, nom: 'frustre', t, w: enveloppe(t, d, 0.4, 0.6) }];
+  }
+  return null;
+}
