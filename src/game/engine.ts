@@ -1436,9 +1436,11 @@ export function updateLogic(dt: number) {
     
     // (au 60 m en salle, la course se termine contre le tapis, voir Runner.apresLigne)
     const auTapis = !!G.race.salleDroite && G.player.tapis != null;
-    const out = G.player.finished && (auTapis ? G.player.auTapisT >= 3.4 : G.player.d >= G.track.total + C.RUNOUT);
+    // (le vainqueur qui danse : la course attend la fin de sa danse, course-3d/danse-victoire.ts)
+    const danse = G.player.finished && G.player.danseFete ? G.player.danseT >= G.player.danseDuree + 0.6 : null;
+    const out = danse ?? (G.player.finished && (auTapis ? G.player.auTapisT >= 3.4 : G.player.d >= G.track.total + C.RUNOUT));
     // (six secondes apres la ligne : le temps de voir le podium celebrer et les autres trottiner, Runner.apresLigne)
-    const slow = G.player.finished && G.elapsed >= G.player.finishTime + (auTapis ? 9 : 6);
+    const slow = G.player.finished && G.elapsed >= G.player.finishTime + (danse != null ? 30 : auTapis ? 9 : 6);
     // LA MORSURE TERMINE LA COURSE, et il faut le dire ici parce que rien
     // d'autre ne le dirait : un coureur rattrape est gele sur place, il
     // n'atteindra jamais la ligne, et les deux conditions ci-dessus attendent

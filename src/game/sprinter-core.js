@@ -2623,6 +2623,15 @@
       // mais personne ne s'arrete de facon nette »). Un freinage borne jusqu'au trot, quatre secondes de trot, puis le
       // pas, qui ne s'arrete pas. (`gesteT` : les secondes depuis la ligne, comptees par stepPlayer et stepAI ; `k`
       // garde l'ecart d'avant entre le joueur et les autres.)
+      // LA DANSE DE VICTOIRE (course-3d/danse-victoire.ts) : le vainqueur freine jusqu'a l'arret, puis danse ;
+      // `danseT` compte les secondes de danse, que lisent le geste, la camera et la fin de course (engine.ts)
+      if (this.danseFete) {
+        this.v = Math.max(0, this.v - 4.5 * dt);
+        if (this.v < 0.05) { this.v = 0; this.danseT = (this.danseT || 0) + dt; }
+        this.fete = Math.max(0, (this.fete || 0) - 2 * dt);
+        this.d += this.v * dt;
+        return;
+      }
       const t = this.gesteT || 0, TROT = 3.3, PAS = 1.5;
       const cible = t < 4 ? TROT : t < 7 ? TROT + (PAS - TROT) * (t - 4) / 3 : PAS;
       this.v = this.v > cible ? Math.max(cible, this.v - 2.9 * k * dt) : Math.min(cible, this.v + dt);

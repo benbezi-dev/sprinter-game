@@ -465,6 +465,15 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     const tournage = (globalThis as any).__tournage;
     // (la finale : ce cadrage passe avant la cinematique de presentation)
     if (finActive) { camPos.copy(finCam); camVise.copy(finVise); }
+    // LA DANSE DE VICTOIRE (danse-victoire.ts) : la camera passe devant le vainqueur arrete, a hauteur de buste, et le
+    // regarde danser ; elle y glisse en une seconde (y retourne : voir `monde`)
+    if (pl === G.player && pl.danseFete && pl.danseT > 0) {
+      const e = Math.min(1, pl.danseT), m = e * e * (3 - 2 * e);
+      // (en pied : 5,2 m devant, l'objectif a 1,15 m, vise sous la ceinture — a 3,4 m, les jambes sortaient du cadre)
+      _c3.set(p[0] + 5.2 * ax + 0.6 * ix, -(p[1] + 5.2 * ay + 0.6 * iy), 1.15);
+      _d3.set(p[0], -p[1], 0.8);
+      camPos.lerp(_c3, m); camVise.lerp(_d3, m);
+    }
     if (tournage?.camera) { tournage.camera(camPos, camVise, vise, G, dt || 0.016, p); survol = survol || !!tournage.survol; }
     camera.position.copy(camPos);
     // le toit des tribunes s'efface quand la camera le survole (vue 2D), jamais pendant le survol d'avant-course
@@ -495,13 +504,16 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     if (fo > 0) camera.lookAt(camVise.x, camVise.y, camVise.z + fo * fo * (3 - 2 * fo) * 0.2 * camera.position.distanceTo(camVise));
     else camera.lookAt(camVise);
     const fov = saut3D && planSaut && champSaut ? champSaut : fixe ? champFixe : plan2D ? CHAMP_2D : rail ? (camera.aspect < 1 ? 40 : 32) : champBase + Math.min(1, Math.max(0, (pl.v || 0) / 11)) * 7;
+    // (la danse de victoire : le meme champ quel que soit le plan tire — sinon le danseur change de taille d'une course a l'autre)
+    const fete = pl === G.player && pl.danseFete && pl.danseT > 0;
     if (finActive && champNom > 0) camera.fov = champNom;
+    else if (fete) { const e = Math.min(1, pl.danseT), m = e * e * (3 - 2 * e); camera.fov += (34 - camera.fov) * Math.max(m, Math.min(1, (dt || 0.016) * 3)); }
     else if (Math.abs(camera.fov - fov) > 0.05) camera.fov += (fov - camera.fov) * Math.min(1, (dt || 0.016) * 3);
     // LE PIXEL DU 2D N'EST PAS CARRE (vue.py) : un metre en largeur y vaut cos.racine2/racine(2 sin2+1)
     // fois un metre en hauteur — 1,07 au sprint, 1,38 a la nuit du molosse a 7°. Le plan 2D etire
     // donc l'image d'autant ; les autres plans gardent un pixel carre.
     camera.updateProjectionMatrix();
-    if (plan2D && etire2D !== 1) {
+    if (plan2D && etire2D !== 1 && !fete) {
       camera.projectionMatrix.elements[0] *= etire2D;
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     }

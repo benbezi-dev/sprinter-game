@@ -10,7 +10,7 @@
  *
  * Le site n'a pas de boutique : tout ici ne fait rien hors de l'appli.
  */
-import { EST_NATIF } from './canal';
+import { EST_NATIF, EST_TEST } from './canal';
 import { noterRevenu } from './revenus';
 
 export const ID_SANS_PUBS = 'sans_pubs';
@@ -27,7 +27,12 @@ function poser(on: boolean) {
   window.dispatchEvent(new Event(SANS_PUBS_CHANGE));
 }
 
-export const boutiquePossible = () => EST_NATIF;
+// LA BOUTIQUE D'ESSAI : un faux store qui vend tout a 0,99 € sans paiement et range l'achat dans ce navigateur —
+// pour voir et essayer les achats hors de l'appli. Sur le site du canal de test (porte a code, /test/ et /test3d/),
+// et sur le serveur de dev avec ?boutique=essai. Jamais dans l'appli ni sur le site public.
+export const ESSAI = !EST_NATIF && (EST_TEST || (!!(import.meta as any).env?.DEV && (() => { try { return new URLSearchParams(location.search).get('boutique') === 'essai'; } catch { return false; } })()));
+
+export const boutiquePossible = () => EST_NATIF || ESSAI;
 
 const greffon = () => import('@capgo/native-purchases');
 
@@ -42,8 +47,9 @@ export async function verifierAchats(): Promise<void> {
       onlyCurrentEntitlements: true,
     });
     // Android : "1" = payé ; "0" = paiement en attente, pas encore valable. iOS : pas d'état, la présence suffit.
-    poser(purchases.some(p => p.productIdentifier === ID_SANS_PUBS &&
-      (p.purchaseState === undefined || p.purchaseState === '1')));
+    const payes = purchases.filter(p => p.purchaseState === undefined || p.purchaseState === '1').map(p => p.productIdentifier);
+    poser(payes.includes(ID_SANS_PUBS));
+    poserDanses(payes.filter(id => DANSES_A_VENDRE.some(d => d.id === id)));
   } catch { /* store injoignable : on garde ce qu'on savait */ }
 }
 
@@ -86,5 +92,73 @@ export async function restaurerAchats(): Promise<boolean> {
   } catch { /* on relit quand même */ }
   await verifierAchats();
   if (sansPubs()) noterRevenu('restauration', 'parametres', ID_SANS_PUBS);
-  return sansPubs();
+  return sansPubs() || dansesAcquises().length > 0;
+}
+
+// ─── LES DANSES DE VICTOIRE (l'auteur, 3/12/2026 : « à débloquer, par achat du joueur », 0,99 € la danse) ───
+// Une danse = un produit non consommable du store, au meme identifiant dans la Play Console et App Store Connect.
+// `clip` : le nom du clip dans public/modeles/danses/meshy-danses.glb (course-3d/danse-victoire.ts).
+export const DANSES_A_VENDRE = [
+  { id: 'danse_toumouler', clip: 'Toumouler', nom: 'Toumouler' },
+  { id: 'danse_aie', clip: 'Aie', nom: 'Aïe' },
+  { id: 'danse_barbie', clip: 'Barbie', nom: 'Barbie' },
+] as const;
+export type DanseAVendre = typeof DANSES_A_VENDRE[number];
+/** Evenement leve quand les danses possedees ou la danse choisie changent. */
+export const DANSES_CHANGE = 'sprinter:danses';
+const CLE_DANSES = 'sprinter_danses';
+const CLE_CHOIX = 'sprinter.danseVictoire';
+
+/** Les identifiants des danses possedees (la memoire de la derniere reponse du store). */
+export function dansesAcquises(): string[] {
+  try { return JSON.parse(localStorage.getItem(CLE_DANSES) || '[]').filter((x: unknown) => typeof x === 'string'); } catch { return []; }
+}
+function poserDanses(ids: string[]) {
+  const avant = dansesAcquises().sort().join(','), apres = [...new Set(ids)].sort();
+  if (avant === apres.join(',')) return;
+  try { localStorage.setItem(CLE_DANSES, JSON.stringify(apres)); } catch { /* sans memoire : relue au prochain lancement */ }
+  window.dispatchEvent(new Event(DANSES_CHANGE));
+}
+
+/** La danse que le vainqueur joue : celle choisie si elle est possedee, sinon la premiere possedee ; null = le bras leve. */
+export function danseDeVictoireChoisie(): DanseAVendre | null {
+  const a = dansesAcquises();
+  let choix = '';
+  try { choix = localStorage.getItem(CLE_CHOIX) || ''; } catch { /* rien */ }
+  if (choix === 'aucune') return null;
+  const possedees = DANSES_A_VENDRE.filter(d => a.includes(d.id));
+  return possedees.find(d => d.id === choix || d.clip === choix) || possedees[0] || null;
+}
+/** Choisit la danse de victoire ('aucune' : le bras leve). */
+export function choisirDanse(id: string) {
+  try { localStorage.setItem(CLE_CHOIX, id); } catch { /* rien */ }
+  window.dispatchEvent(new Event(DANSES_CHANGE));
+}
+
+/** Le prix d'une danse affiche par le store (null si le produit n'existe pas encore ou si le store ne repond pas). */
+export async function prixDanse(id: string): Promise<string | null> {
+  if (ESSAI) return '0,99 €';
+  if (!EST_NATIF) return null;
+  try {
+    const { NativePurchases, PURCHASE_TYPE } = await greffon();
+    const { product } = await NativePurchases.getProduct({ productIdentifier: id, productType: PURCHASE_TYPE.INAPP });
+    return product.priceString || null;
+  } catch { return null; }
+}
+
+/** Achete une danse ; rend vrai si, au retour, le joueur la possede. Achetee, elle devient la danse choisie. */
+export async function acheterDanse(id: string): Promise<boolean> {
+  const avant = dansesAcquises().includes(id);
+  if (ESSAI) { poserDanses([...dansesAcquises(), id]); choisirDanse(id); return true; }
+  if (!EST_NATIF) return false;
+  try {
+    const { NativePurchases, PURCHASE_TYPE } = await greffon();
+    noterRevenu('achat_lance', 'parametres', id);
+    await NativePurchases.purchaseProduct({ productIdentifier: id, productType: PURCHASE_TYPE.INAPP, autoAcknowledgePurchases: true });
+  } catch { /* annulé ou refusé : on relit quand même */ }
+  await verifierAchats();
+  const ok = dansesAcquises().includes(id);
+  noterRevenu(ok && !avant ? 'achat_ok' : ok ? 'restauration' : 'achat_rate', 'parametres', id);
+  if (ok) choisirDanse(id);
+  return ok;
 }

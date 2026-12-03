@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Danses côte à côte</title>
+<style>
+body{margin:0;background:#15181c;color:#ddd;font:15px sans-serif}
+#v{display:flex;gap:4px}#v>div{position:relative;flex:1}
+canvas{width:100%;height:88vh;display:block}
+.lab{position:absolute;top:8px;left:0;right:0;text-align:center;font-weight:600;font-size:20px;text-shadow:0 1px 3px #000}
+p{margin:6px 10px}
+</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+</head><body>
+<p id="t">?a=chemin.glb&b=chemin.glb&clip=Nom&la=Avant&lb=Après (chemins depuis la racine du dépôt) · &vitesse=1 · &angle=20</p>
+<div id="v"></div>
+<script type="module">
+// Deux GLB animés (le même corps, deux versions d'un clip) joués en même temps, même caméra, même horloge.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const Q = new URLSearchParams(location.search);
+const nomClip = Q.get('clip');
+const vitesse = +(Q.get('vitesse') || 1);
+const angle = (+(Q.get('angle') || 20)) * Math.PI / 180;
+const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+const vues = [];
+async function vue(url, label) {
+  const box = document.createElement('div'); document.getElementById('v').appendChild(box);
+  const c = document.createElement('canvas'); box.appendChild(c);
+  const l = document.createElement('div'); l.className = 'lab'; l.textContent = label; box.appendChild(l);
+  const r = new THREE.WebGLRenderer({ canvas: c, antialias: true, preserveDrawingBuffer: true });
+  r.setPixelRatio(1); r.setSize(c.clientWidth, c.clientHeight, false);
+  r.toneMapping = THREE.ACESFilmicToneMapping; r.outputColorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Scene(); s.background = new THREE.Color(0x2a3036);
+  s.add(new THREE.HemisphereLight(0xffffff, 0x303030, 1.4));
+  const d = new THREE.DirectionalLight(0xffffff, 2.4); d.position.set(2, 5, 4); s.add(d);
+  const sol = new THREE.Mesh(new THREE.CircleGeometry(2.2, 48), new THREE.MeshStandardMaterial({ color: 0x3c444c }));
+  sol.rotation.x = -Math.PI / 2; s.add(sol);
+  s.add(new THREE.GridHelper(4, 16, 0x56606a, 0x46505a));
+  const g = await loader.loadAsync(url);
+  s.add(g.scene);
+  const clip = g.animations.find((a) => a.name === nomClip) || g.animations[0];
+  const mixer = new THREE.AnimationMixer(g.scene);
+  const act = mixer.clipAction(clip); act.play();
+  const cam = new THREE.PerspectiveCamera(32, c.clientWidth / c.clientHeight, 0.05, 50);
+  const ctr = new THREE.Vector3(0, 0.9, 0);
+  cam.position.set(Math.sin(angle) * 4.6, 1.35, Math.cos(angle) * 4.6); cam.lookAt(ctr);
+  d.position.set(Math.sin(angle + 0.5) * 4, 5, Math.cos(angle + 0.5) * 4); // la lumière du côté de la caméra
+  vues.push({ r, s, cam, mixer, clip });
+  return clip.duration;
+}
+const da = await vue(Q.get('a'), Q.get('la') || 'A');
+await vue(Q.get('b'), Q.get('lb') || 'B');
+if (Q.get('c')) await vue(Q.get('c'), Q.get('lc') || 'C');
+document.getElementById('t').textContent = `${nomClip} · ${da.toFixed(2)} s · vitesse ${vitesse}`;
+// (la première toile a été mesurée seule, pleine largeur : on remet chaque vue à sa taille réelle)
+for (const v of vues) {
+  const c = v.r.domElement;
+  v.r.setSize(c.clientWidth, c.clientHeight, false);
+  v.cam.aspect = c.clientWidth / c.clientHeight; v.cam.updateProjectionMatrix();
+}
+// Horloge pilotable (capture image par image) : window.poser(t) fige les deux vues au temps t.
+window.danses = { duree: da, poser(t) { for (const v of vues) { v.mixer.setTime(t); v.r.render(v.s, v.cam); } } };
+let t0 = performance.now();
+if (!Q.has('fige')) (function boucle() {
+  const t = ((performance.now() - t0) / 1000 * vitesse) % da;
+  window.danses.poser(t);
+  requestAnimationFrame(boucle);
+})();
+window.pret = true;
+</script></body></html>

@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Settings, Check, Loader2 } from 'lucide-react';
+import { Settings, Check, Loader2, Play, X } from 'lucide-react';
 import { SprinterApp, useGameStore, toggleLang, toggleAudio, HAS_VIBRATION } from '@/game/engine';
 import { vibrationActive, poserVibration } from '@/game/reglages';
 import { gererConsentement } from '@/game/pub';
-import { sansPubs, prixSansPubs, acheterSansPubs, restaurerAchats, boutiquePossible, SANS_PUBS_CHANGE } from '@/game/achats';
+import { sansPubs, prixSansPubs, acheterSansPubs, restaurerAchats, boutiquePossible, SANS_PUBS_CHANGE,
+         DANSES_A_VENDRE, DANSES_CHANGE, ESSAI, type DanseAVendre, dansesAcquises, danseDeVictoireChoisie, choisirDanse, prixDanse, acheterDanse } from '@/game/achats';
 import { EST_NATIF } from '@/game/canal';
 import { tousLesBloques, debloquer } from '@/game/moderation';
 import { VOILE, PANNEAU } from '@/lib/mouvement';
@@ -77,6 +79,93 @@ function BlocSansPubs() {
           {etat === 'rien' ? N.t('sp_restaure_rien') : N.t('sp_restaurer')}
         </button>
       )}
+    </div>
+  );
+}
+
+/** Les danses de victoire (0,99 € la danse) : acheter, choisir celle que le vainqueur danse (appli seulement). */
+function BlocDanses() {
+  const { N } = SprinterApp;
+  const [acquises, setAcquises] = useState(dansesAcquises);
+  const [choisie, setChoisie] = useState(() => danseDeVictoireChoisie()?.id || 'aucune');
+  const [prix, setPrix] = useState<Record<string, string | null>>({});
+  const [envoi, setEnvoi] = useState<string | null>(null);
+  const [restaure, setRestaure] = useState<'repos' | 'rien'>('repos');
+  const [apercu, setApercu] = useState<DanseAVendre | null>(null);
+  useEffect(() => {
+    let vivant = true;
+    void Promise.all(DANSES_A_VENDRE.map(d => prixDanse(d.id).then(p => [d.id, p] as const)))
+      .then(l => { if (vivant) setPrix(Object.fromEntries(l)); });
+    const relire = () => { setAcquises(dansesAcquises()); setChoisie(danseDeVictoireChoisie()?.id || 'aucune'); };
+    window.addEventListener(DANSES_CHANGE, relire);
+    return () => { vivant = false; window.removeEventListener(DANSES_CHANGE, relire); };
+  }, []);
+  // Aucun produit connu du store (pas encore cree, store injoignable) et rien d'achete : rien a montrer.
+  if (!acquises.length && !Object.values(prix).some(Boolean)) return null;
+  const acheter = async (id: string) => { setEnvoi(id); await acheterDanse(id); setEnvoi(null); };
+  const restaurer = async () => { setEnvoi('restaurer'); setRestaure((await restaurerAchats()) ? 'repos' : 'rien'); setEnvoi(null); };
+  const bouton = 'shrink-0 min-w-[4.5rem] flex items-center justify-center rounded-lg px-3 py-1.5 text-xs font-black disabled:opacity-50';
+  const choix = (id: string) => choisie === id
+    ? <span className="shrink-0 min-w-[4.5rem] flex items-center justify-center gap-1 text-xs font-bold text-primary"><Check className="w-4 h-4" />{N.t('dv_choisie')}</span>
+    : <button type="button" onClick={() => choisirDanse(id)} className={`${bouton} border border-white/15 text-foreground/90 hover:bg-white/10`}>{N.t('dv_choisir')}</button>;
+
+  return (
+    <div className="w-full flex flex-col gap-1.5 rounded-xl bg-secondary/50 px-3 py-2.5">
+      <div>
+        <div className="font-bold text-sm text-foreground/90">{N.t('dv_titre')}</div>
+        <div className="text-[10px] text-muted-foreground leading-snug">{N.t('dv_note')}</div>
+        {ESSAI && <div className="text-[10px] font-bold text-amber-400 leading-snug">{N.t('dv_essai')}</div>}
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <span className="min-w-0 truncate text-sm text-foreground/80">{N.t('dv_aucune')} <span className="text-[10px] text-muted-foreground">· {N.t('dv_gratuit')}</span></span>
+        {choix('aucune')}
+      </div>
+      {DANSES_A_VENDRE.map(d => (
+        <div key={d.id} className="flex items-center justify-between gap-3">
+          <button type="button" onClick={() => setApercu(d)} aria-label={`${N.t('dv_voir')} ${d.nom}`}
+                  className="min-w-0 flex items-center gap-1.5 text-sm text-foreground/80 hover:text-foreground">
+            <Play className="w-3.5 h-3.5 shrink-0 text-primary fill-primary" /><span className="truncate underline decoration-white/20 underline-offset-2">{d.nom}</span>
+          </button>
+          {acquises.includes(d.id) ? choix(d.id) : (
+            <button type="button" onClick={() => void acheter(d.id)} disabled={!prix[d.id] || envoi !== null}
+                    className={`${bouton} bg-primary text-background`}>
+              {envoi === d.id ? <Loader2 className="w-4 h-4 animate-spin" /> : (prix[d.id] || N.t('sp_indispo'))}
+            </button>
+          )}
+        </div>
+      ))}
+      <button type="button" onClick={() => void restaurer()} disabled={envoi !== null}
+              className="self-start text-[11px] text-muted-foreground underline underline-offset-2 hover:text-foreground">
+        {restaure === 'rien' ? N.t('sp_restaure_rien') : N.t('sp_restaurer')}
+      </button>
+      {/* (hors du panneau des parametres, anime et defilant : sinon la fenetre y resterait prise) */}
+      {createPortal(<AnimatePresence>
+        {apercu && (
+          <motion.div {...VOILE} onClick={() => setApercu(null)}
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 backdrop-blur-sm pointer-events-auto px-4">
+            <motion.div {...PANNEAU} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={apercu.nom}
+              className="relative w-full max-w-[17rem] bg-card border border-white/10 rounded-2xl overflow-hidden shadow-2xl flex flex-col">
+              <button type="button" onClick={() => setApercu(null)} aria-label={N.t('dv_fermer')}
+                      className="absolute top-2 right-2 z-10 p-1.5 rounded-lg bg-black/40 hover:bg-black/60"><X className="w-4 h-4 text-foreground/90" /></button>
+              {/* l'apercu : le corps du jeu qui danse, en boucle (tools/assets/danse-jeu.html?seul=1, 360x480) */}
+              <video key={apercu.id} src={`${(import.meta as any).env?.BASE_URL || '/'}modeles/danses/apercu-${apercu.id}.mp4`}
+                     autoPlay muted loop playsInline className="w-full aspect-[3/4] bg-[#1c1424] object-cover" />
+              <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+                <div className="min-w-0">
+                  <div className="font-black text-base text-foreground truncate">{apercu.nom}</div>
+                  <div className="text-[10px] text-muted-foreground">{N.t('dv_titre')}</div>
+                </div>
+                {acquises.includes(apercu.id) ? choix(apercu.id) : (
+                  <button type="button" onClick={() => void acheter(apercu.id)} disabled={!prix[apercu.id] || envoi !== null}
+                          className={`${bouton} bg-primary text-background`}>
+                    {envoi === apercu.id ? <Loader2 className="w-4 h-4 animate-spin" /> : (prix[apercu.id] || N.t('sp_indispo'))}
+                  </button>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>, document.body)}
     </div>
   );
 }
@@ -170,6 +259,7 @@ export function Parametres() {
               </div>
 
               {boutiquePossible() && <BlocSansPubs />}
+              {boutiquePossible() && <BlocDanses />}
 
               <BlocBloques />
 
