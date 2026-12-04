@@ -14,6 +14,7 @@
 //    origine est un dosage (indien, maghrebin, metis...).
 
 import * as THREE from 'three';
+import { ATHLETES_PRO } from './athletes-pro';
 
 export const ORIGINES = ['afrique', 'europe', 'asie', 'inde', 'maghreb', 'metis'] as const;
 export type Origine = typeof ORIGINES[number];
@@ -53,41 +54,40 @@ function silhouetteDe(look: any): string {
 // au lieu de la carte des zones MakeHuman. Ils sont en tenue de sport : la tenue de garde-robe.ts en donne les
 // couleurs (haut, bas, chaussures) ; l'origine ne se voit plus qu'a la peau. silhouetteDe reste pour les fichiers
 // MakeHuman (public/modeles/gens), que rien ne charge plus.
-// LES CORPS PREMIUM (13/11, course-3d/corps.ts ; 14/11 « remplace les avatars actuels du jeu par les nouveaux crees ») :
-// huit athletes Tripo, peau, visage et cheveux CUITS dans la texture. Le look prend celui de son genre dont la peau est
-// la plus proche ; la coiffure choisie ne s'y voit donc pas.
-const PREMIUM: { cle: string; femme: boolean; peau: number[] }[] = [
-  { cle: 'h1', femme: false, peau: [58, 38, 30] }, { cle: 'h2', femme: false, peau: [140, 92, 62] },
-  { cle: 'h3', femme: false, peau: [188, 146, 108] }, { cle: 'h4', femme: false, peau: [228, 192, 168] },
-  { cle: 'f1', femme: true, peau: [58, 38, 30] }, { cle: 'f2', femme: true, peau: [140, 92, 62] },
-  { cle: 'f3', femme: true, peau: [188, 146, 108] }, { cle: 'f4', femme: true, peau: [228, 192, 168] },
-];
-// (15/11, l'auteur : « je ne veux plus de ces sprites dans le jeu » : plus de repli vers les anciens corps, ni sous 4 Go
-// ni par ?anciens ; ils ne servent plus que si le fichier premium ne se charge pas)
-export const SANS_PREMIUM = false;
-/** La cle du corps premium de ce look (h1..h4, f1..f4). */
+// LES CORPS DU JEU = LES SEIZE ATHLETES PRO (4/12, l'auteur : « une fois que les nouveaux assets sont prets, retire les
+// anciens, conserve-les quelque part et remplace-les par les nouveaux ; je ne veux pas que les anciens reapparaissent
+// tant que je ne le demande pas »). Les huit corps Tripo du 13/11 (h1v2..f4v2) et l'essai Meshy h1v3 sont ranges hors
+// du jeu (assets-sources/archives/corps-anciens-2026-12-04/, avec les corps Rocketbox) ; rien ne les charge plus, pas
+// meme en secours. Chaque look prend l'athlete pro de son genre dont la peau est la plus proche (athletes-pro.ts) ;
+// un coureur qui a choisi son pro (`look.pro`, vestiaire.ts) ou a qui la course en donne un (roster-course.ts) prend
+// le sien. Peau, visage et cheveux sont cuits dans la texture : la coiffure choisie ne s'y voit pas.
+const PREMIUM: { cle: string; femme: boolean; peau: readonly number[] }[] = ATHLETES_PRO
+  .filter((a) => a.corps && a.peau)
+  .map((a) => ({ cle: a.corps as string, femme: a.genre === 'female', peau: a.peau as readonly number[] }));
+/** Le corps pro de ce look, d'apres son genre et sa peau (pro-nia, pro-marcus...). */
 export function premiumCle(look: any): string {
   const femme = look?.build === 'f', s = look?.skin || [150, 110, 80];
-  const ecart = (p: number[]) => (p[0] - s[0]) ** 2 + (p[1] - s[1]) ** 2 + (p[2] - s[2]) ** 2;
+  const ecart = (p: readonly number[]) => (p[0] - s[0]) ** 2 + (p[1] - s[1]) ** 2 + (p[2] - s[2]) ** 2;
   return PREMIUM.filter((p) => p.femme === femme).sort((a, b) => ecart(a.peau) - ecart(b.peau))[0].cle;
 }
 /**
- * LES PEAUX QUI SE VOIENT (16/11, l'auteur : « masque ce qui ne fonctionne pas »). Onze pastilles pour quatre corps
- * premium par genre : plusieurs donnaient le meme athlete. On n'en montre qu'une par corps, la plus proche de sa peau
- * (les peaux des femmes et des hommes sont les memes). La coiffure, la couleur des cheveux et l'origine ne se voient
- * pas du tout sur ces corps, cuites dans la texture : les ecrans de reglage ne les proposent plus.
+ * LES PEAUX QUI SE VOIENT (16/11, l'auteur : « masque ce qui ne fonctionne pas »). Une pastille par corps d'homme, la
+ * plus proche de sa peau (les peaux des femmes et des hommes sont les memes) ; deux corps proches donnent la meme
+ * pastille, montree une fois. La coiffure, la couleur des cheveux et l'origine ne se voient pas sur ces corps.
  */
 export function peauxDesCorps<P extends string>(peaux: readonly P[], rgbDe: (p: P) => number[]): P[] {
-  const ecart = (a: number[], b: number[]) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
-  return PREMIUM.filter((c) => !c.femme)
+  const ecart = (a: readonly number[], b: readonly number[]) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+  const vues = PREMIUM.filter((c) => !c.femme)
     .map((c) => peaux.reduce((m, p) => (ecart(rgbDe(p), c.peau) < ecart(rgbDe(m), c.peau) ? p : m)));
+  return peaux.filter((p) => vues.includes(p));
 }
-/** Vrai si ces deux peaux donnent le meme corps premium. */
+/** Vrai si ces deux peaux donnent le meme corps. */
 export const memeCorps = (a: number[], b: number[]) => premiumCle({ build: 'm', skin: a }) === premiumCle({ build: 'm', skin: b });
 /** Le fichier du corps de ce look (public/). */
-export const cheminDe = (look: any) => SANS_PREMIUM
-  ? `modeles/coureur-${look && look.build === 'f' ? 'femme' : 'homme'}.glb`
-  : `modeles/premium/${premiumCle(look)}v2.glb`;
+export const cheminDe = (look: any) => {
+  const ap = look && typeof look.pro === 'string' ? ATHLETES_PRO.find((a) => a.id === look.pro && a.corps) : undefined;
+  return `modeles/premium/${ap ? ap.corps : premiumCle(look)}.glb`;
+};
 void silhouetteDe;
 
 export type Teinte = { teintes: { value: THREE.Color[] }; sansCheveux: { value: number };

@@ -3022,8 +3022,17 @@
   //
   // Reperes en metres, x vers l'avant, 0 sur la ligne de depart, z en haut.
   const BLOC = {
-    marques: { hanche: [-0.55, 0.45], buste: -1.42 },
-    prets:   { hanche: [-0.46, 0.70], buste: -1.96 },
+    // (4/12, l'auteur : « travaille la position a vos marques, la position des mains n'est pas bonne ». Les guides
+    // d'entraineurs : bras perpendiculaires au sol, epaules presque a l'aplomb des mains ; a vos marques, le genou
+    // arriere au sol ; prets, les hanches plus hautes que les epaules, le tibia avant a ~45 degres. Avant, l'epaule
+    // n'etait qu'a 0,52 m : le bras du corps 3D, plus la main, n'y tenait pas tendu — coude plie en arriere, doigts
+    // dans la piste. Maintenant : a vos marques, epaule (-0,05 ; 0,66), genou arriere a 4 cm du sol ; prets, hanche a
+    // 0,77, epaule (-0,055 ; 0,62), genou avant 100 degres, arriere 119, tibia avant ~45. Les mains du corps 3D se posent
+    // ensuite sur ses os : course-3d/mains-blocs.ts.)
+    marques: { hanche: [-0.47, 0.45], buste: -1.12 },
+    prets:   { hanche: [-0.50, 0.77], buste: -1.90 },
+    // la hauteur de l'epaule, bras tendus a l'aplomb des mains (le buste s'en deduit, voir pose)
+    epaule: 0.66,
     // Le V renverse du rituel de Mickael Meba-Zeze (voir pose) : le bassin a
     // quatre-vingt-six centimetres, la tete sous les hanches, l'epaule a
     // l'aplomb des mains — le bras y arrive presque tendu, la jambe arriere
@@ -3810,7 +3819,13 @@
       const t = Math.max(0, Math.min(1, r.prets || 0));
       let hx = melange(BLOC.marques.hanche[0], BLOC.prets.hanche[0], t);
       let hz = melange(BLOC.marques.hanche[1], BLOC.prets.hanche[1], t);
-      let bu = melange(BLOC.marques.buste, BLOC.prets.buste, t);
+      // LE BUSTE PAR LA HAUTEUR DE L'EPAULE (4/12) : bras perpendiculaires au sol dans les deux postures, l'epaule est
+      // a la hauteur du bras tendu, main comprise (BLOC.epaule) ; le buste penche ce qu'il faut depuis la hanche. Le corps
+      // 3D ajuste cette hauteur a ses bras (r.epauleBloc, course-3d/corps.ts). LE RENDU 2D (aucun corps 3D n'a touche
+      // r.epauleBloc) : le bras du rig, 0,25 + 0,274, s'arrete au bout des doigts ; a 0,66 il laissait les doigts 10 cm
+      // au-dessus de la piste. L'epaule y est a la hauteur de CE bras tendu au-dessus de BLOC.main.
+      const hautEp = r.epauleBloc === undefined ? BLOC.main[1] + (0.25 + 0.274) * 0.985 : BLOC.epaule + r.epauleBloc;
+      let bu = -Math.acos(Math.max(-1, Math.min(1, (hautEp - hz) / 0.47)));
       // LE RITUEL AVANT « A VOS MARQUES » (L.rituel, pose par phaseBlocs).
       //
       // Mickael Meba-Zeze ne s'installe pas directement : les pieds deja

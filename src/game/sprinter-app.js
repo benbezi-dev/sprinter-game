@@ -2,6 +2,7 @@
    SPRINTER — couche navigateur : rendu, ecrans, tactile, son.
    ----------------------------------------------------------------------- */
 import { sponsorDeLaCourse } from './panneaux';
+import { donnerLesPros } from './athlete/roster-course';
 
 (function () {
   'use strict';
@@ -2547,6 +2548,13 @@ import { sponsorDeLaCourse } from './panneaux';
       if (r.target < best) { best = r.target; G.champion = n; G.championTime = r.target; }
       G.runners.push(r);
     });
+    // LES RIVAUX PRO (4/12, l'auteur : « Choix + rivaux pro » ; athlete/roster-course.ts) : en 3D, chaque adversaire
+    // genere devient un des seize athletes pro de son genre — nom, corps, foulee. Pas sur un evenement (son plateau est
+    // le sien) ; `?pro=0` les ote.
+    if (RENDU_3D && !(lvl && lvl.evenement)) {
+      const renommes = donnerLesPros(G.runners, pl.look && pl.look.pro);
+      if (renommes.has(G.champion)) G.champion = renommes.get(G.champion);
+    }
     G.parts = [];
     // La poussiere et les eclats de la course precedente ne traversent pas le
     // noir entre deux courses : ils sont poses dans LE MONDE, et le monde

@@ -6,7 +6,9 @@ import { Repliable } from './Repliable';
 import { SprinterApp, SprinterCore, SprinterI18N } from '@/game/engine';
 import { charger as chargerMaillage, pret, dessiner } from '@/game/vedette-3d';
 import { cheminDe, peauxDesCorps, memeCorps } from '@/game/athlete/corps-gens';
-import { useVestiaire, choisirAvatar, PEAUX, type Avatar } from '@/game/vestiaire';
+import { useVestiaire, choisirAvatar, choisirPro, PEAUX, type Avatar } from '@/game/vestiaire';
+import { ATHLETES_PRO, athletePro } from '@/game/athlete/athletes-pro';
+import { RENDU_3D } from '@/game/canal';
 
 const dans = (t: [string, string]) => t[SprinterI18N.index()];
 const rgb = (c: number[]) => `rgb(${c[0]},${c[1]},${c[2]})`;
@@ -71,10 +73,12 @@ function Choix({ actif, onClick, children, large }: { actif: boolean; onClick: (
 }
 
 export function MonAvatar() {
-  const { avatar } = useVestiaire();
+  const { avatar, pro } = useVestiaire();
+  const ap = pro ? athletePro(pro) : undefined;
   // sans avatar choisi, on part du corps d'origine du joueur
   const av: Avatar = avatar || { corps: 'm', peau: 'ebene', coiffure: 'crop', cheveux: 'noir' };
-  const changer = (p: Partial<Avatar>) => choisirAvatar({ ...av, ...p });
+  // (retoucher son avatar, c'est le reprendre : on quitte la peau de l'athlete pro)
+  const changer = (p: Partial<Avatar>) => { choisirAvatar({ ...av, ...p }); if (pro) choisirPro(null); };
 
   return (
     <div className="w-full">
@@ -86,7 +90,7 @@ export function MonAvatar() {
         marque={<span className="shrink-0 w-6 h-6 rounded-full" style={{ background: rgb(SprinterCore.PLAYER_LOOK.skin), boxShadow: `0 0 0 2px ${OR}` }} />}
       >
         <div className="rounded-2xl border-2 p-3 flex gap-3"
-             style={{ borderColor: OR, background: 'linear-gradient(180deg, #EAF5FD, #D8EDD0)' }}>
+             style={{ borderColor: OR, background: 'linear-gradient(180deg, #EAF5FD, #D8EDD0)', opacity: ap ? 0.5 : 1 }}>
           <span className="shrink-0 self-start rounded-xl overflow-hidden"
                 style={{ background: `linear-gradient(180deg, #BFE0F5 0%, #DDEFF8 55%, #8DBF77 56%, #7AB266 88%, ${PISTE} 88%)`,
                          boxShadow: 'inset 0 0 0 1px rgba(20,33,58,0.15)' }}>
@@ -111,6 +115,33 @@ export function MonAvatar() {
             )}
           </div>
         </div>
+        {/* L'ATHLETE PRO (4/12, l'auteur : « Choix + rivaux pro », athlete/roster-course.ts) : courir dans sa peau, en 3D */}
+        {RENDU_3D && (
+          <div className="mt-3 rounded-2xl border-2 p-3 flex flex-col gap-2"
+               style={{ borderColor: OR, background: 'linear-gradient(180deg, #EAF5FD, #D8EDD0)' }}>
+            <span className="font-black font-display text-lg leading-none" style={{ color: ENCRE }}>{dans(['ATHLÈTE PRO', 'PRO ATHLETE'])}</span>
+            <span className="text-[11px] leading-snug" style={{ color: ENCRE }}>
+              {ap ? dans([`Tu cours dans la peau de ${ap.nom}.`, `You race as ${ap.nom}.`])
+                  : dans(['Choisis un athlète qui te ressemble. Tes adversaires en sont aussi.', 'Pick an athlete who looks like you. Your rivals are pros too.'])}
+            </span>
+            <Choix actif={!ap} onClick={() => choisirPro(null)}>{dans(['MON COUREUR', 'MY RUNNER'])}</Choix>
+            {(['male', 'female'] as const).map(g => (
+              <div key={g} className="flex flex-col gap-1">
+                <Titre>{g === 'male' ? dans(['HOMMES', 'MEN']) : dans(['FEMMES', 'WOMEN'])}</Titre>
+                <div className="flex flex-wrap gap-1.5">
+                  {ATHLETES_PRO.filter(a => a.genre === g && a.corps).map(a => (
+                    <button key={a.id} onClick={() => choisirPro(a.id)} aria-pressed={pro === a.id}
+                            className="flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-black"
+                            style={pro === a.id ? { background: OR, color: '#000' } : { background: '#fff', color: ENCRE, boxShadow: 'inset 0 0 0 1px rgba(20,33,58,0.15)' }}>
+                      <span className="w-3.5 h-3.5 rounded-full shrink-0" style={{ background: a.peau ? rgb(a.peau as unknown as number[]) : '#999' }} />
+                      {a.prenom}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
         <p className="mt-2 text-[10px] leading-snug text-white/45">
           {dans(['Sur toutes tes courses. Un skin gagné le remplace là où il se porte.',
                  'In all your races. A won skin replaces it where it is worn.'])}

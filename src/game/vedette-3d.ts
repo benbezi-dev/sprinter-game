@@ -400,7 +400,8 @@ function orientation(a: number, roule: number, lacet: number, out: THREE.Quatern
 
 // Les doigts : un poing pour courir, la main plate pour frapper, ouverte au sol.
 const PHALANGES = ['index', 'middle', 'ring', 'pinky'];
-const COURBE = { poing: [1.25, 1.45, 1.05], plat: [0.08, 0.06, 0.04], sol: [0.35, 0.30, 0.20] };
+// (sol, 4/12 : le pont des blocs, doigts presque tendus sur la piste — repliees a 0,35 / 0,30, la main faisait un poing)
+const COURBE = { poing: [1.25, 1.45, 1.05], plat: [0.08, 0.06, 0.04], sol: [0.12, 0.10, 0.08] };
 const POUCE = { poing: [0.35, 0.55, 0.45], plat: [0.05, 0.05, 0.05], sol: [0.15, 0.2, 0.2] };
 
 function poser(m: Modele, sq: Squelette) {

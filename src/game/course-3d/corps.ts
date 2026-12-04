@@ -14,10 +14,11 @@ import { ULTRA } from './paliers';
 import { monde } from './scene';
 import { salleActive } from './repere';
 import { c3, refaireLeStade } from './stade';
-import { SANS_PREMIUM, premiumCle, tenueTripo, reglerTenueTripo } from '../athlete/corps-gens';
+import { premiumCle, tenueTripo, reglerTenueTripo } from '../athlete/corps-gens';
 import { ATHLETES_PRO, FOULEES_RELEVEES } from '../athlete/athletes-pro';
+import { athleteDuLook } from '../athlete/roster-course';
 import { peauVolume } from './peau-volume';
-import { recentrerGenoux, recentrerFesses } from './genoux';
+import { poserLesMainsAuxBlocs } from './mains-blocs';
 
 // --- LE CORPS EN VRAI MAILLAGE -------------------------------------------------
 //
@@ -29,50 +30,44 @@ import { recentrerGenoux, recentrerFesses } from './genoux';
 // shortcut: un corps d'homme pour tous, coureuses comprises — un corps de femme
 // passe par le meme script le jour ou l'on va plus loin.
 export const Qgl = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1);
-export let gabarit: THREE.Object3D | null = null;
-// LES CORPS ROCKETBOX (28/10 ; Microsoft, licence MIT ; tools/blender/rocketbox_coureur.py) : Sports_Male_01 (le
-// gabarit) et Sports_Female_01, en maillot de bain, pres du corps. Sports_Male_04 et Sports_Female_02 ont leurs
-// vetements (short ample, pantalon) dans la peau : peints, ils faisaient des jambes en blocs — ecartes. La variete
-// vient des physiques (PHYSIQUES).
-const autresCorps: { homme: THREE.Object3D[]; femme: THREE.Object3D[] } = { homme: [], femme: [] };
-// LES CORPS PREMIUM (13/11) : huit athletes crees dans Tripo (image de reference mains ouvertes, retopologie et rig
-// UE5 chez Tripo), ramenes au squelette du jeu par tools/assets/tripo-vers-jeu.mjs. Peau, visage et cheveux sont CUITS
-// dans leur texture : le coureur prend celui de son genre dont la peau est la plus proche de la sienne ; la coiffure
-// de l'avatar ne s'y voit donc pas. Charges a la demande (2 Mo chacun) : une course n'en demande que quelques-uns.
+// LES CORPS DU JEU (4/12) : les seize athletes pro, Meshy, convertis par tools/assets/tripo-vers-jeu.mjs (--complet
+// --pieds-droits --torsions --cheveux). Peau, visage et cheveux sont CUITS dans leur texture. Le coureur prend son pro
+// (`look.pro`) ou celui de son genre dont la peau est la plus proche (corps-gens.ts, premiumCle). Les anciens corps
+// (Tripo h1v2..f4v2, Meshy h1v3, Rocketbox) sont ranges hors du jeu (l'auteur, 4/12 : « je ne veux pas que les anciens
+// reapparaissent tant que je ne le demande pas ») : aucun repli vers eux, un corps pro qui ne charge pas en prend un
+// autre de son genre. Charges a la demande (2 a 4 Mo chacun).
 const premium = new Map<string, THREE.Object3D | null | false>();
-/** Le corps premium du coureur : faux s'il n'y en a pas, null tant qu'il charge. */
-function premiumDe(look: any): THREE.Object3D | null | false {
-  if (SANS_PREMIUM) return false;
-  const cle = premiumCle(look);
+/** Le fichier pro de ce corps (pro-nia...) : charge s'il l'est, null tant qu'il charge, faux s'il a echoue. */
+function chargerPro(cle: string): THREE.Object3D | null | false {
   if (!premium.has(cle)) {
     premium.set(cle, null);
-    // LE CORPS MESHY (4/12, l'auteur : « on passe par Meshy ») : h1v3 est le corps Meshy du pilote, converti par
-    // tripo-vers-jeu.mjs --complet --pieds-droits. Ses clips Meshy (danses) sont faits pour LUI : ils se rejouent sans
-    // ecart, doigts compris. A l'essai : ?meshy=1, et seulement pour h1 tant que les autres ne sont pas convertis.
-    const pro = CORPS_PRO.get(cle), meshy = CORPS_MESHY.has(cle) || !!pro;
-    chargeurGLTF().loadAsync(((import.meta as any).env?.BASE_URL || '/') + 'modeles/premium/' + (pro ? 'pro-' + pro : cle + (meshy ? 'v3' : 'v2')) + '.glb')
-      .then((g) => {
-        g.scene.userData.meshy = meshy;
-        if (!meshy && !GENOUX_TRIPO) { recentrerGenoux(g.scene); recentrerFesses(g.scene); }   // (genou pointu, tibia tordu, fesse en lobe : course-3d/genoux.ts ; ?genoux=tripo coupe)
-        premium.set(cle, g.scene);
-      }).catch(() => { premium.set(cle, false); });
+    chargeurGLTF().loadAsync(((import.meta as any).env?.BASE_URL || '/') + 'modeles/premium/' + cle + '.glb')
+      .then((g) => { g.scene.userData.meshy = true; premium.set(cle, g.scene); })
+      .catch(() => { premium.set(cle, false); });
   }
   return premium.get(cle)!;
 }
-const GENOUX_TRIPO = Q.get('genoux') === 'tripo';
-const CORPS_MESHY = new Set<string>(new URLSearchParams(typeof location !== 'undefined' ? location.search : '').has('meshy') ? ['h1'] : []);
-// LES ATHLETES PRO (4/12, pilote Marcus Vance + Chloe Laurent, athletes-pro.ts) : ?pro=h1:marcus,f2:chloe remplace le corps
-// premium de cette cle par public/modeles/premium/pro-<nom>.glb (Meshy, meme chaine que h1v3, plus --torsions --cheveux).
-// A l'essai : le roster n'est pas encore branche dans les courses.
-const CORPS_PRO = new Map<string, string>((new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('pro') || '')
-  .split(',').map((t) => t.split(':')).filter((t) => t.length === 2 && /^[a-z0-9-]+$/.test(t[1])) as [string, string][]);
-// LA FOULEE DU PRO (4/12, l'auteur : « Oui » a « je branche les foulees relevees sur les coureurs ») : le coureur qui
-// prend un corps pro prend aussi la foulee relevee de cet athlete (`foulee` d'athletes-pro.ts, posee en `look.gait`) ;
-// celui dont la foulee attend encore sa video garde la sienne. Elle ne change que le geste, pas la vitesse.
-const FOULEE_PRO = new Map<string, string>();
-for (const [cle, nom] of CORPS_PRO) {
-  const a = ATHLETES_PRO.find((x) => x.corps === 'pro-' + nom);
-  if (a && FOULEES_RELEVEES.includes(a.foulee)) FOULEE_PRO.set(cle, a.foulee);
+/** Le corps du coureur : null tant qu'il charge, faux si aucun corps pro de son genre ne se charge. */
+function premiumDe(look: any): THREE.Object3D | null | false {
+  const ap = athleteDuLook(look);
+  const voulu = chargerPro(ap ? String(ap.corps) : premiumCle(look));
+  if (voulu !== false) return voulu;
+  // (son fichier n'a pas pu venir : un autre athlete de son genre, jamais un ancien corps)
+  const femme = look?.build === 'f';
+  for (const a of ATHLETES_PRO) {
+    if (!a.corps || (a.genre === 'female') !== femme) continue;
+    const autre = chargerPro(a.corps);
+    if (autre !== false) return autre;
+  }
+  return false;
+}
+/** La taille au repos du corps de reference du jeu (l'ancien coureur-homme.glb, mesuree le 4/12 : 1,6278 m) : chaque
+ *  corps y est ramene, puis la taille du look decide (le squelette du jeu, sprinter-core.js, est regle dessus). */
+export const HAUTEUR_REF = 1.6278;
+/** Le corps du coureur et son echelle, pour en faire une copie (l'image remanente, effets.ts) ; null s'il n'est pas la. */
+export function sourceDuCorps(r: any): { sc: THREE.Object3D; echelle: number } | null {
+  const pr = r && r.look ? premiumDe(r.look) : null;
+  return pr ? { sc: pr, echelle: HAUTEUR_REF / hauteurDe(pr) } : null;
 }
 let chargement: Promise<void> | null = null;
 // LES POINTES TRIPO (30/10, « genere des pointes d'athletisme sans la marque sur Tripo », puis « applique-les a tous les
@@ -128,13 +123,9 @@ export function chargerLeCorps() {
   if (chargement) return;
   const base = (import.meta as any).env?.BASE_URL || '/';
   const l = chargeurGLTF();
-  chargement = l.loadAsync(base + 'modeles/coureur-homme.glb')
-    .then(g => { gabarit = g.scene; })
-    .catch(() => { /* les tubes restent */ });
+  chargement = Promise.resolve();
   for (const genre of ['homme', 'femme'] as const)
     l.loadAsync(base + 'modeles/pointes-' + genre + '.glb').then(g => { pointesTripo[genre] = g.scene; }).catch(() => { /* les anciennes chaussures restent */ });
-  for (const [genre, fichier] of [['femme', 'coureur-femme']] as const)
-    l.loadAsync(base + 'modeles/' + fichier + '.glb').then(g => { autresCorps[genre].push(g.scene); }).catch(() => { /* un corps de moins */ });
 }
 
 export function modeleDe(racineGltf: THREE.Object3D): Modele {
@@ -293,7 +284,7 @@ function corpsDe(r: any): Corps | null {
         lisere(m);
         o.material = m;
       });
-      const hGabarit = gabarit ? hauteurDe(gabarit) : 1.54, hMaillage = hauteurDe(sc);
+      const hGabarit = HAUTEUR_REF, hMaillage = hauteurDe(sc);
       // (un look `piedsNus` reste pieds nus : Kouassi et Zenith, game/legende/stades.ts)
       const chausse = !!r.look?.piedsNus || chausserLeMaillage(copie, chemin, r.look?.build === 'f', r.look?.shoe);
       c = { m: modeleDe(copie), mats: {}, echelle: hMaillage > 0.5 ? hGabarit / hMaillage : 1, semelles: semellesDuMaillage(copie),
@@ -303,16 +294,15 @@ function corpsDe(r: any): Corps | null {
       return c;
     } catch { maillages.set(chemin, false); }    // pas le squelette du jeu : le corps generique
   }
-  if (!gabarit) return null;
-  let femme = r.look?.build === 'f' && autresCorps.femme.length > 0;
+  const femme = r.look?.build === 'f';
   const tirage = Math.abs(hacher('corps' + String(r.name || r.lane || '')));
-  const choix = femme ? autresCorps.femme : [gabarit, ...autresCorps.homme];
-  const foulee = FOULEE_PRO.get(premiumCle(r.look));
+  // (la foulee relevee d'un athlete pro va a celui qui court dans SA peau : `look.pro`)
+  const apr = athleteDuLook(r.look);
+  const foulee = apr && FOULEES_RELEVEES.includes(apr.foulee) ? apr.foulee : undefined;
   if (foulee && r.look.gait !== foulee) r.look = { ...r.look, gait: foulee };
   const pr = premiumDe(r.look);
-  if (pr === null) return null;                // il charge : les tubes en attendant
-  const source = pr || choix[tirage % choix.length];
-  if (pr) femme = r.look?.build === 'f';       // (les pointes et la taille du maillot suivent le corps)
+  if (!pr) return null;                        // il charge (ou rien n'a pu venir) : les tubes en attendant
+  const source = pr;
   const copie = clonerSquelette(source);
   doserLePhysique(copie, r.look, tirage);
   const mats: Record<string, THREE.MeshStandardMaterial> = {};
@@ -397,7 +387,7 @@ function corpsDe(r: any): Corps | null {
   // de pointes ajoutees ; leurs semelles sont celles du maillage, pour les poser sur la piste)
   if (!semelles.length) semelles.push(...semellesDuMaillage(copie));
   // (le corps de femme est plus petit que celui d'homme : ramene a lui, la taille du look decide seule, comme avant)
-  c = { m: modeleDe(copie), mats, echelle: source !== gabarit ? hauteurDe(gabarit) / hauteurDe(source) : undefined, semelles, meshy: !!(pr && pr.userData?.meshy) };
+  c = { m: modeleDe(copie), mats, echelle: HAUTEUR_REF / hauteurDe(source), semelles, meshy: true };
   if (L.pereNoel) habillerPereNoel(copie, c.m);
   monde.add(c.m.racine);
   corps.set(r, c);
@@ -1085,6 +1075,7 @@ function poserLesSemelles(c: Corps, sol: number) {
   c.m.racine.matrixWorldNeedsUpdate = true;
 }
 /** Le maillage du coureur, pose et place ; faux s'il n'est pas (encore) la. */
+const _avant = new THREE.Vector3(), _ligne = new THREE.Vector3();
 export function poserLeCorps(App: any, r: any, p: number[], cap: number, lean: number, k: number): boolean {
   const c = corpsDe(r);
   if (!c || !r.squelette) return false;
@@ -1107,7 +1098,20 @@ export function poserLeCorps(App: any, r: any, p: number[], cap: number, lean: n
   c.m.racine.matrix.multiplyMatrices(_T.makeTranslation(p[0], p[1], salleActive ? zSol(p[0], p[1]) : 0), _S.makeScale(ke, ke, ke))
     .multiply(_M).multiply(Qgl);
   c.m.racine.matrixWorldNeedsUpdate = true;
+  // (les semelles AVANT les mains : remonter le corps apres les avoir posees les decollait de la piste — Marcus, 2,3 cm)
   poserLesSemelles(c, salleActive ? zSol(p[0], p[1]) : 0);
+  // les mains a plat derriere la ligne, bras tendus (course-3d/mains-blocs.ts)
+  if (r.enBloc > 0) {
+    if (r.epauleBloc === undefined) r.epauleBloc = 0;   // (un corps 3D : l'epaule part de BLOC.epaule, pas de celle du rig 2D)
+    c.m.racine.updateMatrixWorld(true);
+    _avant.set(ex[0], ex[1], 0).normalize();
+    _ligne.set(p[0], p[1], salleActive ? zSol(p[0], p[1]) : 0);
+    const manque = poserLesMainsAuxBlocs(c.m.racine, _avant, _ligne, Math.min(1, r.enBloc));
+    // L'EPAULE A LA LONGUEUR DU BRAS DE CE CORPS : chaque corps a ses bras (Marcus, bras longs : coude plie a 67 degres
+    // sur une epaule commune). Immobile dans les blocs, l'epaule monte ou descend de la moitie de l'ecart a chaque image
+    // (rig du jeu : / ke) ; pose() en tire le penche du buste.
+    if (r.enBloc > 0.99 && Number.isFinite(manque)) r.epauleBloc = Math.max(-0.2, Math.min(0.2, (r.epauleBloc || 0) - 0.5 * manque / ke));
+  }
   c.m.racine.visible = true;
   const maintenant = performance.now() / 1000;
   verrouillerPieds(c.m, r, c.tPrec ? maintenant - c.tPrec : 1 / 60);   // (appuis cloues pendant un clip a l'arret)

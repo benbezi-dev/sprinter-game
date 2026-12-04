@@ -23,6 +23,7 @@ import { useSyncExternalStore } from 'react';
 import { SprinterApp, SprinterCore } from './engine';
 import { HAIES } from './haies.js';
 import { RENDU_3D } from './canal';
+import { athletePro, buildDe } from './athlete/athletes-pro';
 
 /** L'epreuve se court-elle avec des haies ? (la meme question que game/jeux.ts,
  *  posee ici sans l'importer : jeux.ts importe ce module-ci.) */
@@ -77,10 +78,14 @@ type Etat = {
   porte: string | null;
   /** Le corps choisi, ou null : celui d'origine. */
   avatar: Avatar | null;
+  /** L'athlete pro dans la peau duquel on court (son identifiant, athletes-pro.ts), ou null : l'avatar. En 3D. */
+  pro: string | null;
 };
+// (4/12, l'auteur : « Choix + rivaux pro » ; seul un athlete qui a son corps pour le jeu se choisit)
+const proValide = (id: unknown): id is string => typeof id === 'string' && !!athletePro(id)?.corps;
 
 const CLE = 'sprinter_vestiaire';
-const VIDE: Etat = { gagnes: [], porte: null, avatar: null };
+const VIDE: Etat = { gagnes: [], porte: null, avatar: null, pro: null };
 
 function lire(): Etat {
   try {
@@ -92,7 +97,7 @@ function lire(): Etat {
     // On ne porte que ce qu'on a gagne : une valeur recopiee a la main dans le
     // stockage ne suffit pas a enfiler un skin.
     const porte = porteAutorise(brut.porte, gagnes) ? brut.porte : null;
-    return { gagnes, porte, avatar: avatarValide(brut.avatar) ? brut.avatar : null };
+    return { gagnes, porte, avatar: avatarValide(brut.avatar) ? brut.avatar : null, pro: proValide(brut.pro) ? brut.pro : null };
   } catch {
     return VIDE;
   }
@@ -114,6 +119,9 @@ function poserLAvatar(e: Etat): Etat {
   origine ||= { build: L.build, skin: L.skin, hair: L.hair, hairCol: L.hairCol };
   const a = e.avatar;
   Object.assign(L, a ? { build: a.corps, skin: SprinterCore.SKIN[a.peau], hair: a.coiffure, hairCol: CHEVEUX[a.cheveux] } : origine);
+  // L'ATHLETE PRO CHOISI : son corps et sa foulee en 3D (course-3d/corps.ts lit `look.pro`), son genre partout
+  const ap = e.pro ? athletePro(e.pro) : undefined;
+  if (ap) { L.pro = ap.id; L.build = buildDe(ap); } else delete L.pro;
   return e;
 }
 
@@ -156,6 +164,12 @@ export function porterSkin(cle: string | null) {
 export function choisirAvatar(a: Avatar | null) {
   if (a !== null && !avatarValide(a)) return;
   ecrire({ ...etatCourant(), avatar: a });
+}
+
+/** Courir dans la peau d'un athlete pro (son identifiant), ou null : reprendre son avatar. */
+export function choisirPro(id: string | null) {
+  if (id !== null && !proValide(id)) return;
+  ecrire({ ...etatCourant(), pro: id });
 }
 
 /** L'apparence d'un skin : celle de l'athlete a qui on l'a gagne. */
