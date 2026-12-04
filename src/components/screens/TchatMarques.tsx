@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useDragControls, useMotionValue, animate } from 'motion/react';
-import { Loader2, Send, X, AtSign, Lock, UserPlus, Check, Flag, Ban, Bell, MessageCircle, Search, ChevronDown, BadgeCheck, Heart, Smile } from 'lucide-react';
+import { Loader2, Send, X, AtSign, Lock, UserPlus, Check, Flag, Ban, Bell, MessageCircle, Search, ChevronDown, BadgeCheck, Heart, Smile, ImagePlus } from 'lucide-react';
 import { FEUILLE, VOILE, RESSORT, useAnimationsReduites } from '@/lib/mouvement';
 import { useRetour } from '@/hooks/use-retour';
 import { surCourrier, reprendreTouchee } from '@/game/boite';
@@ -13,7 +13,7 @@ import { bloquer, MOTIFS, type Motif } from '@/game/moderation';
 import { NOM_CAMP, type Camp } from '@/game/marques';
 import {
   lireTchat, ecrire, signalerMessage, lireInvitables, inviter, poserVu, dernierVu,
-  ecrireOfficiel, aLaCleOfficielle, aimerMessage, marquerLu as marquerLuServeur,
+  ecrireOfficiel, aLaCleOfficielle, aimerMessage, ecrireImage, imageDuMessage, marquerLu as marquerLuServeur,
   type Message, type Lu, type Participant, type Invitation, type Invitable, type Refus,
 } from '@/game/tchat-marques';
 import { usePresences, parNom, type Present } from '@/game/presence';
@@ -184,6 +184,43 @@ function useTchat(deplie: boolean, replieMs = RELIRE_REPLIE_MS) {
   return { messages, participants, invitations, refus, charge, lus, relire, ajouter, oter, aimer, marquerLu };
 }
 
+/** Convertit la photo dans un format et une taille adaptes au tchat. */
+async function preparerImage(fichier: File): Promise<string> {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(fichier.type) || fichier.size > 10 * 1024 * 1024) throw new Error('format');
+  const url = URL.createObjectURL(fichier);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    if (!img.width || !img.height || img.width * img.height > 40000000) throw new Error('taille');
+    const ratio = Math.min(1, 1200 / Math.max(img.width, img.height));
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(img.width * ratio));
+    cv.height = Math.max(1, Math.round(img.height * ratio));
+    const ctx = cv.getContext('2d');
+    if (!ctx) throw new Error('canvas');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(img, 0, 0, cv.width, cv.height);
+    for (const q of [0.8, 0.65, 0.5, 0.35]) {
+      const image = cv.toDataURL('image/jpeg', q);
+      if (image.length <= 300000) return image;
+    }
+    throw new Error('taille');
+  } finally { URL.revokeObjectURL(url); }
+}
+
+function ImageTchat({ id, fr }: { id: number; fr: boolean }) {
+  const [image, setImage] = useState<string | null>(null);
+  useEffect(() => {
+    let actif = true;
+    imageDuMessage(id).then(x => { if (actif) setImage(x); });
+    return () => { actif = false; };
+  }, [id]);
+  return image ? <img src={image} alt={fr ? 'Image partagée dans le tchat' : 'Image shared in chat'}
+    className="mt-1 max-h-64 max-w-full rounded-xl object-contain" loading="lazy" />
+    : <span className="text-xs text-muted-foreground">{fr ? 'Image indisponible' : 'Image unavailable'}</span>;
+}
+
 /** Une ligne du tchat. */
 function Ligne({ m, fr, present, onMenu, onAimer }: { m: Message; fr: boolean; present?: Present; onMenu: (m: Message) => void; onAimer: (m: Message) => void }) {
   const vise = m.pour_moi;
@@ -245,7 +282,7 @@ function Ligne({ m, fr, present, onMenu, onAimer }: { m: Message; fr: boolean; p
         )}
       </AnimatePresence>
       <span className="flex items-end gap-2">
-        <span className="flex-1 min-w-0 break-words whitespace-pre-wrap text-foreground/90">{m.texte}</span>
+        <span className="flex-1 min-w-0 break-words whitespace-pre-wrap text-foreground/90">{m.image ? <ImageTchat id={m.id} fr={fr} /> : m.texte}</span>
         {/* Pas de coeur vide (17/10) : il n'apparait, rouge, qu'avec des j'aime.
             On aime d'un double tap ; toucher le coeur retire ou ajoute le sien. */}
         {n > 0 && (
@@ -542,8 +579,13 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
   useEffect(() => { setOnglet(ouvrirSur); }, [ouvrirSur]);
   const [texte, setTexte] = useState('');
   const [emojisOuverts, setEmojisOuverts] = useState(false);
+  const [imageChoisie, setImageChoisie] = useState<string | null>(null);
+  const [infoImage, setInfoImage] = useState<string | null>(null);
+  const fichierImage = useRef<HTMLInputElement>(null);
+  const contexteImage = useRef(0);
   const [pour, setPour] = useState<string | null>(null);       // designe, dans le tchat commun
   const [avec, setAvec] = useState<string | null>(null);       // la conversation privee ouverte
+  useEffect(() => { contexteImage.current++; setImageChoisie(null); setInfoImage(null); }, [onglet, avec, pour]);
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [menu, setMenu] = useState<Message | null>(null);
@@ -620,6 +662,20 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
   }, [t.messages, deplie]);
   const nonLus = t.messages.filter(m => m.id > vuJusqua && !m.a_moi).length;
   useEffect(() => { fin.current?.scrollIntoView({ block: 'end', behavior: reduit ? 'auto' : 'smooth' }); }, [fil.length, onglet, avec, reduit]);
+
+  const envoyerPhoto = async () => {
+    if (!imageChoisie || envoi || enJeu || (onglet === 'prives' && !avec)) return;
+    const contexte = contexteImage.current;
+    setEnvoi(true); setErreur(null); setInfoImage(null);
+    const r = await ecrireImage(imageChoisie, onglet === 'prives' ? avec : pour, onglet === 'prives');
+    setEnvoi(false);
+    if (contexte !== contexteImage.current) { if ('statut' in r && r.statut === 'accepte') t.relire(); return; }
+    if ('refus' in r) { setErreur(texteRefus(r.refus, undefined, fr)); return; }
+    setImageChoisie(null);
+    if (r.statut === 'refuse') setErreur(fr ? 'Cette image ne peut pas être publiée.' : 'This image cannot be published.');
+    else if (r.statut === 'attente') setInfoImage(fr ? 'Image en attente de vérification.' : 'Image awaiting review.');
+    else { setInfoImage(fr ? 'Image envoyée.' : 'Image sent.'); t.relire(); }
+  };
 
   const envoyer = async () => {
     const x = texte.trim();
@@ -796,7 +852,8 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
               <div ref={fin} />
             </div>
 
-            {erreur && <p className="text-xs text-red-400 text-center">{erreur}</p>}
+            {erreur && <p role="alert" className="text-xs text-red-400 text-center">{erreur}</p>}
+            {infoImage && <p role="status" className="text-xs text-primary text-center">{infoImage}</p>}
             {!moi.inscrit && !enJeu && !t.refus && (
               <p className="text-xs text-muted-foreground text-center">{texteRefus('camp', undefined, fr)}</p>
             )}
@@ -818,6 +875,14 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
                     <button onClick={() => setPour(null)} className="p-0.5 rounded-full hover:bg-white/10"><X className="w-3 h-3" /></button>
                   </span>
                 )}
+                {imageChoisie && !enJeu && (
+                  <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-card/80 p-2">
+                    <img src={imageChoisie} alt={fr ? 'Aperçu de votre image' : 'Image preview'} className="h-16 w-16 rounded-lg object-cover" />
+                    <span className="flex-1 text-xs text-muted-foreground">{fr ? 'L’image sera vérifiée avant publication et peut être relue par la modération.' : 'The image will be checked before posting and may be reviewed by moderators.'}</span>
+                    <button type="button" onClick={() => setImageChoisie(null)} aria-label={fr ? 'Retirer l’image' : 'Remove image'}><X className="w-4 h-4" /></button>
+                    <button type="button" disabled={envoi} onClick={envoyerPhoto} className="rounded-lg bg-primary px-3 py-2 text-xs font-bold text-black disabled:opacity-40">{fr ? 'Envoyer' : 'Send'}</button>
+                  </div>
+                )}
                 {emojisOuverts && (
                   <div className="flex flex-wrap gap-1 rounded-xl bg-card border border-white/10 p-2" aria-label={fr ? 'Choisir un émoji' : 'Choose an emoji'}>
                     {EMOJIS.map(emoji => (
@@ -835,6 +900,18 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
                       <AtSign className="w-4 h-4" />
                     </button>
                   )}
+                  {!enJeu && <>
+                    <input ref={fichierImage} type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+                      onChange={async e => {
+                        const f = e.target.files?.[0]; e.target.value = '';
+                        if (!f) return;
+                        const contexte = contexteImage.current;
+                        try { const image = await preparerImage(f); if (contexte === contexteImage.current) { setImageChoisie(image); setErreur(null); setInfoImage(null); } }
+                        catch { setErreur(fr ? 'Image invalide ou trop volumineuse (10 Mo maximum).' : 'Invalid or oversized image (10 MB maximum).'); }
+                      }} />
+                    <button type="button" onClick={() => fichierImage.current?.click()} aria-label={fr ? 'Ajouter une image' : 'Add an image'}
+                      className="p-2.5 rounded-xl bg-card/80 border border-white/10 hover:bg-white/10 shrink-0"><ImagePlus className="w-4 h-4" /></button>
+                  </>}
                   <button type="button" onClick={() => setEmojisOuverts(v => !v)} aria-expanded={emojisOuverts}
                           aria-label={fr ? 'Émojis' : 'Emoji'}
                           className="p-2.5 rounded-xl bg-card/80 border border-white/10 hover:bg-white/10 shrink-0">

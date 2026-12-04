@@ -25,7 +25,7 @@ export type Message = {
   officiel?: boolean;
   /** Celui qu'on designe (commun) ou a qui l'on ecrit (prive). */
   pour: string | null;
-  prive: boolean; texte: string;
+  prive: boolean; texte: string; image?: boolean;
   a_moi: boolean; pour_moi: boolean;
   /** Les j'aime (17/10) : combien, et si j'en suis. */
   aimes?: number; aime?: boolean;
@@ -110,6 +110,18 @@ export async function ecrire(texte: string, pour: string | null, prive: boolean)
 /* ------------------------------------------------ le compte SprinterGame
    Ce telephone porte-t-il la cle ? (tchat-officiel.ts) */
 export const aLaCleOfficielle = () => !!cleOfficielle() || estAuteurOfficiel(getSavedName() || '');
+
+/** Les images ne sont visibles qu'apres controle serveur. */
+export async function ecrireImage(image: string, pour: string | null, prive: boolean): Promise<{ statut: 'accepte' | 'attente' | 'refuse' } | { refus: Refus }> {
+  const { status, d } = await appel('/marques/tchat/image', { image, ...(pour ? { pour } : {}), prive });
+  if (status !== 200 || !['accepte', 'attente', 'refuse'].includes(d?.statut)) return { refus: refusDe(status, d) };
+  return { statut: d.statut };
+}
+
+export async function imageDuMessage(id: number): Promise<string | null> {
+  const { status, d } = await appel('/marques/tchat/image', undefined, { id: String(id) }, false);
+  return status === 200 && typeof d?.image === 'string' && d.image.startsWith('data:image/jpeg;base64,') ? d.image : null;
+}
 
 /** Ecrire au nom de SprinterGame, dans le tchat commun. */
 export async function ecrireOfficiel(texte: string, pour: string | null = null): Promise<{ message: Message } | { refus: Refus; raison?: RaisonFiltre }> {

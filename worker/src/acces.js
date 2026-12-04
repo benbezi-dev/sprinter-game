@@ -219,6 +219,11 @@ export function estTchatOfficiel(request, env) {
       || estAdmin(request, env);
 }
 
+/** Cle limitee a la seule file d'images. */
+export function estModerateurImages(request, env) {
+  return memeCle(request.headers.get('X-Sprinter-Images'), env.TCHAT_IMAGES_MODERATION_CLE) || estAdmin(request, env);
+}
+
 /**
  * Deux chaines sont-elles la meme cle ?
  *
