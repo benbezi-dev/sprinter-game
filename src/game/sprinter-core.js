@@ -1811,6 +1811,26 @@
     return (h >>> 0);
   }
 
+  // LE PRENOM DIT LE GENRE (4/12/2026, l'auteur : « une validation automatique empechant toute inversion entre un prenom
+  // masculin/feminin et son modele 3D ») : le genre d'un adversaire etait tire au hasard (un sur trois en femme) — Lina
+  // Fontaine courait dans un corps d'homme, Enzo Roy et Rayan Girard dans des corps de femme. Les prenoms des listes
+  // d'etapes ont maintenant leur genre ; seuls les noms de fantaisie (Ash, Kai, Neo, Nova...) gardent le tirage.
+  // (un prenom ajoute a une liste d'etape doit etre range ici ; sinon il est tire au hasard)
+  const PRENOMS_F = new Set(['Adele', 'Ana', 'Aurore', 'Awa', 'Celeste', 'Clemence', 'Dorka', 'Emese', 'Freya', 'Greta',
+    'Ines', 'Iris', 'Juno', 'Lea', 'Leilani', 'Lilith', 'Lina', 'Lisa', 'Margaux', 'Nina', 'Nyx', 'Sitara', 'Sofia',
+    'Stella', 'Victoire']);
+  const PRENOMS_M = new Set(['Adam', 'Auguste', 'Aurel', 'Axel', 'Bastien', 'Bela', 'Benbezi', 'Bilal', 'Cyprien', 'Dan',
+    'Eddie', 'Elias', 'Enzo', 'Erik', 'Ethan', 'Felix', 'Gabor', 'Gaspard', 'Herman', 'Hugo', 'Idris', 'Idriss', 'Igor',
+    'Ilan', 'Ilyes', 'Ivan', 'Jett', 'Karim', 'Ken', 'Kenji', 'Kylian', 'Lars', 'Leandre', 'Leo', 'Leon', 'Levente',
+    'Liam', 'Louis', 'Lucas', 'Malik', 'Malo', 'Marko', 'Mathis', 'Max', 'Mickeal', 'Milo', 'Moussa', 'Méba-Mickael',
+    'Nael', 'Nathan', 'Nils', 'Noah', 'Noam', 'Nolan', 'Octave', 'Orin', 'Orion', 'Otto', 'Paul', 'Quentin', 'Rayan',
+    'Rex', 'Rick', 'Ryan', 'Samuel', 'Souleymane', 'Sven', 'Teva', 'Theo', 'Thibault', 'Timo', 'Tom', 'Victor', 'Vince',
+    'Vlad', 'Yanis', 'Yohan', 'Zoltan']);
+  function genreDuPrenom(name) {
+    const p = String(name || '').split(' ')[0];
+    return PRENOMS_F.has(p) ? 'f' : PRENOMS_M.has(p) ? 'm' : null;
+  }
+
   function lookFor(name, pool) {
     if (ZEZE[name]) return ZEZE[name];
     if (VEDETTES[name]) return VEDETTES[name];
@@ -1822,8 +1842,9 @@
     const pale = ['sable', 'clair', 'porcelaine', 'olive'].indexOf(skin) >= 0;
     const hairs = pale ? ['noir', 'brun', 'chatain', 'blond', 'roux']
                        : ['noir', 'noir', 'brun'];
+    const tire = nx() < 0.34 ? 'f' : 'm';   // (tire quand meme : les tirages suivants, peau, maillot..., ne bougent pas)
     return look({
-      build: nx() < 0.34 ? 'f' : 'm',
+      build: genreDuPrenom(name) || tire,
       skin: skin,
       jersey: (POOL_TENUE[pool] || JERSEYS)[
         Math.floor(nx() * (POOL_TENUE[pool] || JERSEYS).length)],
@@ -2628,6 +2649,19 @@
       if (this.danseFete) {
         this.v = Math.max(0, this.v - 4.5 * dt);
         if (this.v < 0.05) { this.v = 0; this.danseT = (this.danseT || 0) + dt; }
+        this.fete = Math.max(0, (this.fete || 0) - 2 * dt);
+        this.d += this.v * dt;
+        return;
+      }
+      // LES PERDANTS REGARDENT LE DANSEUR (danse a la demande, course-3d/danse-victoire.ts, 3/12) : ceux qui arrivent
+      // derriere lui freinent pour s'arreter trois metres dans son dos — l'arriere-plan du gros plan ; ceux qui sont
+      // deja devant s'arretent sur place. A l'arret, ils se tiennent debout (`debout`) ; danse-victoire.ts les tourne
+      // vers lui et lance leurs reponses.
+      if (this.regardeDanse) {
+        const reste = this.regardeDanse.d - 3 - this.d;
+        const cible = reste > 0 ? Math.min(4.2, Math.sqrt(2 * 5 * reste)) : 0;   // (4/12 : ils arrivent plus vite, la danse est courte)
+        this.v = this.v > cible ? Math.max(cible, this.v - 7 * dt) : Math.min(cible, this.v + 3 * dt);
+        if (this.v < 0.6) this.debout = Math.min(1, (this.debout || 0) + 2 * dt);
         this.fete = Math.max(0, (this.fete || 0) - 2 * dt);
         this.d += this.v * dt;
         return;

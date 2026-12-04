@@ -10,6 +10,8 @@ import { appliquerGeste, sourceDe, dureeDuGeste } from '../../src/game/course-3d
 import type { Modele } from '../../src/game/vedette-3d';
 import { tenueTripo, reglerTenueTripo } from '../../src/game/athlete/corps-gens';
 import { peauVolume } from '../../src/game/course-3d/peau-volume';
+import { repartirTorsions, animerMeches } from '../../src/game/course-3d/rig-secondaire';
+import { verrouillerPieds, etatDesPieds } from '../../src/game/course-3d/pieds-au-sol';
 
 const Q = new URLSearchParams(location.search);
 const nomClip = Q.get('clip') || 'Toumouler';
@@ -73,7 +75,7 @@ async function reference(url: string) {
 
 async function jeu(cle: string) {
   const { r, s, cam } = scene(`Jeu : ${cle}v2 premium${doigts ? ' · doigts' : ''}`);
-  const g = await chargeurGLTF().loadAsync('/modeles/premium/' + cle + 'v2.glb');
+  const g = await chargeurGLTF().loadAsync('/modeles/premium/' + (cle.includes('v') ? cle : cle + 'v2') + '.glb')   // (?corps=h1v3 : le corps Meshy converti);
   // LA TENUE, teinte comme en course (corps.ts) : ?maillot=f2b705&bas=1f2430
   // LA PEAU DU JEU (course-3d/peau-volume.ts, comme lisere() dans corps.ts) : ?peau=lbs pour l'avant
   g.scene.traverse((o: any) => { if (o.isSkinnedMesh) for (const m of [].concat(o.material)) peauVolume(m); });
@@ -103,13 +105,20 @@ async function jeu(cle: string) {
     h.getWorldPosition(_a); g.getWorldPosition(_b); f.getWorldPosition(_c);
     return THREE.MathUtils.radToDeg(_b.clone().sub(_a).angleTo(_c.clone().sub(_b)));
   };
+  let tPrec = 0; const HAUT_Y = new THREE.Vector3(0, 1, 0);
+  (window as any).__corps = m; (window as any).__pieds = () => etatDesPieds(m);   // (mesures a la console : glissement des pieds, meches)
   vues.push({
     r, s, cam, maj: (t) => {
       for (const o of m.ordre) o.quaternion.copy(m.reposLocal.get(o)!);
       bassin.position.copy(p0);
-      appliquerGeste(m, { source: SOURCE, nom: nomClip, t, w: 1, bassin: 1, doigts });
+      appliquerGeste(m, { source: SOURCE, nom: (window as any).__clip || nomClip, t, w: 1, bassin: 1, doigts: (window as any).__doigts ?? doigts });   // (__clip : planche de contact a la console)
       m.racine.position.y = y0; m.racine.updateMatrixWorld(true);
       m.racine.position.y = y0 - (bas() - solRepos); m.racine.updateMatrixWorld(true);
+      // LE RIG SECONDAIRE ET LES APPUIS (4/12), comme en course (corps.ts poserLeCorps) ; ?rig2=0, ?pieds=0 pour comparer
+      repartirTorsions(m);
+      const dt = tPrec ? Math.min(0.05, t - tPrec) : 1 / 60; tPrec = t;
+      verrouillerPieds(m, { geste3D: true, v: 0 }, dt > 0 ? dt : 1 / 60);
+      animerMeches(m, dt > 0 ? dt : 1 / 60, HAUT_Y);
     },
   });
 }

@@ -24,7 +24,7 @@ import sharp from 'sharp';
 import * as THREE from 'three';
 
 // (--garder-pieds est un drapeau sans valeur : l'argument qui le suit reste un chemin)
-const DRAPEAUX = new Set(['--garder-pieds', '--complet', '--pieds-droits']);
+const DRAPEAUX = new Set(['--garder-pieds', '--complet', '--pieds-droits', '--torsions', '--cheveux']);
 const [src, ref, sortie] = process.argv.slice(2).filter((a, i, t) => !a.startsWith('--') && !(t[i - 1]?.startsWith('--') && !DRAPEAUX.has(t[i - 1])));
 const opt = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : Number(process.argv[i + 1]); };
 // LA MASCOTTE GARDE SES POINTES (--garder-pieds, 19/11/2026) : ses chaussures de sprint sont dans son maillage et sa
@@ -43,6 +43,18 @@ const COMPLET = process.argv.includes('--complet');
 // jusqu'a ce que cheville -> ball regarde l'avant du jeu (+x) ; sa pente reste celle du modele. Sans le drapeau, le pied
 // garde l'ouverture du modele.
 const PIEDS_DROITS = process.argv.includes('--pieds-droits');
+// LES OS DE TORSION (--torsions, 4/12/2026 ; l'auteur : « partage de rotation sur les avant-bras, les bras et les cuisses
+// afin d'eliminer l'effet papier de bonbon »). Le rig Meshy (UE5 Mannequin) n'en a aucun : on les cree, aux noms UE5
+// (upperarm_twist_01_l...), et la peau du segment leur cede une part de ses poids, croissante vers l'articulation qu'ils
+// soulagent (le poignet pour l'avant-bras, l'epaule et la hanche pour le bras et la cuisse). Au repos, ils suivent leur
+// segment : rien ne change tant que le jeu ne les tourne pas (course-3d/rig-secondaire.ts leur donne la moitie du
+// vrillage). Un rig qui les a deja (Tripo --complet) garde les siens.
+const TORSIONS = process.argv.includes('--torsions');
+// LES CHEVEUX ANIMES (--cheveux, 4/12/2026 ; l'auteur : « chaines d'os dynamiques sur toutes les coiffures, queues-de-
+// cheval, tresses, meches, locks »). Les meches qui sortent du crane et du cou (hors d'une capsule tete-cou) recoivent
+// une chaine de trois os cheveux_*, de la racine a la pointe ; deux chaines si la coiffure a deux masses (double tresse).
+// Les ressorts sont dans le jeu (course-3d/rig-secondaire.ts).
+const CHEVEUX = process.argv.includes('--cheveux');
 const COTE_NORMALE = opt('normale', 1024), COTE_COULEUR = opt('couleur', 2048), PIED = GARDER_PIEDS ? -Infinity : opt('pied', 0.06), BRAS = opt('bras', 0);
 if (!sortie) { console.error('usage : tripo-vers-jeu.mjs <tripo-rig.glb> <reference.glb> <sortie.glb>'); process.exit(1); }
 
@@ -81,7 +93,7 @@ if (COMPLET) for (let i = 0; i < 57; i++) {
   if (p && rang.has(p.getName()) && !noms[i].startsWith('tissu_')) parentRef[i] = rang.get(p.getName());
 }
 const profR = (i) => { let k = 0; for (let p = parentRef[i]; p >= 0; p = parentRef[p]) k++; return k; };
-const ordreTopo = noms.map((_, i) => i).sort((a, b) => profR(a) - profR(b));
+let ordreTopo = noms.map((_, i) => i).sort((a, b) => profR(a) - profR(b));
 const absents = noms.filter((n) => !n.startsWith('tissu_') && !osT.some((j) => j.getName() === n));
 if (absents.length) throw new Error('os du jeu absents du rig Tripo : ' + absents.join(' '));
 const ibmT = peauT.getInverseBindMatrices();
@@ -100,6 +112,22 @@ G.premultiply(new THREE.Matrix4().makeTranslation(-centre.x, 0, -centre.z));
 const Gn = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationY(Math.PI / 2));
 
 const P0 = noms.map((n) => (pT.get(n) || new THREE.Vector3()).clone().applyMatrix4(G));   // (os gardes, avant recalage ; tissu_* : poses plus bas)
+// (--torsions, --cheveux) les os crees ici n'ont pas d'homologue Tripo : ils prennent l'orientation de leur parent
+const CREES = new Set();
+const creerOs = (nom, parent, p) => { const i = noms.length; rang.set(nom, i); noms.push(nom); parentRef.push(parent); posRef.push(null); rotRef.push(null); P0.push(p); CREES.add(i); return i; };
+const lisse = (a, b, t) => { const u = Math.max(0, Math.min(1, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
+const partages = [];
+if (TORSIONS) for (const c of ['_l', '_r']) for (const [seg, bout, ou, f] of [
+  ['upperarm', 'lowerarm', 0.3, (t) => 1 - lisse(0.05, 0.65, t)],
+  ['lowerarm', 'hand', 0.7, (t) => lisse(0.15, 0.95, t)],
+  ['thigh', 'calf', 0.3, (t) => 1 - lisse(0.05, 0.65, t)]]) {
+  const nom = `${seg}_twist_01${c}`;
+  if (rang.has(nom)) continue;
+  const s = rang.get(seg + c), e = rang.get(bout + c);
+  const tw = creerOs(nom, s, P0[s].clone().lerp(P0[e], ou));
+  partages.push({ s, tw, a: P0[s].clone(), ab: P0[e].clone().sub(P0[s]), f });
+}
+const _pv = new THREE.Vector3();
 const V = new Float32Array(N * 3), NO = new Float32Array(N * 3), JO = new Uint8Array(N * 4), WE = new Float32Array(N * 4);
 const v = new THREE.Vector3(), n3 = new THREE.Vector3(), acc = new THREE.Vector3(), accN = new THREE.Vector3(), el = [];
 const V0 = new Float32Array(N * 3), N0 = new Float32Array(N * 3);
@@ -114,9 +142,70 @@ for (let i = 0; i < N; i++) {
     cumul.set(garde[j[k]], (cumul.get(garde[j[k]]) || 0) + w[k]);
   }
   acc.applyMatrix4(G).toArray(V0, i * 3); accN.applyMatrix3(Gn).normalize().toArray(N0, i * 3);
+  for (const p of partages) {
+    const w = cumul.get(p.s); if (!w) continue;
+    const t = _pv.fromArray(V0, i * 3).sub(p.a).dot(p.ab) / p.ab.lengthSq(), part = w * p.f(t);
+    if (!(part > 1e-4)) continue;
+    cumul.set(p.s, w - part); cumul.set(p.tw, (cumul.get(p.tw) || 0) + part);
+  }
   const tri = [...cumul].sort((a, b) => b[1] - a[1]).slice(0, 4), somme = tri.reduce((s, t) => s + t[1], 0);
   tri.forEach(([os, p], k) => { JO[i * 4 + k] = os; WE[i * 4 + k] = p / somme; });
 }
+
+// --- (--cheveux) les meches hors de la capsule tete-cou : une chaine de trois os par masse
+const chainesCheveux = [];
+if (CHEVEUX) {
+  const iTete = rang.get('head'), cou = ['neck_01', 'neck_02'].filter((n) => rang.has(n)).map((n) => rang.get(n));
+  const domine = (i) => { let k = 0; for (let c = 1; c < 4; c++) if (WE[i * 4 + c] > WE[i * 4 + k]) k = c; return JO[i * 4 + k]; };
+  const tete = P0[iTete], centre = tete.clone().add(new THREE.Vector3(0, 0.09, 0));
+  const dCou = (q) => { const a = P0[cou[0] ?? iTete], ab = tete.clone().sub(a), t = Math.max(0, Math.min(1, q.clone().sub(a).dot(ab) / ab.lengthSq())); return q.distanceTo(a.clone().addScaledVector(ab, t)); };
+  const surTete = [], q = new THREE.Vector3();
+  for (let i = 0; i < N; i++) { const o = domine(i); if (o === iTete || cou.includes(o)) surTete.push(i); }
+  // le rayon du crane : la mediane des distances au centre (visage, crane, cheveux courts)
+  const dist = surTete.map((i) => q.fromArray(V0, i * 3).distanceTo(centre)).sort((a, b) => a - b), rCrane = dist[Math.floor(dist.length / 2)] || 0.1;
+  const meches = surTete.filter((i) => {
+    q.fromArray(V0, i * 3);
+    if (q.x > tete.x + 0.03) return false;                      // le visage (l'avant du jeu : +x)
+    return q.distanceTo(centre) > rCrane * 1.45 && dCou(q) > 0.085;
+  });
+  // deux masses (double tresse) : de part et d'autre du plan median, chacune assez grosse
+  const gauche = meches.filter((i) => V0[i * 3 + 2] < tete.z - 0.04), droite = meches.filter((i) => V0[i * 3 + 2] > tete.z + 0.04);
+  // (4/12, Chloe : une queue-de-cheval large passait pour deux masses et prenait deux chaines qui la dechiraient en
+  // battant ; une vraie double tresse laisse le plan median presque vide)
+  const auMilieu = meches.filter((i) => Math.abs(V0[i * 3 + 2] - tete.z) < 0.02).length;
+  const masses = gauche.length > 0.3 * meches.length && droite.length > 0.3 * meches.length && auMilieu < 0.12 * meches.length
+    ? [['cheveux_g_', meches.filter((i) => V0[i * 3 + 2] < tete.z)], ['cheveux_d_', meches.filter((i) => V0[i * 3 + 2] >= tete.z)]]
+    : [['cheveux_', meches]];
+  for (const [prefixe, liste] of masses) {
+    if (liste.length < 120) { console.log(`--cheveux : ${prefixe} ${liste.length} sommets seulement, pas de chaine`); continue; }
+    // une masse collee a la nuque (peau du cou pesee sur la tete, chignon plaque) ne doit pas battre : la commande veut
+    // des meches detachees ; on refuse plutot que d'animer de la peau
+    const milieu = new THREE.Vector3(); for (const i of liste) milieu.add(q.fromArray(V0, i * 3)); milieu.divideScalar(liste.length);
+    if (dCou(milieu) < (masses.length > 1 ? 0.105 : 0.09)) {   // (4/12 : une queue-de-cheval tombe dans le dos, a 9,6 cm de l'axe du cou chez Chloe)
+      console.log(`--cheveux : ${prefixe} collee a la nuque (${(dCou(milieu) * 100).toFixed(1)} cm de l'axe du cou), pas de chaine`); continue; }
+    // la racine : la meche la plus proche du crane ; la pointe : la plus loin de la racine (95e centile)
+    let r0 = liste[0]; for (const i of liste) if (q.fromArray(V0, i * 3).distanceTo(centre) < new THREE.Vector3().fromArray(V0, r0 * 3).distanceTo(centre)) r0 = i;
+    const racine = new THREE.Vector3().fromArray(V0, r0 * 3);
+    const d = new Map(liste.map((i) => [i, q.fromArray(V0, i * 3).distanceTo(racine)]));
+    const tri = [...d.values()].sort((a, b) => a - b), dmax = tri[Math.floor(tri.length * 0.95)];
+    if (!(dmax > 0.06)) { console.log(`--cheveux : ${prefixe} trop courts (${(dmax * 100).toFixed(1)} cm), pas de chaine`); continue; }
+    const centroide = (a, b) => { const c = new THREE.Vector3(); let n = 0; for (const [i, x] of d) if (x >= a * dmax && x < b * dmax) { c.add(q.fromArray(V0, i * 3)); n++; } return n ? c.divideScalar(n) : null; };
+    const U = [0, 0.35, 0.68], pos = [racine.clone(), centroide(0.3, 0.4), centroide(0.63, 0.73)];
+    if (pos.some((x) => !x)) { console.log(`--cheveux : ${prefixe} chaine incomplete`); continue; }
+    const os = []; pos.forEach((p, k) => os.push(creerOs(prefixe + (k + 1), k ? os[k - 1] : iTete, p)));
+    for (const i of liste) {
+      const u = Math.min(1, d.get(i) / dmax), h = 1 - lisse(0, 0.25, u);
+      const w = [h, 0, 0, 0], ch = [iTete, os[0], os[1], os[2]];
+      if (u < U[1]) { const a = u / U[1]; w[1] = (1 - h) * (1 - a); w[2] = (1 - h) * a; }
+      else if (u < U[2]) { const a = (u - U[1]) / (U[2] - U[1]); w[2] = (1 - h) * (1 - a); w[3] = (1 - h) * a; }
+      else w[3] = 1 - h;
+      for (let k = 0; k < 4; k++) { JO[i * 4 + k] = ch[k]; WE[i * 4 + k] = w[k]; }
+    }
+    chainesCheveux.push(`${prefixe} : ${liste.length} sommets, ${(dmax * 100).toFixed(0)} cm, a ${(dCou(milieu) * 100).toFixed(1)} cm de l'axe du cou`);
+  }
+  console.log(`--cheveux : crane ${(rCrane * 100).toFixed(1)} cm, ${meches.length} sommets de meches (${auMilieu} au milieu) ; ` + (chainesCheveux.join(' ; ') || 'aucune chaine'));
+}
+if (CREES.size) ordreTopo = noms.map((_, i) => i).sort((a, b) => profR(a) - profR(b));
 
 // --- le repos du jeu : chaque membre prend la direction qu'il a dans la reference, de la racine vers le bout
 const VISE = { upperarm: 'lowerarm', lowerarm: 'hand', hand: 'middle_01', thigh: 'calf', calf: 'foot' };
@@ -174,7 +263,7 @@ const doc = new Document(), tampon = doc.createBuffer(), scene = doc.createScene
 const qGy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
 const osParNom = new Map(osT.map((j) => [j.getName(), j]));
 // (un os en plus : son orientation Tripo, tournee dans le repere du jeu puis comme son membre au nouveau repos)
-const orient = (i) => rotRef[i] || Rj[i].clone().multiply(qGy).multiply(new THREE.Quaternion().fromArray(osParNom.get(noms[i]).getWorldRotation()));
+const orient = (i) => CREES.has(i) ? orient(parentRef[i]) : rotRef[i] || Rj[i].clone().multiply(qGy).multiply(new THREE.Quaternion().fromArray(osParNom.get(noms[i]).getWorldRotation()));
 const monde = noms.map((_, i) => new THREE.Matrix4().compose(P1[i], orient(i), new THREE.Vector3(1, 1, 1)));
 const noeuds = noms.map((n, i) => {
   const loc = parentRef[i] < 0 ? monde[i] : monde[parentRef[i]].clone().invert().multiply(monde[i]);
@@ -243,7 +332,7 @@ await io.write(sortie, doc);
 // --- controle : ce que le jeu exige, sinon on ne livre pas
 const sommes = []; for (let i = 0; i < N; i++) sommes.push(WE[i * 4] + WE[i * 4 + 1] + WE[i * 4 + 2] + WE[i * 4 + 3]);
 const droit = (a, b, c) => { const d = P1[rang.get(b)].clone().sub(P1[rang.get(a)]).normalize(); return d.dot(posRef[rang.get(b)].clone().sub(posRef[rang.get(a)]).normalize()) > 0.9999 && c; };
-console.assert(noeuds.length === 57 + enPlus.length && noms.every((n, i) => peau.listJoints()[i].getName() === n), 'les 57 os du jeu, dans l ordre (puis les os en plus)');
+console.assert(noeuds.length === 57 + enPlus.length + CREES.size && noms.every((n, i) => peau.listJoints()[i].getName() === n), 'les 57 os du jeu, dans l ordre (puis les os en plus)');
 console.assert(Math.max(...sommes.map((s) => Math.abs(s - 1))) < 1e-5, 'poids normalises');
 console.assert((BRAS || droit('upperarm_l', 'lowerarm_l', true)) && droit('thigh_r', 'calf_r', true), 'membres dans la direction de la reference');
 let haut = 0; for (let i = 0; i < N; i++) haut = Math.max(haut, V[i * 3 + 1]);

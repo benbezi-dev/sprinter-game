@@ -465,13 +465,17 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     const tournage = (globalThis as any).__tournage;
     // (la finale : ce cadrage passe avant la cinematique de presentation)
     if (finActive) { camPos.copy(finCam); camVise.copy(finVise); }
-    // LA DANSE DE VICTOIRE (danse-victoire.ts) : la camera passe devant le vainqueur arrete, a hauteur de buste, et le
-    // regarde danser ; elle y glisse en une seconde (y retourne : voir `monde`)
+    // LA DANSE A LA DEMANDE (danse-victoire.ts, 3/12 : « la camera en gros plan … les perdants en arriere-plan ») :
+    // la camera glisse en une seconde a hauteur de buste du danseur, puis s'approche doucement pendant la danse.
+    // Elle se place du cote ou il regarde (`face` : 1 vers l'avant de la piste, -1 retourne vers ceux qui sont devant),
+    // si bien que les spectateurs, arretes dans son dos, remplissent le fond de l'image.
     if (pl === G.player && pl.danseFete && pl.danseT > 0) {
       const e = Math.min(1, pl.danseT), m = e * e * (3 - 2 * e);
-      // (en pied : 5,2 m devant, l'objectif a 1,15 m, vise sous la ceinture — a 3,4 m, les jambes sortaient du cadre)
-      _c3.set(p[0] + 5.2 * ax + 0.6 * ix, -(p[1] + 5.2 * ay + 0.6 * iy), 1.15);
-      _d3.set(p[0], -p[1], 0.8);
+      const sens = G.sceneDanse && G.sceneDanse.danseur === pl && G.sceneDanse.face < 0 ? -1 : 1;
+      // (en pied, des pointes a la tete : 4,4 m → 3,8 m, objectif a 1,2 m, vise a 0,85 m — a 3 m les pieds sortaient du cadre)
+      const dist = 4.4 - 0.6 * Math.min(1, pl.danseT / Math.max(1, pl.danseFin || pl.danseDuree || 1));
+      _c3.set(p[0] + sens * dist * ax + 0.7 * ix, -(p[1] + sens * dist * ay + 0.7 * iy), 1.2);
+      _d3.set(p[0], -p[1], 0.85);
       camPos.lerp(_c3, m); camVise.lerp(_d3, m);
     }
     if (tournage?.camera) { tournage.camera(camPos, camVise, vise, G, dt || 0.016, p); survol = survol || !!tournage.survol; }
@@ -507,7 +511,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     // (la danse de victoire : le meme champ quel que soit le plan tire — sinon le danseur change de taille d'une course a l'autre)
     const fete = pl === G.player && pl.danseFete && pl.danseT > 0;
     if (finActive && champNom > 0) camera.fov = champNom;
-    else if (fete) { const e = Math.min(1, pl.danseT), m = e * e * (3 - 2 * e); camera.fov += (34 - camera.fov) * Math.max(m, Math.min(1, (dt || 0.016) * 3)); }
+    else if (fete) { const e = Math.min(1, pl.danseT), m = e * e * (3 - 2 * e); camera.fov += (32 - camera.fov) * Math.max(m, Math.min(1, (dt || 0.016) * 3)); }
     else if (Math.abs(camera.fov - fov) > 0.05) camera.fov += (fov - camera.fov) * Math.min(1, (dt || 0.016) * 3);
     // LE PIXEL DU 2D N'EST PAS CARRE (vue.py) : un metre en largeur y vaut cos.racine2/racine(2 sin2+1)
     // fois un metre en hauteur — 1,07 au sprint, 1,38 a la nuit du molosse a 7°. Le plan 2D etire

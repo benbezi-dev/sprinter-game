@@ -19,8 +19,9 @@ import type { Modele } from '../vedette-3d';
 
 /** Ce que l'athlete joue : `nom` du clip, `t` en secondes dans le clip, `w` son poids (0..1).
  * `bassin` : la part de la hauteur du bassin prise au clip (s'asseoir, se relever) ; 0 par defaut.
- * `doigts` : les doigts suivent le clip (une danse, une celebration) ; sinon le jeu garde ses poings. */
-export type Geste = { source: string; nom: string; t: number; w: number; bassin?: number; masque?: 'haut'; doigts?: boolean };
+ * `doigts` : les doigts suivent le clip (une danse, une celebration) ; 'repos' : la main ouverte, doigts au repos du corps ;
+ * sinon le jeu garde ses poings. */
+export type Geste = { source: string; nom: string; t: number; w: number; bassin?: number; masque?: 'haut'; doigts?: boolean | 'repos' };
 
 /** Le haut du corps (masque 'haut') : un geste des bras par-dessus la marche que pose un autre clip ou le jeu. */
 const HAUT_RE = /^(spine_0[1-5]|neck_0[12]|head|clavicle_|upperarm_|lowerarm_|hand_)/;
@@ -42,10 +43,16 @@ for (const d of ['index', 'middle', 'ring', 'pinky', 'thumb']) for (const c of [
   SUITE[`${d}_01_${c}`] = [`${d}_02_${c}`];
   SUITE[`${d}_02_${c}`] = [`${d}_03_${c}`];
 }
-/** Les os que le clip ne pilote jamais : la racine (le moteur place le corps), le tissu (il flotte tout seul). */
+/** Les os que le clip ne pilote jamais : la racine (le moteur place le corps), le tissu (il flotte tout seul).
+ * (3/12 : le pied, les orteils et les torsions avaient ete bloques, la pointe rigide laissant sortir le pied ; la pointe
+ * est maintenant pesee comme la peau du pied — corps.ts, poidsDeLaPeau — et suit le clip avec lui.) */
 const LIBRE = /^(root$|tissu_)/;
 /** Les doigts : le jeu ferme les poings, sauf si le geste demande `doigts`. */
 const DOIGT = /^(index_|middle_|ring_|pinky_|thumb_)/;
+/** LA POITRINE NE SE CREUSE PAS (l'auteur, 3/12 : « le torse rentre trop ») : bras croises devant, le clip roulait les
+ * clavicules vers l'avant et la peau de la poitrine s'enfoncait. Les clavicules ne prennent qu'un tiers du clip ; le
+ * bras, lui, le suit en entier. */
+const RETENUE: Record<string, number> = { clavicle_l: 0.35, clavicle_r: 0.35 };
 
 type Source = {
   clips: Map<string, THREE.AnimationClip>;
@@ -70,11 +77,77 @@ export function sourceDe(url: string): Source | null | false {
   if (!sources.has(url)) {
     sources.set(url, null);
     const base = ((import.meta as any).env?.BASE_URL || '/').replace(/\/?$/, '/');
-    chargeurGLTF().loadAsync(base + url.replace(/^\//, ''))
-      .then((g) => sources.set(url, lireSource(g.scene, g.animations)))
+    // (« chemin#lisse » : les clips du fichier, lisses dans le temps — voir lisserClip ; « chemin#sg » : filtre de
+    // Savitzky-Golay, qui garde les coups secs des danses — voir filtrerClipSG)
+    const [chemin, frag] = url.split('#');
+    chargeurGLTF().loadAsync(base + chemin.replace(/^\//, ''))
+      .then((g) => sources.set(url, lireSource(g.scene, frag === 'lisse' ? g.animations.map((a) => lisserClip(a, 0.07))
+        : frag === 'sg' ? g.animations.map((a) => filtrerClipSG(a, 4)) : g.animations)))
       .catch(() => sources.set(url, false));
   }
   return sources.get(url)!;
+}
+
+/** UN CLIP LISSE (4/12, l'auteur sur les perdants : « mouvements hasardeux et saccades ») : les clips Tripo tremblent,
+ *  l'ecart d'une image a l'autre change de sens sans arret (la derivee seconde vaut la moitie de la premiere, mesure).
+ *  Chaque cle devient la moyenne gaussienne (sigma en secondes) de ses voisines — quaternions ramenes du meme cote. */
+export function lisserClip(clip: THREE.AnimationClip, sigma: number): THREE.AnimationClip {
+  const c = clip.clone();
+  for (const tr of c.tracks) {
+    const n = tr.times.length, dim = tr.getValueSize();
+    if (n < 3 || (dim !== 4 && dim !== 3)) continue;
+    const v = tr.values, out = new Float32Array(v.length), T = tr.times;
+    for (let i = 0; i < n; i++) {
+      const acc = [0, 0, 0, 0]; let tot = 0;
+      for (let j = i; j >= 0 && T[i] - T[j] <= 2.5 * sigma; j--) ajoute(j);
+      for (let j = i + 1; j < n && T[j] - T[i] <= 2.5 * sigma; j++) ajoute(j);
+      function ajoute(j: number) {
+        const w = Math.exp(-((T[j] - T[i]) ** 2) / (2 * sigma * sigma));
+        let sg = 1;
+        if (dim === 4) { let d = 0; for (let k = 0; k < 4; k++) d += v[j * 4 + k] * v[i * 4 + k]; if (d < 0) sg = -1; }
+        for (let k = 0; k < dim; k++) acc[k] += w * sg * v[j * dim + k];
+        tot += w;
+      }
+      if (dim === 4) { const l = Math.hypot(acc[0], acc[1], acc[2], acc[3]) || 1; for (let k = 0; k < 4; k++) out[i * 4 + k] = acc[k] / l; }
+      else for (let k = 0; k < 3; k++) out[i * 3 + k] = acc[k] / tot;
+    }
+    tr.values = out as any;
+  }
+  return c;
+}
+
+/** LE FILTRE DE SAVITZKY-GOLAY (4/12, l'auteur : « supprimer les micro-tremblements IA tout en conservant le dynamisme
+ *  rythmique (snap) des pas »). Le flou gaussien de lisserClip arrondit aussi les coups secs d'une danse ; ce filtre
+ *  ajuste un polynome de degre 3 sur 2m+1 cles autour de chacune : le tremblement (haute frequence) part, les pics
+ *  et les arrets nets restent. Cles supposees regulieres (les clips Meshy : 30 i/s). Pres des bords la fenetre
+ *  retrecit ; quaternions ramenes du meme cote puis renormalises. m = 4 : neuf cles, 0,3 s a 30 i/s. */
+export function filtrerClipSG(clip: THREE.AnimationClip, m: number): THREE.AnimationClip {
+  const c = clip.clone();
+  // coefficients de lissage quadratique/cubique : c_j = (3(3M^2+3M-1) - 15 j^2) / ((2M-1)(2M+1)(2M+3))
+  const coef = (M: number) => Array.from({ length: 2 * M + 1 }, (_, k) => {
+    const j = k - M; return (3 * (3 * M * M + 3 * M - 1) - 15 * j * j) / ((2 * M - 1) * (2 * M + 1) * (2 * M + 3));
+  });
+  const tables = Array.from({ length: m + 1 }, (_, M) => (M < 2 ? null : coef(M)));
+  for (const tr of c.tracks) {
+    const n = tr.times.length, dim = tr.getValueSize();
+    if (n < 5 || (dim !== 4 && dim !== 3)) continue;
+    const v = Float32Array.from(tr.values as ArrayLike<number>), out = new Float32Array(v.length);
+    if (dim === 4) for (let i = 1; i < n; i++) {           // (continuite des quaternions : q et -q sont la meme rotation)
+      let d = 0; for (let k = 0; k < 4; k++) d += v[i * 4 + k] * v[(i - 1) * 4 + k];
+      if (d < 0) for (let k = 0; k < 4; k++) v[i * 4 + k] = -v[i * 4 + k];
+    }
+    for (let i = 0; i < n; i++) {
+      const M = Math.min(m, i, n - 1 - i), w = tables[M];
+      for (let k = 0; k < dim; k++) {
+        if (!w) { out[i * dim + k] = v[i * dim + k]; continue; }
+        let a = 0; for (let j = -M; j <= M; j++) a += w[j + M] * v[(i + j) * dim + k];
+        out[i * dim + k] = a;
+      }
+      if (dim === 4) { const l = Math.hypot(out[i * 4], out[i * 4 + 1], out[i * 4 + 2], out[i * 4 + 3]) || 1; for (let k = 0; k < 4; k++) out[i * 4 + k] /= l; }
+    }
+    tr.values = out as any;
+  }
+  return c;
 }
 
 function lireSource(scene: THREE.Object3D, anims: THREE.AnimationClip[]): Source {
@@ -228,13 +301,18 @@ export function appliquerGeste(m: Modele, g: Geste): boolean {
   for (const b of m.ordre) {
     const parent = b.parent as THREE.Bone;
     const qp = mondeJeu.get(parent);
+    // (doigts 'repos' : la main ouverte — chaque phalange reprend sa rotation de repos par rapport a son parent)
+    if (g.doigts === 'repos' && DOIGT.test(b.name)) {
+      const rb = m.repos.get(b), rp = m.repos.get(parent);
+      if (rb && rp) b.quaternion.slerp(_qa.copy(rp).invert().multiply(rb), w);
+    }
     const qm = (qp ? qp.clone() : new THREE.Quaternion()).multiply(b.quaternion);
     const K = lien.K.get(b.name);
     const qc = K && mondeClip.get(b.name);
-    if (K && qc && (!g.masque || HAUT_RE.test(b.name)) && (g.doigts || !DOIGT.test(b.name))) {
+    if (K && qc && (!g.masque || HAUT_RE.test(b.name)) && (g.doigts === true || !DOIGT.test(b.name))) {
       _qa.copy(lien.G).multiply(qc).multiply(K);
       if (qm.dot(_qa) < 0) _qa.set(-_qa.x, -_qa.y, -_qa.z, -_qa.w);
-      qm.slerp(_qa, w);
+      qm.slerp(_qa, w * (RETENUE[b.name] ?? 1));
       b.quaternion.copy(qp ? qp.clone().invert().multiply(qm) : qm);
     }
     mondeJeu.set(b, qm);

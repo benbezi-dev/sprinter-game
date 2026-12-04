@@ -56,7 +56,9 @@ import { voute, pluie, filante } from './course-3d/decors';
 import { videoPub, stade, themeVu, formeVue, stadeVu, construireLeStade, ruelle, pubAnim, hologrammes } from './course-3d/stade';
 import { chargerLeCorps, chargerLeBloc, corps, poserLeCorps } from './course-3d/corps';
 import { gestesDuSaut } from './course-3d/gestes-saut';
-import { danseDeVictoire } from './course-3d/danse-victoire';
+import { poserDanse } from './course-3d/danse-victoire';
+import { eclairerLaScene } from './course-3d/eclairage-studio';
+import { poserDoublure, cacherDoublure } from './course-3d/doublure-meshy';
 import { poserLesHaies } from './course-3d/haies';
 import { poserLeSautoir } from './course-3d/sautoir';
 import { poserLeRelais } from './course-3d/relais';
@@ -145,6 +147,8 @@ export function rendre(App: any, dt: number) {
     c.m.racine.visible = false;
     if (tous.indexOf(r) < 0) { monde.remove(c.m.racine); corps.delete(r); }
   }
+  cacherDoublure();
+  eclairerLaScene(G);   // (le studio trois points pendant la danse : course-3d/eclairage-studio.ts)
   poserLesHaies(G, T, C);
   poserLeSautoir(G, T);
   poserLeRelais(G, T, C);
@@ -160,8 +164,9 @@ export function rendre(App: any, dt: number) {
     if (G.obstacles && (G.obstacles.haies3D || G.obstacles.saut3D)) G.obstacles.preparer(r, G, C);
     // les gestes animes du sauteur (course-3d/gestes-saut.ts) : sortie de fosse, celebration, deception
     if (G.obstacles && G.obstacles.saut3D && G.obstacles.saut3D.etat) r.geste3D = r.gesteForce || (r === G.player ? gestesDuSaut(G.obstacles.saut3D.etat(), r) : null);   // (gesteForce : essai a la console)
-    // la danse de victoire du joueur, sur une course plate (course-3d/danse-victoire.ts)
-    else if (r === G.player && !(G.obstacles && (G.obstacles.saut3D || G.obstacles.haies3D))) danseDeVictoire(G, r);
+    // la danse apres la course, a la demande du joueur, et les spectateurs qui le regardent (course-3d/danse-victoire.ts)
+    else if (!(G.obstacles && (G.obstacles.saut3D || G.obstacles.haies3D))) poserDanse(G, r, T);
+    if (r === G.player && G.obstacles && (G.obstacles.saut3D || G.obstacles.haies3D)) G.danseOuverte = false;   // (pas de danse aux haies ni aux sauts)
     let caps = App.personCapsules(r, cap, lean, false, false, r === G.player ? 0 : 1);
     // SUR LE TAPIS DE LA HAUTEUR, rien ne passe dessous (sautoir.ts) : le corps est remonte de ce qui depasse
     const plancher = r === G.player && r.posture && G.obstacles && G.obstacles.saut3D && G.obstacles.saut3D.plancher ? G.obstacles.saut3D.plancher() : null;
@@ -174,6 +179,7 @@ export function rendre(App: any, dt: number) {
     // main qui le tient (`r.temoin`, sprinter-core.js) ; le corps en maillage, lui, n'a pas de temoin :
     // on garde ce seul tronc-la, jaune, et on le pose par-dessus (l'auteur, 14/11 : le relais en 3D).
     if (poserLeCorps(App, r, p, cap, lean, k)) {
+      if (r === G.player) poserDoublure(r);   // (essai Meshy, ?doublure=meshy : course-3d/doublure-meshy.ts)
       if (r.temoin != null) for (const cp of caps) if (cp[0][0] === 250 && cp[0][1] === 206 && cp[0][2] === 62) {
         if (n >= MAX_TRONCS) break;
         const [col, e0, e1] = cp;

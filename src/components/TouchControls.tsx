@@ -121,6 +121,8 @@ export function TouchControls() {
   // La ligne passee, le joueur d'une serie en direct ne court plus : il regarde
   // les autres finir. Voir plus bas.
   const fini = useGameStore(s => !!s.player?.finished);
+  // (pendant la danse d'apres-course, les paves s'effacent : ils floutaient le bas du gros plan — course-3d/danse-victoire.ts)
+  const danse = useGameStore(s => !!s.player?.finished && !!s.player?.danseFete);
   // CE QUE LE RENDU LIT DU MOTEUR, EN VALEURS SIMPLES. Le composant ne se
   // redessine plus a chaque image (voir useGameStore) : ce qui change en
   // course sans que l'etat change — les paves et la consigne d'un saut, d'une
@@ -377,7 +379,7 @@ export function TouchControls() {
         <div ref={edgeR} className="fixed right-0 top-0 h-full w-[14px] md:w-[20px] z-40 pointer-events-none" style={{ opacity: 0 }} />
       </>
     )}
-    <div className="absolute bottom-0 w-full portrait:h-[20vh] landscape:h-[17vh] min-h-[70px] max-h-[250px] flex z-50 pointer-events-none">
+    <div className={`absolute bottom-0 w-full portrait:h-[20vh] landscape:h-[17vh] min-h-[70px] max-h-[250px] flex z-50 pointer-events-none ${danse ? 'hidden' : ''}`}>
       <div
         className={hitClass}
         onPointerDown={(e) => { e.preventDefault(); light('left'); poser('left', e); handleLeftTouch(); }}

@@ -262,6 +262,14 @@ export function construireLeStade(nCouloirs: number, th: any, T: any, C: any, st
   if (!nuit && !luxe && !cyber && !plage && !palais && !th.noel && Q.get('lisere') !== '0') {
     uLisere.value = 0.5; uLisereCoul.value.set(0xffe2b8); uLisereForce.value = 0.22; uLisereFace.value = 0;
   }
+  // LE CIEL QUI DEBOUCHE LES OMBRES (4/12, l'auteur : « Hemisphere/Sky Fill Light genereuse pour deboucher toutes les
+  // ombres portees sur les corps », l'audit : les athletes n'avaient aucune lumiere d'environnement dehors, leur cote a
+  // l'ombre ne recevait que l'ambiance teintee du vert de la pelouse). Une piece blanche (RoomEnvironment), sur les corps
+  // seulement : le decor garde son eclairage. ?eclat=0 rend l'ancien rendu, pour comparer.
+  if (!nuit && !luxe && !cyber && !plage && !palais && !th.noel && Q.get('eclat') !== '0' && renderer) {
+    if (!envPalais) envPalais = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+    eclairerLesCorps(envPalais, 0.35);
+  }
   uFoule.uSiege.value.set(luxe ? 0x1a1714 : cyber ? 0x14121e : plage ? 0xec7860 : palais ? 0x8a0f1e : 0x2457b8);
   // la couleur des sieges du stade (tribune.js, SIEGES) : un stade a UNE couleur de sieges
   const siegeDuStade = stadeCle && (globalThis as any).Tribune?.SIEGES?.[stadeCle];
@@ -1156,8 +1164,8 @@ export function construireLeStade(nCouloirs: number, th: any, T: any, C: any, st
   boite(lBloc, M0, 103.1, W + 1.2, 1.0, 0.2, 2.6, 2.0);
   // une poignee de gens au bord de la piste : officiels a l'arrivee, photographes apres la ligne
   if (atlasPublic) {
-    // tournes vers la piste (+y) : officiels a l'arrivee, commissaires
-    for (let i = 0; i < 6; i++) spectateur(M0, 101 + i * 0.7, -1.6 - (i % 2) * 0.6, 0, true, Math.PI / 2);
+    // tournes vers la piste (+y) : les commissaires le long de la ligne droite
+    // (plus d'officiels a l'arrivee : l'auteur, 3/12, « retire les pas utiles » — ils encombraient la ligne et la danse)
     // pas de photographes (l'auteur, 22/10 : « retire les photographes »)
     for (let i = 0; i < 4; i++) spectateur(M0, 30 + i * 18, -1.8, 0, true, Math.PI / 2);
   }

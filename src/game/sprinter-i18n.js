@@ -39,6 +39,8 @@
     six_cleared:  ['SIX ÉTAPES FRANCHIES', 'SIX STAGES CLEARED'],
     skip_now:     ['touche à nouveau pour passer', 'tap again to skip'],
     passer_fin:   ['PASSER', 'SKIP'],
+    danser:       ['DANSER', 'DANCE'],
+    danses_titre: ['TES DANSES', 'YOUR DANCES'],
     skip_twice:   ['touche deux fois pour passer', 'tap twice to skip'],
 
     // générique de fin de carrière

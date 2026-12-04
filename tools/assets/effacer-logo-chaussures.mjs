@@ -1,0 +1,166 @@
+// EFFACE LE LOGO PEINT SUR LES CHAUSSURES D'UN CORPS MESHY (4/12/2026, l'auteur : « on garde ca » — les chaussures du
+// maillage Meshy plutot que les pointes du jeu ; elles portent une virgule Nike, une marque qu'on ne met pas dans le jeu).
+//   node tools/assets/effacer-logo-chaussures.mjs <corps.glb> [--seuil 0.4] [--semelle 0.02] [--haut 0.07] [--apercu dossier]
+// A lancer sur la sortie de tripo-vers-jeu.mjs --garder-pieds, AVANT optimiser-glb.mjs et textures-ktx2.mjs.
+// Le dessus de la chaussure, c'est la peau portee par foot_* / ball_* (au repos), sans la semelle : ni les faces tournees
+// vers le sol, ni la bande des 2 premiers centimetres (--semelle), ni le col au-dessus de 7 cm (--haut). Le logo y est la tache sombre et terne (luminance < seuil,
+// peu saturee). Ses pixels, elargis de 2, sont repeints de proche en proche par la moyenne de leurs voisins sains : la
+// couleur de la tige les recouvre. Le fichier est reecrit en place.
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import sharp from 'sharp';
+
+const fichier = process.argv[2];
+const opt = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1]; };
+const SEUIL = Number(opt('seuil', 0.45)), SEMELLE = Number(opt('semelle', 0.02)), HAUT = Number(opt('haut', 0.07)), TERNE = Number(opt('terne', 0.6)), VOISIN = Number(opt('voisin', 14)), ECART = Number(opt('ecart', 0.14)), PROCHE = Number(opt('proche', 30)), FLANC = Number(opt('flanc', 0.35)), BAS = Number(opt('bas', -0.2)), CLAIR = Number(opt('clair', 0.92)), APERCU = opt('apercu', null);
+if (!fichier) { console.error('usage : effacer-logo-chaussures.mjs <corps.glb> [--seuil 0.4] [--semelle 0.02] [--haut 0.07] [--apercu dossier]'); process.exit(1); }
+
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+const doc = await io.read(fichier), R = doc.getRoot();
+const noms = R.listSkins()[0].listJoints().map((j) => j.getName());
+const prim = R.listMeshes()[0].listPrimitives()[0];
+const tex = prim.getMaterial().getBaseColorTexture();
+const { data: px, info } = await sharp(Buffer.from(tex.getImage())).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+const LA = info.width, HA = info.height;
+const P = prim.getAttribute('POSITION').getArray(), J = prim.getAttribute('JOINTS_0').getArray(), W = prim.getAttribute('WEIGHTS_0').getArray();
+const UV = prim.getAttribute('TEXCOORD_0').getArray(), I = prim.getIndices().getArray();
+const pied = (v) => { let w = 0; for (let k = 0; k < 4; k++) if (/^(foot|ball)_/.test(noms[J[v * 4 + k]])) w += W[v * 4 + k]; return w > 0.5; };
+let sol = Infinity;
+for (let v = 0; v < P.length / 3; v++) if (pied(v)) sol = Math.min(sol, P[v * 3 + 1]);
+
+// 1. LES CHAUSSURES DANS LA TEXTURE : toute la chaussure (`tout`, avec la hauteur de chaque pixel au-dessus du sol) et
+// son dessus (`dessus`, ou l'on cherche le logo)
+const dessus = new Uint8Array(LA * HA), tout = new Uint8Array(LA * HA), hauteur = new Float32Array(LA * HA);
+const aire = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+for (let t = 0; t < I.length; t += 3) {
+  const v = [I[t], I[t + 1], I[t + 2]];
+  if (!v.every(pied)) continue;
+  const ym = (P[v[0] * 3 + 1] + P[v[1] * 3 + 1] + P[v[2] * 3 + 1]) / 3 - sol;
+  const p = v.map((i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]);
+  const e1 = p[1].map((x, k) => x - p[0][k]), e2 = p[2].map((x, k) => x - p[0][k]);
+  const ny = e1[2] * e2[0] - e1[0] * e2[2], n = Math.hypot(e1[1] * e2[2] - e1[2] * e2[1], ny, e1[0] * e2[1] - e1[1] * e2[0]) || 1;
+  const nz = (e1[0] * e2[1] - e1[1] * e2[0]) / n;
+  // la semelle (bande noire jusqu'a ~2 cm), le col (liseré sombre), les faces tournees vers le sol, et la pointe (le bout
+  // de la semelle y remonte, face a l'avant) : la virgule est sur les flancs, entre les deux
+  const surLeDessus = ym >= SEMELLE && ym <= HAUT && ny / n >= BAS && Math.abs(nz) >= FLANC;   // (BAS : le bout de la semelle sur la pointe penche vers le sol, -0,23 a -0,37)
+  const q = v.map((i) => [UV[i * 2] * LA, UV[i * 2 + 1] * HA]);
+  const x0 = Math.max(0, Math.floor(Math.min(q[0][0], q[1][0], q[2][0]))), x1 = Math.min(LA - 1, Math.ceil(Math.max(q[0][0], q[1][0], q[2][0])));
+  const y0 = Math.max(0, Math.floor(Math.min(q[0][1], q[1][1], q[2][1]))), y1 = Math.min(HA - 1, Math.ceil(Math.max(q[0][1], q[1][1], q[2][1])));
+  const A = aire(q[0], q[1], q[2]);
+  if (!A) continue;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const c = [x + 0.5, y + 0.5], d1 = aire(q[1], q[2], c), d2 = aire(q[2], q[0], c), d3 = aire(q[0], q[1], c);
+    if (!((d1 >= -1e-6 && d2 >= -1e-6 && d3 >= -1e-6) || (d1 <= 1e-6 && d2 <= 1e-6 && d3 <= 1e-6))) continue;
+    const i = y * LA + x;
+    tout[i] = 1; hauteur[i] = (d1 * p[0][1] + d2 * p[1][1] + d3 * p[2][1]) / A - sol;
+    if (surLeDessus) dessus[i] = 1;
+  }
+}
+
+// 2. LE LOGO : sombre et terne, sur le dessus ; elargi de 2 pixels (son liseré anti-crenele)
+const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+const logo = new Uint8Array(LA * HA);
+// (la clarte de chaque pixel, et la moyenne de son voisinage sur le dessus : rayon VOISIN, images integrales)
+const Lum = new Float32Array(LA * HA);
+for (let i = 0; i < LA * HA; i++) Lum[i] = Math.cbrt(0.2126 * lin(px[i * 4]) + 0.7152 * lin(px[i * 4 + 1]) + 0.0722 * lin(px[i * 4 + 2]));
+// (0) LE NOIR DE LA SEMELLE : le sombre qui touche le bas de la chaussure, suivi de proche en proche (le bout de la
+// semelle qui remonte sur la pointe en fait partie) ; il n'est jamais pris pour le logo
+const terne = (i) => { const hi = Math.max(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]), lo = Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]); return (hi - lo) < TERNE * (hi || 1); };
+const semelleNoire = new Uint8Array(LA * HA), pile = [];
+for (let i = 0; i < LA * HA; i++) if (tout[i] && hauteur[i] < SEMELLE && Lum[i] < SEUIL && terne(i)) { semelleNoire[i] = 1; pile.push(i); }
+while (pile.length) {
+  const i = pile.pop(), x = i % LA, y = (i / LA) | 0;
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const X = x + dx, Y = y + dy, j = Y * LA + X;
+    if (X >= 0 && Y >= 0 && X < LA && Y < HA && !semelleNoire[j] && tout[j] && Lum[j] < SEUIL && terne(j)) { semelleNoire[j] = 1; pile.push(j); }
+  }
+}
+// (a) le corps du logo : sombre tout court
+const noir = new Uint8Array(LA * HA);
+for (let i = 0; i < LA * HA; i++) {
+  if (!dessus[i] || semelleNoire[i]) continue;
+  const hi = Math.max(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]), lo = Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+  if (Lum[i] < SEUIL && (hi - lo) < TERNE * (hi || 1)) noir[i] = 1;   // (la tete de la virgule tire sur l'olive : TERNE large)
+}
+// (b) ses bords gris, fondus dans la tige (la tete de la virgule sur le fluo) : a moins de PROCHE pixels du noir, nettement
+// plus sombres que la tige autour — la moyenne du voisinage (rayon VOISIN) ne compte pas le noir. Loin du noir, rien :
+// les zones grises du dessin restent.
+const S1 = new Float64Array((LA + 1) * (HA + 1)), S0 = new Float64Array((LA + 1) * (HA + 1)), SN = new Float64Array((LA + 1) * (HA + 1));
+for (let y = 0; y < HA; y++) for (let x = 0; x < LA; x++) {
+  const i = y * LA + x, k = (y + 1) * (LA + 1) + x + 1, m = dessus[i] && !noir[i] ? 1 : 0;
+  S1[k] = m * Lum[i] + S1[k - 1] + S1[k - LA - 1] - S1[k - LA - 2];
+  S0[k] = m + S0[k - 1] + S0[k - LA - 1] - S0[k - LA - 2];
+  SN[k] = noir[i] + SN[k - 1] + SN[k - LA - 1] - SN[k - LA - 2];
+}
+const boite = (S, x0, y0, x1, y1) => S[(y1 + 1) * (LA + 1) + x1 + 1] - S[y0 * (LA + 1) + x1 + 1] - S[(y1 + 1) * (LA + 1) + x0] + S[y0 * (LA + 1) + x0];
+let n = 0;
+for (let y = 0; y < HA; y++) for (let x = 0; x < LA; x++) {
+  const i = y * LA + x;
+  if (!dessus[i]) continue;
+  if (noir[i]) { logo[i] = 1; n++; continue; }
+  const hi = Math.max(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]), lo = Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+  if (Lum[i] >= CLAIR || (hi - lo) >= TERNE * (hi || 1)) continue;
+  if (!boite(SN, Math.max(0, x - PROCHE), Math.max(0, y - PROCHE), Math.min(LA - 1, x + PROCHE), Math.min(HA - 1, y + PROCHE))) continue;
+  const x0 = Math.max(0, x - VOISIN), x1 = Math.min(LA - 1, x + VOISIN), y0 = Math.max(0, y - VOISIN), y1 = Math.min(HA - 1, y + VOISIN);
+  const autour = boite(S1, x0, y0, x1, y1) / Math.max(1, boite(S0, x0, y0, x1, y1));
+  if (Lum[i] < autour - ECART) { logo[i] = 1; n++; }
+}
+const elargi = new Uint8Array(logo);
+for (let y = 0; y < HA; y++) for (let x = 0; x < LA; x++) if (logo[y * LA + x])
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+    const X = x + dx, Y = y + dy;
+    if (X >= 0 && Y >= 0 && X < LA && Y < HA && dessus[Y * LA + X]) elargi[Y * LA + X] = 1;
+  }
+
+// 3. REPEINT DE PROCHE EN PROCHE : chaque pixel du logo prend la moyenne de ses voisins deja sains
+function repeindre(img, L, H, masque, sain) {
+  let reste = masque.reduce((s, x) => s + x, 0), tours = 0;
+  const total = reste;
+  while (reste && tours < 400) {
+    const faits = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < L; x++) {
+      const i = y * L + x;
+      if (!masque[i]) continue;
+      let s0 = 0, s1 = 0, s2 = 0, k = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const X = x + dx, Y = y + dy, j = Y * L + X;
+        if ((dx || dy) && X >= 0 && Y >= 0 && X < L && Y < H && !masque[j] && sain[j]) { s0 += img[j * 4]; s1 += img[j * 4 + 1]; s2 += img[j * 4 + 2]; k++; }
+      }
+      if (k >= 2) faits.push([i, s0 / k, s1 / k, s2 / k]);
+    }
+    if (!faits.length) break;
+    for (const [i, a, b, c] of faits) { img[i * 4] = a; img[i * 4 + 1] = b; img[i * 4 + 2] = c; masque[i] = 0; }
+    reste -= faits.length; tours++;
+  }
+  return { total, tours, reste };
+}
+const zoneLogo = new Uint8Array(elargi);
+const { total, tours, reste } = repeindre(px, LA, HA, elargi, dessus);
+const png = await sharp(px, { raw: { width: LA, height: HA, channels: 4 } }).png().toBuffer();
+tex.setImage(new Uint8Array(png)).setMimeType('image/png');
+
+// 4. LE RELIEF : la virgule est aussi gravee dans la carte de relief (son contour revenait en fantome sous la lumiere) ;
+// la meme zone, a la resolution de cette carte et elargie d'un pixel, y est repeinte pareil
+const texN = prim.getMaterial().getNormalTexture();
+let reliefRepeint = 0;
+if (texN) {
+  const { data: nm, info: iN } = await sharp(Buffer.from(texN.getImage())).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const LN = iN.width, HN = iN.height, mN = new Uint8Array(LN * HN), dN = new Uint8Array(LN * HN);
+  for (let y = 0; y < HA; y++) for (let x = 0; x < LA; x++) {
+    const i = y * LA + x, j = Math.floor(y * HN / HA) * LN + Math.floor(x * LN / LA);
+    if (dessus[i]) dN[j] = 1;
+    if (zoneLogo[i]) mN[j] = 1;
+  }
+  const mN2 = new Uint8Array(mN);
+  for (let y = 0; y < HN; y++) for (let x = 0; x < LN; x++) if (mN[y * LN + x])
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < LN && Y < HN && dN[Y * LN + X]) mN2[Y * LN + X] = 1; }
+  reliefRepeint = repeindre(nm, LN, HN, mN2, dN).total;
+  texN.setImage(new Uint8Array(await sharp(nm, { raw: { width: LN, height: HN, channels: 4 } }).png().toBuffer())).setMimeType('image/png');
+}
+await io.write(fichier, doc);
+if (APERCU) {
+  const vue = Buffer.alloc(LA * HA * 3);
+  for (let i = 0; i < LA * HA; i++) { vue[i * 3] = logo[i] ? 255 : dessus[i] ? 90 : 20; vue[i * 3 + 1] = dessus[i] && !logo[i] ? 90 : 20; vue[i * 3 + 2] = 20; }
+  await sharp(vue, { raw: { width: LA, height: HA, channels: 3 } }).png().toFile(`${APERCU}/logo-repere.png`);
+}
+console.log(`${fichier} : sol ${sol.toFixed(3)} m, ${n} pixels de logo (seuil ${SEUIL}), ${total} repeints en ${tours} tours, ${reste} restes ; relief : ${reliefRepeint} pixels`);

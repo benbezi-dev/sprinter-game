@@ -1,6 +1,8 @@
 // LA COURSE EN VRAIE 3D — les coureurs en vrai maillage (decoupe de course-3d.ts, 11/11/2026).
 
 import * as THREE from 'three';
+import { repartirTorsions, animerMeches } from './rig-secondaire';
+import { verrouillerPieds } from './pieds-au-sol';
 import { chargeurGLTF } from '../chargeur-gltf';
 import { clone as clonerSquelette } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -42,18 +44,28 @@ function premiumDe(look: any): THREE.Object3D | null | false {
   const cle = premiumCle(look);
   if (!premium.has(cle)) {
     premium.set(cle, null);
-    chargeurGLTF().loadAsync(((import.meta as any).env?.BASE_URL || '/') + 'modeles/premium/' + cle + 'v2.glb')
-      .then((g) => { premium.set(cle, g.scene); }).catch(() => { premium.set(cle, false); });
+    // LE CORPS MESHY (4/12, l'auteur : « on passe par Meshy ») : h1v3 est le corps Meshy du pilote, converti par
+    // tripo-vers-jeu.mjs --complet --pieds-droits. Ses clips Meshy (danses) sont faits pour LUI : ils se rejouent sans
+    // ecart, doigts compris. A l'essai : ?meshy=1, et seulement pour h1 tant que les autres ne sont pas convertis.
+    const pro = CORPS_PRO.get(cle), meshy = CORPS_MESHY.has(cle) || !!pro;
+    chargeurGLTF().loadAsync(((import.meta as any).env?.BASE_URL || '/') + 'modeles/premium/' + (pro ? 'pro-' + pro : cle + (meshy ? 'v3' : 'v2')) + '.glb')
+      .then((g) => { g.scene.userData.meshy = meshy; premium.set(cle, g.scene); }).catch(() => { premium.set(cle, false); });
   }
   return premium.get(cle)!;
 }
+const CORPS_MESHY = new Set<string>(new URLSearchParams(typeof location !== 'undefined' ? location.search : '').has('meshy') ? ['h1'] : []);
+// LES ATHLETES PRO (4/12, pilote Marcus Vance + Chloe Laurent, athletes-pro.ts) : ?pro=h1:marcus,f2:chloe remplace le corps
+// premium de cette cle par public/modeles/premium/pro-<nom>.glb (Meshy, meme chaine que h1v3, plus --torsions --cheveux).
+// A l'essai : le roster n'est pas encore branche dans les courses.
+const CORPS_PRO = new Map<string, string>((new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('pro') || '')
+  .split(',').map((t) => t.split(':')).filter((t) => t.length === 2 && /^[a-z0-9-]+$/.test(t[1])) as [string, string][]);
 let chargement: Promise<void> | null = null;
 // LES POINTES TRIPO (30/10, « genere des pointes d'athletisme sans la marque sur Tripo », puis « applique-les a tous les
 // assets du jeu, tu peux varier les couleurs ») : le modele allege et cale sur chaque pied (scratchpad caler-pointes.py)
 const pointesTripo: { homme: THREE.Object3D | null; femme: THREE.Object3D | null } = { homme: null, femme: null };
 // echelle : un maillage Tripo n'a pas la taille du corps du jeu (Kouassi : 1,82 m au repos
 // contre 1,54) — ramene a lui, il a la taille de son look comme les autres
-export type Corps = { m: Modele; mats: Record<string, THREE.MeshStandardMaterial>; echelle?: number; semelles?: Semelle[]; aChausser?: string; tissu?: Map<THREE.Bone, { a: number; w: number; p: number | null }>; tPrec?: number };
+export type Corps = { meshy?: boolean; m: Modele; mats: Record<string, THREE.MeshStandardMaterial>; echelle?: number; semelles?: Semelle[]; aChausser?: string; tissu?: Map<THREE.Bone, { a: number; w: number; p: number | null }>; tPrec?: number };
 // LES POINTES SE POSENT SUR LA PISTE (14/11, « pieds coupes », « enfonces dans le sol ») : la pose vient du squelette
 // du jeu, regle sur l'ancien corps ; sur les corps premium, la pointe Tripo (semelle plus epaisse) descendait de 4 a
 // 7 cm SOUS la piste — il n'en restait que 2 a 4 cm au-dessus, la jambe semblait coupee a la cheville. Chaque pointe
@@ -142,16 +154,21 @@ export const uLisere = { value: 0 }, uLisereCoul = { value: new THREE.Color(0xff
 // LES LED DE LA SALLE (« au moins 800 lux », « pas de spot directement sur eux, plusieurs LED dans le stade »,
 // l'auteur, 29/10) : sous le toit, les corps baignent dans la lumiere d'une piece eclairee de partout
 // (RoomEnvironment), la nuit dehors comme le jour. Le decor garde sa lumiere cuite. null ailleurs.
-let envCorps: THREE.Texture | null = null;
+let envCorps: THREE.Texture | null = null, envForce = 0.5;
 function eclairerCorps(m: THREE.MeshStandardMaterial) {
-  if (m.envMap === envCorps) return;
-  m.envMap = envCorps; m.envMapIntensity = 0.5; m.needsUpdate = true;
+  const force = envForce * (m.userData.gainLumiere ?? 1);   // (les pointes : moins, voir lisere)
+  if (m.envMap === envCorps && m.envMapIntensity === force) return;
+  if (m.envMap !== envCorps) m.needsUpdate = true;
+  m.envMap = envCorps; m.envMapIntensity = force;
 }
-// (les corps deja poses quand le stade change)
-export function eclairerLesCorps(env: THREE.Texture | null) {
-  envCorps = env;
+// (les corps deja poses quand le stade change ; `force` : l'intensite de cette lumiere — 0,5 en salle, moins de jour,
+// plus dans le studio de la danse, course-3d/eclairage-studio.ts)
+export function eclairerLesCorps(env: THREE.Texture | null, force = 0.5) {
+  envCorps = env; envForce = force;
   for (const c of corps.values()) c.m.racine.traverse((o: any) => { if (o.isMesh) for (const m of [].concat(o.material)) eclairerCorps(m); });
 }
+/** La lumiere d'environnement des corps en ce moment (texture, intensite). */
+export const envDesCorps = () => ({ env: envCorps, force: envForce });
 // LES VETEMENTS RESTENT SUR LE CORPS (« les vetements sur les assets ne restent pas », l'auteur, 08/11 soir : ils
 // se decollaient, disparaissaient par moments, des taches noires). Les nouveaux corps Tripo (tripo_coureur.py) portent
 // la tenue en coques a 3-10 mm de la peau, menees par des os de tissu un peu libres, sur un corps plus galbe que
@@ -190,19 +207,26 @@ function ceintureHaute(m: THREE.MeshStandardMaterial, couleur: THREE.Color, haut
   m.customProgramCacheKey = () => 'ceinture';
 }
 
-export function lisere(m: THREE.MeshStandardMaterial) {
+// `gain` : la part de la lumiere propre des corps (contre-jour, lumiere de face, piece blanche) que prend cette matiere.
+// (4/12 : les pointes blanches, petites et toutes en courbes, saturaient sous le studio de la danse et le halo les
+// faisait rayonner comme du chrome : 0,35.) Un uniforme par matiere, pas une constante du shader : les matieres de
+// gains differents partagent le meme programme.
+export function lisere(m: THREE.MeshStandardMaterial, gain = 1) {
   peauVolume(m);   // (le genou plie garde son volume : skinning a quaternions duaux, course-3d/peau-volume.ts)
+  if (gain !== 1) m.userData.gainLumiere = gain;
   eclairerCorps(m);
+  const uGain = { value: gain };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uLisere = uLisere; sh.uniforms.uLisereCoul = uLisereCoul; sh.uniforms.uLisereForce = uLisereForce; sh.uniforms.uLisereFace = uLisereFace;
+    sh.uniforms.uLisereGain = uGain;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uLisere, uLisereForce, uLisereFace; uniform vec3 uLisereCoul;')
+      .replace('#include <common>', '#include <common>\nuniform float uLisere, uLisereForce, uLisereFace, uLisereGain; uniform vec3 uLisereCoul;')
       .replace('#include <opaque_fragment>', `
 // (normale GEOMETRIQUE : avec le relief cuit des corps Tripo, chaque pli — l'emmanchure — s'allumait en lisere)
 float bord = pow(1.0 - clamp(dot(normalize(nonPerturbedNormal), normalize(vViewPosition)), 0.0, 1.0), 2.5);
 // une lumiere de face douce, venue d'en haut a gauche de la camera : le cote qu'on voit
 float face = max(dot(normalize(normal), normalize(vec3(-0.35, 0.55, 0.75))), 0.0);
-outgoingLight += uLisere * (uLisereCoul * bord * uLisereForce + diffuseColor.rgb * (0.12 + 0.02 * uLisereFace + 0.5 * uLisereFace * face));
+outgoingLight += uLisere * uLisereGain * (uLisereCoul * bord * uLisereForce + diffuseColor.rgb * (0.12 + 0.02 * uLisereFace + 0.5 * uLisereFace * face));
 #include <opaque_fragment>`);
   };
 }
@@ -352,8 +376,11 @@ function corpsDe(r: any): Corps | null {
   chausserTripo(copie, femme, L.shoe);
   const semelles: Semelle[] = [];
   copie.traverse((o: any) => { if (o.userData?.semelle) semelles.push(o.userData.semelle); });
+  // (4/12, les athletes pro gardent les chaussures de leur maillage, l'auteur : « on garde ca » : sans tige du jeu, pas
+  // de pointes ajoutees ; leurs semelles sont celles du maillage, pour les poser sur la piste)
+  if (!semelles.length) semelles.push(...semellesDuMaillage(copie));
   // (le corps de femme est plus petit que celui d'homme : ramene a lui, la taille du look decide seule, comme avant)
-  c = { m: modeleDe(copie), mats, echelle: source !== gabarit ? hauteurDe(gabarit) / hauteurDe(source) : undefined, semelles };
+  c = { m: modeleDe(copie), mats, echelle: source !== gabarit ? hauteurDe(gabarit) / hauteurDe(source) : undefined, semelles, meshy: !!(pr && pr.userData?.meshy) };
   if (L.pereNoel) habillerPereNoel(copie, c.m);
   monde.add(c.m.racine);
   corps.set(r, c);
@@ -512,7 +539,7 @@ function matierePointe(modele: any, couleur: number[] | undefined): THREE.MeshSt
   const m = new THREE.MeshStandardMaterial({ map: modele.material.map, roughness: 0.6, metalness: 0 });
   const t = couleur ? new THREE.Color().setRGB(couleur[0] / 255, couleur[1] / 255, couleur[2] / 255, THREE.SRGBColorSpace) : null;
   const teinte = t && t.r * 0.3 + t.g * 0.59 + t.b * 0.11 > 0.04 ? t : null;
-  lisere(m);   // (avant la teinte : lisere remplace onBeforeCompile, la teinte s'y enchaine)
+  lisere(m, 0.35);   // (avant la teinte : lisere remplace onBeforeCompile, la teinte s'y enchaine)
   if (teinte) {
     const avant = m.onBeforeCompile;
     m.onBeforeCompile = (sh, r) => {
@@ -570,6 +597,102 @@ function semellesDuMaillage(copie: THREE.Object3D): Semelle[] {
   });
   return out;
 }
+/** Les poids de peau d'une pointe : pour chaque sommet, ceux des 4 sommets de peau du pied les plus proches au repos,
+ *  dans les indices d'os du squelette de la chaussure (`peau`). Null si le corps n'a pas de pied reconnaissable. */
+function poidsDeLaPeau(geo: THREE.BufferGeometry, peau: any, corpsPeau: any, c: string): { idx: Uint16Array; w: Float32Array } | null {
+  const osC: THREE.Bone[] = corpsPeau.skeleton.bones, osP: THREE.Bone[] = peau.skeleton.bones;
+  const versP = new Map<string, number>(); osP.forEach((b, i) => versP.set(b.name, i));
+  const si = corpsPeau.geometry.getAttribute('skinIndex'), sw = corpsPeau.geometry.getAttribute('skinWeight'), pos = corpsPeau.geometry.getAttribute('position');
+  // les sommets du pied (portes a plus de 30 % par le pied, les orteils ou la torsion basse), au repos, repere du squelette
+  const candidats: { p: THREE.Vector3; os: number[]; w: number[] }[] = [];
+  const v = new THREE.Vector3();
+  for (let i = 0; i < si.count; i++) {
+    let wp = 0;
+    for (let k = 0; k < 4; k++) { const n = osC[si.getComponent(i, k)]?.name || ''; if (/^(foot|ball|calf_twist_01)_/.test(n) && n.endsWith('_' + c)) wp += sw.getComponent(i, k); }
+    if (wp < 0.3) continue;
+    const os: number[] = [], w: number[] = [];
+    for (let k = 0; k < 4; k++) {
+      const x = sw.getComponent(i, k); if (!(x > 0)) continue;
+      const j = versP.get(osC[si.getComponent(i, k)]?.name || '');
+      if (j == null) continue;
+      os.push(j); w.push(x);
+    }
+    if (!os.length) continue;
+    candidats.push({ p: v.fromBufferAttribute(pos, i).applyMatrix4(corpsPeau.bindMatrix).clone(), os, w });
+  }
+  if (candidats.length < 8) return null;
+  const n = geo.getAttribute('position').count, gp = geo.getAttribute('position');
+  const idx = new Uint16Array(n * 4), wt = new Float32Array(n * 4);
+  const q = new THREE.Vector3();
+  const meilleurs: { d: number; c: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    q.fromBufferAttribute(gp, i).applyMatrix4(peau.bindMatrix);
+    meilleurs.length = 0;
+    for (let j = 0; j < candidats.length; j++) {
+      const d = candidats[j].p.distanceToSquared(q);
+      if (meilleurs.length < 4) { meilleurs.push({ d, c: j }); meilleurs.sort((a, b) => a.d - b.d); }
+      else if (d < meilleurs[3].d) { meilleurs[3] = { d, c: j }; meilleurs.sort((a, b) => a.d - b.d); }
+    }
+    const somme = new Map<number, number>();
+    for (const m of meilleurs) {
+      const f = 1 / (Math.sqrt(m.d) + 0.005), cd = candidats[m.c];
+      for (let k = 0; k < cd.os.length; k++) somme.set(cd.os[k], (somme.get(cd.os[k]) || 0) + cd.w[k] * f);
+    }
+    const tri = [...somme.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const tot = tri.reduce((a, e) => a + e[1], 0) || 1;
+    tri.forEach((e, k) => { idx[i * 4 + k] = e[0]; wt[i * 4 + k] = e[1] / tot; });
+  }
+  return { idx, w: wt };
+}
+/** La pointe ajustee au pied d'une peau et pesee comme lui (voir chausserTripo) : posee a cote de la peau, ou null. */
+function pointeSurLaPeau(corpsPeau: any, c: string, femme: boolean, modele: any, couleur: number[] | undefined, rehausse = false): THREE.SkinnedMesh | null {
+  const ioPied = corpsPeau.skeleton.bones.findIndex((b: THREE.Bone) => b.name === 'foot_' + c);
+  if (ioPied < 0) return null;
+  const cleP = (femme ? 'f' : 'h') + c + ':' + corpsPeau.geometry.uuid;
+  let gp = geoPointesBoss.get(cleP);
+  if (gp === undefined) {
+    const osC: THREE.Bone[] = corpsPeau.skeleton.bones;
+    const si = corpsPeau.geometry.getAttribute('skinIndex'), sw = corpsPeau.geometry.getAttribute('skinWeight');
+    const duPied = (i: number) => {
+      let w = 0;
+      for (let k = 0; k < 4; k++) { const n = osC[si.getComponent(i, k)]?.name || ''; if (n === 'foot_' + c || n === 'ball_' + c || n === 'calf_twist_01_' + c) w += sw.getComponent(i, k); }
+      return w > 0.5;
+    };
+    gp = ajusterLaPointe(corpsPeau.geometry, ioPied, modele.geometry, duPied, rehausse) || false;
+    if (gp) {
+      const pw = poidsDeLaPeau(gp, corpsPeau, corpsPeau, c);
+      if (pw) { (gp.getAttribute('skinIndex').array as Uint16Array).set(pw.idx); (gp.getAttribute('skinWeight').array as Float32Array).set(pw.w); }
+      extremesPointes.set(cleP, extremes(gp));
+    }
+    geoPointesBoss.set(cleP, gp);
+  }
+  if (!gp) return null;
+  const sm = new THREE.SkinnedMesh(gp, matierePointe(modele, couleur));
+  sm.name = 'pointe_' + c;
+  sm.bind(corpsPeau.skeleton, corpsPeau.bindMatrix);
+  corpsPeau.parent!.add(sm);
+  const versOs = new THREE.Matrix4().multiplyMatrices(corpsPeau.skeleton.boneInverses[ioPied], corpsPeau.bindMatrix);
+  sm.userData.semelle = { peau: sm, os: corpsPeau.skeleton.bones[ioPied], pts: extremesPointes.get(cleP)!.map(q => q.clone().applyMatrix4(versOs)) } as Semelle;
+  return sm;
+}
+/** LA DOUBLURE MESHY CHAUSSEE (l'auteur, 4/12 : « il est pieds nus, ou sont les pointes ? ») : les pointes du jeu
+ *  ajustees a ses pieds et pesees comme sa peau. Faux tant que les pointes chargent. */
+export function chausserLaDoublure(copie: THREE.Object3D, femme: boolean, couleur: number[] | undefined): boolean {
+  const src = pointesTripo[femme ? 'femme' : 'homme'];
+  if (!src) return false;
+  let corpsPeau: any = null;
+  copie.traverse((o: any) => {
+    if (o.isSkinnedMesh && !String(o.name).startsWith('pointe_')
+      && (!corpsPeau || o.geometry.getAttribute('position').count > corpsPeau.geometry.getAttribute('position').count)) corpsPeau = o;
+  });
+  if (!corpsPeau) return true;
+  for (const c of ['l', 'r']) {
+    let modele: any = null;
+    src.getObjectByName('pointe_' + c)?.traverse((o: any) => { if (!modele && o.isMesh) modele = o; });
+    if (modele) { const sm = pointeSurLaPeau(corpsPeau, c, femme, modele, couleur, true); if (sm) { sm.frustumCulled = false; sm.castShadow = true; } }
+  }
+  return true;
+}
 function chausserTripo(copie: THREE.Object3D, femme: boolean, couleur: number[] | undefined) {
   const src = pointesTripo[femme ? 'femme' : 'homme'];
   if (!src) return;
@@ -580,18 +703,38 @@ function chausserTripo(copie: THREE.Object3D, femme: boolean, couleur: number[] 
     let modele: any = null;
     src.getObjectByName('pointe_' + c)?.traverse((o: any) => { if (!modele && o.isMesh) modele = o; });
     if (!peau || !modele) continue;
-    const cle = (femme ? 'f' : 'h') + c;
+    // la peau du corps (le plus gros maillage skinne hors chaussures) : la pointe en prendra les poids
+    let corpsPeau: any = null;
+    copie.traverse((o: any) => {
+      if (o.isSkinnedMesh && !/^(Tige|Semelle|Plaque|Clous|Logo|pointe)/.test(o.name)
+        && (!corpsPeau || o.geometry.getAttribute('position').count > corpsPeau.geometry.getAttribute('position').count)) corpsPeau = o;
+    });
+    // LA POINTE AJUSTEE AU PIED PREMIUM (3/12) : calee sur l'ancien corps, elle restait 6 a 9 cm en arriere du pied des
+    // corps premium (talon couvert, orteils dehors, mesure au repos). Sur un corps dont la peau porte un pied, elle est
+    // mise a sa taille et centree sur lui (ajusterLaPointe, comme les boss), puis pesee comme lui (poidsDeLaPeau).
+    const ajustee = corpsPeau ? pointeSurLaPeau(corpsPeau, c, femme, modele, couleur) : null;
+    if (ajustee) {
+      for (const nom of ['Tige', 'Semelle', 'Plaque', 'Clous', 'Logo']) { const o = copie.getObjectByName(nom + '_foot_' + c); if (o) o.visible = false; }
+      continue;
+    }
+    const cle = (femme ? 'f' : 'h') + c + (corpsPeau ? ':' + corpsPeau.geometry.uuid : '');
     let geo = geoPointes.get(cle);
     if (!geo) {
-      // l'os qui porte le plus la chaussure du jeu porte toute la pointe
+      // l'os qui porte le plus la chaussure du jeu (les points de la semelle s'y rapportent)
       const si = peau.geometry.getAttribute('skinIndex'), sw = peau.geometry.getAttribute('skinWeight');
       const poids = new Map<number, number>();
       for (let i = 0; i < si.count; i++) for (let k = 0; k < 4; k++) poids.set(si.getComponent(i, k), (poids.get(si.getComponent(i, k)) || 0) + sw.getComponent(i, k));
       const os = [...poids.entries()].sort((a, b) => b[1] - a[1])[0][0];
       geo = modele.geometry.clone() as THREE.BufferGeometry;
       const n = geo.getAttribute('position').count;
+      // LA POINTE SUIT LE PIED COMME LA PEAU (l'auteur, 3/12 : « il faut des chaussures qui suivent les mouvements du
+      // corps »). Rigide sur l'os du pied, elle laissait sortir le pied : la peau du pied des corps premium est pesee
+      // aussi sur le bas du tibia (calf_twist_01, 45 %) et les orteils (ball). Chaque sommet de la pointe prend donc les
+      // poids des quatre sommets de peau du pied les plus proches (au repos), melanges a l'inverse de la distance.
+      const pw = corpsPeau ? poidsDeLaPeau(geo, peau, corpsPeau, c) : null;
       const idx = new Uint16Array(n * 4), w = new Float32Array(n * 4);
-      for (let i = 0; i < n; i++) { idx[i * 4] = os; w[i * 4] = 1; }
+      if (pw) { idx.set(pw.idx); w.set(pw.w); }
+      else for (let i = 0; i < n; i++) { idx[i * 4] = os; w[i * 4] = 1; }
       geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
       geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(w, 4));
       geoPointes.set(cle, geo);
@@ -642,29 +785,64 @@ function chausserLeMaillage(copie: THREE.Object3D, chemin: string, femme: boolea
   }
   return true;
 }
+/** Le cote des orteils le long d'un axe (+1 ou -1) : le bout le plus bas (le talon monte vers la cheville). */
+function sensDesOrteils(pts: THREE.Vector3[], ax: 'x' | 'y' | 'z', haut: 'x' | 'y' | 'z'): number {
+  let mn = Infinity, mx = -Infinity;
+  for (const q of pts) { mn = Math.min(mn, q[ax]); mx = Math.max(mx, q[ax]); }
+  const L = mx - mn; let hPlus = -Infinity, hMoins = -Infinity;
+  for (const q of pts) { if (q[ax] > mx - 0.3 * L) hPlus = Math.max(hPlus, q[haut]); if (q[ax] < mn + 0.3 * L) hMoins = Math.max(hMoins, q[haut]); }
+  return hPlus < hMoins ? 1 : -1;
+}
 /** La geometrie d'une pointe mise au pied d'un maillage : echelle et place lues sur sa pose de repos. null si le pied est introuvable. */
-function ajusterLaPointe(corpsGeo: THREE.BufferGeometry, io: number, pointe: THREE.BufferGeometry): THREE.BufferGeometry | null {
+function ajusterLaPointe(corpsGeo: THREE.BufferGeometry, io: number, pointe: THREE.BufferGeometry,
+  porte?: (i: number) => boolean, rehausse = false): THREE.BufferGeometry | null {
   const pos = corpsGeo.getAttribute('position'), si = corpsGeo.getAttribute('skinIndex'), sw = corpsGeo.getAttribute('skinWeight');
   if (!pos || !si || !sw) return null;
   // le haut : l'axe le long duquel le corps debout est le plus grand ; les pieds sont du cote des petites valeurs
   corpsGeo.computeBoundingBox();
   const bc = corpsGeo.boundingBox!, tc = bc.getSize(new THREE.Vector3());
   const axes = ['x', 'y', 'z'] as const;
-  const haut = axes.reduce((a, b) => (tc[b] > tc[a] ? b : a));
+  // (un corps en T, bras ouverts — la doublure Meshy, 1,75 m de large pour 1,70 m — est presque aussi large que haut :
+  //  le Y du glTF reste le haut tant qu'il n'est pas nettement plus court)
+  const haut = tc.y >= 0.8 * Math.max(tc.x, tc.z) ? 'y' : axes.reduce((a, b) => (tc[b] > tc[a] ? b : a));
   const taille = tc[haut];
   // le pied : les sommets que son os porte le plus, a moins de 4,5 % de la taille au-dessus du plus bas (sans la cheville)
   const v = new THREE.Vector3(), siens: THREE.Vector3[] = [];
   let bas = Infinity;
   for (let i = 0; i < si.count; i++) {
-    let k0 = 0;
-    for (let k = 1; k < 4; k++) if (sw.getComponent(i, k) > sw.getComponent(i, k0)) k0 = k;
-    if (si.getComponent(i, k0) !== io || sw.getComponent(i, k0) <= 0.5) continue;
+    if (porte) { if (!porte(i)) continue; }
+    else {
+      let k0 = 0;
+      for (let k = 1; k < 4; k++) if (sw.getComponent(i, k) > sw.getComponent(i, k0)) k0 = k;
+      if (si.getComponent(i, k0) !== io || sw.getComponent(i, k0) <= 0.5) continue;
+    }
     v.fromBufferAttribute(pos, i); siens.push(v.clone()); if (v[haut] < bas) bas = v[haut];
   }
   const pied = new THREE.Box3();
   for (const q of siens) if (q[haut] < bas + 0.045 * taille) pied.expandByPoint(q);
   if (pied.isEmpty()) return null;
+  // LA POINTE DANS L'AXE DU PIED (4/12, la doublure Meshy : « ou sont les pointes ? » — posees en travers, elles
+  // ressemblaient a des claquettes) : la pointe Tripo est allongee le long de l'axe du pied des corps du jeu ; un corps
+  // dont le pied part dans l'autre axe la recoit tournee d'un quart de tour, orteils du cote de ses orteils (le bout
+  // le plus bas ; le talon monte a la cheville).
+  const tfP = pied.getSize(new THREE.Vector3()), platsP = axes.filter(a => a !== haut);
+  const longPied = tfP[platsP[0]] >= tfP[platsP[1]] ? platsP[0] : platsP[1];
   pointe.computeBoundingBox();
+  const tp0 = pointe.boundingBox!.getSize(new THREE.Vector3());
+  const longPointe = tp0[platsP[0]] >= tp0[platsP[1]] ? platsP[0] : platsP[1];
+  if (longPied !== longPointe) {
+    const ptsP: THREE.Vector3[] = []; const pp = pointe.getAttribute('position');
+    for (let i = 0; i < pp.count; i++) ptsP.push(new THREE.Vector3().fromBufferAttribute(pp, i));
+    const sP = sensDesOrteils(ptsP, longPointe, haut), sF = sensDesOrteils(siens, longPied, haut);
+    const axeH = new THREE.Vector3(); axeH[haut] = 1;
+    const voulu = new THREE.Vector3(); voulu[longPied] = sF;
+    let rot = new THREE.Matrix4();
+    for (const ang of [Math.PI / 2, -Math.PI / 2]) {
+      const m = new THREE.Matrix4().makeRotationAxis(axeH, ang), u = new THREE.Vector3(); u[longPointe] = sP;
+      if (u.applyMatrix4(m).dot(voulu) > 0.5) { rot = m; break; }
+    }
+    pointe = pointe.clone(); pointe.applyMatrix4(rot); pointe.computeBoundingBox();
+  }
   const bp = pointe.boundingBox!, tp = bp.getSize(new THREE.Vector3()), tf = pied.getSize(new THREE.Vector3());
   const plats = axes.filter(a => a !== haut);
   const long = tp[plats[0]] >= tp[plats[1]] ? plats[0] : plats[1], large = long === plats[0] ? plats[1] : plats[0];
@@ -674,8 +852,16 @@ function ajusterLaPointe(corpsGeo: THREE.BufferGeometry, io: number, pointe: THR
   const t = new THREE.Vector3();
   t[long] = cf[long] - cp[long] * k; t[large] = cf[large] - cp[large] * k;
   t[haut] = (bas - 0.006) - bp.min[haut] * k;               // la semelle juste sous la plante
+  // REHAUSSEE (la doublure Meshy, 4/12 : « des claquettes », le dessus du pied sortait) : la tige monte aux deux tiers
+  // de la hauteur du pied pese (plante -> cheville), plus haut que l'echelle de la longueur ne la mettait
+  const sc = new THREE.Vector3(k, k, k);
+  if (rehausse) {
+    let hautPied = -Infinity; for (const q of siens) hautPied = Math.max(hautPied, q[haut]);
+    const kh = Math.min(2.2 * k, Math.max(k, 0.68 * (hautPied - bas) / tp[haut]));
+    sc[haut] = kh; t[haut] = (bas - 0.006) - bp.min[haut] * kh;
+  }
   const geo = pointe.clone();
-  geo.applyMatrix4(new THREE.Matrix4().makeScale(k, k, k).setPosition(t));
+  geo.applyMatrix4(new THREE.Matrix4().makeScale(sc.x, sc.y, sc.z).setPosition(t));
   const n = geo.getAttribute('position').count;
   const idx = new Uint16Array(n * 4), w = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) { idx[i * 4] = io; w[i * 4] = 1; }
@@ -897,6 +1083,7 @@ export function poserLeCorps(App: any, r: any, p: number[], cap: number, lean: n
   poser(c.m, r.squelette);
   // un geste anime (clip UE5) par-dessus la pose du jeu : course-3d/gestes.ts
   if (r.geste3D) for (const g of Array.isArray(r.geste3D) ? r.geste3D : [r.geste3D]) appliquerGeste(c.m, g);
+  repartirTorsions(c.m);   // (os de torsion : course-3d/rig-secondaire.ts)
   const [ex, ey, ez] = App.repereDuCoureur(r, cap, lean, false, false);
   _M.set(ex[0], ey[0], ez[0], 0, ex[1], ey[1], ez[1], 0, ex[2], ey[2], ez[2], 0, 0, 0, 0, 1);
   const ke = k * (c.echelle || 1);
@@ -906,6 +1093,8 @@ export function poserLeCorps(App: any, r: any, p: number[], cap: number, lean: n
   poserLesSemelles(c, salleActive ? zSol(p[0], p[1]) : 0);
   c.m.racine.visible = true;
   const maintenant = performance.now() / 1000;
+  verrouillerPieds(c.m, r, c.tPrec ? maintenant - c.tPrec : 1 / 60);   // (appuis cloues pendant un clip a l'arret)
+  animerMeches(c.m, c.tPrec ? maintenant - c.tPrec : 1 / 60);   // (cheveux : apres la place du corps, pour l'inertie)
   faireFlotter(c, r.v || 0, c.tPrec ? maintenant - c.tPrec : 1 / 60, maintenant);
   c.tPrec = maintenant;
   return true;

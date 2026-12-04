@@ -12,7 +12,8 @@ import { useChampDirect } from '@/game/champ-direct';
 import { lireLeBandeau, quandDeLaCourse } from '@/game/bandeau-rejeu';
 import { HaiesHUD } from './HaiesHUD';
 import { HalloweenHUD, reboursDeLaNuit, couleurDuRebours, texteDuRebours } from './HalloweenHUD';
-import { HALLOWEEN_OUVERT, NOEL_OUVERT } from '@/game/canal';
+import { HALLOWEEN_OUVERT, NOEL_OUVERT, EST_TEST } from '@/game/canal';
+import { DANSES_A_VENDRE, dansesAcquises, acheterDanse, boutiquePossible } from '@/game/achats';
 // Le chrono a battre d'une case du calendrier de l'Avent (Avent.tsx), charge a la demande.
 const AventHUD = /* @__PURE__ */ lazy(() => import('./Avent').then(m => ({ default: m.AventHUD })));
 
@@ -21,6 +22,70 @@ const AventHUD = /* @__PURE__ */ lazy(() => import('./Avent').then(m => ({ defau
 const TON_GESTE: Record<string, string> = {
   or: 'text-primary', bon: 'text-emerald-400', alerte: 'text-destructive', neutre: 'text-foreground',
 };
+
+// LA ROUE DES DANSES (l'auteur, 3/12 : « lancees apres la course par le joueur comme dans Fortnite »). La ligne passee,
+// « Danser » ouvre la liste ; un choix part au moteur par `G.danseDemandee` (course-3d/danse-victoire.ts le lance,
+// la camera passe en gros plan, les perdants regardent). Quatre danses pour tous, les trois de la boutique (achats.ts)
+// avec leur prix ; ?danse=Nom ajoute un clip sur le serveur de dev et le canal de test.
+const DANSES_LIBRES = [
+  { clip: 'Victory_Fist_Pump', nom: 'Poing' },
+  { clip: 'Cheer_with_Both_Hands_Up', nom: 'Hourra' },
+  { clip: 'Show_Both_Arm_Muscles', nom: 'Biceps' },
+  { clip: 'Not_Your_Mom', nom: 'Provoc' },
+];
+function RoueDesDanses({ N }: { N: any }) {
+  const [ouverte, setOuverte] = React.useState(false);
+  const [achat, setAchat] = React.useState<string | null>(null);
+  const G = SprinterApp.G;
+  React.useEffect(() => () => { SprinterApp.G.danseChoix = false; }, []);
+  const lancer = (clip: string) => { G.danseDemandee = clip; G.danseChoix = false; setOuverte(false); };
+  const acquises = dansesAcquises();
+  let forcee = '';
+  try { if ((import.meta as any).env?.DEV || EST_TEST) forcee = new URLSearchParams(location.search).get('danse') || ''; } catch { /* rien */ }
+  const boutique = boutiquePossible();
+  const payantes = DANSES_A_VENDRE.filter(d => acquises.includes(d.id) || boutique);
+  return (
+    <div className="pointer-events-auto absolute left-1/2 -translate-x-1/2 bottom-[calc(max(20vh,70px)+1rem)] z-[60] flex flex-col items-center gap-2">
+      {ouverte && (
+        <div className="rounded-2xl border border-white/20 bg-black/70 backdrop-blur-md p-3 w-[min(88vw,22rem)]">
+          <div className="text-[10px] font-bold tracking-[0.25em] text-muted-foreground mb-2 text-center">{N.t('danses_titre')}</div>
+          <div className="grid grid-cols-2 gap-2">
+            {forcee && (
+              <button type="button" onClick={() => lancer(forcee)}
+                className="rounded-xl bg-primary/20 border border-primary/50 px-3 py-2 text-sm font-bold active:scale-95">{forcee}</button>
+            )}
+            {DANSES_LIBRES.map(d => (
+              <button key={d.clip} type="button" onClick={() => lancer(d.clip)}
+                className="rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-sm font-bold active:scale-95">{d.nom}</button>
+            ))}
+            {payantes.map(d => {
+              const a = acquises.includes(d.id);
+              return (
+                <button key={d.id} type="button" disabled={achat === d.id}
+                  onClick={async () => {
+                    if (a) { lancer(d.clip); return; }
+                    setAchat(d.id);
+                    const ok = await acheterDanse(d.id);
+                    setAchat(null);
+                    if (ok) lancer(d.clip);
+                  }}
+                  className={`rounded-xl px-3 py-2 text-sm font-bold active:scale-95 border ${a ? 'bg-primary/20 border-primary/50' : 'bg-white/5 border-white/10 text-foreground/70'}`}>
+                  {d.nom}{a ? '' : ' · 0,99 €'}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      <button type="button"
+        onClick={() => { const o = !ouverte; setOuverte(o); G.danseChoix = o; }}
+        className="rounded-full border border-primary/60 bg-primary/90 text-primary-foreground px-6 py-3
+                   text-sm font-black tracking-[0.25em] shadow-lg active:scale-95">
+        {N.t('danser')} 💃
+      </button>
+    </div>
+  );
+}
 
 export function RaceHUD() {
   // LE TABLEAU DE COURSE SE REDESSINE A CHAQUE IMAGE, ET C'EST VOULU : chrono,
@@ -248,6 +313,9 @@ export function RaceHUD() {
           {N.t('passer_fin')} ›
         </button>
       )}
+
+      {/* DANSER (la roue des danses, plus haut) : la ligne passee, tant que le moteur l'ouvre (G.danseOuverte). */}
+      {isRace && player?.finished && !rejeu && SprinterApp.G.danseOuverte && !player.danseFete && <RoueDesDanses N={N} />}
 
       {/* Le verdict de chaque haie. Rien hors d'une course de haies. */}
       {isRace && <HaiesHUD />}

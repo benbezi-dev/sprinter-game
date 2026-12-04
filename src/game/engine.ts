@@ -1437,10 +1437,15 @@ export function updateLogic(dt: number) {
     // (au 60 m en salle, la course se termine contre le tapis, voir Runner.apresLigne)
     const auTapis = !!G.race.salleDroite && G.player.tapis != null;
     // (le vainqueur qui danse : la course attend la fin de sa danse, course-3d/danse-victoire.ts)
-    const danse = G.player.finished && G.player.danseFete ? G.player.danseT >= G.player.danseDuree + 0.6 : null;
-    const out = danse ?? (G.player.finished && (auTapis ? G.player.auTapisT >= 3.4 : G.player.d >= G.track.total + C.RUNOUT));
+    const danse = G.player.finished && G.player.danseFete ? G.player.danseT >= (G.player.danseFin || G.player.danseDuree) + 0.6 : null;
+    // LE TEMPS DE LANCER SA DANSE (danse a la demande, 3/12) : la ligne passee, la course attend sept secondes que le
+    // joueur appuie sur « Danser » (RaceHUD.tsx) — et tant que la roue des danses est ouverte, jusqu'a vingt.
+    // « Passer » coupe court, comme avant.
+    const attendDanse = danse == null && G.player.finished && !!G.danseOuverte
+      && G.elapsed < G.player.finishTime + (G.danseChoix ? 20 : 7);
+    const out = danse ?? (!attendDanse && G.player.finished && (auTapis ? G.player.auTapisT >= 3.4 : G.player.d >= G.track.total + C.RUNOUT));
     // (six secondes apres la ligne : le temps de voir le podium celebrer et les autres trottiner, Runner.apresLigne)
-    const slow = G.player.finished && G.elapsed >= G.player.finishTime + (danse != null ? 30 : auTapis ? 9 : 6);
+    const slow = G.player.finished && !attendDanse && G.elapsed >= G.player.finishTime + (danse != null ? 30 : auTapis ? 9 : 6);
     // LA MORSURE TERMINE LA COURSE, et il faut le dire ici parce que rien
     // d'autre ne le dirait : un coureur rattrape est gele sur place, il
     // n'atteindra jamais la ligne, et les deux conditions ci-dessus attendent
@@ -1526,6 +1531,7 @@ export function updateLogic(dt: number) {
       G.finPlante = plante && !(out || slow || mordu);
       for (const r of G.runners)
         if (!r.finished && !r.isPlayer) r.finishTime = r.target + (r.retard || 0);
+      G.danseOuverte = false; G.danseChoix = false;   // (la roue des danses ne survit pas a la course)
       SprinterApp.finishRace();
     }
   }
