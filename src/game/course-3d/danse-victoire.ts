@@ -73,7 +73,15 @@ function lancer(r: any, nom: string): boolean {
 // moins SCENE_MIN, chaque raccord (fin de boucle -> debut, boucle -> climax...) est un fondu de 0,2 s. Une danse sans
 // phases joue comme avant (le clip en boucle). Les phases des danses Meshy du pilote seront posees ici.
 export type Phases = { intro: [number, number]; boucle: [number, number]; climax: [number, number]; fin: [number, number] };
-export const PHASES_DANSES: Record<string, Phases> = {};
+// (4/12, mesurees sur meshy-danses.glb : boucle = deux poses distantes de 0,12 rad pour Aie, 0,36 pour Not_Your_Mom ;
+// climax et fin suivent la boucle sans saut. Ces deux clips durent deja plus que SCENE_MIN : la boucle n'y est jouee
+// qu'une fois et la danse garde son ordre ; le seul apport est la pose finale tenue une seconde (le « victory freeze »
+// du cahier), la scene s'arretant sinon sur la derniere image du clip. Toumouler et Barbie, trop courtes pour quatre
+// temps tires d'un seul clip, restent comme avant.)
+export const PHASES_DANSES: Record<string, Phases> = {
+  Aie: { intro: [0, 1.1], boucle: [1.1, 3.1], climax: [3.1, 5.1], fin: [5.1, 7.96] },
+  Not_Your_Mom: { intro: [0, 1.57], boucle: [1.57, 3.97], climax: [3.97, 5.97], fin: [5.97, 6.99] },
+};
 const SCENE_MIN = 6.5, RACCORD = 0.2;
 type Segment = { de: number; a: number; debut: number };
 function phasesDe(nom: string, duree: number): { segments: Segment[]; total: number } | null {

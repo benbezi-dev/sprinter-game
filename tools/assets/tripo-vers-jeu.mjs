@@ -95,7 +95,12 @@ if (COMPLET) for (let i = 0; i < 57; i++) {
 const profR = (i) => { let k = 0; for (let p = parentRef[i]; p >= 0; p = parentRef[p]) k++; return k; };
 let ordreTopo = noms.map((_, i) => i).sort((a, b) => profR(a) - profR(b));
 const absents = noms.filter((n) => !n.startsWith('tissu_') && !osT.some((j) => j.getName() === n));
-if (absents.length) throw new Error('os du jeu absents du rig Tripo : ' + absents.join(' '));
+// (4/12) un rig Meshy peut n'avoir que trois doigts par main (Liam : ni annulaire ni auriculaire). Ces os ne portent
+// alors aucun sommet : on les pose sur le majeur du meme cote (plus bas) plutot que de refuser le corps.
+const doigtsAbsents = absents.filter((n) => /^(ring|pinky)_0[1-3]_[lr]$/.test(n));
+const autresAbsents = absents.filter((n) => !doigtsAbsents.includes(n));
+if (autresAbsents.length) throw new Error('os du jeu absents du rig Tripo : ' + autresAbsents.join(' '));
+if (doigtsAbsents.length) console.log('doigts absents du rig, poses sur le majeur : ' + doigtsAbsents.join(' '));
 const ibmT = peauT.getInverseBindMatrices();
 const liaison = osT.map((j, i) => m4(j.getWorldMatrix()).multiply(m4(ibmT.getElement(i, []))));
 const aP = prim.getAttribute('POSITION'), aN = prim.getAttribute('NORMAL'), aUV = prim.getAttribute('TEXCOORD_0'), aJ = prim.getAttribute('JOINTS_0'), aW = prim.getAttribute('WEIGHTS_0');
@@ -103,6 +108,7 @@ const N = aP.getCount();
 
 // repere et echelle du jeu : l'avant vers +x, la gauche vers -z (Tripo : avant +z, gauche +x) ; jambe de la reference
 const pT = new Map(osT.map((j) => [j.getName(), pos(j)]));
+for (const n of doigtsAbsents) { const m = pT.get(n.replace(/^(ring|pinky)/, 'middle')); if (!m) throw new Error('ni ' + n + ' ni son majeur'); pT.set(n, m.clone()); }
 const jambe = (P, c) => P('thigh' + c).distanceTo(P('calf' + c)) + P('calf' + c).distanceTo(P('foot' + c));
 const ech = (jambe((n) => posRef[rang.get(n)], '_l') + jambe((n) => posRef[rang.get(n)], '_r')) / (jambe((n) => pT.get(n), '_l') + jambe((n) => pT.get(n), '_r'));
 if (pT.get('upperarm_l').x < 0) throw new Error('repere Tripo inattendu : la gauche n est pas en +x');

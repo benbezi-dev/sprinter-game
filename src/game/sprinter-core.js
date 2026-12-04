@@ -1265,6 +1265,73 @@
       departFrequence: 0.24, departAmple: 0.5, poussee: 1.10
     },
 
+    // LES FOULEES RELEVEES PAR ATHLETE (4/12, l'auteur : « calque sur la foulee d'Asafa Powell ; pour les femmes
+    // Carmelita Jeter, Allyson Felix ou Shelly-Ann Fraser-Pryce ; pour les hommes Bolt, Meba-Zeze, Yohan Blake, Asafa
+    // Powell, Noah Lyles et Marcell Jacobs »). Relevees comme `canon` et `powell` (tools/biomeca, references-foulees/),
+    // chacune sous un nom de GESTE : aucun nom d'athlete ne part dans le build (juridique/edition-danube.md).
+    // `releve` : en foulee veloce, le profil garde SES jambes (au lieu de la mecanique avant commune, SPRINT), tirees
+    // vers elle de `versAvant` (la CUISSE seulement, par pas de 0,1 : le minimum qui tient la regle du 13/11,
+    // tools/cycle-avant-test.mjs) ; le genou reste le sien (`versAvantGenou` sinon) — tirer le genou ne ramenait pas
+    // le pied, tirer la cuisse si (essai sur `levier` : cuisse 0,7 tient tout juste, le genou intact — la mesure flotte de 14 a 17 % d un passage a l autre —, on prend 0,8 ; il fallait 0,8 aux deux pour un resultat moins bon).
+    // `brasDe` : le profil dont il prend les bras, quand les siens sont mal releves (bras loin de la camera, cache
+    // par le buste). `lean` : -buste / 0,21 (le buste a pleine vitesse vaut -0,21 x lean, voir pose()).
+    //
+    // `levier` — USAIN BOLT, ralenti x14 de profil (bolt.mp4, 0 a 10,5 s, 314 images) : de grands leviers, le genou
+    // le plus haut des releves (1,41 rad devant), le talon sous la fesse (-2,37), un appui court sous le bassin, le
+    // buste presque droit (-0,13). Ses bras, du cote loin de la camera, ne vont qu'a 0,21 rad devant : ceux de `canon`.
+    levier: {
+      thigh: catmull([[0.00, 0.49], [0.79, 0.03], [1.57, -0.36], [2.36, -0.20], [3.14, 0.22], [3.93, 0.94], [4.71, 1.41], [5.50, 1.05]]),
+      knee: catmull([[0.00, -0.22], [0.79, -0.44], [1.57, -0.53], [2.36, -1.38], [3.14, -2.13], [3.93, -2.37], [4.71, -1.85], [5.50, -0.79]]),
+      ankle: catmull([[0.00, -0.24], [0.79, 0.15], [1.57, -0.47], [2.36, -0.53], [3.14, -0.40], [3.93, -0.30], [4.71, -0.12], [5.50, -0.19]]),
+      arm: null, elbow: null, brasDe: 'canon',
+      boost: 1.0, armAmp: 1.0, lean: 0.60, bob: 0.95, stride: 1.04, releve: true, versAvant: 0.8,
+    },
+
+    // `allonge` — CHRISTOPHE LEMAITRE (4/12, l'auteur : « ajoute aussi la foulee Christophe Lemaitre pour les hommes »),
+    // releve sur sa demi-finale et sa finale du 100 m des championnats de France 2010 (references-foulees/, ralenti
+    // ~x12,5, de profil), avec cycle.py --segments : le 3/12 le releve avait ete juge inutilisable (courbes a double
+    // bosse), mais c'etait l'echange gauche/droite de MediaPipe, pas la video. Les deux courses concordent. Un grand
+    // gabarit qui court DEVANT : genou a 1,44 rad, talon sous la fesse (-2,32), appui court sous le bassin, buste
+    // presque droit en pleine vitesse (+0,01 rad mesure ; `lean` 0,4 pour ne pas le coucher en arriere). Jambes : la
+    // moyenne des deux courses (le genou a la phase 0, un pic isole dans les deux, pris a la moyenne de ses voisins).
+    // Bras : ceux de la finale (la demi les avait dephases), le coude tenu a 0,9 rad derriere, comme `canon`.
+    // Cuisse tiree a 0,7 vers AVANT (0,6 tient tout juste la regle du 13/11 ; brute, 25 % du cycle pied haut derriere).
+    allonge: {
+      thigh: catmull([[0.00, 0.46], [0.79, 0.11], [1.57, -0.44], [2.36, -0.36], [3.14, 0.31], [3.93, 1.03], [4.71, 1.44], [5.50, 1.11]]),
+      knee: catmull([[0.00, -0.73], [0.79, -0.71], [1.57, -0.63], [2.36, -1.23], [3.14, -2.00], [3.93, -2.32], [4.71, -1.75], [5.50, -0.76]]),
+      ankle: catmull([[0.00, -0.37], [0.79, 0.22], [1.57, -0.37], [2.36, -0.78], [3.14, -0.71], [3.93, -0.33], [4.71, -0.21], [5.50, -0.18]]),
+      arm: catmull([[0.00, -0.34], [0.79, 0.35], [1.57, 0.56], [2.36, 0.25], [3.14, -0.11], [3.93, -0.69], [4.71, -1.17], [5.50, -0.95]]),
+      elbow: catmull([[0.00, 1.14], [0.79, 1.31], [1.57, 1.90], [2.36, 1.53], [3.14, 0.90], [3.93, 0.90], [4.71, 0.90], [5.50, 1.02]]),
+      boost: 1.0, armAmp: 1.0, lean: 0.40, bob: 0.95, stride: 1.02, releve: true, versAvant: 0.7,
+    },
+
+    // `ample` — ALLYSON FELIX (4/12, videos telechargees avec l'accord de l'auteur : references-foulees/dl-4-12/felix,
+    // « 2009 2019 slowmo collection », le plan de profil de 155,5 a 175 s, ralenti ~x8,4 fixe par une cadence de 400 m,
+    // cycle.py --segments). Une foulee de 400 m : genou moins haut que les sprinteurs (1,09 rad devant), talon tres
+    // replie (-2,54), buste droit (-0,07 rad mesure, `lean` 0,33), bras amples des deux cotes (-0,88 a +0,65).
+    ample: {
+      thigh: catmull([[0.00, 0.54], [0.79, 0.10], [1.57, -0.45], [2.36, -0.42], [3.14, -0.04], [3.93, 0.62], [4.71, 1.09], [5.50, 0.84]]),
+      knee: catmull([[0.00, -0.43], [0.79, -0.56], [1.57, -0.35], [2.36, -1.05], [3.14, -2.17], [3.93, -2.54], [4.71, -1.74], [5.50, -0.61]]),
+      ankle: catmull([[0.00, -0.09], [0.79, 0.11], [1.57, -0.56], [2.36, -0.63], [3.14, -0.58], [3.93, -0.28], [4.71, -0.22], [5.50, -0.12]]),
+      arm: catmull([[0.00, -0.22], [0.79, 0.26], [1.57, 0.59], [2.36, 0.58], [3.14, 0.15], [3.93, -0.46], [4.71, -0.83], [5.50, -0.78]]),
+      elbow: catmull([[0.00, 1.54], [0.79, 1.61], [1.57, 1.96], [2.36, 1.60], [3.14, 1.18], [3.93, 1.36], [4.71, 1.74], [5.50, 1.79]]),
+      boost: 1.0, armAmp: 1.0, lean: 0.33, bob: 0.95, stride: 1.03, releve: true, versAvant: 0.6,
+    },
+
+    // `compact` — CARMELITA JETER (4/12, references-foulees/dl-4-12/jeter : « 2011 World Championships high knee run
+    // side view slow motion », 480p agrandie x2, ralenti ~x5,3 fixe par sa cadence ~4,7 appuis/s). Une course
+    // d'echauffement, pas une finale : genou tres haut (1,49 rad devant), appui court, buste penche (-0,26 mesure ;
+    // `lean` tenu a 1,0 au lieu de 1,2, l'echauffement le couchait). Le coude tenu a 0,9 derriere (l'avant-bras s'y
+    // perd derriere la hanche, comme `canon`).
+    compact: {
+      thigh: catmull([[0.00, 0.62], [0.79, 0.15], [1.57, -0.31], [2.36, -0.42], [3.14, -0.02], [3.93, 0.84], [4.71, 1.49], [5.50, 1.21]]),
+      knee: catmull([[0.00, -0.37], [0.79, -0.45], [1.57, -0.33], [2.36, -0.62], [3.14, -1.53], [3.93, -2.10], [4.71, -1.79], [5.50, -0.92]]),
+      ankle: catmull([[0.00, -0.37], [0.79, -0.01], [1.57, 0.00], [2.36, -0.50], [3.14, -0.28], [3.93, -0.15], [4.71, -0.23], [5.50, -0.29]]),
+      arm: catmull([[0.00, -0.47], [0.79, -0.16], [1.57, 0.27], [2.36, 0.14], [3.14, -0.26], [3.93, -0.42], [4.71, -1.02], [5.50, -0.99]]),
+      elbow: catmull([[0.00, 0.90], [0.79, 0.90], [1.57, 1.73], [2.36, 2.24], [3.14, 1.19], [3.93, 0.90], [4.71, 0.90], [5.50, 0.90]]),
+      boost: 1.0, armAmp: 1.0, lean: 1.00, bob: 0.95, stride: 0.96, releve: true, versAvant: 0.4,
+    },
+
     // Foulee aerienne : suspension longue, genou qui monte haut et retombe
     // lentement, peu d'appuis. Silhouette longiligne qui semble planer.
     glide: {
@@ -1464,10 +1531,22 @@
     knee: catmull([[0, -0.70], [0.79, -0.50], [1.45, -0.42], [1.95, -1.45], [2.45, -2.02],
                    [3.14, -2.12], [3.93, -1.95], [4.71, -1.48], [5.50, -0.92]]),
   };
+  // (les bras empruntes, voir `brasDe` : avant tout le reste, pour que les deux allures les aient)
+  for (const k of Object.keys(GAITS)) {
+    const P = GAITS[k];
+    if (P.brasDe) { P.arm = GAITS[P.brasDe].arm; P.elbow = GAITS[P.brasDe].elbow; }
+  }
   const SPRINT = {};
   const MODELE = GAITS.powell, SUR_LUI = 0.75;
   for (const k of Object.keys(GAITS)) {
     const P = GAITS[k];
+    if (P.releve) {
+      SPRINT[k] = Object.assign({}, P, {
+        thigh: melangeTable(P.thigh, AVANT.thigh, P.versAvant || 0),
+        knee: melangeTable(P.knee, AVANT.knee, P.versAvantGenou || 0),
+      });
+      continue;
+    }
     SPRINT[k] = Object.assign({}, P, {
       thigh: AVANT.thigh,
       knee: AVANT.knee,
@@ -3384,9 +3463,29 @@
       const ua = gait(P.arm, q) * (0.55 + 0.45 * A + C.DRIVE_ARM * sortieA
                                    + C.TRANSIT_ARM * transit)
                  * LIMB_BOOST * P.armAmp * (1 + 0.28 * ke);   // les bras, eux, cognent dans les deux sens
-      const ef = gait(P.elbow, q) * (0.62 + 0.38 * A) * LIMB_BOOST;
+      let ef = gait(P.elbow, q) * (0.62 + 0.38 * A) * LIMB_BOOST;
+      // LES BRAS SORTENT DU CORPS (4/12, vu sur les corps pro en course : « bras courts, serres devant la poitrine »).
+      // Mesure sur le maillage, a pleine vitesse, la main ne passait que 17 cm derriere le bassin et une image sur
+      // huit ; devant, le bras montait a 21 degres et le coude se refermait a fond : la main restait collee au menton.
+      // Les releves video sous-estiment le bras devant (il passe devant le buste, MediaPipe le perd). En pleine
+      // course seulement (wBr, rien dans les blocs ni au pas) : le bras est porte en avant et amplifie (BR_K, BR_D),
+      // le coude se ferme au plus a BR_COUDE devant (main a hauteur de menton, devant le visage, pas sur la poitrine)
+      // et s'ouvre derriere (BR_OUVRE), la main passe derriere la fesse.
+      if (wBr > 0) {
+        let ua2 = BR_K * ua + BR_D;
+        // (plafonne devant : une foulee deja ample — `ample`, +0,65 rad releves — passait a 66 degres, la main au-dessus
+        //  de la tete)
+        if (ua2 > BR_AV_MAX) ua2 = BR_AV_MAX + 0.3 * (ua2 - BR_AV_MAX);
+        const derr = Math.min(1, Math.max(0, -ua2 / 1.2));
+        let ef2 = ef > BR_COUDE ? BR_COUDE + 0.25 * (ef - BR_COUDE) : ef;
+        ef2 *= 1 - BR_OUVRE * derr;
+        return [ua + (ua2 - ua) * wBr, ua + (ua2 - ua) * wBr + ef + (ef2 - ef) * wBr];
+      }
       return [ua, ua + ef];
     }
+    // (voir arm : le poids de la correction des bras, plein a partir de 75 % de la vitesse de pointe)
+    const BR_K = 1.3, BR_D = 0.30, BR_AV_MAX = 0.85, BR_COUDE = 1.65, BR_OUVRE = 0.25, BR_ECART = 0.10;
+    const wBr = Math.min(1, Math.max(0, (sp - 0.35) / 0.4)) * (1 - wBloc) * (1 - Math.min(1, r.celebrate || 0));
 
     // cote +1 : jambe en phase p, donc bras cale en opposition sur cette
     // meme phase ; cote -1 : tout est decale d'un demi-cycle.
@@ -4190,8 +4289,9 @@
       const S = [hip[0] + sh[0], side * shY, hip[2] + sh[1]];
       // (le coup de coude ecarte le bras de son cote : un roulis vers l'exterieur, voir COUDE_POSE)
       const co = side === cCo ? wCo : 0;
-      const rB = (rouleBras ? side * rouleBras[0] : 0) + side * COUDE_POSE.roule * co;
-      const rAv = (rouleBras ? side * rouleBras[1] : 0) + side * COUDE_POSE.rouleAv * co;
+      // (en pleine course l'epaule s'ecarte un peu, BR_ECART : le bras ne rentre plus dans le buste — voir arm)
+      const rB = (rouleBras ? side * rouleBras[0] : 0) + side * COUDE_POSE.roule * co + side * BR_ECART * wBr;
+      const rAv = (rouleBras ? side * rouleBras[1] : 0) + side * COUDE_POSE.rouleAv * co + side * BR_ECART * wBr;
       roule = rB;
       // LE HAUT DU BRAS SE FERME, LUI AUSSI.
       //

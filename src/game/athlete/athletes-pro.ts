@@ -45,81 +45,96 @@ type Commun = {
   corps: string | null;
   /** Les clips propres a ce corps (public/modeles/danses/<clips>.glb), null tant qu'ils n'existent pas. */
   clips: string | null;
+  /** Sa foulee : la cle du profil releve dans GAITS (sprinter-core.js), a poser en `look.gait`. */
+  foulee: Foulee;
 };
+/** LES FOULEES DES PRO (4/12, l'auteur : « calque sur la foulee d'Asafa Powell ; pour les femmes Carmelita Jeter, Allyson
+ *  Felix ou Shelly-Ann Fraser-Pryce ; pour les hommes Bolt, Meba-Zeze, Yohan Blake, Asafa Powell, Noah Lyles et Marcell
+ *  Jacobs »). Des noms de GESTE, jamais d'athlete (juridique/edition-danube.md) : canon = Meba-Zeze, powell = Powell
+ *  (cle d'octobre), levier = Bolt, allonge = Lemaitre (ajoute le 4/12), pousse = Blake, virage = Lyles, bond = Jacobs, compact = Jeter, ample = Felix,
+ *  frequence = Fraser-Pryce. Choix par gabarit et specialite. */
+export type Foulee = 'canon' | 'powell' | 'levier' | 'allonge' | 'pousse' | 'virage' | 'bond' | 'compact' | 'ample' | 'frequence';
+/** Les foulees deja relevees et dans GAITS ; les autres attendent leur video (gaitOf retombe sur `base`). */
+export const FOULEES_RELEVEES: readonly Foulee[] = ['canon', 'powell', 'levier', 'allonge', 'ample', 'compact'];
 export type AthletePro =
   | (Commun & { id: IdMasculin; genre: 'male' })
   | (Commun & { id: IdFeminin; genre: 'female' });
 
 export const ATHLETES_PRO: readonly AthletePro[] = [
+  // (4/12, l'auteur, pour les 14 : « 7 couleurs de peau afro-americain et Afrique subsaharienne, les autres des couleurs
+  // de peau et des traits d'Europe, du Maghreb, d'Asie etc. ; il faut que chaque joueur puisse choisir un personnage qui
+  // lui correspond ». Afro : Lucas, Liam, Kofi, Diego, Soraia, Nia, Camila (sept teintes distinctes, de l'ebene au brun
+  // dore) ; Europe : Matteo, Elena, Freja ; Maghreb : Ines ; monde arabe : Tariq ; Asie de l'Est : Kenji, Maya. Avec
+  // Marcus et Chloe, 9 athletes noirs ou metisses sur 16.)
   { id: 'ATH_M_01', genre: 'male', nom: 'Lucas Moreau', prenom: 'Lucas', age: 17, tailleCm: 181, gabarit: 'filiforme', specialites: ['hauteur'],
     morphologie: 'very slender, light and long-limbed teenage high jumper, narrow shoulders, long lean legs',
-    coiffure: 'medium-length soft hair, separate locks clearly detached from the neck', cheveuxAnimes: true,
-    tenue: { principale: [0, 102, 255], secondaire: [255, 255, 255], texte: 'electric blue and bright white' }, peau: null, corps: null, clips: null },
+    coiffure: 'medium-length soft two-strand twists, separate locks clearly detached from the neck', cheveuxAnimes: true,
+    tenue: { principale: [0, 102, 255], secondaire: [255, 255, 255], texte: 'electric blue and bright white' }, peau: [139, 90, 60], peauTexte: 'Afro-Caribbean French heritage, West African facial features, medium warm brown', corps: 'pro-lucas', clips: null, foulee: 'canon' },
   { id: 'ATH_M_02', genre: 'male', nom: 'Kenji Takahashi', prenom: 'Kenji', age: 18, tailleCm: 176, gabarit: 'filiforme', specialites: ['relais', 'haies'],
     morphologie: 'lean, wiry and reactive young sprinter-hurdler, dry defined muscles',
     coiffure: 'dynamic short locks held back by a sports headband', cheveuxAnimes: false,
-    tenue: { principale: [255, 111, 97], secondaire: [200, 205, 212], texte: 'coral red and silver' }, peau: null, corps: null, clips: null },
+    tenue: { principale: [255, 111, 97], secondaire: [200, 205, 212], texte: 'coral red and silver' }, peau: [233, 196, 160], peauTexte: 'Japanese heritage, East Asian facial features, light warm beige', corps: 'pro-kenji', clips: null, foulee: 'canon' },
   { id: 'ATH_M_03', genre: 'male', nom: 'Matteo Conti', prenom: 'Matteo', age: null, tailleCm: 188, gabarit: 'longiligne', specialites: ['longueur'],
     morphologie: 'tall long-limbed professional long jumper, long chiselled legs',
     coiffure: 'short soft curls', cheveuxAnimes: false,
-    tenue: { principale: [0, 150, 255], secondaire: [240, 210, 110], texte: 'azure blue and light gold racing suit' }, peau: null, corps: null, clips: null },
+    tenue: { principale: [0, 150, 255], secondaire: [240, 210, 110], texte: 'azure blue and light gold racing suit' }, peau: [214, 170, 130], peauTexte: 'Southern Italian Mediterranean heritage, European facial features, light olive', corps: 'pro-matteo', clips: null, foulee: 'levier' },
   { id: 'ATH_M_04', genre: 'male', nom: 'Tariq Al-Mansoor', prenom: 'Tariq', age: null, tailleCm: 185, gabarit: 'athletique', specialites: ['400m', '400m-haies'],
     morphologie: 'professional 400m hurdler, dry lean muscular build, strong core',
     coiffure: 'clean skin fade haircut', cheveuxAnimes: false,
-    tenue: { principale: [0, 200, 120], secondaire: [255, 250, 235], texte: 'bright emerald green and ivory' }, peau: null, corps: null, clips: null },
+    tenue: { principale: [0, 200, 120], secondaire: [255, 250, 235], texte: 'bright emerald green and ivory' }, peau: [190, 140, 100], peauTexte: 'Arab Middle Eastern heritage, Arab facial features, warm olive tan', corps: 'pro-tariq', clips: null, foulee: 'allonge' },
   { id: 'ATH_M_05', genre: 'male', nom: "Liam O'Connor", prenom: 'Liam', age: null, tailleCm: 184, gabarit: 'athletique', specialites: ['triple', 'perche'],
     morphologie: 'toned agile explosive all-round jumper (triple jump, pole vault)',
-    coiffure: 'medium-length swept hair, separate locks clearly detached from the neck', cheveuxAnimes: true,
-    tenue: { principale: [255, 140, 0], secondaire: [255, 255, 255], texte: 'solar orange and white' }, peau: null, corps: null, clips: null },
+    coiffure: 'medium-length swept curly hair, separate curls clearly detached from the neck', cheveuxAnimes: true,
+    tenue: { principale: [255, 140, 0], secondaire: [255, 255, 255], texte: 'solar orange and white' }, peau: [110, 70, 48], peauTexte: 'African-American heritage, Black facial features, medium-deep cocoa brown', corps: 'pro-liam', clips: null, foulee: 'bond' },
   { id: 'ATH_M_06', genre: 'male', nom: 'Marcus Vance', prenom: 'Marcus', age: null, tailleCm: 189, gabarit: 'puissant', specialites: ['100m'],
     morphologie: 'olympic 100m sprinter, broad shoulders, explosive quadriceps and glutes, powerful but supple, never stiff',
     coiffure: 'short articulated dreadlocks, separate locks clearly detached from the neck', cheveuxAnimes: true,
     tenue: { principale: [230, 255, 0], secondaire: [229, 228, 226], texte: 'neon yellow and platinum racing suit' },
     // (4/12, l'auteur : « Noir »)
-    peau: [86, 56, 40], peauTexte: 'Black African heritage, deep rich ebony brown', corps: 'pro-marcus', clips: null },
+    peau: [86, 56, 40], peauTexte: 'Black African heritage, deep rich ebony brown', corps: 'pro-marcus', clips: null, foulee: 'pousse' },
   { id: 'ATH_M_07', genre: 'male', nom: 'Kofi Mensah', prenom: 'Kofi', age: null, tailleCm: 183, gabarit: 'puissant', specialites: ['100m', '200m'],
     morphologie: 'olympic power sprinter, compact low centre of gravity, sculpted muscles',
     coiffure: 'sport braids with free tips, detached from the neck', cheveuxAnimes: true,
-    tenue: { principale: [255, 196, 0], secondaire: [255, 255, 255], texte: 'bright gold and pure white' }, peau: null, corps: null, clips: null },
+    tenue: { principale: [255, 196, 0], secondaire: [255, 255, 255], texte: 'bright gold and pure white' }, peau: [70, 45, 32], peauTexte: 'Ghanaian West African heritage, West African facial features, deep rich ebony', corps: 'pro-kofi', clips: null, foulee: 'powell' },
   { id: 'ATH_M_08', genre: 'male', nom: 'Diego Vargas', prenom: 'Diego', age: null, tailleCm: 186, gabarit: 'puissant', specialites: ['200m'],
     morphologie: 'olympic 200m sprinter, athletic V-shaped torso, powerful legs',
     coiffure: 'dynamic textured short haircut', cheveuxAnimes: false,
-    tenue: { principale: [0, 220, 210], secondaire: [240, 255, 60], texte: 'vivid turquoise and lemon' }, peau: null, corps: null, clips: null },
+    tenue: { principale: [0, 220, 210], secondaire: [240, 255, 60], texte: 'vivid turquoise and lemon' }, peau: [125, 82, 55], peauTexte: 'Afro-Colombian heritage, Afro-Latino facial features, warm chestnut brown', corps: 'pro-diego', clips: null, foulee: 'virage' },
 
   { id: 'ATH_F_01', genre: 'female', nom: 'Chloé Laurent', prenom: 'Chloé', age: 17, tailleCm: 175, gabarit: 'filiforme', specialites: ['hauteur'],
     morphologie: 'slender airy long-limbed teenage high jumper',
     coiffure: 'high ponytail hanging free, clearly detached from the neck and shoulders', cheveuxAnimes: true,
     tenue: { principale: [255, 110, 130], secondaire: [255, 255, 255], texte: 'bright coral pink and white' },
     // (4/12, l'auteur : « noir métisse »)
-    peau: [158, 108, 76], peauTexte: 'mixed-race Black heritage, warm caramel brown', agePrompt: 19, corps: 'pro-chloe', clips: null },
+    peau: [158, 108, 76], peauTexte: 'mixed-race Black heritage, warm caramel brown', agePrompt: 19, corps: 'pro-chloe', clips: null, foulee: 'ample' },
   { id: 'ATH_F_02', genre: 'female', nom: 'Soraia Mendes', prenom: 'Soraia', age: 18, tailleCm: 172, gabarit: 'filiforme', specialites: ['triple', '200m'],
     morphologie: 'slim, lean and fast young prodigy (triple jump, 200m)',
     coiffure: 'medium-length braids hanging free, detached from the neck', cheveuxAnimes: true,
-    tenue: { principale: [255, 210, 0], secondaire: [120, 200, 255], texte: 'solar yellow and sky blue' }, peau: null, corps: null, clips: null },
+    tenue: { principale: [255, 210, 0], secondaire: [120, 200, 255], texte: 'solar yellow and sky blue' }, peau: [170, 118, 82], peauTexte: 'Cape Verdean African heritage, West African facial features, light golden brown', corps: 'pro-soraia', clips: null, foulee: 'ample' },
   { id: 'ATH_F_03', genre: 'female', nom: 'Elena Rostova', prenom: 'Elena', age: null, tailleCm: 183, gabarit: 'longiligne', specialites: ['longueur', 'hauteur'],
     morphologie: 'tall long-limbed olympic jumper, long toned sculpted legs',
     coiffure: 'one long braid hanging down the back, detached from the neck', cheveuxAnimes: true,
-    tenue: { principale: [250, 248, 240], secondaire: [180, 140, 255], texte: 'pearl white and vivid lavender' }, peau: null, corps: null, clips: null },
+    tenue: { principale: [250, 248, 240], secondaire: [180, 140, 255], texte: 'pearl white and vivid lavender' }, peau: [240, 214, 196], peauTexte: 'Eastern European Slavic heritage, European facial features, fair porcelain', corps: 'pro-elena', clips: null, foulee: 'ample' },
   { id: 'ATH_F_04', genre: 'female', nom: 'Maya Lin', prenom: 'Maya', age: null, tailleCm: 174, gabarit: 'athletique', specialites: ['haies', '100m'],
     morphologie: 'professional 100m hurdler, fine explosive muscles',
     coiffure: 'short tapered bob, ends clear of the neck', cheveuxAnimes: false,
-    tenue: { principale: [227, 38, 54], secondaire: [240, 200, 80], texte: 'bright vermilion red and gold' }, peau: null, corps: null, clips: null },
+    tenue: { principale: [227, 38, 54], secondaire: [240, 200, 80], texte: 'bright vermilion red and gold' }, peau: [236, 200, 165], peauTexte: 'Chinese heritage, East Asian facial features, light golden ivory', corps: 'pro-maya', clips: null, foulee: 'frequence' },
   { id: 'ATH_F_05', genre: 'female', nom: 'Inès Benali', prenom: 'Inès', age: null, tailleCm: 177, gabarit: 'athletique', specialites: ['400m'],
     morphologie: 'professional 400m sprinter, balanced athletic and slender build',
     coiffure: 'high tied curls (puff)', cheveuxAnimes: false,
-    tenue: { principale: [60, 230, 170], secondaire: [255, 255, 255], texte: 'vivid mint green and white' }, peau: null, corps: null, clips: null },
+    tenue: { principale: [60, 230, 170], secondaire: [255, 255, 255], texte: 'vivid mint green and white' }, peau: [205, 160, 120], peauTexte: 'North African Maghrebi heritage, Maghrebi facial features, warm light tan', corps: 'pro-ines', clips: null, foulee: 'ample' },
   { id: 'ATH_F_06', genre: 'female', nom: 'Nia Robinson', prenom: 'Nia', age: null, tailleCm: 173, gabarit: 'puissant', specialites: ['100m'],
     morphologie: 'olympic 100m sprinter, explosive thigh and shoulder muscles',
     coiffure: 'long flowing braids with copper highlights, hanging free from the neck', cheveuxAnimes: true,
-    tenue: { principale: [247, 231, 206], secondaire: [255, 127, 80], texte: 'champagne gold and coral racing suit' }, peau: null, corps: null, clips: null },
+    tenue: { principale: [247, 231, 206], secondaire: [255, 127, 80], texte: 'champagne gold and coral racing suit' }, peau: [92, 58, 40], peauTexte: 'African-American heritage, Black facial features, deep chocolate brown', corps: 'pro-nia', clips: null, foulee: 'compact' },
   { id: 'ATH_F_07', genre: 'female', nom: 'Camila Silva', prenom: 'Camila', age: null, tailleCm: 176, gabarit: 'puissant', specialites: ['200m'],
     morphologie: 'olympic 200m sprinter, powerful toned explosive build',
     coiffure: 'high wavy ponytail hanging free, detached from the neck', cheveuxAnimes: true,
-    tenue: { principale: [180, 255, 0], secondaire: [255, 230, 0], texte: 'bright lime green and vivid yellow' }, peau: null, corps: null, clips: null },
+    tenue: { principale: [180, 255, 0], secondaire: [255, 230, 0], texte: 'bright lime green and vivid yellow' }, peau: [140, 92, 62], peauTexte: 'Afro-Brazilian heritage, Black facial features, rich bronze brown', corps: 'pro-camila', clips: null, foulee: 'compact' },
   { id: 'ATH_F_08', genre: 'female', nom: 'Freja Lindqvist', prenom: 'Freja', age: null, tailleCm: 180, gabarit: 'puissant', specialites: ['100m', 'longueur'],
     morphologie: 'olympic sprinter-jumper, complete athletic power',
     coiffure: 'two sport braids hanging free, detached from the neck', cheveuxAnimes: true,
-    tenue: { principale: [150, 215, 255], secondaire: [200, 205, 212], texte: 'bright glacier blue and silver' }, peau: null, corps: null, clips: null },
+    tenue: { principale: [150, 215, 255], secondaire: [200, 205, 212], texte: 'bright glacier blue and silver' }, peau: [245, 222, 208], peauTexte: 'Swedish Nordic heritage, Scandinavian facial features, very fair rosy', corps: 'pro-freja', clips: null, foulee: 'frequence' },
 ];
 
 // Les prenoms connus de chaque genre : la validation refuse un prenom absent des deux listes (a ajouter ici, sciemment)
@@ -145,7 +160,10 @@ export function validerAthletes(liste: readonly AthletePro[] = ATHLETES_PRO): st
     else if (!PRENOMS[a.genre].includes(a.prenom)) err.push(`${ou} : prenom ${a.prenom} inconnu (a ajouter a PRENOMS.${a.genre})`);
     // le fichier du corps porte le genre : ath_m_* pour un homme, ath_f_* pour une femme — jamais un corps de l'autre
     if (a.corps) {
-      if (!a.corps.startsWith(a.genre === 'male' ? 'ath_m_' : 'ath_f_')) err.push(`${ou} : corps ${a.corps} d'un autre genre`);
+      // (4/12 : les corps Meshy du pilote s'appellent pro-<prenom> — corps.ts, ?pro= — ; ils doivent porter CE prenom)
+      const propre = 'pro-' + a.prenom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      if (a.corps.startsWith('pro-') ? a.corps !== propre : !a.corps.startsWith(a.genre === 'male' ? 'ath_m_' : 'ath_f_'))
+        err.push(`${ou} : corps ${a.corps} qui n'est pas le sien (attendu ${propre} ou ${a.genre === 'male' ? 'ath_m_' : 'ath_f_'}*)`);
       if (corpsVus.has(a.corps)) err.push(`${ou} : corps ${a.corps} deja pris par ${corpsVus.get(a.corps)}`);
       corpsVus.set(a.corps, a.id);
     }

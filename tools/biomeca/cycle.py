@@ -55,6 +55,39 @@ def main():
                     b[k + '_g'], b[k + '_d'] = b[k + '_d'], b[k + '_g']
                 for j in idx:
                     b['pts_g'][j], b['pts_d'][j] = b['pts_d'][j], b['pts_g'][j]
+    # (--segments, 4/12, Lemaitre : sur une retransmission a 25 i/s, MediaPipe garde l'etiquette echangee plusieurs
+    # images de suite, et la comparaison a l'image d'avant ne la voit pas.) Sans se fier aux etiquettes : les deux
+    # cuisses se croisent deux fois par cycle (|g - d| au plus bas) ; entre deux croisements, c'est toujours la MEME
+    # jambe qui est devant, et ce n'est plus elle au segment suivant. On coupe aux croisements et, segment par segment,
+    # on remet devant la jambe attendue. Les bras de meme, puis on les accorde aux jambes : le bras d'un cote est
+    # derriere quand la cuisse du meme cote est devant.
+    if '--segments' in sys.argv:
+        def remettre(groupe, idx, cle):
+            S = [x[cle + '_g'] - x[cle + '_d'] for x in im]
+            A = lisse([abs(v) for v in S], 1)
+            hauts = sorted(A)[int(len(A) * 0.8)]
+            coupes = [i for i in range(1, len(A) - 1) if A[i] <= A[i - 1] and A[i] <= A[i + 1] and A[i] < 0.35 * hauts]
+            fus = []   # (un croisement par pas : deux coupes a moins de 0,08 s reelles n'en font qu'une)
+            for i in coupes:
+                if not fus or im[i]['t'] - im[fus[-1]]['t'] > 0.08: fus.append(i)
+            bornes = [0] + fus + [len(im)]
+            for k in range(len(bornes) - 1):
+                seg = range(bornes[k], bornes[k + 1])
+                attendu = 1 if k % 2 == 0 else -1
+                for i in seg:
+                    if S[i] * attendu < 0:
+                        b = im[i]
+                        for kk in groupe: b[kk + '_g'], b[kk + '_d'] = b[kk + '_d'], b[kk + '_g']
+                        for j in idx: b['pts_g'][j], b['pts_d'][j] = b['pts_d'][j], b['pts_g'][j]
+            return len(fus)
+        nj = remettre(CLES_JAMBE, (3, 4, 5, 6), 'cuisse')
+        nb = remettre(CLES_BRAS, (0, 1, 2), 'bras')
+        cor = sum((x['cuisse_g'] - x['cuisse_d']) * (x['bras_g'] - x['bras_d']) for x in im)
+        if cor > 0:   # bras accordes a l'envers : le bras gauche suivait la cuisse gauche
+            for b in im:
+                b['bras_g'], b['bras_d'] = b['bras_d'], b['bras_g']; b['avbras_g'], b['avbras_d'] = b['avbras_d'], b['avbras_g']
+                for j in (0, 1, 2): b['pts_g'][j], b['pts_d'][j] = b['pts_d'][j], b['pts_g'][j]
+        print(f'--segments : {nj} croisements de cuisses, {nb} de bras')
     t = [x['t'] for x in im]
     out = {}
     for c in ('g', 'd'):
