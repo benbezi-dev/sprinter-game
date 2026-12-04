@@ -120,7 +120,10 @@
         commun est lisible par tous les joueurs qui ont réservé un pseudo. Un
         message privé ne s'affiche que chez ses deux participants, mais il
         n'est pas chiffré de bout en bout : il est enregistré sur le
-        serveur.</li>
+        serveur. Les images du tchat, y compris privées, sont soumises avant
+        affichage à une vérification automatique pouvant être réalisée par
+        OpenAI ; les images incertaines ou signalées peuvent être examinées
+        par la modération du jeu.</li>
         <li><strong>Au championnat</strong> : la bulle de présentation et le
         mot du vainqueur, texte ou voix. Ils sont publics et restent
         consultables après la course, notamment au rejeu.</li>
@@ -232,7 +235,10 @@
       du championnat, les demandes de récupération et les signalements, sauf
       demande de suppression. L'enregistrement vocal d'un défi reste sur le
       serveur tant que son destinataire n'a pas refermé le message ; celui
-      d'un duel en direct est effacé au bout d'un quart d'heure environ.</p>
+      d'un duel en direct est effacé au bout d'un quart d'heure environ.
+      Les images refusées sont supprimées. Les images en attente depuis plus
+      de 14 jours sont supprimées lors d'un passage dans la file ou d'un
+      nouvel envoi ; les images publiées suivent la durée des messages.</p>
 
       <h2>Signalement et modération</h2>
       <p>Le mot d'un duel et les messages du tchat peuvent être signalés, et
@@ -332,7 +338,10 @@
         your likes and the private conversations you have read. The common
         thread can be read by every player who reserved a nickname. A private
         message is only shown to its two participants, but it is not
-        end-to-end encrypted: it is stored on the server.</li>
+        end-to-end encrypted: it is stored on the server. Chat images,
+        including private ones, are checked before display by an automated
+        service that may be provided by OpenAI. Uncertain or reported images
+        may be reviewed by the game's moderators.</li>
         <li><strong>In championships</strong>: the introduction bubble and the
         winner's message, text or voice. They are public and remain available
         after the race, including in replays.</li>
@@ -435,7 +444,9 @@
       are backed-up progress, messages, championship content, recovery
       requests and reports, unless deletion is requested. A challenge's voice
       recording stays on the server until its recipient closes the message;
-      a live duel's is erased after about fifteen minutes.</p>
+      a live duel's is erased after about fifteen minutes. Rejected images are
+      deleted. Images pending for over 14 days are deleted when the queue is
+      checked or a new image is sent; published images follow message retention.</p>
 
       <h2 lang="en">Reporting and moderation</h2>
       <p>A duel message and chat messages can be reported, and their author

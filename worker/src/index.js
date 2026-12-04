@@ -47,7 +47,9 @@ import { poster as posterTchat, lire as lireTchat, participants as participantsT
          invitables as invitablesTchat, inviter as inviterTchat, mesInvitations,
          signalerMessage as signalerTchat, aimer as aimerTchat, marquerLu as marquerLuTchat,
          posterOfficiel, imiteOfficiel,
-         AUTEURS_OFFICIELS } from './tchat-marques.js';
+         AUTEURS_OFFICIELS, deposerImage as deposerImageTchat, finirAnalyseImage, lireImageTchat, fileImages, trancherImage } from './tchat-marques.js';
+import { controlerImage } from './tchat-image-controle.js';
+import { pageModerationImages } from './tchat-image-admin.js';
 import {
   ensureRelayTables, creerEquipe, repondre, ordonner, mesEquipes,
   classementRelais, enregistrerRelais, equipe as equipeRelais,
@@ -82,7 +84,7 @@ import {
 
 import {
   verifierAcces, creerAcces, revoquerAcces, rendreAcces, listerAcces, estAdmin,
-  estTableau, estTchatOfficiel,
+  estTableau, estTchatOfficiel, estModerateurImages,
 } from './acces.js';
 import {
   ensureReseauxTables, regarderClassement, regarderDuel, regarderSacre,
@@ -263,7 +265,7 @@ function cors(resp) {
   // cote client un pre-vol refuse se presente comme un `fetch` qui echoue,
   // sans statut ni message. Qui ajoute un en-tete ajoute une ligne ici.
   resp.headers.set('Access-Control-Allow-Headers',
-                   'Content-Type, X-Sprinter-Test, X-Sprinter-Admin, X-Sprinter-Tableau, X-Sprinter-Tchat, X-D1-Bookmark');
+                   'Content-Type, X-Sprinter-Test, X-Sprinter-Admin, X-Sprinter-Tableau, X-Sprinter-Tchat, X-Sprinter-Images, X-D1-Bookmark');
 
   // Annoncer un en-tete en REPONSE est une deuxieme porte, distincte de celle
   // du dessus, et c'est celle qu'on oublie : sans cette ligne le navigateur
@@ -284,6 +286,26 @@ function json(data, status = 200) {
     status,
     headers: { 'Content-Type': 'application/json' },
   }));
+}
+
+// Les images arrivent dans du JSON : couper le flux avant allocation complete,
+// y compris quand Content-Length est absent ou mensonger.
+async function lirePetitJson(request, maxOctets) {
+  const lecteur = request.body?.getReader();
+  if (!lecteur) throw new Error('corps absent');
+  const blocs = []; let taille = 0;
+  try {
+    while (true) {
+      const { done, value } = await lecteur.read();
+      if (done) break;
+      taille += value.byteLength;
+      if (taille > maxOctets) { await lecteur.cancel(); throw new Error('corps trop grand'); }
+      blocs.push(value);
+    }
+  } finally { lecteur.releaseLock(); }
+  const octets = new Uint8Array(taille); let pos = 0;
+  for (const bloc of blocs) { octets.set(bloc, pos); pos += bloc.byteLength; }
+  return JSON.parse(new TextDecoder().decode(octets));
 }
 
 function cleanName(raw) {
@@ -3606,7 +3628,8 @@ async function servir(request, env, ctx, porteur) {
           || (f.ouvert && url.pathname.startsWith('/marques/invit'))) {
         let body = {};
         if (request.method === 'POST') {
-          try { body = await request.json(); } catch { return json({ error: 'json invalide' }, 400); }
+          try { body = url.pathname === '/marques/tchat/image' ? await lirePetitJson(request, 310000) : await request.json(); }
+          catch { return json({ error: 'json invalide ou trop grand' }, 400); }
         }
         const prendre = (k) => (request.method === 'POST' ? body[k] : url.searchParams.get(k));
         const name = cleanName(prendre('name'));
@@ -3638,6 +3661,24 @@ async function servir(request, env, ctx, porteur) {
           });
           if (r.sonner) vibrer(r.sonner, 'marques_tchat');
           return json(r.corps, r.status);
+        }
+        if (url.pathname === '/marques/tchat/image' && request.method === 'POST') {
+          const r = await deposerImageTchat(env.DB, { auteurKey: key, auteurName: name, image: body.image,
+            pour: typeof body.pour === 'string' ? body.pour : null, prive: body.prive === true, duelOuvert: f.ouvert });
+          if (r.status !== 200) return json(r.corps, r.status);
+          const analyse = await controlerImage({ image: body.image, cle: env.OPENAI_API_KEY, modeleVision: env.TCHAT_IMAGE_VISION_MODEL });
+          // Tant que les seuils ne sont pas evalues sur les images du jeu, un
+          // avis favorable demande lui aussi une validation humaine.
+          const decision = analyse === 'accepte' && env.TCHAT_IMAGES_AUTO !== 'oui' ? 'attente' : analyse;
+          await finirAnalyseImage(env.DB, r.corps.id, decision);
+          return json({ statut: decision });
+        }
+        if (url.pathname === '/marques/tchat/image' && request.method === 'GET') {
+          const image = await lireImageTchat(env.DB, { messageId: url.searchParams.get('id'), cleLecteur: key });
+          if (!image) return json({ error: 'image introuvable' }, 404);
+          const response = json({ image });
+          response.headers.set('Cache-Control', 'private, no-store');
+          return response;
         }
         if (url.pathname === '/marques/tchat/signaler' && request.method === 'POST') {
           const r = await signalerTchat(env.DB, { id: body.id, cleLecteur: key, motif: body.motif });
@@ -4407,7 +4448,26 @@ async function servir(request, env, ctx, porteur) {
         return json({ bloques: cles, motifs: MOTIFS });
       }
 
-      // --- a partir d'ici, l'administrateur et personne d'autre
+      if (sous === 'images-interface' && request.method === 'GET') {
+        return new Response(pageModerationImages(), { headers: {
+          'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+          'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+          'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+        } });
+      }
+      if ((sous === 'images' || sous === 'images/trancher') && !estModerateurImages(request, env)) return json({ error: 'reserve' }, 403);
+      if (sous === 'images' && request.method === 'GET') {
+        const response = json({ images: await fileImages(env.DB) });
+        response.headers.set('Cache-Control', 'private, no-store');
+        return response;
+      }
+      if (sous === 'images/trancher' && request.method === 'POST') {
+        let body;
+        try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
+        const ok = await trancherImage(env.DB, body?.id, body?.verdict);
+        return ok ? json({ ok: true }) : json({ error: 'image ou verdict invalide' }, 400);
+      }
+      // --- toutes les autres operations restent reservees a l'administrateur
       if (!estAdmin(request, env)) return json({ error: 'reserve' }, 403);
 
       if (sous === 'file' && request.method === 'GET') {
