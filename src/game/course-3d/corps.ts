@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { poser, type Modele } from '../vedette-3d';
 import { appliquerGeste } from './gestes';
 import { zSol } from '../salle-3d';
-import { OMBRES } from './reglages';
+import { OMBRES, Q } from './reglages';
 import { ULTRA } from './paliers';
 import { monde } from './scene';
 import { salleActive } from './repere';
@@ -17,6 +17,7 @@ import { c3, refaireLeStade } from './stade';
 import { SANS_PREMIUM, premiumCle, tenueTripo, reglerTenueTripo } from '../athlete/corps-gens';
 import { ATHLETES_PRO, FOULEES_RELEVEES } from '../athlete/athletes-pro';
 import { peauVolume } from './peau-volume';
+import { recentrerGenoux } from './genoux';
 
 // --- LE CORPS EN VRAI MAILLAGE -------------------------------------------------
 //
@@ -50,10 +51,15 @@ function premiumDe(look: any): THREE.Object3D | null | false {
     // ecart, doigts compris. A l'essai : ?meshy=1, et seulement pour h1 tant que les autres ne sont pas convertis.
     const pro = CORPS_PRO.get(cle), meshy = CORPS_MESHY.has(cle) || !!pro;
     chargeurGLTF().loadAsync(((import.meta as any).env?.BASE_URL || '/') + 'modeles/premium/' + (pro ? 'pro-' + pro : cle + (meshy ? 'v3' : 'v2')) + '.glb')
-      .then((g) => { g.scene.userData.meshy = meshy; premium.set(cle, g.scene); }).catch(() => { premium.set(cle, false); });
+      .then((g) => {
+        g.scene.userData.meshy = meshy;
+        if (!meshy && !GENOUX_TRIPO) recentrerGenoux(g.scene);   // (genou pointu, tibia tordu : course-3d/genoux.ts ; ?genoux=tripo coupe)
+        premium.set(cle, g.scene);
+      }).catch(() => { premium.set(cle, false); });
   }
   return premium.get(cle)!;
 }
+const GENOUX_TRIPO = Q.get('genoux') === 'tripo';
 const CORPS_MESHY = new Set<string>(new URLSearchParams(typeof location !== 'undefined' ? location.search : '').has('meshy') ? ['h1'] : []);
 // LES ATHLETES PRO (4/12, pilote Marcus Vance + Chloe Laurent, athletes-pro.ts) : ?pro=h1:marcus,f2:chloe remplace le corps
 // premium de cette cle par public/modeles/premium/pro-<nom>.glb (Meshy, meme chaine que h1v3, plus --torsions --cheveux).
