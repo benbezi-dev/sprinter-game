@@ -17,7 +17,7 @@ import { c3, refaireLeStade } from './stade';
 import { SANS_PREMIUM, premiumCle, tenueTripo, reglerTenueTripo } from '../athlete/corps-gens';
 import { ATHLETES_PRO, FOULEES_RELEVEES } from '../athlete/athletes-pro';
 import { peauVolume } from './peau-volume';
-import { recentrerGenoux } from './genoux';
+import { recentrerGenoux, recentrerFesses } from './genoux';
 
 // --- LE CORPS EN VRAI MAILLAGE -------------------------------------------------
 //
@@ -53,7 +53,7 @@ function premiumDe(look: any): THREE.Object3D | null | false {
     chargeurGLTF().loadAsync(((import.meta as any).env?.BASE_URL || '/') + 'modeles/premium/' + (pro ? 'pro-' + pro : cle + (meshy ? 'v3' : 'v2')) + '.glb')
       .then((g) => {
         g.scene.userData.meshy = meshy;
-        if (!meshy && !GENOUX_TRIPO) recentrerGenoux(g.scene);   // (genou pointu, tibia tordu : course-3d/genoux.ts ; ?genoux=tripo coupe)
+        if (!meshy && !GENOUX_TRIPO) { recentrerGenoux(g.scene); recentrerFesses(g.scene); }   // (genou pointu, tibia tordu, fesse en lobe : course-3d/genoux.ts ; ?genoux=tripo coupe)
         premium.set(cle, g.scene);
       }).catch(() => { premium.set(cle, false); });
   }
