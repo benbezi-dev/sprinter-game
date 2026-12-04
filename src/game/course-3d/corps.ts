@@ -15,6 +15,7 @@ import { monde } from './scene';
 import { salleActive } from './repere';
 import { c3, refaireLeStade } from './stade';
 import { SANS_PREMIUM, premiumCle, tenueTripo, reglerTenueTripo } from '../athlete/corps-gens';
+import { ATHLETES_PRO, FOULEES_RELEVEES } from '../athlete/athletes-pro';
 import { peauVolume } from './peau-volume';
 
 // --- LE CORPS EN VRAI MAILLAGE -------------------------------------------------
@@ -59,6 +60,14 @@ const CORPS_MESHY = new Set<string>(new URLSearchParams(typeof location !== 'und
 // A l'essai : le roster n'est pas encore branche dans les courses.
 const CORPS_PRO = new Map<string, string>((new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('pro') || '')
   .split(',').map((t) => t.split(':')).filter((t) => t.length === 2 && /^[a-z0-9-]+$/.test(t[1])) as [string, string][]);
+// LA FOULEE DU PRO (4/12, l'auteur : « Oui » a « je branche les foulees relevees sur les coureurs ») : le coureur qui
+// prend un corps pro prend aussi la foulee relevee de cet athlete (`foulee` d'athletes-pro.ts, posee en `look.gait`) ;
+// celui dont la foulee attend encore sa video garde la sienne. Elle ne change que le geste, pas la vitesse.
+const FOULEE_PRO = new Map<string, string>();
+for (const [cle, nom] of CORPS_PRO) {
+  const a = ATHLETES_PRO.find((x) => x.corps === 'pro-' + nom);
+  if (a && FOULEES_RELEVEES.includes(a.foulee)) FOULEE_PRO.set(cle, a.foulee);
+}
 let chargement: Promise<void> | null = null;
 // LES POINTES TRIPO (30/10, « genere des pointes d'athletisme sans la marque sur Tripo », puis « applique-les a tous les
 // assets du jeu, tu peux varier les couleurs ») : le modele allege et cale sur chaque pied (scratchpad caler-pointes.py)
@@ -292,6 +301,8 @@ function corpsDe(r: any): Corps | null {
   let femme = r.look?.build === 'f' && autresCorps.femme.length > 0;
   const tirage = Math.abs(hacher('corps' + String(r.name || r.lane || '')));
   const choix = femme ? autresCorps.femme : [gabarit, ...autresCorps.homme];
+  const foulee = FOULEE_PRO.get(premiumCle(r.look));
+  if (foulee && r.look.gait !== foulee) r.look = { ...r.look, gait: foulee };
   const pr = premiumDe(r.look);
   if (pr === null) return null;                // il charge : les tubes en attendant
   const source = pr || choix[tirage % choix.length];
