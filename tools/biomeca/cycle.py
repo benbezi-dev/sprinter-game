@@ -31,7 +31,10 @@ def main():
     d = json.load(open(sys.argv[1]))
     de = float(sys.argv[sys.argv.index('--de') + 1]) if '--de' in sys.argv else -1
     a = float(sys.argv[sys.argv.index('--a') + 1]) if '--a' in sys.argv else 1e9
-    im = [x for x in d['images'] if de <= x['t'] <= a and x['profil'] < 0.6 and x['vis'] > 0.4]
+    # (--vis 0.1, 4/12, Lyles : camera serree, les chevilles sortent du cadre et leur visibilite tombe ; les cuisses,
+    # genoux et bras restent justes, les chevilles ne valent alors plus rien)
+    vis_min = float(sys.argv[sys.argv.index('--vis') + 1]) if '--vis' in sys.argv else 0.4
+    im = [x for x in d['images'] if de <= x['t'] <= a and x['profil'] < 0.6 and x['vis'] > vis_min]
     if len(im) < 20:
         print('trop peu d images de profil'); return
     # UN RALENTI (--ralenti 2 : deux fois plus lent) : on revient au temps reel,

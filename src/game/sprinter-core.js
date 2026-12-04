@@ -1332,6 +1332,22 @@
       boost: 1.0, armAmp: 1.0, lean: 1.00, bob: 0.95, stride: 0.96, releve: true, versAvant: 0.4,
     },
 
+    // `virage` — NOAH LYLES (4/12, video telechargee avec l'accord de l'auteur : references-foulees/dl-lyles2, « Noah
+    // Lyles does it again », finale du 200 m de Doha 2019, camera sur rail de profil). Le film melange temps reel et
+    // ralentis : seul le passage de 9,0 a 10,5 s est en temps reel et propre (trois cycles identiques, 0,48 s chacun,
+    // fin de 200 m), releve a la main sur les sommets de cuisse. Cuisse et bras fiables (ecart entre cycles 0,5 rad) :
+    // genou haut (1,15 rad), jambe loin derriere (-0,61), grands bras (-1,14 a +0,69), buste droit (-0,04, `lean` 0,35).
+    // Le cadrage serre coupe le pied : le genou a l'appui (phases 0 et 0,79) et la cheville viennent d'`allonge`.
+    // Cuisse tiree a 0,8 vers AVANT (0,6 tient la regle du 13/11 a 0,149 et la rate une fois sur deux ; 0,7 frole -25 deg).
+    virage: {
+      thigh: catmull([[0.00, 0.47], [0.79, 0.12], [1.57, -0.61], [2.36, -0.52], [3.14, -0.01], [3.93, 0.82], [4.71, 1.15], [5.50, 0.96]]),
+      knee: catmull([[0.00, -0.73], [0.79, -0.71], [1.57, -0.38], [2.36, -1.27], [3.14, -2.00], [3.93, -2.37], [4.71, -1.56], [5.50, -0.89]]),
+      ankle: catmull([[0.00, -0.37], [0.79, 0.22], [1.57, -0.37], [2.36, -0.78], [3.14, -0.71], [3.93, -0.33], [4.71, -0.21], [5.50, -0.18]]),
+      arm: catmull([[0.00, -0.42], [0.79, 0.30], [1.57, 0.69], [2.36, 0.32], [3.14, -0.26], [3.93, -0.72], [4.71, -1.14], [5.50, -0.98]]),
+      elbow: catmull([[0.00, 1.32], [0.79, 1.57], [1.57, 2.08], [2.36, 1.68], [3.14, 0.89], [3.93, 0.93], [4.71, 1.14], [5.50, 1.26]]),
+      boost: 1.0, armAmp: 1.0, lean: 0.35, bob: 0.95, stride: 1.02, releve: true, versAvant: 0.8,
+    },
+
     // Foulee aerienne : suspension longue, genou qui monte haut et retombe
     // lentement, peu d'appuis. Silhouette longiligne qui semble planer.
     glide: {

@@ -55,7 +55,7 @@ type Commun = {
  *  frequence = Fraser-Pryce. Choix par gabarit et specialite. */
 export type Foulee = 'canon' | 'powell' | 'levier' | 'allonge' | 'pousse' | 'virage' | 'bond' | 'compact' | 'ample' | 'frequence';
 /** Les foulees deja relevees et dans GAITS ; les autres attendent leur video (gaitOf retombe sur `base`). */
-export const FOULEES_RELEVEES: readonly Foulee[] = ['canon', 'powell', 'levier', 'allonge', 'ample', 'compact'];
+export const FOULEES_RELEVEES: readonly Foulee[] = ['canon', 'powell', 'levier', 'allonge', 'ample', 'compact', 'virage'];
 export type AthletePro =
   | (Commun & { id: IdMasculin; genre: 'male' })
   | (Commun & { id: IdFeminin; genre: 'female' });
