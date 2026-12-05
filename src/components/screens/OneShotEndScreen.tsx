@@ -13,8 +13,9 @@ import { MascotteFin } from '@/components/MascotteFin';
 import { primeTopNames } from '@/game/engine';
 import {
   createChallenge, submitAttempt, challengeLink,
-  shareText, whatsappUrl, smsUrl, canNativeShare, nativeShare,
+  messageDefi, defierUnAmi, copierTexte, whatsappUrl, smsUrl,
 } from '@/game/challenge';
+import { toast } from '@/hooks/use-toast';
 import { lancerLeDefiDeLaCamera } from '@/game/defi-camera';
 import { noterDefi } from '@/game/journal-defis';
 import { pushReprise } from '@/game/history';
@@ -253,8 +254,24 @@ export function OneShotEndScreen() {
   const cible = cibles.length ? { name: cibles.map(c => c.name).join(', ') } : null;
   const sansCible = SprinterApp.G.defiSansCible as string | null;
 
-  // Message envoye a l'ami : chrono realise, code, lien direct.
-  const msg = code ? shareText(code, shotRaces, runTime * 1000, N.getLang() === 'fr') : '';
+  // Message envoye a l'ami : epreuve, chrono realise, lien direct (src=share).
+  const fr = N.getLang() === 'fr';
+  const msg = code ? messageDefi(code, shotRaces, runTime * 1000, fr) : '';
+
+  /**
+   * DEFIER UN AMI : la feuille de partage du telephone (Instagram, WhatsApp,
+   * Discord, TikTok… tout ce qui est installe), sinon le message copie et un
+   * toast qui dit ou le coller. Un « copie » silencieux, dans un navigateur
+   * integre, laisse croire que le bouton n'a rien fait.
+   */
+  const partagerLeDefi = async (id: string) => {
+    const issue = await defierUnAmi(messageDefi(id, shotRaces, runTime * 1000, fr));
+    if (issue === 'copie') {
+      toast({ title: N.t('defi_ami_copie_titre'), description: N.t('defi_ami_copie_texte') });
+    } else if (issue === 'echec') {
+      toast({ title: N.t('defi_ami_echec_titre'), description: N.t('defi_ami_echec_texte', { c: id }) });
+    }
+  };
 
   const ghostSplits: number[] = (SprinterApp.G.ghostSplits || []) as number[];
   const topVisible = tops.length > 0 && topStatus !== 'checking' && topStatus !== 'done';
@@ -530,7 +547,7 @@ export function OneShotEndScreen() {
     memeCourseSansLeDefi();
   };
 
-  const handleCreate = async () => {
+  const handleCreate = async (): Promise<string | null> => {
     const finalName = name.trim();
     if (finalName) saveName(finalName);
     setBusy(true); setErr(false);
@@ -560,17 +577,33 @@ export function OneShotEndScreen() {
       setCode(id);
       setPrevenus(joints);
       noterDefiLance(id, joints.join(', ') || cibles.map(c => c.name).join(', '), shotRaces);
+      return id;
     } catch {
       setErr(true);
+      return null;
     } finally {
       setBusy(false);
     }
   };
 
+  /**
+   * Un seul appui : le code est cree, puis la feuille de partage s'ouvre
+   * aussitot. Avant, il fallait « defier », attendre, puis choisir ou envoyer
+   * — deux decisions la ou une suffit. Si le telephone refuse la feuille apres
+   * l'aller-retour au serveur (iOS juge alors le geste trop ancien), le
+   * message est copie et le toast le dit ; le bouton du dessous la rouvre
+   * d'un geste neuf.
+   */
+  const creerEtPartager = async () => {
+    const id = code || await handleCreate();
+    if (id) await partagerLeDefi(id);
+  };
+
   // Le code se dicte, le lien s'envoie : les deux servent, on propose les deux.
   const handleCopy = async (what: 'code' | 'link') => {
     try {
-      await navigator.clipboard.writeText(what === 'code' ? code : challengeLink(code));
+      const ok = await copierTexte(what === 'code' ? code : challengeLink(code, shotRaces, 'share'));
+      if (!ok) return;
       setCopied(what);
       setTimeout(() => setCopied(null), 1800);
     } catch {
@@ -1500,7 +1533,7 @@ export function OneShotEndScreen() {
               — celui-la reste ferme, il n'y a pas de chrono a envoyer. 
               Depuis le 10/11/2026, la nouvelle tentative coute une pub ou
               des pieces (RevanchePub.tsx) ; sans pub, RECOMMENCER repart sans revanche. */}
-          {(!falseOut || !!revancheId) && (!challenge || beaten) && (
+          {(!falseOut || !!revancheId) && (!challenge || beaten || complete) && (
             <div className={`w-full bg-card/60 border rounded-2xl p-2 sm:p-3 md:p-6 court:p-2 shadow-2xl flex flex-col gap-2 court:gap-1.5
               ${beaten || revancheBattue || revancheFaite !== null
                 ? 'border-primary/40' : 'border-white/10'}`}>
@@ -1622,7 +1655,7 @@ export function OneShotEndScreen() {
                       <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground" />
                     </button>
                     <button
-                      onClick={handleCreate}
+                      onClick={creerEtPartager}
                       disabled={busy || !complete}
                       className="shrink-0 px-4 py-2 court:px-2 court:py-1.5 rounded-xl font-bold tracking-wide text-xs md:text-sm court:text-[10px] text-background bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:pointer-events-none transition-colors flex items-center gap-2"
                     >
@@ -1650,6 +1683,14 @@ export function OneShotEndScreen() {
                   <span className="text-[10px] md:text-xs font-bold tracking-widest text-muted-foreground mt-1">
                     {N.t('share_send')}
                   </span>
+                  {/* LE BOUTON PRINCIPAL : feuille de partage, ou copie + toast. */}
+                  <button
+                    onClick={() => partagerLeDefi(code)}
+                    className="w-full max-w-xs px-4 py-3 court:py-2 rounded-xl font-black tracking-wide text-sm md:text-base court:text-xs text-background bg-primary hover:bg-primary/90 transition-colors flex items-center justify-center gap-2 shadow-lg shadow-primary/20"
+                  >
+                    <Share2 className="w-4 h-4" />
+                    {N.t('challenge_make')}
+                  </button>
                   <div className="flex flex-wrap gap-2 justify-center">
                     <a
                       href={whatsappUrl(msg)}
@@ -1669,21 +1710,7 @@ export function OneShotEndScreen() {
                       <MessageSquare className="w-3.5 h-3.5" />
                       {N.t('share_sms')}
                     </a>
-                    {canNativeShare() && (
-                      <button
-                        onClick={() => nativeShare(msg, code)}
-                        className="px-4 py-2 rounded-xl font-bold tracking-wide text-[10px] md:text-xs text-primary bg-primary/10 border border-primary/30 hover:bg-primary/20 transition-colors flex items-center gap-2"
-                      >
-                        <Share2 className="w-3.5 h-3.5" />
-                        {N.t('share_other')}
-                      </button>
-                    )}
                   </div>
-                  {canNativeShare() && (
-                    <p className="text-[9px] md:text-[10px] text-muted-foreground text-center max-w-xs leading-snug">
-                      {N.t('share_other_hint')}
-                    </p>
-                  )}
 
                   {/* Copier reste un repli : traite en lien discret pour que
                       la rangee d'envoi garde le premier plan. */}

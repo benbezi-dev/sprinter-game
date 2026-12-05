@@ -313,12 +313,17 @@ export async function submitAttempt(input: {
  * de fichiers pour un cas rare. L'apercu y reste generique : moins precis,
  * jamais faux.
  */
-export function challengeLink(id: string, races?: readonly string[]): string {
+export function challengeLink(id: string, races?: readonly string[], src?: string): string {
   const base = adressePublique();
   const seule = races && races.length === 1 ? races[0] : null;
+  // `src` vient APRES `defi` : `codeFromUrl` ne lit que `defi`, et la page
+  // d'apercu renvoie au jeu avec toute la question (`location.search`). Le
+  // compteur de visites (stats.ts, `dOuVientLaVisite`) range alors ce passage
+  // sous sa source — « share » pour un lien parti de la feuille de partage.
+  const suite = src ? `&src=${encodeURIComponent(src)}` : '';
   return seule && EPREUVES_APERCU.includes(seule)
-    ? `${base}defi/${seule}/?defi=${id}`
-    : `${base}?defi=${id}`;
+    ? `${base}defi/${seule}/?defi=${id}${suite}`
+    : `${base}?defi=${id}${suite}`;
 }
 
 /* ---------------------------------------------------------------- partage
@@ -361,14 +366,95 @@ export function canNativeShare(): boolean {
   return typeof navigator !== 'undefined' && typeof (navigator as any).share === 'function';
 }
 
-/** Ouvre la feuille de partage du telephone. Renvoie false si refusee. */
-export async function nativeShare(text: string, id: string): Promise<boolean> {
+/**
+ * Ouvre la feuille de partage du telephone. Renvoie false si refusee.
+ *
+ * Le lien n'est passe QU'UNE fois. `text` le contient deja ; le redonner dans
+ * `url` le faisait apparaitre deux fois dans WhatsApp, Messages ou Discord,
+ * qui collent les deux champs bout a bout. Et l'ancien `url` perdait
+ * l'epreuve — `challengeLink(id)` sans elle retombait sur la racine, donc sur
+ * l'apercu generique.
+ */
+export async function nativeShare(text: string, _id?: string): Promise<boolean> {
   if (!canNativeShare()) return false;
   try {
-    await (navigator as any).share({ title: 'Sprinter', text, url: challengeLink(id) });
+    await (navigator as any).share({ text });
     return true;
   } catch {
     // l'utilisateur a ferme la feuille, ou le partage a ete refuse
+    return false;
+  }
+}
+
+/**
+ * LE MESSAGE DE « DEFIER UN AMI ». Ecrit pour une conversation privee —
+ * Instagram, WhatsApp, Discord, TikTok — ou il doit se suffire a lui-meme :
+ * l'epreuve, le chrono, la promesse qui leve l'hesitation (un vrai fantome,
+ * aucune inscription), puis le lien, en dernier, la ou les messageries le
+ * transforment en apercu.
+ */
+export function messageDefi(id: string, races: readonly string[], totalMs: number, fr: boolean): string {
+  const chrono = `${(Math.round(totalMs / 10) / 100).toFixed(2)} s`;
+  const distance = races.map(r => EPREUVE(r)).join(' + ');
+  const url = challengeLink(id, races, 'share');
+  return fr
+    ? `J'ai couru le ${distance} en ${chrono} sur Sprinter 🏃‍♂️ Essaie de battre mon vrai fantôme (0 inscription) 👉 ${url}`
+    : `I ran the ${distance} in ${chrono} on Sprinter 🏃‍♂️ Try to beat my real ghost (no sign-up) 👉 ${url}`;
+}
+
+/** Comment s'est fini un « defier un ami ». */
+export type IssuePartage = 'partage' | 'annule' | 'copie' | 'echec';
+
+/**
+ * Feuille de partage si le telephone en a une, presse-papiers sinon.
+ *
+ * Trois issues a distinguer, parce que l'ecran n'y repond pas pareil :
+ *  - la feuille s'est ouverte puis fermee (`AbortError`) : le joueur a
+ *    choisi, on ne lui colle pas un « copie » qu'il n'a pas demande ;
+ *  - la feuille est REFUSEE (`NotAllowedError`) : iOS le fait quand le geste
+ *    est trop ancien — ici, apres l'aller-retour au serveur qui cree le
+ *    code. On copie alors le message, et l'ecran le dit ;
+ *  - pas de feuille du tout (navigateur de bureau, certaines WebView) : copie.
+ */
+export async function defierUnAmi(message: string): Promise<IssuePartage> {
+  if (canNativeShare()) {
+    try {
+      await (navigator as any).share({ text: message });
+      return 'partage';
+    } catch (e: any) {
+      if (e && e.name === 'AbortError') return 'annule';
+      // refuse : on tombe sur la copie
+    }
+  }
+  return (await copierTexte(message)) ? 'copie' : 'echec';
+}
+
+/**
+ * Copie, avec le vieux `execCommand` en secours : le navigateur integre
+ * d'Instagram et certaines WebView n'exposent pas `navigator.clipboard`, ou le
+ * refusent hors HTTPS strict.
+ */
+export async function copierTexte(texte: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(texte);
+      return true;
+    }
+  } catch { /* on tente l'ancienne voie */ }
+  try {
+    const zone = document.createElement('textarea');
+    zone.value = texte;
+    zone.setAttribute('readonly', '');
+    zone.style.position = 'fixed';
+    zone.style.top = '-1000px';
+    zone.style.opacity = '0';
+    document.body.appendChild(zone);
+    zone.select();
+    zone.setSelectionRange(0, texte.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(zone);
+    return ok;
+  } catch {
     return false;
   }
 }
@@ -418,6 +504,9 @@ export function clearUrlCode() {
   try {
     const url = new URL(window.location.href);
     url.searchParams.delete('defi');
+    // `src` reste : le compteur de visites (App.tsx, `pingVisit`) le lit dans
+    // un effet qui passe APRES celui du panneau du defi — React execute les
+    // effets des enfants d'abord. Le retirer ici ferait perdre la source.
     url.pathname = url.pathname.replace(/(^|\/)d\/[^/?#]+\/?$/, '$1');
     window.history.replaceState({}, '', url.toString());
   } catch {
