@@ -389,14 +389,19 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       // au-dessus des agres de la perche ; jamais plus pres que ses 12,2 m, jamais plus haut que 9,5 m (les fermes du
       // toit descendent a 10,4 m), jamais plus loin que 19 m (au-dela, la coursive et son public passent devant) : en portrait, ou il le
       // faudrait, c'est le champ qui s'elargit (champNom, pose d'un coup : c'est un plan coupe).
-      const LARGE = 9 / 2 + 1.6;
+      // L'ATHLETE DANS LE CADRE AVEC SON NOM (« les personnages ne sont pas visibles lors de la presentation »,
+      // l'auteur, 5/12) : le plan couvre des blocs (7 m derriere le centre du nom, une marge pour le corps) jusqu'au
+      // bout du nom. Son centre recule d'autant, et la visee monte a hauteur de hanches.
+      const ARRIERE = 7 + 2.6, AVANT = 9 / 2 + 0.3, decale = (AVANT - ARRIERE) / 2;
+      const LARGE = (AVANT + ARRIERE) / 2;
       let demiChampH = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect), loin = LARGE / Math.tan(demiChampH);
       champNom = camera.fov;
       if (loin > 19) { loin = 19; demiChampH = Math.atan(LARGE / 19); champNom = 2 * Math.atan(Math.tan(demiChampH) / camera.aspect) * 180 / Math.PI; }
       loin = Math.max(12.2, loin);
       const nrm = Math.hypot(5, 9, 6.5), recul = loin * 5 / nrm, cote = loin * 9 / nrm, haut = Math.min(9.5, loin * 6.5 / nrm);
-      finCam.set(presenteOu.x - ax * recul + ex * cote, -(presenteOu.y - ay * recul + ey * cote), haut);
-      finVise.set(presenteOu.x, -presenteOu.y, 0);
+      const cx = presenteOu.x + ax * decale, cy = presenteOu.y + ay * decale;
+      finCam.set(cx - ax * recul + ex * cote, -(cy - ay * recul + ey * cote), haut);
+      finVise.set(cx, -cy, 0.5);
       finActive = true;
     } else finActive = false;
     // (le tapis du 60 m s'enfonce sous ceux qui le frappent)

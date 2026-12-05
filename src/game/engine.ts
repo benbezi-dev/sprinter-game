@@ -795,10 +795,16 @@ export function toggleAudio() {
 const PAUSABLE = new Set(['count', 'race']);
 
 export function pauseRace() {
-  if (PAUSABLE.has(G.state)) { G.paused = true; gameStore.setState({ paused: true }); }
+  if (!PAUSABLE.has(G.state)) return;
+  // EN CHAMPIONNAT, LA COURSE NE S'ARRETE PAS (05/12) : la salle et les autres
+  // coureurs continuent. Figer le moteur gelait l'ecran du joueur ; le panneau
+  // s'ouvre, la course continue derriere.
+  if (G.champDirect) G.menuChamp = true;   // le panneau, sans figer le moteur
+  else G.paused = true;
+  gameStore.setState({ paused: true });
 }
 export function resumeRace() {
-  G.paused = false; gameStore.setState({ paused: false });
+  G.paused = false; G.menuChamp = false; gameStore.setState({ paused: false });
 }
 
 /**
@@ -1579,7 +1585,7 @@ export function updateLogic(dt: number) {
     ghostName: G.ghostName,
     ghostTime: G.ghostTime,
     challenge: G.challenge,
-    paused: G.paused,
+    paused: G.paused || !!G.menuChamp,
     falseOut: G.falseOut,
     ghostOn: !!G.ghost,
     ghostD: G.ghost ? G.ghost.runner.d : 0,

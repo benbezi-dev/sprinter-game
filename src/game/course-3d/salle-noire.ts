@@ -334,7 +334,10 @@ export function laPresentationAuSol(T: any, groupe: THREE.Group, fleches?: (k: n
       return;
     }
     if (debut < 0) debut = t;
-    const e = t - debut - (pc ? pc.presentation.dansMs / 1000 : retard), i = e < 0 ? -1 : Math.floor(e / PRES_PAS), dans = e - i * PRES_PAS;
+    // (en championnat, l'horloge des cartes : la reception de la presentation, pas la premiere image de la piste)
+    const e = pc && pc.recueA != null ? (Date.now() - pc.recueA - pc.presentation.dansMs) / 1000
+      : t - debut - (pc ? pc.presentation.dansMs / 1000 : retard);
+    const i = e < 0 ? -1 : Math.floor(e / PRES_PAS), dans = e - i * PRES_PAS;
     const ordre = (G.runners || []).slice().sort((a: any, b: any) => (a.lane | 0) - (b.lane | 0));
     const lui = ordre[i];
     // prototype : le pistolet attend la fin de la presentation (le vrai championnat suspend countT, voir engine.ts)

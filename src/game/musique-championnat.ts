@@ -42,6 +42,8 @@
 // musique-championnat.json).
 
 import table from './musique-championnat.json';
+import tableSalle from './musique-championnat-salle.json';
+import { EST_TEST } from './canal';
 
 const app = (): any => (globalThis as any).SprinterApp;
 
@@ -55,29 +57,46 @@ const APPEL = 1.5;
 const AVANT_PISTOLET = 4;
 
 type Tour = 'series' | 'demies' | 'finale';
+/*
+ * LE CHAMPIONNAT EN SALLE A SA MUSIQUE (05/12, canal de test) : « Le Virage »,
+ * choisi par l'auteur le 9/11 pour les trois tours (150/160/172 BPM), range a
+ * cote du plein air (salle-<tour>.mp3, musique-championnat-salle.json). En
+ * production, vite.config.ts ne resout pas ces fichiers et le plein air reste.
+ */
+type Cle = Tour | `salle-${Tour}`;
 type Segment = { debut: number; duree: number; boucle?: boolean };
 type Planche = { marqueur: number; segments: Record<string, Segment> };
 type Categorie = 'presentation' | 'course' | 'fin';
 
-const URLS: Record<Tour, () => Promise<{ default: string }>> = {
+const URLS: Record<Cle, () => Promise<{ default: string }>> = {
   series: () => import('@/assets/championnat/series.mp3?url'),
   demies: () => import('@/assets/championnat/demies.mp3?url'),
   finale: () => import('@/assets/championnat/finale.mp3?url'),
+  'salle-series': () => import('@/assets/championnat/salle-series.mp3?url'),
+  'salle-demies': () => import('@/assets/championnat/salle-demies.mp3?url'),
+  'salle-finale': () => import('@/assets/championnat/salle-finale.mp3?url'),
 };
+
+/** La planche d'un morceau : celle de la salle pour une cle `salle-`. */
+function plancheDe(cle: Cle): Planche {
+  return cle.startsWith('salle-')
+    ? (tableSalle.tours as Record<Tour, Planche>)[cle.slice(6) as Tour]
+    : (table.tours as Record<Tour, Planche>)[cle as Tour];
+}
 
 /** Le tour d'une phase de championnat. Une phase inconnue prend le morceau des series. */
 export function tourDeLaPhase(phase: string): Tour {
   return phase === 'finale' ? 'finale' : phase === 'demies' ? 'demies' : 'series';
 }
 
-const tampons: Partial<Record<Tour, AudioBuffer>> = {};
+const tampons: Partial<Record<Cle, AudioBuffer>> = {};
 /** Le decalage mesure au decodage, en secondes (voir `decaler`). */
-const decalages: Partial<Record<Tour, number>> = {};
-const chargements: Partial<Record<Tour, Promise<boolean>>> = {};
+const decalages: Partial<Record<Cle, number>> = {};
+const chargements: Partial<Record<Cle, Promise<boolean>>> = {};
 
 /** Ce que la salle a annonce, en millisecondes de notre horloge. */
 type Plan = {
-  tour: Tour;
+  tour: Cle;
   presentation: { premier: number; n: number } | null;
   pistolet: number | null;
   /** Le debut de la musique, a l'appel : fixe au premier depart, garde apres un rappel. */
@@ -114,7 +133,7 @@ function decaler(b: AudioBuffer, attendu: number): number {
  * pas retente pour ce tour (un decodage qui echoue echouera encore), et la
  * musique ordinaire tient la course.
  */
-export function chargerLeTour(tour: Tour): Promise<boolean> {
+export function chargerLeTour(tour: Cle): Promise<boolean> {
   if (tampons[tour]) return Promise.resolve(true);
   const deja = chargements[tour];
   if (deja) return deja;
@@ -129,7 +148,7 @@ export function chargerLeTour(tour: Tour): Promise<boolean> {
       if (!r.ok) throw new Error('reponse ' + r.status);
       const octets = await r.arrayBuffer();
       const b: AudioBuffer = await new Promise((ok, ko) => A.ctx.decodeAudioData(octets, ok, ko));
-      decalages[tour] = decaler(b, (table.tours as Record<Tour, Planche>)[tour].marqueur);
+      decalages[tour] = decaler(b, plancheDe(tour).marqueur);
       tampons[tour] = b;
       return true;
     } catch {
@@ -147,7 +166,7 @@ function versAudio(A: any, ms: number): number {
 
 function segment(nom: string): Segment | null {
   if (!plan) return null;
-  return (table.tours as Record<Tour, Planche>)[plan.tour].segments[nom] || null;
+  return plancheDe(plan.tour).segments[nom] || null;
 }
 
 /**
@@ -316,11 +335,11 @@ function ronde() {
 /* ------------------------------------------------------------ l'exterieur */
 
 /** On entre dans la salle d'une serie : le morceau de son tour se charge. */
-export function entrerDansLeTour(phase: string) {
+export function entrerDansLeTour(phase: string, salle = false) {
   arreterLaMusique();
   const A = moteur();
   if (!A) return;
-  const tour = tourDeLaPhase(phase);
+  const tour: Cle = salle && EST_TEST ? `salle-${tourDeLaPhase(phase)}` : tourDeLaPhase(phase);
   plan = { tour, presentation: null, pistolet: null, appel: null, ligne: false, fin: false };
   muet = !A.on;
   if (!sortie || sortie.context !== A.ctx) {

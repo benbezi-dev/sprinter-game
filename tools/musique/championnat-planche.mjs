@@ -40,7 +40,12 @@ const MARQUEUR_A = 0.1;  // le coup de sinus
 const TOURS = ['series', 'demies', 'finale'];
 
 const racine = process.argv[2];
-if (!racine) { console.error('usage : node championnat-planche.mjs <le-stade-bangers-2/>'); process.exit(2); }
+if (!racine) { console.error('usage : node championnat-planche.mjs <le-stade-bangers-2/> [--salle]'); process.exit(2); }
+// --salle (05/12) : la musique du Championnat de France EN SALLE (« Le Virage »),
+// rangee a cote de celle du plein air au lieu de l'ecraser : salle-<tour>.mp3 et
+// musique-championnat-salle.json.
+const SALLE = process.argv.includes('--salle');
+const PREFIXE = SALLE ? 'salle-' : '';
 const depot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 
 /** Un WAV du jeu, en deux canaux flottants a 48 kHz. */
@@ -68,11 +73,13 @@ for (const tour of TOURS) {
   const pres = joindre(J('01 appel'), ...Array.from({ length: 8 }, (_, k) => J(`${String(k + 2).padStart(2, '0')} athlete ${k + 1}`)), J('10 silence 3-2-1'));
   blocs.push(['presentation', pres]);
   blocs.push(['boucle', J('11 course boucle'), true]);
-  if (tour === 'finale') blocs.push(['boucleMontee', J('11b course boucle montee'), true]);
+  // La montee d'un demi-ton : en finale toujours, ailleurs des que le rendu la fournit.
+  const aMontee = nom => fs.existsSync(path.join(racine, tour, 'jeu', nom + '.wav'));
+  if (tour === 'finale' || aMontee('11b course boucle montee')) blocs.push(['boucleMontee', J('11b course boucle montee'), true]);
   blocs.push(['depart', J('12 course depart (foule)')]);
   blocs.push(['ligne', J('13 ligne')]);
   blocs.push(['fin', J('14 fin')]);
-  if (tour === 'finale') blocs.push(['finMontee', J('14b fin montee')]);
+  if (tour === 'finale' || aMontee('14b fin montee')) blocs.push(['finMontee', J('14b fin montee')]);
 
   // Le marqueur : 10 ms de sinus a 1 kHz, a mi-hauteur.
   const tete = silence(0.5);
@@ -105,7 +112,7 @@ for (const tour of TOURS) {
   const inter = new Float32Array(planche[0].length * 2);
   for (let i = 0; i < planche[0].length; i++) { inter[2 * i] = planche[0][i]; inter[2 * i + 1] = planche[1][i]; }
   fs.writeFileSync(tmp, Buffer.from(inter.buffer));
-  const sortie = path.join(depot, 'src/assets/championnat', `${tour}.mp3`);
+  const sortie = path.join(depot, 'src/assets/championnat', `${PREFIXE}${tour}.mp3`);
   fs.mkdirSync(path.dirname(sortie), { recursive: true });
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', String(SR), '-ac', '2', '-i', tmp,
     '-c:a', 'libmp3lame', '-q:a', '2', sortie]);
@@ -114,4 +121,4 @@ for (const tour of TOURS) {
   table.tours[tour] = { marqueur: marqueur / SR, segments: arrondi(segments) };
   console.log(tour, (planche[0].length / SR).toFixed(1) + ' s', (fs.statSync(sortie).size / 1e6).toFixed(2) + ' Mo');
 }
-fs.writeFileSync(path.join(depot, 'src/game/musique-championnat.json'), JSON.stringify(table, null, 2) + '\n');
+fs.writeFileSync(path.join(depot, `src/game/musique-championnat${SALLE ? '-salle' : ''}.json`), JSON.stringify(table, null, 2) + '\n');

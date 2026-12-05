@@ -5,6 +5,7 @@ import { VOILE, PANNEAU } from '@/lib/mouvement';
 import { fermerLeTuto as fermerLeTutoSprint } from '@/game/sprint-tuto.js';
 import { fermerLeTuto as fermerLeTutoHaies } from '@/game/haies-tuto.js';
 import { fermerLesDeparts } from '@/game/athlete/departs';
+import { quitterDirect } from '@/game/champ-direct';
 
 /**
  * Sortie de course, discrete.
@@ -80,7 +81,14 @@ export function QuitRace() {
               <button
                 // en plein tutoriel, le fermer : c'est son demontage qui rend au monde sa vitesse
                 // (sinon la course suivante partait figee, sous l'ecran du tutoriel, 29/10)
-                onClick={() => { fermerLeTutoSprint(); fermerLeTutoHaies(); fermerLesDeparts(); SprinterApp.goHome(); }}
+                onClick={() => {
+                  fermerLeTutoSprint(); fermerLeTutoHaies(); fermerLesDeparts();
+                  // En championnat : fermer la salle (sinon elle restait ouverte
+                  // et son tableau d'arrivee recouvrait l'accueil 3 min plus tard),
+                  // puis revenir sur l'onglet DEFI, ou vit le championnat.
+                  if (SprinterApp.G.champDirect) { resumeRace(); quitterDirect(); }
+                  else SprinterApp.goHome();
+                }}
                 className="w-full py-2.5 rounded-xl font-bold tracking-widest text-sm
                            text-muted-foreground hover:text-foreground bg-secondary/60
                            hover:bg-secondary transition-colors"

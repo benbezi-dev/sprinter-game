@@ -31,6 +31,7 @@
 
 import { tousLesBloques } from './moderation';
 import { programmerLeFilm, arreterLeFilm } from './film-course';
+import { EPREUVES_EN_SALLE } from './jeux';
 import { entrerDansLeTour, presentationAnnoncee, pistoletAnnonce, rappelSiffle, arreterLaMusique } from './musique-championnat';
 import { chargerFiches, type SourceFiches } from './fiches-champ';
 
@@ -351,7 +352,7 @@ export function rejouerCourse(
   // du jeu. Le morceau du tour se charge maintenant ; la presentation, le
   // pistolet et le rappel du rejeu le pilotent comme ceux de la salle.
   musique = !!(intitule.fr && intitule.course?.phase);
-  if (musique) entrerDansLeTour(intitule.course!.phase);
+  if (musique) entrerDansLeTour(intitule.course!.phase, EPREUVES_EN_SALLE.includes(epreuve as any));
   else arreterLaMusique();
 
   const ia = G.runners.filter((r: any) => !r.isPlayer);

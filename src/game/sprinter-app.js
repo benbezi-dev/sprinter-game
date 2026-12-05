@@ -2738,7 +2738,7 @@ import { donnerLesPros } from './athlete/roster-course';
     G.revanche = null; G.revancheId = null; G.revancheMs = 0;
     G.presente = null; G.zoomPres = 1; G.presPousse = 0; G.presBulle = null;
     if (G.viseCamera && G.viseCamera.cri) G.viseCamera = null;
-    G.paused = false;
+    G.paused = false; G.menuChamp = false;
     G.echauffementChamp = false;
     G.defiDemie = null;
     G.falseOut = false;

@@ -44,8 +44,39 @@ export function ChampDirect() {
       {e.etape === 'echauffement' && <BandeauEchauffement key="echauf" />}
       {e.etape === 'course' && e.role === 'spectateur' && <BandeauSpectateur key="spec" e={e} />}
       {e.etape === 'fin' && e.resultat && <TableauDArrivee key="fin" e={e} />}
+      {e.verdictLent && !e.resultat && e.etape !== 'rappel' && <AttenteDuVerdict key="attente" e={e} />}
       {e.reconnexion && e.etape !== 'erreur' && <BandeauReconnexion key="reco" />}
     </AnimatePresence>
+  );
+}
+
+/* ------------------------------------------------------- l'attente du verdict */
+
+/**
+ * LIGNE FRANCHIE, VERDICT EN RETARD (05/12). Le joueur voyait une piste figee,
+ * sans rien a toucher. L'ecran dit ou l'on en est et offre le retour : la
+ * course est enregistree par la salle, le panneau du championnat la montrera.
+ */
+function AttenteDuVerdict({ e }: { e: ReturnType<typeof useChampDirect> }) {
+  return (
+    <motion.div {...VOILE}
+      className="absolute inset-0 z-40 flex items-center justify-center bg-black/70 backdrop-blur-sm pointer-events-auto px-6">
+      <div className="w-full max-w-xs bg-card/90 border border-white/10 rounded-2xl p-5 flex flex-col items-center gap-3 text-center">
+        <span className="text-[10px] tracking-widest text-foreground/60">CHAMPIONNAT DE FRANCE</span>
+        <span className="font-black font-display text-lg" style={{ color: OR }}>RÉSULTAT OFFICIEL EN ATTENTE</span>
+        {e.monChrono != null && (
+          <span className="font-mono tabular-nums text-2xl text-foreground">{(e.monChrono / 1000).toFixed(3)} s</span>
+        )}
+        <span className="text-[11px] text-foreground/70 leading-snug">
+          Ta course est arrivée à la salle. Le classement s'affichera dans le championnat.
+        </span>
+        <button onClick={() => quitterDirect()}
+          className="px-4 py-2 rounded-full border border-primary/40 bg-primary/10
+                     text-primary text-[10px] font-bold tracking-widest active:scale-95 transition">
+          RETOUR AU CHAMPIONNAT
+        </button>
+      </div>
+    </motion.div>
   );
 }
 
