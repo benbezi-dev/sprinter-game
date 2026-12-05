@@ -2758,22 +2758,26 @@ async function servir(request, env, ctx, porteur) {
       // gele le classement a l'instant de l'appel, ce qui est exactement ce que
       // la cloture annoncee sert a ne plus faire.
       if (sous === 'ouvrir' && request.method === 'POST') {
-        if (!estAdmin(request, env)) return json({ error: 'refuse' }, 403);
         let body;
         try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
         const { pays, zone, echelon, debut, epreuve, express, joueur } = body || {};
-        const t = Number(debut);
-        if (!Number.isFinite(t)) return json({ error: 'date de debut invalide' }, 400);
         // LE CHAMPIONNAT ACCELERE (CALENDRIER_EXPRESS) n'existe que sur la base de test : un weekend
         // entier en une heure n'a rien a faire dans le vrai jeu.
         if (express && !canal.test) return json({ error: 'championnat accelere : canal de test seulement' }, 403);
+        // Sur la base de test, le code d'acces suffit pour un championnat accelere (le bouton du jeu de
+        // test, l'auteur, 5/12) : il ne touche que cette base. Tout le reste demande la cle.
+        const libre = !!express && canal.test && !!(joueur && String(joueur).trim());
+        if (!libre && !estAdmin(request, env)) return json({ error: 'refuse' }, 403);
+        // Sans heure de depart, l'accelere part dans cinq minutes : le temps d'ouvrir la salle.
+        const t = debut == null && express ? Date.now() + 5 * 60 * 1000 : Number(debut);
+        if (!Number.isFinite(t)) return json({ error: 'date de debut invalide' }, 400);
         // Le joueur qui repete (son nom dans le jeu) : inscrit d'office, et seul a ne pas courir en fictif.
         const nomJoueur = express && joueur ? cleanName(String(joueur)).trim() : '';
         const r = await ouvrirEchelon(env.DB, {
           express: !!express,
           joueur: nomJoueur ? { cle: nomJoueur.toLowerCase(), nom: nomJoueur } : null,
-          echelon: echelon || 'national',
-          zone: zone || pays || 'MONDE',
+          echelon: libre ? 'national' : (echelon || 'national'),
+          zone: zone || pays || (express ? 'FR' : 'MONDE'),
           debutSamedi: t,
           // Absente, l'epreuve retombe sur le 100 m : les appels ecrits avant
           // qu'elle existe ouvrent donc exactement ce qu'ils ouvraient.
