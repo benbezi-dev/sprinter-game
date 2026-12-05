@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { motion } from 'motion/react';
 import { MONTEE, FONDU } from '@/lib/mouvement';
 import { useGameStore, passerLOuverture } from '@/game/engine';
 import { estHalloween } from '@/game/theme-accueil';
+import { codeFromUrl } from '@/game/challenge';
 
 export function OpenScreen() {
   const openT = useGameStore(s => s.openT);
@@ -11,6 +12,15 @@ export function OpenScreen() {
   const charge = useGameStore(s => s.chargement ?? 0);
   const pret = charge >= 1;
   const word = "SPRINTER".split("");
+
+  // ARRIVE PAR UN LIEN DE DEFI : pas d'animation. On vient d'un message prive
+  // — Instagram, WhatsApp, TikTok — pour battre un fantome precis, et les
+  // lettres qui tombent repoussaient d'autant la page du defi. On saute
+  // l'animation comme le ferait un appui ; l'attente des images, elle, reste
+  // (chargement.ts) : la course du defi ne doit pas partir sans elles.
+  // Le code est encore dans l'adresse ici : le panneau du defi ne le retire
+  // qu'une fois l'accueil monte, apres cet ecran.
+  useEffect(() => { if (codeFromUrl()) passerLOuverture(); }, []);
 
   return (
     // Toucher l'ecran saute l'animation : « Tap to start » ne promettait rien

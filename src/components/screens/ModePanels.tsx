@@ -4,6 +4,7 @@ import { Ghost, Loader2 } from 'lucide-react';
 import { fetchChallenge, codeFromUrl, clearUrlCode, normalizeCode, type Challenge } from '@/game/challenge';
 import type { RaceKey } from '@/game/leaderboard';
 import { estInstallee, estIOS } from '@/game/pwa';
+import { UA_INTEGRE } from '@/game/navigateur';
 import { LivePanel } from './LivePanel';
 import { ChampPanel } from './ChampPanel';
 import { RelaisPanel } from './RelaisPanel';
@@ -239,7 +240,17 @@ export function ChallengePanel() {
   // handle_links dans le manifeste) ; iOS n'a rien de tel et aucune page web
   // ne peut reveiller l'icone de l'ecran d'accueil. On rend donc le code
   // recopiable plutot que de laisser le joueur revenir en arriere le chercher.
-  const horsApp = !!venuDuLien && estIOS() && !estInstallee();
+  //
+  // Pas dans le navigateur integre d'Instagram, TikTok ou Snapchat : on y
+  // arrive par un message prive, presque toujours SANS le jeu installe, et cet
+  // encadre passait AVANT le defi — la premiere chose lue etait « tu as le jeu
+  // installe ? » au lieu du fantome a battre. Ailleurs il reste, mais SOUS le
+  // bouton : on court d'abord, on se demande ensuite ou jouer.
+  const horsApp = !!venuDuLien && estIOS() && !estInstallee()
+    && !UA_INTEGRE.test(navigator.userAgent || '');
+  // Arrive par le lien, defi charge : le code est deja la, le champ de saisie
+  // ne ferait que repousser le bouton. Il revient si le chargement echoue.
+  const pretACourir = !!venuDuLien && !!ch;
   const [copie, setCopie] = useState(false);
   const copier = async () => {
     try {
@@ -288,26 +299,7 @@ export function ChallengePanel() {
         ouvertParDefaut={!!venuDuLien || !!ch}
       >
 
-        {horsApp && (
-          <div className="rounded-xl border border-cyan-400/35 bg-cyan-400/[0.07] px-3 py-2.5
-                          flex flex-col items-center gap-1.5">
-            <span className="text-[10px] md:text-xs font-bold tracking-widest text-cyan-300 text-center">
-              {N.t('link_in_app')}
-            </span>
-            <span className="text-[9px] md:text-[10px] text-muted-foreground text-center leading-snug">
-              {N.t('link_in_app_sub')}
-            </span>
-            <button
-              onClick={copier}
-              className="mt-0.5 px-4 py-1.5 rounded-lg bg-black/40 border border-white/10
-                         font-mono font-bold tracking-[0.3em] text-sm text-cyan-200
-                         hover:bg-black/60 transition-colors pl-[0.3em]"
-            >
-              {copie ? N.t('code_copied') : venuDuLien}
-            </button>
-          </div>
-        )}
-
+        {!pretACourir && (
         <div className="flex gap-2">
           <input
             value={code}
@@ -328,6 +320,7 @@ export function ChallengePanel() {
             {N.t('challenge_load')}
           </button>
         </div>
+        )}
 
         {busy && (
           <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
@@ -378,6 +371,25 @@ export function ChallengePanel() {
         >
           {N.t('challenge_accept')}
         </button>
+        {horsApp && (
+          <div className="rounded-xl border border-cyan-400/35 bg-cyan-400/[0.07] px-3 py-2.5
+                          flex flex-col items-center gap-1.5">
+            <span className="text-[10px] md:text-xs font-bold tracking-widest text-cyan-300 text-center">
+              {N.t('link_in_app')}
+            </span>
+            <span className="text-[9px] md:text-[10px] text-muted-foreground text-center leading-snug">
+              {N.t('link_in_app_sub')}
+            </span>
+            <button
+              onClick={copier}
+              className="mt-0.5 px-4 py-1.5 rounded-lg bg-black/40 border border-white/10
+                         font-mono font-bold tracking-[0.3em] text-sm text-cyan-200
+                         hover:bg-black/60 transition-colors pl-[0.3em]"
+            >
+              {copie ? N.t('code_copied') : venuDuLien}
+            </button>
+          </div>
+        )}
       </Repliable>
     </div>
   );
