@@ -229,7 +229,10 @@ export class SalleChampionnat {
     const course = parseInt(url.searchParams.get('course') || '', 10);
     this.cle = { edition, phase, course };
     const c = await contexteCourse(this.base(), edition, phase, course);
-    if (c.erreur) { this.erreur = c.erreur; return; }
+    // « Pas la phase en cours » ne se garde pas : la salle d'une demie peut etre demandee avant que la
+    // tache planifiee ait clos les series (le championnat accelere y arrive en quelques minutes) ; la
+    // demande suivante doit relire la base au lieu de rester sur ce refus.
+    if (c.erreur) { if (c.erreur !== 'ce n est pas la phase en cours') this.erreur = c.erreur; return; }
     this.ctx = c;
     this.at = c.at;
     for (const g of c.grille) {

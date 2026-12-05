@@ -2761,10 +2761,17 @@ async function servir(request, env, ctx, porteur) {
         if (!estAdmin(request, env)) return json({ error: 'refuse' }, 403);
         let body;
         try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
-        const { pays, zone, echelon, debut, epreuve } = body || {};
+        const { pays, zone, echelon, debut, epreuve, express, joueur } = body || {};
         const t = Number(debut);
         if (!Number.isFinite(t)) return json({ error: 'date de debut invalide' }, 400);
+        // LE CHAMPIONNAT ACCELERE (CALENDRIER_EXPRESS) n'existe que sur la base de test : un weekend
+        // entier en une heure n'a rien a faire dans le vrai jeu.
+        if (express && !canal.test) return json({ error: 'championnat accelere : canal de test seulement' }, 403);
+        // Le joueur qui repete (son nom dans le jeu) : inscrit d'office, et seul a ne pas courir en fictif.
+        const nomJoueur = express && joueur ? cleanName(String(joueur)).trim() : '';
         const r = await ouvrirEchelon(env.DB, {
+          express: !!express,
+          joueur: nomJoueur ? { cle: nomJoueur.toLowerCase(), nom: nomJoueur } : null,
           echelon: echelon || 'national',
           zone: zone || pays || 'MONDE',
           debutSamedi: t,
