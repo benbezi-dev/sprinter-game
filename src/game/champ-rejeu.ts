@@ -231,6 +231,8 @@ export type Intitule = {
   competition?: string;
   /** L'heure de la course, prise au calendrier de l'edition. */
   quand?: number | null;
+  /** L'heure de la revelation de cette phase, au calendrier de l'edition (carte de resultats). */
+  revele?: number | null;
   /**
    * DE QUELLE COURSE IL S'AGIT, pour le mot du vainqueur.
    *
@@ -467,6 +469,7 @@ export function rejouerCourse(
         competition: intitule.competition,
         course: intitule.titre || intitule.sousTitre,
         quand: intitule.quand ?? null,
+        revele: intitule.revele ?? null,
         // Seul le TEXTE part dans le film : une voix ne se peint pas, et la
         // bande-son de la prise est celle du stade.
         mot: intitule.mot && intitule.mot.texte

@@ -184,6 +184,7 @@ export function regarderLaCourse(e: Edition, c: CourseDuProgramme): boolean {
       sousTitre: `${competition} · ${e.epreuve} M`,
       competition,
       quand: c.at,
+      revele: (e.calendrier || []).find(r => r.phase === c.phase && r.reveal)?.at ?? null,
       course: { edition: e.id, phase: c.phase, numero: c.numero },
       mot: mot && { nom: mot.nom, texte: mot.texte, a_voix: mot.a_voix },
       lieu: e.lieu,

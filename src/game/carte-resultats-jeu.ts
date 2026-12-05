@@ -41,6 +41,9 @@ export type Carte = {
   numero: number;
   /** L'heure de la course (calendrier de l'edition). */
   quand: number | null;
+  /** L'heure de la revelation des repeches, lue au calendrier de l'edition (le championnat accelere
+   *  du canal de test ne revele pas a 20 h). Absente : les heures du weekend (REVELATION_UTC). */
+  revele?: number | null;
   /** « Champion de France », pour la finale. */
   titreChampion?: string;
   /** Le drapeau de la zone, pose devant chaque nom (edition nationale). */
@@ -306,9 +309,9 @@ export function dessinerCarte(cv: HTMLCanvasElement, c: Carte, fr: boolean) {
   // --- le pied, colle en bas de la zone lisible.
   const rep = c.phase === 'series' ? PAR_COURSE * 2 - 2 * 4 : c.phase === 'demies' ? PAR_COURSE - 2 * 2 : 0;
   let revele = '';
-  if (!finale && c.quand != null && REVELATION_UTC[c.phase] != null) {
-    const j0 = new Date(c.quand); j0.setUTCHours(0, 0, 0, 0);
-    const r = jourHeure(j0.getTime() + REVELATION_UTC[c.phase] * 60000, fr);
+  if (!finale && (c.revele != null || (c.quand != null && REVELATION_UTC[c.phase] != null))) {
+    const j0 = new Date(c.quand ?? 0); j0.setUTCHours(0, 0, 0, 0);
+    const r = jourHeure(c.revele ?? (j0.getTime() + REVELATION_UTC[c.phase] * 60000), fr);
     revele = fr ? `, révélés ${r.jour} à ` : `, revealed ${r.jour} at `;
     revele += '\u0000' + r.heure;
   }

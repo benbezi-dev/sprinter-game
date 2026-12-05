@@ -225,6 +225,7 @@ function Grille({ e }: { e: Edition }) {
                 epreuve={e.epreuve} arrivees={fin} couloirs={couloirDe}
                 competition={SprinterApp.N.titreEdition(e) || e.titre}
                 quand={rv ? rv.at : null}
+                revele={(e.calendrier || []).find(r => r.phase === e.phase && r.reveal)?.at ?? null}
                 course={{ edition: e.id, phase: e.phase, numero: course }}
                 mot={mot && { nom: mot.nom, texte: mot.texte, a_voix: mot.a_voix }}
                 bulles={bulles}
@@ -311,7 +312,7 @@ function BoutonDirect({ e, course, at, partant }: {
  * La camera suit le joueur s'il courait cette course-la, et le vainqueur
  * sinon : on ne cadre pas un inconnu quand on regarde une finale.
  */
-function BoutonRevoir({ epreuve, arrivees, couloirs, competition, quand, course, mot, bulles, lieu, titre, sousTitre, fr }: {
+function BoutonRevoir({ epreuve, arrivees, couloirs, competition, quand, revele, course, mot, bulles, lieu, titre, sousTitre, fr }: {
   /** Championnat de France : le rejeu joue la musique du championnat. */
   fr?: boolean;
   epreuve: string;
@@ -323,6 +324,8 @@ function BoutonRevoir({ epreuve, arrivees, couloirs, competition, quand, course,
   competition: string;
   /** L'heure de la course au calendrier, ou `null` s'il ne la dit pas. */
   quand: number | null;
+  /** L'heure de la revelation de la phase, au calendrier (carte de resultats). */
+  revele?: number | null;
   /** A quelle course adresser le mot du vainqueur. */
   course: { edition: string; phase: string; numero: number };
   /** Le mot deja pose, s'il y en a un. */
@@ -353,7 +356,7 @@ function BoutonRevoir({ epreuve, arrivees, couloirs, competition, quand, course,
         moi: !!moi && r.name_key === moi,
         bulle: bulles?.get(r.name_key) ?? null,
       })),
-      3500, true, { titre, sousTitre, competition, quand, course, mot, lieu, fr },
+      3500, true, { titre, sousTitre, competition, quand, revele, course, mot, lieu, fr },
     );
   };
   return (

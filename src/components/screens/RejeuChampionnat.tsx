@@ -436,6 +436,7 @@ function Arrivee({ titre, sousTitre, lignes: toutes, course, mot, grille, compet
       // LA CARTE DES CHAMPIONNATS (26/09) : meme voix que les cartes publiees.
       carte: course ? {
         phase: course.phase, numero: course.numero, quand,
+        revele: SprinterApp.G.rejeuBandeau?.revele ?? null,
         drapeau: fr ? '🇫🇷' : undefined,
         lignes: toutes.map(r => ({ nom: r.nom, ms: r.ms, motif: r.motif ?? null })),
       } : undefined,
