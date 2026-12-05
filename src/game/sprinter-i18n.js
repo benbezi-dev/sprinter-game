@@ -2270,6 +2270,13 @@
     challenge_copied:['lien copié', 'link copied'],
     challenge_copy_code:['COPIER LE CODE', 'COPY CODE'],
     share_send:      ['ENVOYER LE DÉFI', 'SEND THE CHALLENGE'],
+    // « Défier un ami » : le toast quand la feuille de partage manque ou est
+    // refusée (navigateur intégré d'Instagram ou de TikTok, ordinateur).
+    defi_ami_copie_titre: ['Message copié ✅', 'Message copied ✅'],
+    defi_ami_copie_texte: ['Colle-le dans Instagram, WhatsApp, Discord ou TikTok.',
+                           'Paste it in Instagram, WhatsApp, Discord or TikTok.'],
+    defi_ami_echec_titre: ['Copie impossible', 'Could not copy'],
+    defi_ami_echec_texte: ['Envoie le code {c} à ton ami.', 'Send your friend the code {c}.'],
     share_whatsapp:  ['WhatsApp', 'WhatsApp'],
     share_sms:       ['SMS', 'SMS'],
     share_other:     ['Snapchat, Instagram…', 'Snapchat, Instagram…'],
