@@ -28,6 +28,7 @@ import { lancerPresentation } from './presentation-directe';
 import { niveauDuLieu } from './champ-rejeu';
 import { chargerFiches } from './fiches-champ';
 import { EPREUVES_EN_SALLE } from './jeux';
+import { ouvrirOngletDefi } from './salon-direct';
 import {
   entrerDansLeTour, presentationAnnoncee, pistoletAnnonce, rappelSiffle,
   verdictRendu, arreterLaMusique,
@@ -67,6 +68,14 @@ export type EtatChampDirect = {
   bulleEtat: 'rien' | 'envoi' | 'ok' | 'refus';
   /** Pourquoi la derniere bulle a ete refusee : raison du filtre, ou erreur. */
   bulleRefus: string | null;
+  /**
+   * Ligne franchie, et le verdict de la salle tarde (ou la connexion est
+   * tombee apres l'arrivee) : l'ecran le dit et offre le retour, au lieu de
+   * laisser la piste figee (05/12).
+   */
+  verdictLent: boolean;
+  /** Mon chrono, tel qu'envoye a la salle, pour l'ecran d'attente. */
+  monChrono: number | null;
 };
 
 const VIDE: EtatChampDirect = {
@@ -75,6 +84,7 @@ const VIDE: EtatChampDirect = {
   suivi: null,
   presentes: [],
   mot: null, bulle: null, bulleEtat: 'rien', bulleRefus: null,
+  verdictLent: false, monChrono: null,
 };
 
 let etat: EtatChampDirect = VIDE;
@@ -108,6 +118,17 @@ let veilleEchauffement: ReturnType<typeof setInterval> | null = null;
 let entree: { ed: string; phase: string; course: number } | null = null;
 let essaisReconnexion = 0;
 let minuteurReconnexion: ReturnType<typeof setTimeout> | null = null;
+/** Le verdict attendu apres la ligne : au-dela, l'ecran d'attente s'ouvre. */
+const VERDICT_PATIENCE_MS = 12000;
+let minuteurVerdict: ReturnType<typeof setTimeout> | null = null;
+function guetterLeVerdict(ms: number) {
+  publier({ monChrono: ms });
+  if (minuteurVerdict) return;
+  minuteurVerdict = setTimeout(() => {
+    minuteurVerdict = null;
+    if (etat.ouvert && !etat.resultat) publier({ verdictLent: true });
+  }, VERDICT_PATIENCE_MS);
+}
 /** Le verrou d'ecran allume : un telephone en veille coupe sa connexion. */
 let verrouEcran: any = null;
 
@@ -202,6 +223,7 @@ function ecouteurs() {
       monterLaPiste();
       lancerPresentation({
         presentation: p,
+        recueA: Date.now(),
         moi: salle?.moi || '',
         onTour: () => { /* pas de micro en championnat */ },
         onFini: () => {
@@ -260,6 +282,7 @@ function ecouteurs() {
     },
     onResultat: (r: any) => {
       verdictRendu();
+      if (minuteurVerdict) { clearTimeout(minuteurVerdict); minuteurVerdict = null; }
       publier({ resultat: { classement: r.classement || [], partants: r.partants || 0 },
                 etape: etat.etape === 'rappel' ? 'rappel' : 'fin' });
     },
@@ -268,6 +291,9 @@ function ecouteurs() {
     onFerme: (raison: string) => {
       if (etat.etape === 'fin') return;
       if (reprendre(raison)) return;
+      // Tombee apres la ligne : pas « salle fermee » sur une piste figee, mais
+      // l'attente du resultat officiel, avec le retour au championnat.
+      if (etat.monChrono != null) { publier({ verdictLent: true }); return; }
       publier({ etape: 'erreur', erreur: raison, reconnexion: false });
     },
   };
@@ -299,7 +325,7 @@ export function entrerEnDirect(ed: string, phase: string, course: number,
   // plusieurs minutes avant la presentation. Il est ecrit pour le Championnat
   // de France ; ailleurs, aucun tour ne s'ouvre, les annonces de la salle ne
   // trouvent rien a programmer, et la course garde sa musique ordinaire.
-  if (opts.echelon === 'national' && opts.zone === 'FR') entrerDansLeTour(phase);
+  if (opts.echelon === 'national' && opts.zone === 'FR') entrerDansLeTour(phase, EPREUVES_EN_SALLE.includes((opts.epreuve || '100') as any));
   else arreterLaMusique();
   // LA COMPETITION DANS LE NOIR (l'auteur, 8/11) : au Championnat de France en salle, la serie s'eteint
   // apres l'entree des athletes, les demies et la finale se courent deja dans le noir (course-3d.ts, tourDuChamp).
@@ -322,7 +348,7 @@ function connecter() {
   salle = s;
   lien = {
     position: (d: number, c?: number) => s.position(d, c),
-    fini: (ms: number) => s.fini(ms),
+    fini: (ms: number) => { s.fini(ms); guetterLeVerdict(ms); },
     fauxDepart: (ms: number) => s.fauxDepart(ms),
   };
   // Pendant l'echauffement, le moteur reste debranche de la salle : il sera
@@ -505,6 +531,7 @@ export function quitterDirect(accueil = true) {
   if (minuteurRappel) { clearTimeout(minuteurRappel); minuteurRappel = null; }
   if (veilleEchauffement) { clearInterval(veilleEchauffement); veilleEchauffement = null; }
   if (minuteurReconnexion) { clearTimeout(minuteurReconnexion); minuteurReconnexion = null; }
+  if (minuteurVerdict) { clearTimeout(minuteurVerdict); minuteurVerdict = null; }
   entree = null;
   relacherLEcran();
   lien = null;
@@ -523,5 +550,6 @@ export function quitterDirect(accueil = true) {
     const G = SprinterApp.G;
     G.liveOn = false;
     if (G.state !== 'title' && G.state !== 'open') SprinterApp.goHome();
+    ouvrirOngletDefi();
   }
 }
