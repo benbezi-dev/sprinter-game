@@ -1170,8 +1170,10 @@ export async function annoncerEchelon(db, {
   // deux ne court jamais deux courses a la meme minute.
   const { results: dejaListe } = await db.prepare(
     `SELECT id, debut, etat, epreuve FROM champ_editions
-      WHERE echelon = ? AND zone = ? AND etat NOT IN ('terminee', 'annulee')`
-  ).bind(echelon, z).all();
+      WHERE echelon = ? AND zone = ? AND etat NOT IN ('terminee', 'annulee') AND express = ?`
+  ).bind(echelon, z, express ? 1 : 0).all();
+  // (Le championnat accelere de la base de test ne bute que sur un autre accelere : il se repete a cote
+  // du vrai championnat annonce sur cette base, sans le bloquer ni etre bloque par lui.)
   const deja = (dejaListe || []).find(d => d.debut !== t || (d.epreuve || EPREUVE_DEFAUT) === ep);
   if (deja) return { erreur: 'edition deja ouverte', edition: deja.id, debut: deja.debut, etat: deja.etat };
   const rangWeekend = (dejaListe || []).length;
@@ -1195,7 +1197,8 @@ export async function annoncerEchelon(db, {
   // ses joueurs toutes distances confondues lui promettrait une edition dont
   // la grille resterait vide a la cloture — c'est-a-dire une annulation
   // annoncee, exactement ce que cette verification existe pour eviter.
-  if (echelon === 'national') {
+  // Le championnat accelere complete sa grille lui-meme (voir ouvrirEchelon) : pas de compte ici.
+  if (echelon === 'national' && !express) {
     const cfg = ECHELONS.national;
     const n = await effectifPays(db, z, cfg.fenetreActiviteJours, ep);
     if (n < Math.min(cfg.minJoueurs, formatDe(ep).partants)) {
@@ -1263,7 +1266,7 @@ export async function cloturerSelection(db, edition, maintenant = Date.now(), im
   // `impose` : la selection finale, decidee par `attribuerSelection` a la fin
   // de la confirmation. On ne relit alors pas le classement — il a ete fige au
   // gel — et l'instantane, deja ecrit, ne se reecrit pas.
-  if (e.etat !== (impose ? 'confirmation' : 'annoncee')) return { erreur: 'edition deja cloturee', etat: e.etat };
+  if (e.etat !== (impose && !impose.express ? 'confirmation' : 'annoncee')) return { erreur: 'edition deja cloturee', etat: e.etat };
 
   const ep = e.epreuve || EPREUVE_DEFAUT;
   const phase0 = formatDe(ep).phases[0];
@@ -1660,6 +1663,35 @@ export async function attribuerSelection(db, edition, maintenant = Date.now()) {
 }
 
 /**
+ * LA GRILLE DU CHAMPIONNAT ACCELERE (base de test) : le joueur qui le lance, d'office, puis les mieux
+ * classes de la zone, puis des adversaires inventes jusqu'au nombre de partants — la base de test n'a
+ * pas toujours trente-deux Francais classes au 60 m, et un essai ne doit pas tomber pour si peu. Tous
+ * sauf le joueur courent en fictifs (contexteCourse), donc un nom invente court comme un vrai.
+ */
+const PRENOMS_EXPRESS = ['Léo', 'Hugo', 'Nolan', 'Yanis', 'Enzo', 'Malik', 'Théo', 'Ilyes', 'Axel', 'Moussa', 'Lucas', 'Rayan', 'Bastien', 'Kylian', 'Samy', 'Joris'];
+const NOMS_EXPRESS = ['Moreau', 'Diallo', 'Garnier', 'Benali', 'Roux', 'Traoré', 'Faure', 'Mercier', 'Camara', 'Lemoine', 'Barbier', 'Kone'];
+async function grilleExpress(db, a, joueur) {
+  const n = formatDe(a.epreuve).partants;
+  const p = await pool(db, a.echelon, a.zone, Date.now(), a.epreuve, null, false);
+  const vus = new Set(joueur ? [joueur.cle] : []);
+  const joueurs = ((p && !p.erreur && p.joueurs) || []).filter(j => !vus.has(j.cle)).slice(0, n - vus.size);
+  joueurs.forEach(j => vus.add(j.cle));
+  for (let i = 0; joueurs.length < n - (joueur ? 1 : 0) && i < PRENOMS_EXPRESS.length * NOMS_EXPRESS.length; i++) {
+    const nom = PRENOMS_EXPRESS[(i * 7) % PRENOMS_EXPRESS.length] + ' ' + NOMS_EXPRESS[i % NOMS_EXPRESS.length];
+    const cle = nom.toLowerCase();
+    if (vus.has(cle)) continue;
+    vus.add(cle);
+    joueurs.push({ cle, nom, force: 1000 - i * 10 });
+  }
+  // Le joueur au milieu du semis : ni tete de serie, ni dernier.
+  if (joueur) {
+    const forces = joueurs.map(j => j.force || 0).sort((x, y) => x - y);
+    joueurs.push({ cle: joueur.cle, nom: joueur.nom, force: forces[Math.floor(forces.length / 2)] || 0 });
+  }
+  return { joueurs, doffice: new Set(), tenant: null, tenantEcarte: null, suivants: [], champions: 0, repli: null };
+}
+
+/**
  * Annonce et cloture d'un seul geste.
  *
  * C'est l'ancien `ouvrirEchelon`, et il garde sa place : sur le canal de test
@@ -1674,7 +1706,9 @@ export async function ouvrirEchelon(db, { echelon, zone, debutSamedi, epreuve, e
   const a = await annoncerEchelon(db, { echelon, zone, debutSamedi, epreuve, engagement: false, express, joueur });
   if (a.erreur) return a;
 
-  const r = await cloturerSelection(db, a.edition);
+  const r = express
+    ? await cloturerSelection(db, a.edition, Date.now(), { p: await grilleExpress(db, a, joueur), express: true })
+    : await cloturerSelection(db, a.edition);
 
   // Le geste a echoue : il ne doit rien laisser derriere lui.
   //
@@ -1695,26 +1729,6 @@ export async function ouvrirEchelon(db, { echelon, zone, debutSamedi, epreuve, e
       db.prepare(`DELETE FROM champ_editions WHERE id = ?`).bind(a.edition),
     ]);
     return r;
-  }
-  // LE CHAMPIONNAT ACCELERE se repete pour UN joueur, celui qui l'ouvre : il est de la grille quoi
-  // qu'en dise le classement de la base de test. S'il n'a pas ete selectionne, il prend la place du
-  // dernier selectionne des series (meme serie, meme couloir de semis).
-  if (express && joueur) {
-    const deja = await db.prepare(
-      `SELECT 1 FROM champ_partants WHERE edition = ? AND name_key = ? AND phase = 'series'`)
-      .bind(a.edition, joueur.cle).first();
-    if (!deja) {
-      const dernier = await db.prepare(
-        `SELECT name_key FROM champ_partants WHERE edition = ? AND phase = 'series'
-          ORDER BY rang_duel DESC LIMIT 1`).bind(a.edition).first();
-      if (dernier) {
-        await db.prepare(
-          `UPDATE champ_partants SET name_key = ?, nom = ?, tenant = 0
-            WHERE edition = ? AND phase = 'series' AND name_key = ?`)
-          .bind(joueur.cle, joueur.nom, a.edition, dernier.name_key).run();
-        r.joueurInscrit = { remplace: dernier.name_key };
-      }
-    }
   }
   return r;
 }
