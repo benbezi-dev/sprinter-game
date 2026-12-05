@@ -415,6 +415,39 @@ export const CALENDRIER = {
 };
 
 /**
+ * LE CHAMPIONNAT ACCELERE (l'auteur, 5/12) : tout le weekend en un peu plus d'une
+ * heure, pour repeter un championnat de A a Z sur le canal de test. Reserve a la
+ * base de test : la route `/champ/ouvrir` refuse `express` hors du canal de test.
+ *
+ * Les minutes partent de l'instant `debut` de l'edition (la premiere serie), et
+ * non de minuit : tout tient dans `jour1`. Les espacements suivent la tache
+ * planifiee, qui passe toutes les cinq minutes : cinq minutes entre deux courses
+ * d'une meme phase (une course tient en moins de quatre), dix entre la derniere
+ * course et une revelation (la course sans joueur se range a +5, voir
+ * RANGEMENT_EXPRESS_MIN, puis le passage suivant revele), et dix entre une
+ * revelation et la course suivante, pour laisser au passage du cron le temps de
+ * clore la phase avant que la salle ouvre.
+ */
+export const CALENDRIER_EXPRESS = {
+  jour1: [
+    { cle: 'serie-1',       phase: 'series', course: 1, minute: 0 },
+    { cle: 'serie-2',       phase: 'series', course: 2, minute: 5 },
+    { cle: 'serie-3',       phase: 'series', course: 3, minute: 10 },
+    { cle: 'serie-4',       phase: 'series', course: 4, minute: 15 },
+    { cle: 'reveal-demies', phase: 'series', reveal: true, minute: 25 },
+    { cle: 'demie-1',       phase: 'demies', course: 1, minute: 35 },
+    { cle: 'demie-2',       phase: 'demies', course: 2, minute: 40 },
+    { cle: 'reveal-finale', phase: 'demies', reveal: true, minute: 50 },
+    { cle: 'finale',        phase: 'finale', course: 1, minute: 60 },
+    { cle: 'sacre',         phase: 'finale', ceremonie: true, minute: 65 },
+  ],
+  jour2: [],
+};
+
+/** Championnat accelere : une course sans joueur se range cinq minutes apres son heure (au lieu de quinze). */
+export const RANGEMENT_EXPRESS_MIN = 5;
+
+/**
  * LA BULLE DE PRESENTATION (26/09) : a partir des demi-finales, chaque partant
  * peut poser une phrase courte, affichee au-dessus de sa tete pendant ses
  * trois secondes de presentation — en direct et au rejeu.
