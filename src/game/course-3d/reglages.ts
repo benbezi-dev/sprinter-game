@@ -22,7 +22,7 @@ if (NOIR_DEMANDE && !EST_TEST) {
 export function tourDuChamp(): 'serie' | 'noir' | null {
   const G = (globalThis as any).SprinterApp?.G;
   if (G?.champNoir === 'noir') return 'noir';
-  if (G?.champNoir === 'serie') return G.champDirect ? 'serie' : null;
+  if (G?.champNoir === 'serie') return G.champDirect || G.rejeu ? 'serie' : null;
   return noirOuvert ? NOIR_DEMANDE : null;
 }
 const nombre = (k: string, d: number) => { const v = parseFloat(Q.get(k) || ''); return Number.isFinite(v) ? v : d; };

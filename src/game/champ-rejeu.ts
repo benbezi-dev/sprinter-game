@@ -210,7 +210,7 @@ export function fermerRejeu() {
   annulerLeRappel();
   if (musique) { arreterLaMusique(); musique = false; }
   const G = SprinterApp?.G;
-  if (G) { G.rejeu = false; G.rejeuFini = false; G.presente = null; G.presBulle = null; G.rejeuBandeau = null; }
+  if (G) { G.rejeu = false; G.rejeuFini = false; G.presente = null; G.presBulle = null; G.rejeuBandeau = null; G.champNoir = null; }
   poser(VIDE);
   SprinterApp?.goHome();
 }
@@ -345,6 +345,11 @@ export function rejouerCourse(
   // (`startLive` laisse `countT` a −99 tant que le depart n'est pas pose).
   // `autres: []` est volontaire — on ne branche aucun adversaire reseau, on
   // garde les sept coureurs que `buildLevel` a poses et on les repeint.
+  // LA SALLE NOIRE AUSSI EN REJEU (05/12) : « Regarder » et « Revoir la course » montaient la salle allumee.
+  // Meme regle que la course en direct (champ-direct.ts) : la serie s'eteint, demies et finale dans le noir.
+  const phaseR = intitule.course?.phase;
+  G.champNoir = intitule.fr && phaseR && EPREUVES_EN_SALLE.includes(epreuve as any)
+    ? (phaseR === 'series' ? 'serie' : 'noir') : null;
   app.startLive([epreuve], { levelIdx: niveau, adversaire: '', autres: [] });
 
   // LA MUSIQUE DU CHAMPIONNAT, AUSSI EN REJEU (26/09). Le lien « Regarder »
