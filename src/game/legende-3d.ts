@@ -47,7 +47,7 @@ function modele(cle: string): { scene: THREE.Object3D; haut: number; large: numb
 
 // LA FACE DE CHAQUE PIECE (planche tools/voir-decors3d.html) : la plupart des modeles Tripo
 // regardent +Z ; ceux-ci regardent +X — vus de +Z, le torii n'etait qu'un poteau.
-const FACE_X = new Set(['torii', 'zellige', 'garde', 'izmir']);
+const FACE_X = new Set(['torii', 'zellige', 'garde', 'izmir', 'kingston']);
 
 /** Une piece 3D posee : redressee, tournee (`cap`, en radians, 0 = face a la camera de course,
  *  qui regarde depuis la pelouse vers la tribune), a la hauteur `hautM` ou a la largeur `largeM`. */
@@ -90,7 +90,7 @@ export type ContexteLegende = {
 const MONUMENT: Record<string, { h: number; recul: number; cote: number }> = {
   menole:     { h: 0,   recul: 0,   cote: 0 },
   kyoto:      { h: 38,  recul: 150, cote: -12 },   // le Pavillon d'or (12,5 m), force pour se voir
-  kingston:   { h: 34,  recul: 150, cote: -12 },   // le sound system, en tour
+  kingston:   { h: 50,  recul: 150, cote: -12 },   // le sound system, en tour (de face : il etait de profil, FACE_X ; 34 m, la tribune en cachait la moitie)
   izmir:      { h: 48,  recul: 170, cote: -12 },   // la tour de l'horloge (25 m)
   barcelone:  { h: 150, recul: 470, cote: -30 },   // la Sagrada Familia (172 m)
   casablanca: { h: 170, recul: 520, cote: -25 },   // le minaret Hassan II (210 m)

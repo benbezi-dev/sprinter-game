@@ -34,6 +34,17 @@
   const etat = document.getElementById('etat');
   let t0 = performance.now(), dernier = t0, cote = 0, n = 0;
   window.__apercu = { G, R3, lieu };
+  // ?vue=monument : la camera figee au milieu du plan d'ouverture ; ?vue=pelouse : dans la
+  // pelouse, face a la tribune, pour juger les objets typiques
+  const VUE = P.get('vue');
+  if (VUE) {
+    const M3 = await import('/src/game/legende-3d.ts');
+    globalThis.__tournage = { survol: true, camera(pos, vise) {
+      const Mo = M3.monumentDuStade;
+      if (VUE === 'monument' && Mo) { pos.set(Mo.xCam - 17, 5.5, 8.5); vise.set(Mo.x, Mo.y, Mo.h * 0.47); }
+      else if (VUE === 'pelouse') { pos.set(+(P.get('x') || 30), 34, 5); vise.set(+(P.get('x') || 30) + 28, 4, 1.5); }
+    } };
+  }
   function image(t) {
     const dt = Math.min(0.1, (t - dernier) / 1000); dernier = t;
     // ?partir=1 : l'entree du boss coupee au bout de six secondes, puis on court (gauche, droite)
