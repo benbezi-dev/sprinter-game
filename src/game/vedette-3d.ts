@@ -403,6 +403,45 @@ const PHALANGES = ['index', 'middle', 'ring', 'pinky'];
 // (sol, 4/12 : le pont des blocs, doigts presque tendus sur la piste — repliees a 0,35 / 0,30, la main faisait un poing)
 const COURBE = { poing: [1.25, 1.45, 1.05], plat: [0.08, 0.06, 0.04], sol: [0.12, 0.10, 0.08] };
 const POUCE = { poing: [0.35, 0.55, 0.45], plat: [0.05, 0.05, 0.05], sol: [0.15, 0.2, 0.2] };
+/**
+ * LA CHARNIERE DES DOIGTS (6/12/2026, l'auteur : « fais attention aux rigs des doigts, je ne veux pas qu'ils soient
+ * deformes »). Chaque phalange se pliait autour de SON axe X local : juste sur les corps faits pour le jeu, mais les
+ * corps riggés sur Mixamo arrivent avec des phalanges tournees de 16 a 46° sur elles-memes — le poing tordait les
+ * doigts en travers et etirait la peau jusqu'a dix fois (tools/assets/doigts-poing.mjs). L'axe se lit maintenant sur
+ * la main au repos (pose de liaison de la peau) : perpendiculaire au doigt et a la paume, oriente pour que l'angle
+ * replie vers la paume. Sur les anciens corps il retombe sur leur X. Le pouce garde son X (il ne se replie qu'a peine).
+ */
+const _qb = new THREE.Quaternion();
+function charnieresDuModele(m: Modele): Map<THREE.Bone, THREE.Vector3> {
+  const deja = (m as any).charnieres as Map<THREE.Bone, THREE.Vector3> | undefined;
+  if (deja) return deja;
+  const out = new Map<THREE.Bone, THREE.Vector3>();
+  (m as any).charnieres = out;
+  let sk: THREE.Skeleton | null = null;
+  m.racine.traverse((o: any) => { if (!sk && o.isSkinnedMesh && o.skeleton.bones.some((b: THREE.Bone) => b.name === 'hand_r')) sk = o.skeleton; });
+  if (!sk) return out;
+  const s = sk as THREE.Skeleton, liaison = new Map<string, THREE.Matrix4>();
+  s.bones.forEach((b, i) => liaison.set(b.name, s.boneInverses[i].clone().invert()));
+  const P = (n: string) => { const x = liaison.get(n); return x ? new THREE.Vector3().setFromMatrixPosition(x) : null; };
+  for (const c of ['l', 'r']) {
+    const h = P('hand_' + c), ix = P('index_01_' + c), pk = P('pinky_01_' + c);
+    if (!h || !ix || !pk) continue;
+    const paume = new THREE.Vector3().crossVectors(ix.sub(h), pk.sub(h)).normalize();
+    if (c === 'l') paume.negate();
+    for (const d of PHALANGES) for (const k of ['01', '02', '03']) {
+      const nom = `${d}_${k}_${c}`, os = m.os.get(nom), x = liaison.get(nom);
+      if (!os || !x) continue;
+      const suite = k === '01' ? `${d}_02_${c}` : k === '02' ? `${d}_03_${c}` : `${d}_03_${c}_end`;
+      let a = P(nom), b = P(suite);
+      if (!b) { a = P(`${d}_02_${c}`); b = P(nom); }
+      if (!a || !b) continue;
+      const axe = new THREE.Vector3().crossVectors(b.sub(a).normalize(), paume).normalize();
+      x.decompose(_v, _qb, new THREE.Vector3());
+      if (axe.lengthSq() > 0.5) out.set(os, axe.applyQuaternion(_qb.invert()));
+    }
+  }
+  return out;
+}
 
 function poser(m: Modele, sq: Squelette) {
   const cibles = new Map<string, [number, number, number]>();
@@ -427,6 +466,7 @@ function poser(m: Modele, sq: Squelette) {
   }
   const monde = new Map<THREE.Bone, THREE.Quaternion>();
   const courbe = COURBE[sq.mains] || COURBE.poing, pouce = POUCE[sq.mains] || POUCE.poing;
+  const charnieres = charnieresDuModele(m);
   for (const b of m.ordre) {
     const parent = b.parent as THREE.Bone;
     const qp = monde.get(parent) || null;
@@ -441,7 +481,7 @@ function poser(m: Modele, sq: Squelette) {
       if (PHALANGES.includes(doigt[0]) || doigt[0] === 'thumb') {
         const k = Math.max(0, Math.min(2, (parseInt(doigt[1], 10) || 1) - 1));
         const a = (doigt[0] === 'thumb' ? pouce : courbe)[k];
-        qr.multiply(_qa.setFromAxisAngle(_v.set(1, 0, 0), a));
+        qr.multiply(_qa.setFromAxisAngle(charnieres.get(b) || _v.set(1, 0, 0), a));
       }
       qm = (qp ? qp.clone() : new THREE.Quaternion()).multiply(qr);
     }

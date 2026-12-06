@@ -769,11 +769,11 @@ function chausserLeMaillage(copie: THREE.Object3D, chemin: string, femme: boolea
   const src = pointesTripo[femme ? 'femme' : 'homme'];
   if (!src) return false;                      // les pointes chargent encore : on reessaiera (poserLeCorps)
   for (const c of ['l', 'r']) {
-    let peau: any = null, io = -1;
+    let peau: any = null, io = -1, ioOrteils = -1;
     copie.traverse((o: any) => {
       if (peau || !o.isSkinnedMesh || String(o.name).startsWith('pointe_')) return;
       const k = o.skeleton.bones.findIndex((b: THREE.Bone) => b.name === 'foot_' + c);
-      if (k >= 0) { peau = o; io = k; }
+      if (k >= 0) { peau = o; io = k; ioOrteils = o.skeleton.bones.findIndex((b: THREE.Bone) => b.name === 'ball_' + c); }
     });
     let modele: any = null;
     src.getObjectByName('pointe_' + c)?.traverse((o: any) => { if (!modele && o.isMesh) modele = o; });
@@ -781,7 +781,17 @@ function chausserLeMaillage(copie: THREE.Object3D, chemin: string, femme: boolea
     const cle = chemin + '|' + c;
     let geo = geoPointesBoss.get(cle);
     if (geo === undefined) {
-      geo = ajusterLaPointe(peau.geometry, io, modele.geometry) || false;
+      // LES ORTEILS COMPTENT DANS LE PIED (6/12, les boss riggés sur Mixamo : « Anansi est pied nu ? ») : Mixamo
+      // donne les orteils a leur propre os (ball_), le pied mesure sur foot_ seul s'arretait a la base des orteils,
+      // et la pointe, a sa taille, laissait talon et orteils nus. Les anciens corps Tripo n'ont rien sur ball_ : inchanges.
+      const sw = peau.geometry.getAttribute('skinWeight'), si = peau.geometry.getAttribute('skinIndex');
+      const porte = ioOrteils < 0 || !sw || !si ? undefined : (i: number) => {
+        let k0 = 0;
+        for (let k = 1; k < 4; k++) if (sw.getComponent(i, k) > sw.getComponent(i, k0)) k0 = k;
+        const os = si.getComponent(i, k0);
+        return (os === io || os === ioOrteils) && sw.getComponent(i, k0) > 0.5;
+      };
+      geo = ajusterLaPointe(peau.geometry, io, modele.geometry, porte) || false;
       geoPointesBoss.set(cle, geo);
     }
     if (!geo) continue;
