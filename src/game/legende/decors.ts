@@ -589,6 +589,13 @@ export function imageDuDecor(cle: string): { im: CanvasImageSource; w: number; h
   return R ? { im: R.im, w: R.p.w, h: R.p.h, ax: R.p.ax, ay: R.p.ay, largeurM: largeurDe(cle) } : null;
 }
 
+/** La taille reelle d'une piece (manifeste, legende_pieces.py), en metres, pour poser son
+ *  modele 3D (legende-3d.ts) sans attendre son image. */
+export function tailleDuDecor(cle: string): { hauteurM: number; largeurM: number } | null {
+  const p = (manifeste as any)?.pieces?.[cle];
+  return p && p.hauteur_m ? { hauteurM: p.hauteur_m as number, largeurM: (p.largeur_m as number) || 1 } : null;
+}
+
 /** Les objets typiques du lieu (CULTURE), pour le bord de route des voyages
  *  (LegendeCinematiques.tsx, 10/10) : l'image chargee et sa taille reelle ;
  *  ceux qui ne sont pas encore la manquent a la liste. */

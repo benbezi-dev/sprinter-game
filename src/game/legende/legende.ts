@@ -137,6 +137,9 @@ export function reprendreLEtape(parPub: boolean) {
   if (parPub) parcours.pubs += 1; else parcours.continues += 1;
 }
 
+/** La duree du plan d'ouverture sur le monument, en secondes. */
+export const PLAN_DU_MONUMENT_S = 3.4;
+
 /**
  * Lancer l'etape en cours : un 100 m dans le stade de son lieu.
  * Rend false si le stade est introuvable (le moteur n'est pas la).
@@ -166,7 +169,13 @@ export function lancerLEtape(): boolean {
   // la camera va le chercher (entrerEnBoss, engine.ts), il fait son entree et
   // dit sa replique, puis le decompte part. APRES `startOneShot`, qui vient de
   // construire la course et de remettre `avantDepart` a zero.
-  G.avantDepart = { reste: 99, t: 0, dit: true, entree: entreeDe(lieu) };
+  // LE PLAN D'OUVERTURE (06/12/2026, « rends les monuments visibles, l'angle de vue doit etre
+  // meilleur ») : la camera tiree au sort cadre souvent la piste de haut, sans un coin de ciel,
+  // et le monument du lieu ne se voyait jamais. Comme a la television, l'etape s'ouvre donc
+  // sur lui (course-3d/camera.ts), avant que le boss n'entre. La plage de Menole n'en a pas.
+  const entree = entreeDe(lieu);
+  if (RENDU_3D && lieu.cle !== 'menole') entree.attente = PLAN_DU_MONUMENT_S;   // (le dessin 2D n'a pas ce plan)
+  G.avantDepart = { reste: 99, t: 0, dit: true, entree };
   // Hors du cadre des la mise en place : on ne doit pas le voir deja a son bloc.
   const lui = (G.runners || []).find((r: any) => r.name === lieu.boss);
   if (lui) lui.d = -40;

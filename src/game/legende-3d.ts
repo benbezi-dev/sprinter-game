@@ -16,6 +16,54 @@
 // course 3D reconstruit un peu plus tard.
 
 import * as THREE from 'three';
+import { chargeurGLTF } from './chargeur-gltf';
+
+// LES VRAIS MODELES 3D (06/12/2026, l'auteur : « les decors sont mal installes ou mal mis en
+// scene ») : les decoupes ci-dessous sont des images plates qui pivotent pour toujours faire
+// face a la camera. On pose a leur place les modeles Tripo dont elles etaient tirees,
+// allegees par tools/assets/decor-vers-jeu.mjs (12 000 triangles et texture 512 px pour un
+// objet, 40 000 et 1024 px pour un monument). Chaque piece est debout sur son origine, a sa
+// taille Tripo (un metre environ), Y en haut : on la redresse (le stade a Z en haut), on la
+// tourne face a la camera et on la met a sa taille reelle. Tant qu'un modele n'est pas
+// charge, sa decoupe tient la place et la course reconstruit un peu plus tard (`manque`).
+const FICHIERS_3D = import.meta.glob('../assets/legende/decors3d/*.glb', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const modeles = new Map<string, { scene: THREE.Object3D; haut: number; large: number } | 'charge' | 'echec'>();
+
+/** Le modele 3D d'une piece : `null` s'il n'y en a pas (la decoupe reste), 'charge' s'il arrive. */
+function modele(cle: string): { scene: THREE.Object3D; haut: number; large: number } | 'charge' | null {
+  const url = FICHIERS_3D[`../assets/legende/decors3d/${cle}.glb`];
+  if (!url) return null;
+  const m = modeles.get(cle);
+  if (m === undefined) {
+    modeles.set(cle, 'charge');
+    chargeurGLTF().loadAsync(url).then(g => {
+      const b = new THREE.Box3().setFromObject(g.scene);
+      modeles.set(cle, { scene: g.scene, haut: Math.max(1e-3, b.max.y - b.min.y), large: Math.max(1e-3, b.max.x - b.min.x, b.max.z - b.min.z) });
+    }).catch(() => modeles.set(cle, 'echec'));
+    return 'charge';
+  }
+  return m === 'echec' ? null : m;
+}
+
+// LA FACE DE CHAQUE PIECE (planche tools/voir-decors3d.html) : la plupart des modeles Tripo
+// regardent +Z ; ceux-ci regardent +X — vus de +Z, le torii n'etait qu'un poteau.
+const FACE_X = new Set(['torii', 'zellige', 'garde', 'izmir']);
+
+/** Une piece 3D posee : redressee, tournee (`cap`, en radians, 0 = face a la camera de course,
+ *  qui regarde depuis la pelouse vers la tribune), a la hauteur `hautM` ou a la largeur `largeM`. */
+function piece3D(M: { scene: THREE.Object3D; haut: number; large: number }, cle: string, taille: { hautM?: number; largeM?: number },
+                 x: number, y: number, z: number, cap: number, brume = true): THREE.Object3D {
+  const dedans = M.scene.clone(true);
+  dedans.rotation.x = Math.PI / 2;                      // Y en haut -> Z en haut ; la face +Z regarde alors -Y, la camera
+  const s = taille.hautM ? taille.hautM / M.haut : (taille.largeM || 1) / M.large;
+  dedans.scale.setScalar(s);
+  if (!brume) dedans.traverse((o: any) => { if (o.isMesh) { o.material.fog = false; o.material.needsUpdate = true; } });
+  const g = new THREE.Group();
+  g.add(dedans);
+  g.rotation.z = cap + (FACE_X.has(cle) ? -Math.PI / 2 : 0);
+  g.position.set(x, y, z);
+  return g;
+}
 
 type Decors = typeof import('./legende/decors');
 type Nuages = typeof import('./legende/nuages');
@@ -30,12 +78,35 @@ export type ContexteLegende = {
   nuages: Nuages | null;
 };
 
-/** Hauteur visee du monument, en metres, a trois cents metres derriere la tribune.
- *  EXAGEREE, comme en 2D : vu de la camera de course, le toit de la tribune monte a
- *  pres de dix-huit degres — un monument a sa vraie taille s'y cachait tout entier. */
-const HAUTEUR: Record<string, number> = {
-  menole: 0, kyoto: 200, kingston: 175, izmir: 230, barcelone: 270, casablanca: 290, abuja: 190,
-  paris: 330, newyork: 250, londres: 250, karman: 270, apotheose: 270,
+/** LE MONUMENT, VISIBLE ET A UNE TAILLE QUI SE TIENT (06/12/2026, l'auteur : « rends-les
+ *  visibles et coherents, l'angle de vue doit etre meilleur »). Les hauteurs de 200 a 330 m
+ *  venaient des decoupes 2D, cachees derriere la tribune ; en 3D, a 320 m du bout de la ligne
+ *  droite, la Sagrada Familia remplissait la moitie de l'ecran et le Pavillon d'or flottait
+ *  au-dessus des gradins. Chaque monument a desormais une hauteur proche de la vraie (un peu
+ *  forcee pour les petits : le Pavillon d'or fait 12,5 m) et une distance a sa mesure : il
+ *  se leve a une quinzaine de degres au-dessus de l'horizon, vu de la camera de depart —
+ *  au-dessus des gradins du virage, entier, ni ecrasant ni perdu. `recul` : derriere la ligne
+ *  d'arrivee ; `cote` : vers la pelouse (negatif) ou la tribune, en metres. */
+const MONUMENT: Record<string, { h: number; recul: number; cote: number }> = {
+  menole:     { h: 0,   recul: 0,   cote: 0 },
+  kyoto:      { h: 38,  recul: 150, cote: -12 },   // le Pavillon d'or (12,5 m), force pour se voir
+  kingston:   { h: 34,  recul: 150, cote: -12 },   // le sound system, en tour
+  izmir:      { h: 48,  recul: 170, cote: -12 },   // la tour de l'horloge (25 m)
+  barcelone:  { h: 150, recul: 470, cote: -30 },   // la Sagrada Familia (172 m)
+  casablanca: { h: 170, recul: 520, cote: -25 },   // le minaret Hassan II (210 m)
+  abuja:      { h: 110, recul: 520, cote: -40 },   // Zuma Rock, large : plus loin
+  paris:      { h: 300, recul: 950, cote: -40 },   // la Tour Eiffel (330 m), image
+  newyork:    { h: 93,  recul: 300, cote: -20 },   // la statue de la Liberte, socle compris
+  londres:    { h: 96,  recul: 300, cote: -20 },   // Big Ben
+  karman:     { h: 200, recul: 650, cote: -30 },   // la cite celeste, image
+  apotheose:  { h: 150, recul: 470, cote: -30 },   // la couronne de cristal
+};
+
+/** La couleur du pays autour du stade, jusqu'a l'horizon (prairie, garrigue, sable, savane ;
+ *  la baie de New York pour la statue de la Liberte). */
+const SOL: Record<string, number> = {
+  kyoto: 0x55703f, kingston: 0x5f7f3c, izmir: 0x8d8660, barcelone: 0x8a8562, casablanca: 0xb9a57c,
+  abuja: 0x9a7b4c, paris: 0x5d7448, newyork: 0x3d5d74, londres: 0x5a7448,
 };
 
 function texture(im: CanvasImageSource): THREE.Texture {
@@ -56,6 +127,13 @@ function decoupe(im: { im: CanvasImageSource; w: number; h: number; ax: number; 
   return s;
 }
 
+/** LE PLAN D'OUVERTURE (06/12/2026) : ou se tient le monument du stade en cours, dans le
+ *  repere du monde (y retourne), pour que la camera l'y aille chercher au debut de l'etape
+ *  (course-3d/camera.ts). `xCam` : la ligne d'arrivee, d'ou part le plan. Remis a null a
+ *  chaque stade (stade.ts), pour qu'aucun autre stade n'en herite. */
+export let monumentDuStade: { x: number; y: number; h: number; xCam: number } | null = null;
+export function oublierLeMonument() { monumentDuStade = null; }
+
 /** Construit le decor du lieu dans `stade`. Rend le nombre d'images qui manquaient. */
 export function construireLegende(o: ContexteLegende): number {
   const { stade, lieu, W, D0, D1, R1, hasard, decors } = o;
@@ -67,21 +145,49 @@ export function construireLegende(o: ContexteLegende): number {
   // --- LE MONUMENT, au bout de la ligne droite, au-dela de l'arrivee ---------------------
   // Derriere la tribune (sa place en 2D), la camera de profil ne le voyait jamais : elle
   // ne cadre presque pas de ciel. Au bout de la piste, la camera de depart l'a droit
-  // devant elle — la ou l'on court.
-  const H = HAUTEUR[D.monument] ?? 90;
-  if (H > 0) {
-    const M = decors.imageDuDecor(D.monument === 'karman' ? 'karman' : D.monument);
-    if (!M) manque++;
-    else {
-      const larg = H * M.w / M.h;
-      ajoute(decoupe(M, larg, D1 + 320, W / 2 + 30, 0, 1, false));   // hors brume : a 320 m, le brouillard du stade l'effacait
+  // devant elle — la ou l'on court —, et le survol d'avant-course le montre en entier.
+  const PM = MONUMENT[D.monument] || { h: 90, recul: 300, cote: -20 };
+  if (PM.h > 0) {
+    const xM = D1 + PM.recul, yM = PM.cote;
+    // de face pour la camera de depart (qui regarde le long de la ligne droite, vers lui),
+    // tourne d'un huitieme de tour vers la pelouse : on devine son volume
+    // LE SOL JUSQU'A L'HORIZON : au-dela des tribunes, le stade n'avait rien — vu de la grue,
+    // le monument flottait sur le ciel, son socle au-dessus du vide. Un grand disque mat, a la
+    // couleur du pays, file sous le stade jusqu'au monument et au-dela, jusqu'a l'horizon. (Pas a
+    // l'Olympe ni a l'apotheose, ou l'on court au-dessus des nuages et dans le vide.)
+    const teinte = SOL[D.monument];
+    if (teinte !== undefined) {
+      const sol = new THREE.Mesh(new THREE.CircleGeometry(2600, 72),
+        new THREE.MeshLambertMaterial({ color: teinte, fog: false }));   // comme le monument : la brume du stade l'effacait des 300 m
+      sol.position.set(xMil, W / 2, -0.6);
+      sol.userData.sansReflet = true;
+      ajoute(sol);
+    }
+    const M3 = modele(D.monument);
+    if (M3 === 'charge') manque++;
+    // (le plan d'ouverture n'est annonce qu'une fois le monument definitif en place : le modele
+    // 3D, ou l'image pour ceux qui n'en ont pas — jamais la decoupe d'attente)
+    if (M3 && M3 !== 'charge') {
+      ajoute(piece3D(M3, D.monument, { hautM: PM.h }, xM, yM, 0, -Math.PI * 3 / 8, false));
+      monumentDuStade = { x: xM, y: -yM, h: PM.h, xCam: D1 };
+    } else {
+      const M = decors.imageDuDecor(D.monument === 'karman' ? 'karman' : D.monument);
+      if (!M) manque++;
+      else {
+        ajoute(decoupe(M, PM.h * M.w / M.h, xM, yM, 0, 1, false));   // hors brume : si loin, le brouillard du stade l'effacait
+        if (!M3) monumentDuStade = { x: xM, y: -yM, h: PM.h, xCam: D1 };
+      }
     }
   }
-  // l'arene-asteroide de l'apotheose, qui flotte au-dessus de l'horizon
+  // l'arene-asteroide de l'apotheose, qui flotte au-dessus de l'horizon. Elle reste une
+  // decoupe : son modele (arene-trellis.glb), essaye le 06/12, n'etait qu'un rocher gris
+  // grossier a cote du rendu peint.
   if (D.monument === 'apotheose') {
     const A = decors.imageDuDecor('arene');
     if (!A) manque++;
-    else ajoute(decoupe(A, 320, D1 + 420, W / 2 - 180, 120, 1, false));
+    // (06/12 : plus loin et plus a gauche que la couronne, qui recule elle aussi a 470 m ; a
+    // 420 m elle bouchait le haut du plan d'ouverture)
+    else ajoute(decoupe(A, 260, D1 + 760, -330, 170, 1, false));
   }
   // les dieux de l'Olympe qui ne courent pas : des colosses voiles, de part et d'autre
   if (D.dieux.length) {
@@ -106,12 +212,21 @@ export function construireLegende(o: ContexteLegende): number {
     for (let x = D0 - 6; x <= D1 + 24; x += C.pas * 4) {
       let t = hasard() * total, ob = C.objets[0];
       for (const c of C.objets) { if ((t -= c.poids) <= 0) { ob = c; break; } }
-      const im = decors.imageDuDecor(ob.img);
-      if (!im) { manque++; continue; }
-      const haut = im.largeurM * im.h / im.w;
+      // le modele 3D d'abord ; sa decoupe en attendant (ou s'il n'y en a pas). Les tirages
+      // `hasard` restent les memes dans les deux cas : chaque piece garde sa place.
+      const M3 = modele(ob.img), T = decors.tailleDuDecor(ob.img);
+      const im = M3 && M3 !== 'charge' && T ? null : decors.imageDuDecor(ob.img);
+      if (M3 === 'charge') manque++;
+      if (!(M3 && M3 !== 'charge' && T) && !im) { manque++; continue; }
+      const haut = T ? T.hauteurM : im!.largeurM * im!.h / im!.w;
       let recul = ob.recul[0] + hasard() * (ob.recul[1] - ob.recul[0]);
       if (haut > 2.8) recul += 16;
-      ajoute(decoupe(im, im.largeurM, x + hasard() * 3, -0.9 - recul, 0));
+      const xo = x + hasard() * 3;
+      if (M3 && M3 !== 'charge' && T) {
+        // de face, a quelques degres pres (une rangee au cordeau ferait decor de theatre)
+        const cap = Math.sin(xo * 12.9898) * 0.35;
+        ajoute(piece3D(M3, ob.img, { hautM: T.hauteurM }, xo, -0.9 - recul, 0, cap));
+      } else ajoute(decoupe(im!, im!.largeurM, xo, -0.9 - recul, 0));
     }
     // LA GUIRLANDE, tendue devant la tribune : des fanions aux couleurs du pays (a Kyoto,
     // des lanternes de papier rouges), entre des mats tous les douze metres

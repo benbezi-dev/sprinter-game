@@ -10,6 +10,7 @@ import { presente, finCam, presenteOu, finVise } from './salle-noire';
 import { profilBas, finaleVue, toitsStade, cameraSalle, blocsSalle, amsalemActif } from './stade';
 import { nCouloirs } from '../course-3d';
 import { suiviDuRelais } from './relais';
+import { monumentDuStade } from '../legende-3d';
 
 // LES PLANS DE CAMERA (« plusieurs plans de camera sur les courses, choisis au hasard » ;
 // « garde cette vue aussi », « alterne entre les vues », l'auteur, 23/10) : la camera 3D (a la
@@ -482,6 +483,20 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       _c3.set(p[0] + sens * dist * ax + 0.7 * ix, -(p[1] + sens * dist * ay + 0.7 * iy), 1.2);
       _d3.set(p[0], -p[1], 0.85);
       camPos.lerp(_c3, m); camVise.lerp(_d3, m);
+    }
+    // LE PLAN D'OUVERTURE D'UNE ETAPE DE LA LEGENDE (06/12/2026) : tant que le boss attend son
+    // entree (`attente`, legende.ts), la camera part de la ligne d'arrivee, cote pelouse, et monte
+    // en grue en regardant le monument du lieu — il se leve au-dessus des gradins du virage. A la
+    // fin du plan, le lissage ordinaire la ramene en une demi-seconde sur l'entree du boss.
+    const avM = G.avantDepart, Mo = monumentDuStade;
+    // Le plan ne part qu'une fois le monument en place (`plan0`, que l'entree du boss attend aussi).
+    const Ent = avM && avM.entree;
+    if (Mo && Ent && Ent.attente && Ent.plan0 === undefined && G.state === 'count') Ent.plan0 = avM.t || 0;
+    if (Mo && Ent && Ent.attente && Ent.plan0 !== undefined && (avM.t || 0) - Ent.plan0 < Ent.attente && G.state === 'count') {
+      const u = Math.min(1, ((avM.t || 0) - Ent.plan0) / Ent.attente), e = u * u * (3 - 2 * u);
+      camPos.set(Mo.xCam - 22 + 10 * e, 7 - 3 * e, 3 + 11 * e);
+      camVise.set(Mo.x, Mo.y, Mo.h * (0.42 + 0.1 * e));
+      survol = true;
     }
     if (tournage?.camera) { tournage.camera(camPos, camVise, vise, G, dt || 0.016, p); survol = survol || !!tournage.survol; }
     camera.position.copy(camPos);

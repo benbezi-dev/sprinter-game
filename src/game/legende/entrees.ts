@@ -545,7 +545,13 @@ export function entreeDe(l: Lieu): any {
   const E: any = { coureur: l.boss, plan: ch.plan, visee: ch.visee, cle: l.entree };
   let bullePosee = false;
   E.jouer = (r: any, avD: any, dt: number) => {
-    const t = avD.t || 0;
+    // LE PLAN D'OUVERTURE SUR LE MONUMENT (`attente`, posee par lancerLEtape) : le boss
+    // attend hors du cadre que la camera revienne a la piste, puis sa choregraphie part de 0.
+    // Le plan part quand le monument est charge (`plan0`, course-3d/camera.ts) ; s'il n'est pas
+    // la au bout de six secondes (reseau lent, rendu 2D sans camera de plan), le boss entre sans lui.
+    if (E.attente && E.plan0 === undefined && (avD.t || 0) > 6) E.plan0 = -E.attente;
+    const t = E.attente ? (avD.t || 0) - (E.plan0 === undefined ? Infinity : E.plan0) - E.attente : (avD.t || 0);
+    if (t < 0 || !isFinite(t)) { r.d = -40; r.v = 0; avD.reste = 99; return; }
     ch.jouer(r, t, dt);
     r.v = 0;
     // SA BULLE, le temps de sa replique : le moteur la dessine au-dessus de
