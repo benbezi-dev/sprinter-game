@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Décors 3D de la Légende — planche</title>
+<style>body{margin:0;background:#20242c}canvas{display:block}</style>
+<script type="module">
+  // PLANCHE DES DECORS 3D (decor-vers-jeu.mjs) : chaque piece vue de face (camera sur +Z
+  // du glTF, un peu en hauteur), pour regler son orientation dans legende-3d.ts.
+  //   ?n=torii,toro,...  ?cols=6
+  import * as THREE from 'three';
+  import { chargeurGLTF } from '/src/game/chargeur-gltf.ts';
+  const P = new URLSearchParams(location.search);
+  const N = (P.get('n') || 'torii,toro,sakura,kiosque,jerk,cesme,simit,trencadis,drac,fanous,zellige,tambours,etal,baobab,terrasse,wallace,reverbere,taxi,borne,hotdog,boite,bus,garde,morris,cabine,kyoto,kingston,izmir,casablanca,newyork,londres,barcelone,abuja,apotheose').split(',');
+  const COLS = +(P.get('cols') || 6), T = +(P.get('t') || 200);
+  const rows = Math.ceil(N.length / COLS);
+  const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  r.setSize(COLS * T, rows * T); r.setScissorTest(true); document.body.appendChild(r.domElement);
+  const etiquettes = document.createElement('div'); etiquettes.style.cssText = 'position:absolute;left:0;top:0;font:12px sans-serif;color:#fff';
+  document.body.appendChild(etiquettes);
+  const L = chargeurGLTF();
+  const pieces = await Promise.all(N.map(n => L.loadAsync('/src/assets/legende/decors3d/' + n + '.glb').then(g => g.scene).catch(() => null)));
+  r.setClearColor(0x30343c);
+  pieces.forEach((s, i) => {
+    const x = (i % COLS) * T, y = (rows - 1 - Math.floor(i / COLS)) * T;
+    const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.2));
+    const d = new THREE.DirectionalLight(0xffffff, 1.5); d.position.set(1, 2, 3); sc.add(d);
+    const cam = new THREE.PerspectiveCamera(30, 1, 0.01, 100);
+    if (s) { sc.add(s); const v = P.get('vue'); cam.position.set(v === 'x' ? 2.6 : v === '-x' ? -2.6 : 0, 0.7, v ? 0 : 2.6); cam.lookAt(0, 0.45, 0); }
+    r.setViewport(x, y, T, T); r.setScissor(x, y, T, T); r.render(sc, cam);
+    const e = document.createElement('div'); e.textContent = N[i] + (s ? '' : ' ?');
+    e.style.cssText = `position:absolute;left:${(i % COLS) * T + 4}px;top:${Math.floor(i / COLS) * T + 2}px`; etiquettes.appendChild(e);
+  });
+  document.title = 'pret';
+</script>

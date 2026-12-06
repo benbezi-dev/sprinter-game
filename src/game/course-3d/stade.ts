@@ -8,7 +8,7 @@ import { construireAmsalem, habillerLeTartan, pelouseAmsalem, TRIBUNE_AMSALEM, R
 import { construirePalais, cristalTaille } from '../palais-3d';
 import { construireSalle, zSol, SALLE_LUMIERE, SALLE_NUIT, SALLE_FINALE, placesDuPublic } from '../salle-3d';
 import { construireRuelle, type Ruelle } from '../ruelle-3d';
-import { construireLegende } from '../legende-3d';
+import { construireLegende, oublierLeMonument } from '../legende-3d';
 import { construireMenole } from '../menole-3d';
 import { construireChamp, BLEU, BLANC, ROUGE } from '../champ-de-mars-3d';
 import { pisteMouillee } from '../piste-mouillee';
@@ -1441,6 +1441,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
   stade.traverse((o: any) => { if (o.isMesh) o.castShadow = false; });   // (voir pieceDuStade : seuls les coureurs projettent)
   if (stadeCle !== 'mondiaux') poserLesPieces(T, stadeCle, etape, (globalThis as any).SprinterApp?.G);
   // LA CARRIERE LEGENDE : le monument du lieu, ses objets, sa guirlande (legende-3d.ts)
+  oublierLeMonument();
   if (stadeCle && stadeCle.startsWith('legende-')) {
     if (!legendeDecors) {
       if (!legendeDemande) {
@@ -1452,8 +1453,9 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
     } else {
       const manque = construireLegende({ stade, lieu: stadeCle.slice('legende-'.length), W, D0: DROITE0, D1: DROITE1, R1: R_CORDE,
         hasard, decors: legendeDecors, nuages: legendeNuages });
-      // une image pas encore chargee : on reconstruit un peu plus tard (six fois au plus)
-      if (manque && legendeEssais++ < 6) setTimeout(() => { refaireLeStade(); }, 1500);
+      // une image ou un modele pas encore charge : on reconstruit un peu plus tard
+      // (toutes les demi-secondes, douze fois au plus : le plan d'ouverture attend le monument)
+      if (manque && legendeEssais++ < 12) setTimeout(() => { refaireLeStade(); }, 500);
       else if (!manque) legendeEssais = 0;
     }
   }

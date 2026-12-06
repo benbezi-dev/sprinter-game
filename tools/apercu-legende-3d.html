@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Légende 3D — une étape</title>
+<style>body{margin:0;background:#000;overflow:hidden}#etat{position:fixed;left:6px;top:4px;z-index:9;color:#fff;font:12px ui-monospace,Menlo,monospace;text-shadow:0 0 3px #000}</style>
+<div id="etat">...</div>
+<canvas id="cv"></canvas>
+<script type="module">
+  // UNE ETAPE DE LA CARRIERE LEGENDE, RENDUE EN 3D HORS DE L'APPLICATION (06/12/2026).
+  //
+  // Pour juger les decors de legende-3d.ts sans passer par l'accueil ni la porte du canal
+  // de test : la page arme le moteur, ouvre une Legende a l'etape voulue, la lance comme le
+  // fait l'ecran Legende (lancerLEtape) et fait tourner la logique et le rendu 3D.
+  //   npm run dev -- --mode test, puis /tools/apercu-legende-3d.html?rang=2&w=1280&h=720
+  //   ?rang=0..5        l'etape (0 = la plage) ; ?graine=0..1 pour un autre tirage des lieux
+  //   ?partir=1         presse le depart a la fin du decompte, pour voir la course
+  // LA PAGE N'ENREGISTRE RIEN : une course finie part au serveur par G.onRaceRecorded,
+  // coupe ici comme dans la galerie des stades.
+  import { SprinterApp, updateLogic, padPress } from '/src/game/engine.ts';
+  import * as R3 from '/src/game/course-3d.ts';
+  import * as L from '/src/game/legende/legende.ts';
+  const P = new URLSearchParams(location.search);
+  const LW = +(P.get('w') || innerWidth), LH = +(P.get('h') || innerHeight);
+  const cv = document.getElementById('cv');
+  cv.width = LW; cv.height = LH; cv.style.cssText = `width:${LW}px;height:${LH}px;position:absolute;left:0;top:0`;
+  const { G } = SprinterApp;
+  G.onRaceRecorded = () => {};
+  G.cv = cv; G.dpr = 1; G.VW = LW; G.VH = LH; G.portrait = LH > LW;
+  SprinterApp.load();
+  const g = +(P.get('graine') || 0);
+  L.commencerLaLegende(0, () => g);
+  for (let i = 0; i < +(P.get('rang') || 0); i++) L.parcoursEnCours() && (L.parcoursEnCours().rang = i + 1);
+  const lieu = L.lieuDeLEtape(L.rangEnCours());
+  const ok = L.lancerLEtape();
+  const etat = document.getElementById('etat');
+  let t0 = performance.now(), dernier = t0, cote = 0, n = 0;
+  window.__apercu = { G, R3, lieu };
+  function image(t) {
+    const dt = Math.min(0.1, (t - dernier) / 1000); dernier = t;
+    // ?partir=1 : l'entree du boss coupee au bout de six secondes, puis on court (gauche, droite)
+    if (P.get('partir') === '1' && G.avantDepart && G.avantDepart.reste > 0 && (t - t0) > 6000) G.avantDepart.reste = 0;
+    if (P.get('partir') === '1' && G.state === 'race' && (n++ % 2) === 0) padPress((cote++ % 2) ? 'right' : 'left');
+    updateLogic(dt);
+    try { R3.rendre(SprinterApp, dt); } catch (e) { etat.textContent = 'rendu : ' + e.message; throw e; }
+    etat.textContent = `${lieu.cle} (${lieu.boss}) — ${ok ? '' : 'NON LANCEE — '}${G.state} ${((t - t0) / 1000).toFixed(1)} s`;
+  }
+  // un minuteur plutot que requestAnimationFrame : le volet du navigateur, cache, gele ce dernier
+  setInterval(() => image(performance.now()), 33);
+</script>
