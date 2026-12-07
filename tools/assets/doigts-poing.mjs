@@ -138,6 +138,7 @@ for (const f of process.argv.slice(2).filter(a => !a.startsWith('--'))) {
           if (k > pire) pire = k;
           const dl = (L(r1, x, y) - l0) * ECHELLE * 1000; if (dl > pireMm) pireMm = dl;
           if (k > 1.5) nEt++;
+          if (DETAIL && k > 2) console.log(`  arete x${k.toFixed(2)}  repos ${(l0 * ECHELLE * 1000).toFixed(1)} mm  +${dl.toFixed(1)} mm`);
           if (DETAIL && (L(r1, x, y) - l0) * ECHELLE * 1000 > 12) { const b = q => { J.getElement(q, jj); W.getElement(q, ww); return [0,1,2,3].filter(z => ww[z] > 0.02).map(z => noms[jj[z]] + ':' + ww[z].toFixed(2)).join(' '); }; console.log('   ', k.toFixed(1), '|', b(x), '||', b(y)); }
         }
       }
