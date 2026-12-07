@@ -55,6 +55,10 @@ import {
   postureDe, dessinerSol, piecesDebout, dessinerPiece, prechargerSable,
 } from './longueur-rendu.js';
 import { creerVue, PROFIL } from './sauts-vue.js';
+import {
+  FRAPPES, CELEBRATION, celebrationDe, gestesCelebration,
+  fabriquerApplaudissement, tailleDuPublic,
+} from './sauts-gestes.js';
 
 /** La ligne d'appel du saut en longueur, en metres le long de la ligne droite. */
 export const LIGNE = 50;
@@ -302,6 +306,7 @@ function nouveauSauteur() {
   // (poussee-gestes.ts) le reconnait a ce drapeau, et le juge de nouveau —
   // l'image remanente se merite a chaque elan, par une transition parfaite.
   j.sauteur = true;
+  rangerLesGestes(j);
   // L'ELAN DU SAUTEUR (SENSATIONS.elan) : plus de poussee par appui, moins de
   // freinage. Le plafond reste VITESSE_ELAN_MAX : le meilleur saut ne change pas.
   j.coefBoost = SENSATIONS.elan.poussee;
@@ -323,7 +328,32 @@ function essaiNeuf() {
     angleEnvol: null, resultat: null, empreinte: null, gerbes: [],
     grains: [], grainsOrigine: null, onde: null, trainee: [], arret: null,
     mesure: null, drapeau: null, traceMordue: null, finAnnoncee: false,
+    demande: { t: 0, frappes: 0 }, celebration: null, celebre: false,
   };
+}
+
+/** Les gestes de celebration poses sur le coureur, remis a zero. */
+function rangerLesGestes(j) {
+  j.fete = 0; j.criHaut = 0; j.criBond = 0; j.gesteT = 0; j.celebrate = 0;
+}
+
+/**
+ * LE PUBLIC REPOND A LA DEMANDE : un claquement de foule par frappe de
+ * l'athlete, de plus en plus fort a mesure que la tribune s'y met. Le son
+ * est fabrique une fois par taille de foule (sauts-gestes.js).
+ */
+const applaudissements = new Map();
+function lePublicFrappe(k) {
+  const Au = SprinterApp.Audio_;
+  if (!Au || !Au.ok || !Au.ctx || !Au.sfx) return;
+  const n = tailleDuPublic(e.etape);
+  const nom = 'saut_public_' + n;
+  if (!Au.buf[nom]) {
+    if (!applaudissements.has(n)) applaudissements.set(n, fabriquerApplaudissement(Au.ctx, n));
+    Au.buf[nom] = applaudissements.get(n);
+  }
+  const monte = Math.min(1, (k + 1) / 5);
+  Au.sfx(nom, { gain: 0.18 + 0.42 * monte, rate: 0.97 + 0.06 * Math.random() });
 }
 
 /**
@@ -368,6 +398,7 @@ function nettoyer() {
   G.zoomMode = 1;
   if (G.player) {
     const j = G.player;
+    rangerLesGestes(j);
     j.posture = null; j.celebrate = 0; j.fallAnim = 0; j.tete = 0; j.cap = 0; j.demi = 0; j.roulis = 0;
   }
   if (vue) vue.oublier();
@@ -616,6 +647,13 @@ function pas(j, dt, elapsed) {
       return;
     case 'attente':
       j.v = 0; j.drivePitch = 0;
+      // LA DEMANDE DU CLAP (sauts-gestes.js) : la posture d'attente leve les
+      // bras sur ce temps-la ; le public frappe avec lui.
+      e.demande.t += dt;
+      while (e.demande.frappes < FRAPPES.length && e.demande.t >= FRAPPES[e.demande.frappes]) {
+        lePublicFrappe(e.demande.frappes);
+        e.demande.frappes++;
+      }
       e.horloge -= dt;
       if (e.horloge <= 0) {
         // Une minute sans s'elancer : l'essai est perdu.
@@ -714,8 +752,12 @@ function pas(j, dt, elapsed) {
       c.t += dt;
       // heel_impact_absorb, puis forward_exit (sauts-ramene.js)
       c.sousPhase = sousPhaseReception(c.t);
-      // Record personnel : les bras montent quand il se releve.
-      if (e.celebre) j.celebrate = lisse((c.t - 1.5) / 0.45);
+      // LA CELEBRATION (sauts-gestes.js), une fois debout : les poings au
+      // ciel et des bonds pour un record personnel, le poing serre sinon.
+      if (c.t >= CELEBRATION.debut) {
+        if (e.celebration == null) e.celebration = celebrationDe(e.resultat, e.celebre) || false;
+        if (e.celebration) Object.assign(j, gestesCelebration(e.celebration, c.t - CELEBRATION.debut));
+      }
       if (c.t > 0.3) rendreLeTempo();
       if (c.t < S.sortie) {
         // LES FESSES AU NIVEAU DES PIEDS. A une bonne reception, le bassin ne
@@ -731,8 +773,9 @@ function pas(j, dt, elapsed) {
         j.v = 0;
       } else {
         // Il sort de la fosse en marchant, droit devant — revenir en arriere
-        // dans le sable serait, au reglement, un essai nul.
-        j.v = 1.25;
+        // dans le sable serait, au reglement, un essai nul. Pour un record,
+        // il s'arrete le temps de bondir.
+        j.v = e.celebration === 'record' && c.t < CELEBRATION.debut + CELEBRATION.record.duree - 0.3 ? 0 : 1.25;
         j.d += j.v * dt;
         j.stride += j.v * dt * (Math.PI / j.strideLength());
       }
@@ -773,7 +816,7 @@ function pas(j, dt, elapsed) {
         annoncer({ type: 'marque', resultat: e.resultat });
       }
       if (e.mesure) e.mesure.a = 1 - lisse((c.t - 2.6) / 0.4);
-      if (c.t >= 3.2 && !c.fini) { c.fini = true; annoncer({ type: 'fin', resultat: e.resultat }); }
+      if (c.t >= finReception() && !c.fini) { c.fini = true; annoncer({ type: 'fin', resultat: e.resultat }); }
       return;
     }
     case 'traverse': {
@@ -934,6 +977,14 @@ function contact() {
   arreterLeMonde(S.arret.impact);
   SprinterApp.Audio_.sfx && SprinterApp.Audio_.sfx('trip');
   annoncer({ type: 'contact', resultat: r });
+}
+
+/** L'instant ou la reception rend la main : plus tard, le temps de celebrer. */
+function finReception() {
+  const C = CELEBRATION;
+  if (e.celebration === 'record') return C.debut + C.record.duree + 0.2;
+  if (e.celebration === 'poing') return C.debut + C.poing.duree + 0.1;
+  return 3.2;
 }
 
 /** Le decametre du juge, puis le drapeau blanc. */

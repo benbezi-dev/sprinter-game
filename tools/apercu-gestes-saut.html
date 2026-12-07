@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Jumper — la demande du clap et les celebrations</title>
+<style>
+  body { margin: 0; background: #14161f; color: #cfd3e0; font: 12px ui-monospace, Menlo, monospace; }
+  h2 { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #8d93a8;
+       font-weight: 600; margin: 10px 0 4px 12px; }
+  canvas { display: block; margin: 0 12px; background: #1b1e29; border-radius: 6px; }
+</style>
+<!--
+  Les gestes du sauteur (sauts-gestes.js) dessines par le moteur du jeu
+  (drawIcon) : la demande du clap, mains ouvertes puis frappees, et les deux
+  celebrations. npm run dev, puis /tools/apercu-gestes-saut.html
+-->
+<h2>demande du clap — au fil de l'attente</h2><canvas id="demande" width="1500" height="300"></canvas>
+<h2>demande du clap — ouvert / frappe, en grand</h2><canvas id="frappe" width="700" height="420"></canvas>
+<h2>celebration — record personnel : bonds, poings au ciel</h2><canvas id="record" width="1500" height="300"></canvas>
+<h2>celebration — saut valide : le poing serre</h2><canvas id="poing" width="1500" height="300"></canvas>
+<script type="module">
+  import { SprinterApp, SprinterCore } from '/src/game/engine.ts';
+  import { postureDe } from '/src/game/longueur-rendu.js';
+  import { FRAPPES, gestesCelebration, CELEBRATION } from '/src/game/sauts-gestes.js';
+
+  const C = SprinterCore.C;
+  const perso = () => ({
+    look: SprinterCore.lookFor('apercu-h', 'divers'),
+    stride: 0, v: 0, maxSpeed: 11, fallAnim: 0, celebrate: 0, drivePitch: 0, d: 0, tete: 0,
+  });
+  function dessine(id, hommes, px = 190) {
+    const cv = document.getElementById(id), ctx = cv.getContext('2d');
+    hommes.forEach(([man, legende], i) => {
+      const x = 80 + i * ((cv.width - 160) / Math.max(1, hommes.length - 1));
+      ctx.fillStyle = '#3a3f52';
+      ctx.fillRect(x - 60, cv.height - 22, 120, 2);
+      SprinterApp.drawIcon(ctx, man, x, cv.height - 22, px, false);
+      ctx.fillStyle = '#8d93a8';
+      ctx.fillText(legende || '', x - 40, 14);
+    });
+  }
+  const attente = (t) => {
+    const man = perso();
+    const e = { phase: 'attente', jambeAppel: 0, horlogeT: t, demande: { t } };
+    man.posture = postureDe(e, man, C.MODEL_H / man.look.h);
+    return [man, `t ${t.toFixed(2)}`];
+  };
+  dessine('demande', [0, 0.3, 0.6, FRAPPES[0] - 0.3, FRAPPES[0], FRAPPES[2], FRAPPES[5], FRAPPES[9], FRAPPES[9] + 0.5, FRAPPES[9] + 1].map(attente), 170);
+  dessine('frappe', [attente(FRAPPES[1] - 0.4), attente(FRAPPES[1])], 330);
+  const cel = (sorte, t) => {
+    const man = perso();
+    Object.assign(man, gestesCelebration(sorte, t));
+    return [man, `${sorte} ${t.toFixed(2)}`];
+  };
+  dessine('record', [0.1, 0.25, 0.45, 0.68, 0.9, 1.15, 1.4, 1.8, 2.2].map(t => cel('record', t)), 170);
+  dessine('poing', [0.1, 0.3, 0.45, 0.6, 0.75, 0.9, 1.1, 1.4].map(t => cel('poing', t)), 170);
+  window.__pret = true;
+</script>
