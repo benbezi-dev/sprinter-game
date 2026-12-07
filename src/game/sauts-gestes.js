@@ -8,9 +8,11 @@
    les bras et s'elance. Le joueur n'attend pas la fin : le premier appui
    lance l'elan, le geste s'efface avec la posture d'attente.
 
-   APRES : IL CELEBRE. Un record personnel le fait bondir sur place, les
-   deux poings au ciel ; un saut valide, le poing serre du « Yes ! », en
-   sortant du sable. Un essai nul ne se fete pas.
+   APRES : IL CELEBRE, mais seulement ce qui le merite (decide le 08/12) :
+   prendre la tete du concours, le poing serre du « Yes ! » ; battre son
+   record personnel, des bonds sur place, les deux poings au ciel ; battre
+   le record du monde, la meme chose, plus haut et plus longtemps. Un saut
+   ordinaire ne se fete pas, un essai nul non plus.
 
    Les angles des bras sont ceux du rig de Sprinter (sprinter-core.js,
    pose) : l'epaule et l'avant-bras en angles absolus, 0 le long du corps,
@@ -92,20 +94,29 @@ export function brasDemande(ferme) {
 
 /* ------------------------------------------------------- la celebration */
 
+/** Les raisons de celebrer, de la plus petite a la plus grande. */
+export const RAISONS = ['tete', 'record', 'monde'];
+
+/** De deux raisons, la plus grande (l'une ou l'autre peut manquer). */
+export function plusGrande(a, b) {
+  return RAISONS.indexOf(a) >= RAISONS.indexOf(b) ? a || b || null : b;
+}
+
 /**
- * La celebration que merite un essai. `record` : le joueur vient de battre
- * son record personnel (celebrer(), Longueur.tsx). Rend 'record', 'poing'
- * ou null.
+ * La celebration que merite un essai. `raison` : ce que l'ecran a reconnu
+ * (celebrer(), Longueur.tsx) — 'tete', 'record' ou 'monde', ou rien.
+ * Rend 'poing', 'record', 'monde' ou null.
  */
-export function celebrationDe(resultat, record) {
-  if (!resultat || resultat.mordu) return null;
-  return record ? 'record' : 'poing';
+export function celebrationDe(resultat, raison) {
+  if (!resultat || resultat.mordu || !raison) return null;
+  return raison === 'tete' ? 'poing' : raison === 'monde' ? 'monde' : 'record';
 }
 
 /** Quand elle commence dans la reception (il est debout), et combien elle dure. */
 export const CELEBRATION = {
   debut: 1.85,
   record: { duree: 2.4, bonds: 3, cadence: 2.2, hauteur: 0.10 },
+  monde: { duree: 3.4, bonds: 5, cadence: 2.4, hauteur: 0.15 },
   poing: { duree: 1.6 },
 };
 
@@ -116,8 +127,8 @@ export const CELEBRATION = {
  */
 export function gestesCelebration(sorte, t) {
   const K = CELEBRATION;
-  if (sorte === 'record') {
-    const R = K.record;
+  if (sorte === 'record' || sorte === 'monde') {
+    const R = K[sorte];
     const w = lisse(t / 0.28) * (1 - lisse((t - R.duree + 0.4) / 0.4));
     // les bonds : des demi-sinus, puis il reste sur la pointe, poings au ciel
     const ph = t * R.cadence * Math.PI;

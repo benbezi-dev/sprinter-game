@@ -56,7 +56,7 @@ import {
 } from './longueur-rendu.js';
 import { creerVue, PROFIL } from './sauts-vue.js';
 import {
-  FRAPPES, CELEBRATION, celebrationDe, gestesCelebration,
+  FRAPPES, CELEBRATION, celebrationDe, plusGrande, gestesCelebration,
   fabriquerApplaudissement, tailleDuPublic,
 } from './sauts-gestes.js';
 
@@ -188,11 +188,13 @@ export function ecouterSaut(f) {
 export function etatSaut() { return e; }
 
 /**
- * Le joueur vient de battre son record personnel (l'ecran le sait, lui qui
- * tient la memoire) : l'athlete leve les bras en sortant du sable, et la
+ * Le joueur a de quoi celebrer — l'ecran le sait, lui qui tient le
+ * classement et la memoire : 'tete' (il prend la tete du concours),
+ * 'record' (son record personnel) ou 'monde' (le record du monde). La plus
+ * grande raison l'emporte ; l'athlete celebre en sortant du sable, et la
  * camera vient le chercher de pres.
  */
-export function celebrer() { if (e) e.celebre = true; }
+export function celebrer(raison = 'record') { if (e) e.celebre = plusGrande(e.celebre || null, raison); }
 
 /** Le triple saut est-il l'epreuve en cours ? */
 const triple = () => !!e && e.epreuve === 'triple';
@@ -752,8 +754,9 @@ function pas(j, dt, elapsed) {
       c.t += dt;
       // heel_impact_absorb, puis forward_exit (sauts-ramene.js)
       c.sousPhase = sousPhaseReception(c.t);
-      // LA CELEBRATION (sauts-gestes.js), une fois debout : les poings au
-      // ciel et des bonds pour un record personnel, le poing serre sinon.
+      // LA CELEBRATION (sauts-gestes.js), une fois debout : le poing serre
+      // s'il prend la tete, les poings au ciel et des bonds pour un record
+      // personnel, plus haut et plus longtemps pour le record du monde.
       if (c.t >= CELEBRATION.debut) {
         if (e.celebration == null) e.celebration = celebrationDe(e.resultat, e.celebre) || false;
         if (e.celebration) Object.assign(j, gestesCelebration(e.celebration, c.t - CELEBRATION.debut));
@@ -775,7 +778,8 @@ function pas(j, dt, elapsed) {
         // Il sort de la fosse en marchant, droit devant — revenir en arriere
         // dans le sable serait, au reglement, un essai nul. Pour un record,
         // il s'arrete le temps de bondir.
-        j.v = e.celebration === 'record' && c.t < CELEBRATION.debut + CELEBRATION.record.duree - 0.3 ? 0 : 1.25;
+        const B = CELEBRATION[e.celebration];
+        j.v = (e.celebration === 'record' || e.celebration === 'monde') && c.t < CELEBRATION.debut + B.duree - 0.3 ? 0 : 1.25;
         j.d += j.v * dt;
         j.stride += j.v * dt * (Math.PI / j.strideLength());
       }
@@ -982,7 +986,7 @@ function contact() {
 /** L'instant ou la reception rend la main : plus tard, le temps de celebrer. */
 function finReception() {
   const C = CELEBRATION;
-  if (e.celebration === 'record') return C.debut + C.record.duree + 0.2;
+  if (e.celebration === 'record' || e.celebration === 'monde') return C.debut + C[e.celebration].duree + 0.2;
   if (e.celebration === 'poing') return C.debut + C.poing.duree + 0.1;
   return 3.2;
 }

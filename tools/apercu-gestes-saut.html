@@ -15,7 +15,8 @@
 <h2>demande du clap — au fil de l'attente</h2><canvas id="demande" width="1500" height="300"></canvas>
 <h2>demande du clap — ouvert / frappe, en grand</h2><canvas id="frappe" width="700" height="420"></canvas>
 <h2>celebration — record personnel : bonds, poings au ciel</h2><canvas id="record" width="1500" height="300"></canvas>
-<h2>celebration — saut valide : le poing serre</h2><canvas id="poing" width="1500" height="300"></canvas>
+<h2>celebration — record du monde : plus haut, plus longtemps</h2><canvas id="monde" width="1500" height="300"></canvas>
+<h2>celebration — il prend la tete du concours : le poing serre</h2><canvas id="poing" width="1500" height="300"></canvas>
 <script type="module">
   import { SprinterApp, SprinterCore } from '/src/game/engine.ts';
   import { postureDe } from '/src/game/longueur-rendu.js';
@@ -51,6 +52,7 @@
     return [man, `${sorte} ${t.toFixed(2)}`];
   };
   dessine('record', [0.1, 0.25, 0.45, 0.68, 0.9, 1.15, 1.4, 1.8, 2.2].map(t => cel('record', t)), 170);
+  dessine('monde', [0.1, 0.3, 0.5, 0.75, 1.0, 1.3, 1.7, 2.2, 3.0].map(t => cel('monde', t)), 170);
   dessine('poing', [0.1, 0.3, 0.45, 0.6, 0.75, 0.9, 1.1, 1.4].map(t => cel('poing', t)), 170);
   window.__pret = true;
 </script>

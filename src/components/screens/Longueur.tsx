@@ -266,6 +266,16 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
           sous: bonds + (homologable(r.vent) ? N.t('saut_vent', { v: vent }) : N.t('saut_vent_trop', { v: vent }))
             + (a && a.sorte === 'ramene' ? ' · ' + a.texte : ''),
           couleur: accent }));
+        // IL PREND LA TETE : sa marque passe devant celle de tous les autres,
+        // alors qu'il n'etait pas devant. Le classement n'a pas encore cette
+        // marque (inscrire() vient a la fin de l'essai). Un concours ou
+        // personne n'a encore de marque ne se « prend » pas.
+        const autres = classement(c.current).filter((x: any) => !x.joueur);
+        const teteAutres = autres.length ? autres[0].meilleur : 0;
+        const moiAvant = meilleur(c.current.athletes[joueur]);
+        if (teteAutres > 0 && r.marque! > teteAutres && moiAvant <= teteAutres) celebrer('tete');
+        // LE RECORD DU MONDE, vent homologable, comme le veut le reglement.
+        if (homologable(r.vent) && r.marque! > cfg.record.m) celebrer('monde');
         // LE RECORD PERSONNEL : seul un vent de moins de deux metres le fait
         // entrer au palmares. Au-dela, on le dit, sans le retenir.
         const mem = memoireRef.current;
@@ -277,7 +287,7 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
           // Un vrai record, battu et homologue : l'athlete leve les bras et la
           // camera vient le chercher (longueur-course.js). La premiere marque
           // n'en est pas un — il n'y avait rien a battre.
-          if (ok && avant !== null) celebrer();
+          if (ok && avant !== null) celebrer('record');
         }
       }
     }
