@@ -1862,6 +1862,21 @@ export function calendrierDe(id, debut, decalageMin = 0, express = false) {
     const d0 = (Number(decalageMin) || 0) * 60_000;
     return calendrier(debut, CALENDRIER_EXPRESS).map(x => (d0 ? { ...x, at: x.at + d0 } : x));
   }
+  // France 60 m, 19–20 decembre : seuls les rendez-vous de cette edition changent.
+  // Les minutes sont en UTC (heure de Paris moins une heure en decembre).
+  if (id === '8FSNUVQP') {
+    const minutes = {
+      'serie-1': 1185, 'serie-2': 1200, 'serie-3': 1215, 'serie-4': 1230,
+      'reveal-demies': 1250,
+      'demie-1': 1185, 'demie-2': 1200, 'reveal-finale': 1220,
+      finale: 1230, sacre: 1250,
+    };
+    const horaires = jour => jour.map(r => ({ ...r, minute: minutes[r.cle] ?? r.minute }));
+    return calendrier(debut, {
+      jour1: horaires(CALENDRIER.jour1),
+      jour2: horaires(CALENDRIER.jour2),
+    });
+  }
   const ex = COURSES_EXTRA[id];
   const cal = !ex ? calendrier(debut, CALENDRIER) : calendrier(debut, {
     jour1: [...CALENDRIER.jour1, ...ex.filter(x => x.jour !== 2)],
