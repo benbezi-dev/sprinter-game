@@ -26,6 +26,7 @@ import { crediter as crediterPieces, BAREME } from './pieces.js';
 import { EPREUVES, cleDiscipline } from './epreuves.js';
 import { ordreDesDuels, prevenirDepassesAuxDuels } from './depassement.js';
 import { sousLePlancherTotal } from './plancher.js';
+import { noterDirect as noterDirectNoel } from './noel-equipes.js';
 
 /**
  * Les epreuves qu'une salle va courir, a partir de ce que l'hote a demande.
@@ -1237,6 +1238,13 @@ export class SalleDirecte {
         });
       }
       this.annoncerPoints(tous, bilans, course);
+      // NOEL 2026 (noel-equipes.js) : sur une epreuve en salle de l'evenement,
+      // battre en direct un joueur d'une autre equipe rapporte double a la
+      // sienne. A part, pour qu'une panne de Noel n'emporte pas les duels.
+      try {
+        await noterDirectNoel(base, { test: !!this.test, epreuves: this.epreuves, abandonMs: ABANDON_MS,
+          paires: rencontres.map(r => ({ a: { nom: r.lanceur.nom, ms: r.lanceur.fin }, b: { nom: r.releveur.nom, ms: r.releveur.fin } })) });
+      } catch (e) { /* Noel se passera de cette course */ }
       if (rencontres.length) await this.crediterVainqueur(base, tous, course);
       await prevenirDepassesAuxDuels(this.env, base, { discipline, avant: classementAvant, gagnants });
     } catch (e) { /* le classement se passera de cette course */ }

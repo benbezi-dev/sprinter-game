@@ -1,14 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Loader2, Crown, Ghost, RotateCcw, Swords, Vote, Trophy, Snowflake, Users, Timer, Play } from 'lucide-react';
+import { Loader2, Crown, Ghost, RotateCcw, Swords, Vote, Trophy, Snowflake, Users, Timer, Play, Radio } from 'lucide-react';
 import { MONTEE, useAnimationsReduites } from '@/lib/mouvement';
 import { SprinterApp } from '@/game/engine';
 import { getSavedName, fetchLeaderboard } from '@/game/leaderboard';
 import { EST_TEST } from '@/game/canal';
+import { epreuvesDuJeu } from '@/game/jeux';
+import { DUELS_OUVERTS } from '@/game/duels';
 import { useRetour } from '@/hooks/use-retour';
 import {
   fetchTableau, ecouterEq, voter, entrer, courir, courirDepartage, defier, secondes, EPREUVES_NOEL, NOM_EPREUVE,
-  dernierVerdict, oublierVerdict,
+  dernierVerdict, oublierVerdict, demanderDuelDirect,
   type TableauEq, type EquipeNoel, type VerdictEq, type FilEq,
 } from '@/game/noel-equipes';
 
@@ -167,7 +169,8 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
         )}
         {t && (t.phase === 'manche' || t.phase === 'fini') && (
           <VueManche t={t} fr={fr} nom={nom} enRoute={enRoute}
-            courir={ep => partir(() => courir(ep))} attaquer={attaquer} entrer={() => agir(entrer())} />
+            courir={ep => partir(() => courir(ep))} attaquer={attaquer} entrer={() => agir(entrer())}
+            direct={ep => { onClose(); demanderDuelDirect(ep); }} />
         )}
         {t && t.phase !== 'avant' && t.phase !== 'vote' && <Calendrier t={t} fr={fr} />}
       </div>
@@ -209,7 +212,7 @@ function useRang60(nom: string) {
 function Presentation({ t, fr, nom, courir60 }: { t: TableauEq; fr: boolean; nom: string; courir60: () => void }) {
   const reste = useRebours(t.maintenant, t.calendrier.vote);
   const rang = useRang60(nom);
-  const R = t.regles || { candidats: 8, chefs: 4, duel: 5, defense: 3 };
+  const R = { direct: 10, ...(t.regles || { candidats: 8, chefs: 4, duel: 5, defense: 3 }) };
   const j = Math.floor(reste / 86_400_000), h = Math.floor(reste / 3_600_000) % 24,
         m = Math.floor(reste / 60_000) % 60, sec = Math.floor(reste / 1000) % 60;
   const cases: [number, string][] = [[j, fr ? 'jours' : 'days'], [h, fr ? 'heures' : 'hours'], [m, 'min'], [sec, 's']];
@@ -221,8 +224,8 @@ function Presentation({ t, fr, nom, courir60 }: { t: TableauEq; fr: boolean; nom
       texte: fr ? 'Rouge, Vert, Or ou Glace : chaque arrivant va dans l’équipe la moins nombreuse. Les forces restent équilibrées.'
                 : 'Red, Green, Gold or Ice: each newcomer joins the smallest team, so the forces stay even.' },
     { Icone: Swords, titre: fr ? 'Tu marques pour elle' : 'You score for it',
-      texte: fr ? `Ton meilleur chrono du jour en salle (60, 200, 400, 60 haies) rapporte ses points FFA. Bats le fantôme d’un rival : +${R.duel}. Ton fantôme résiste : +${R.defense}, même quand tu n’es pas là.`
-                : `Your best indoor time of the day (60, 200, 400, 60 hurdles) earns its FFA points. Beat a rival’s ghost: +${R.duel}. Your ghost holds: +${R.defense}, even when you are away.` },
+      texte: fr ? `Ton meilleur chrono du jour en salle (60, 200, 400, 60 haies) rapporte ses points FFA. Bats le fantôme d’un rival : +${R.duel}. Ton fantôme résiste : +${R.defense}, même quand tu n’es pas là. Gagne un duel en direct : +${R.direct}, deux fois plus.`
+                : `Your best indoor time of the day (60, 200, 400, 60 hurdles) earns its FFA points. Beat a rival’s ghost: +${R.duel}. Your ghost holds: +${R.defense}, even when you are away. Win a live duel: +${R.direct}, twice as much.` },
     { Icone: Trophy, titre: fr ? 'Une équipe tombe à chaque manche' : 'One team falls each round',
       texte: fr ? 'Les 15 et 22/12, la dernière équipe est éliminée et ses joueurs rejoignent les survivantes. Finale le 25 : une seule équipe gagne Noël.'
                 : 'On 15 and 22/12 the last team is out and its players join the survivors. Final on the 25th: one team wins Christmas.' },
@@ -335,13 +338,14 @@ function VueVote({ t, fr, voter }: { t: TableauEq; fr: boolean; voter: (k: strin
 
 /** Les regles du jeu, en clair, pendant le vote (worker/src/noel-equipes.js fait foi). */
 function CommentCaMarche({ t, fr }: { t: TableauEq; fr: boolean }) {
-  const R = t.regles;
+  const R = { direct: 2 * t.regles.duel, ...t.regles };
   const epreuves = R.epreuves.map(ep => NOM_EPREUVE[ep]?.[fr ? 'fr' : 'en'] ?? ep).join(' · ');
   const points = fr
     ? [
         `${R.chefs} chefs, ${R.chefs} équipes. Après le vote, tu rejoins une équipe : la moins nombreuse, pour que les forces restent égales.`,
         `Épreuves en salle : ${epreuves}. Ton meilleur chrono du jour dans chaque épreuve rapporte ses points FFA à ton équipe.`,
         `Bats le fantôme d’un joueur adverse : +${R.duel} pour ton équipe. S’il te bat, la sienne prend +${R.defense}. Même absent, tu défends ton équipe.`,
+        `Une victoire dans un duel en direct contre un joueur adverse rapporte deux fois plus : +${R.direct} pour ton équipe. Une fois par adversaire, par jour et par épreuve.`,
         'Trois manches, points remis à zéro à chaque manche. À la fin des manches 1 et 2, la dernière équipe est éliminée et ses joueurs sont répartis dans les autres.',
         'La manche 3 est la finale : la meilleure équipe gagne Noël. Pendant le championnat de France, rien ne compte.',
       ]
@@ -349,6 +353,7 @@ function CommentCaMarche({ t, fr }: { t: TableauEq; fr: boolean }) {
         `${R.chefs} captains, ${R.chefs} teams. After the vote, you join a team: the smallest one, so the sides stay even.`,
         `Indoor events: ${epreuves}. Your best time of the day in each event gives its FFA points to your team.`,
         `Beat a rival player's ghost: +${R.duel} for your team. If it beats you, theirs takes +${R.defense}. Even when you're away, you defend your team.`,
+        `A win in a live duel against a rival player is worth twice as much: +${R.direct} for your team. Once per opponent, per day and per event.`,
         'Three rounds, points reset each round. At the end of rounds 1 and 2, the last team is out and its players are shared among the others.',
         'Round 3 is the final: the best team wins Christmas. During the French championship, nothing counts.',
       ];
@@ -398,9 +403,10 @@ function VueDepartage({ t, fr, moiKey, courir }: { t: TableauEq; fr: boolean; mo
 
 /* ---------------------------------------------------------------- manches */
 
-function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer }: {
+function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer, direct }: {
   t: TableauEq; fr: boolean; nom: string | null; enRoute: string | null;
   courir: (epreuve: string) => void; attaquer: (k: string, epreuve: string) => void; entrer: () => void;
+  direct: (epreuve: string) => void;
 }) {
   const [epreuve, setEpreuve] = useState<string>(EPREUVES_NOEL[0]);
   const moi = t.moi;
@@ -452,8 +458,8 @@ function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer }: {
         ) : (
           <>
             <p className="text-xs text-center text-foreground/80">
-              {fr ? `Dans chaque épreuve, ton meilleur chrono du jour rapporte ses points FFA à ton équipe. Bats le fantôme d’un adversaire : +${t.regles.duel}. S’il te bat, son équipe prend +${t.regles.defense}.`
-                  : `In each event, your best time of the day gives its FFA points to your team. Beat a rival's ghost: +${t.regles.duel}. If it beats you, its team takes +${t.regles.defense}.`}
+              {fr ? `Dans chaque épreuve, ton meilleur chrono du jour rapporte ses points FFA à ton équipe. Bats le fantôme d’un adversaire : +${t.regles.duel}. S’il te bat, son équipe prend +${t.regles.defense}. Gagne un duel en direct : +${t.regles.direct ?? 2 * t.regles.duel}, deux fois plus.`
+                  : `In each event, your best time of the day gives its FFA points to your team. Beat a rival's ghost: +${t.regles.duel}. If it beats you, its team takes +${t.regles.defense}. Win a live duel: +${t.regles.direct ?? 2 * t.regles.duel}, twice as much.`}
             </p>
             <div className="grid grid-cols-4 gap-1" role="tablist">
               {EPREUVES_NOEL.map(ep => (
@@ -468,6 +474,23 @@ function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer }: {
                     style={{ background: COULEURS[moi.equipe] }}>
               {fr ? `COURIR LE ${NOM_EPREUVE[epreuve].fr.toUpperCase()} POUR MON ÉQUIPE` : `RUN THE ${NOM_EPREUVE[epreuve].en.toUpperCase()} FOR MY TEAM`}
             </button>
+            {/* Le duel en direct : la piste du salon de l'accueil, a deux, sur cette epreuve.
+                Le 60 m haies ne se court en direct que depuis Hurdlers. */}
+            {DUELS_OUVERTS && !t.pause && t.phase === 'manche' && (
+              epreuvesDuJeu().includes(epreuve as never) ? (
+                <button onClick={() => direct(epreuve)}
+                  className="w-full rounded-xl py-3 font-black border-2 flex items-center justify-center gap-2"
+                  style={{ borderColor: COULEURS[moi.equipe], color: COULEURS[moi.equipe] }}>
+                  <Radio className="w-4 h-4" aria-hidden />
+                  {fr ? `DUEL EN DIRECT · ${NOM_EPREUVE[epreuve].fr.toUpperCase()} · +${t.regles.direct ?? 2 * t.regles.duel}`
+                      : `LIVE DUEL · ${NOM_EPREUVE[epreuve].en.toUpperCase()} · +${t.regles.direct ?? 2 * t.regles.duel}`}
+                </button>
+              ) : (
+                <p className="text-[11px] text-center text-muted-foreground">
+                  {fr ? 'Le 60 m haies en direct se lance depuis l’accueil de Hurdlers.' : 'Live 60 m hurdles starts from the Hurdlers home screen.'}
+                </p>
+              )
+            )}
             {proies.length > 0 && !t.pause && (
               <div className="w-full flex flex-col gap-1">
                 <h3 className="text-[11px] font-black tracking-[0.2em] uppercase text-white/80">{fr ? `Fantômes à défier · ${NOM_EPREUVE[epreuve].fr}` : `Ghosts to challenge · ${NOM_EPREUVE[epreuve].en}`}</h3>
@@ -540,12 +563,13 @@ function Fil({ fil, equipes, fr }: { fil: FilEq[]; equipes: EquipeNoel[]; fr: bo
   const eq = (n: number) => equipes.find(e => e.n === n);
   const phrase = (f: FilEq) => {
     const ep = f.epreuve && NOM_EPREUVE[f.epreuve] ? ` · ${NOM_EPREUVE[f.epreuve][fr ? 'fr' : 'en']}` : '';
-    return base(f) + (f.genre === 'ffa' || f.genre === 'duel' || f.genre === 'defense' ? ep : '');
+    return base(f) + (f.genre === 'ffa' || f.genre === 'duel' || f.genre === 'direct' || f.genre === 'defense' ? ep : '');
   };
   const base = (f: FilEq) => {
     switch (f.genre) {
       case 'ffa': return fr ? `${f.a} : ${f.b} (+${f.points})` : `${f.a}: ${f.b} (+${f.points})`;
       case 'duel': return fr ? `${f.a} bat le fantôme de ${f.b} (+${f.points})` : `${f.a} beats ${f.b}'s ghost (+${f.points})`;
+      case 'direct': return fr ? `⚡ ${f.a} bat ${f.b} en direct (+${f.points})` : `⚡ ${f.a} beats ${f.b} live (+${f.points})`;
       case 'defense': return fr ? `Le fantôme de ${f.a} résiste à ${f.b} (+${f.points})` : `${f.a}'s ghost holds off ${f.b} (+${f.points})`;
       case 'eliminee': return fr ? `✖ L’équipe ${f.a} est éliminée` : `✖ ${f.a}'s team is out`;
       case 'vainqueur': return fr ? `🏆 L’équipe ${f.a} gagne Noël` : `🏆 ${f.a}'s team wins Christmas`;

@@ -157,6 +157,36 @@ titre('les autres epreuves en salle');
   ok('pas de duel au 60 m sans fantome du 60 m', r.corps.duel === null, r.corps);
 }
 
+titre('les duels en direct');
+{
+  // Un jour de la manche 1 encore vierge de duels ; l'equipe 3 (aurel) n'y touche pas.
+  const t3 = t + 72 * H;
+  const dir = (eps, paires, tt = t3) => N.noterDirect(db, { test: true, epreuves: eps, abandonMs: 180000, maintenant: tt,
+    paires: paires.map(([a, ma, b, mb]) => ({ a: { nom: nom(a), ms: ma }, b: { nom: nom(b), ms: mb } })) });
+  const score = async (n, tt = t3) => (await tab(tt)).equipes[n].score;
+  const avant0 = await score(0);
+  let g = await dir(['60'], [['kin', 6700, 'barnabe', 6800]]);
+  ok('kin bat barnabe en direct → +10 (2 x 5) a l\'equipe 0', g.length === 1 && g[0].points === 10 && g[0].equipe === 0, g);
+  ok('le score de l\'equipe 0 prend +10', (await score(0)) === avant0 + 10);
+  ok('le fil montre le duel en direct', (await tab(t3)).fil[0].genre === 'direct' && (await tab(t3)).fil[0].a === 'Kin' && (await tab(t3)).fil[0].b === 'Barnabe');
+  ok('la revanche du jour, meme epreuve, ne recompte pas', (await dir(['60'], [['barnabe', 6600, 'kin', 6900]])).length === 0);
+  g = await dir(['200s'], [['barnabe', 22000, 'kin', 22500]]);
+  ok('la meme paire sur une autre epreuve compte (+10 equipe 1)', g.length === 1 && g[0].equipe === 1, g);
+  ok('le lendemain, la paire recompte', (await dir(['60'], [['kin', 6700, 'barnabe', 6800]], t3 + 24 * H)).length === 1);
+  ok('meme equipe : rien', (await dir(['60'], [['kin', 6700, 'a5', 6800]])).length === 0);
+  ok('egalite : rien', (await dir(['400s'], [['kin', 47000, 'zeze', 47000]])).length === 0);
+  g = await dir(['60'], [['barnabe', 180000, 'zeze', 7200]]);
+  ok('un abandon perd : zeze +10', g.length === 1 && g[0].gagnant === 'Zeze', g);
+  ok('deux abandons : rien', (await dir(['60h'], [['kin', 180000, 'zeze', 180000]])).length === 0);
+  ok('piste a plusieurs epreuves : rien', (await dir(['60', '200s'], [['kin', 30000, 'zeze', 31000]])).length === 0);
+  ok('epreuve hors Noel (100 m) : rien', (await dir(['100'], [['kin', 10000, 'zeze', 10500]])).length === 0);
+  ok('anonyme ou meme nom : rien', (await dir(['60'], [['kin', 6700, 'kin', 6800]])).length === 0);
+  ok('avant les equipes (vote) : rien', (await dir(['60'], [['kin', 6700, 'zeze', 6800]], C.vote + H)).length === 0);
+  g = await dir(['400s'], [['kin', 47000, 'barnabe', 48000], ['kin', 47000, 'zeze', 49000], ['barnabe', 48000, 'zeze', 49000]]);
+  ok('a trois : chaque paire d\'equipes differentes compte', g.length === 3, g);
+  ok('le tableau annonce la regle (direct = 10)', (await tab(t3)).regles.direct === 10);
+}
+
 titre('elimination 1');
 t = C.manches[0].fin + H;
 await regler(t);
@@ -171,6 +201,8 @@ ok('un nouvel arrivant ne va pas dans une equipe eliminee', (await N.entrer(db, 
 titre('la pause du championnat');
 const tp = C.pause.debut + 2 * H;
 ok('une course pendant la pause ne compte pas', (await course(tp, 'zeze', 6600)).status === 409);
+ok('un duel en direct pendant la pause non plus', (await N.noterDirect(db, { test: true, epreuves: ['60'], maintenant: tp,
+  paires: [{ a: { nom: 'Kin', ms: 6700 }, b: { nom: 'Zeze', ms: 6800 } }] })).length === 0);
 
 titre('elimination 2 et finale');
 await course(C.pause.fin + H, 'zeze', 6700);   // equipe 2 marque, l'equipe 0 et 1 non

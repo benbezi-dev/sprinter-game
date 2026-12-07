@@ -13,11 +13,11 @@ export type EquipeNoel = {
   n: number; chef: string; chef_key: string; eliminee: number | null;
   scores: Record<string, number>; score: number; effectif: number; membres: MembreEq[];
 };
-export type FilEq = { manche: number; equipe: number; points: number; genre: 'ffa' | 'duel' | 'defense' | 'eliminee' | 'vainqueur'; a: string | null; b: string | null; ms: number | null; quand: number; epreuve: string | null };
+export type FilEq = { manche: number; equipe: number; points: number; genre: 'ffa' | 'duel' | 'direct' | 'defense' | 'eliminee' | 'vainqueur'; a: string | null; b: string | null; ms: number | null; quand: number; epreuve: string | null };
 export type TableauEq = {
   maintenant: number; phase: 'avant' | 'vote' | 'departage' | 'manche' | 'fini'; manche: number | null; pause: boolean;
   calendrier: { vote: number; voteFin: number; departageFin: number; manches: { n: number; debut: number; fin: number }[]; pause: { debut: number; fin: number } };
-  regles: { candidats: number; chefs: number; duel: number; defense: number; epreuves: string[] };
+  regles: { candidats: number; chefs: number; duel: number; defense: number; direct?: number; epreuves: string[] };
   candidats: Candidat[]; mon_vote?: string | null;
   departage?: { places: number; egalite: (Candidat & { ms: number | null })[] };
   equipes: EquipeNoel[];
@@ -86,6 +86,17 @@ export async function defier(nom: string, epreuve: string): Promise<boolean> {
     });
     return true;
   } catch { return false; }
+}
+
+/**
+ * Un duel EN DIRECT contre un joueur d'une autre equipe : le vainqueur rapporte
+ * le double d'un duel de fantome (worker/src/noel-equipes.js, noterDirect). Le
+ * salon est celui de l'accueil (LivePanel) : on lui demande d'ouvrir une piste
+ * a deux sur l'epreuve choisie.
+ */
+export const DEMANDE_DIRECT_NOEL = 'sprinter:noel-direct';
+export function demanderDuelDirect(epreuve: string) {
+  window.dispatchEvent(new CustomEvent(DEMANDE_DIRECT_NOEL, { detail: { epreuve } }));
 }
 
 /* ------------------------------------------------- le verdict d'une course */
