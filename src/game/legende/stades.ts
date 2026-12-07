@@ -180,10 +180,9 @@ function looksDesBoss(look: (o: any) => any, SKIN: Record<string, number[]>): Re
     'Anansi': look({ build: 'm', skin: 'ebene', jersey: [232, 172, 30], shorts: [20, 120, 60],
       shoe: [180, 30, 30], hair: 'shaved', h: 1.78, gait: 'sharp',
       poignet: { col: [180, 30, 30], cote: 1 }, ...corps(anansiGlb, 0.78, 0.82) }),
-    // Inti : la tunique rouge des textiles andins sous le disque d'or du
-    // soleil, et le bandeau d'or. Les rayons de sa couronne sont retires du
-    // maillage avant le rig : comptes dans sa taille, ils mettaient le cou
-    // dans la tete et les epaules a 12 cm.
+    // Inti : la tunique rouge des textiles andins, le soleil d'or imprime
+    // dessus, et le bandeau d'or. Ni couronne ni disque sur le torse : le
+    // medaillon soude au maillage faisait echouer l'auto-rig Mixamo (7/12).
     'Inti': look({ build: 'm', skin: 'bronze', jersey: [190, 36, 40], shorts: [176, 30, 36],
       shoe: [244, 192, 40], hair: 'crop', hairCol: [20, 16, 14], h: 1.84, gait: 'power',
       bandeau: [250, 210, 60], ...corps(intiGlb, 1.45, 1.31) }),
