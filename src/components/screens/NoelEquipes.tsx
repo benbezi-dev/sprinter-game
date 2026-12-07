@@ -5,7 +5,6 @@ import { MONTEE, useAnimationsReduites } from '@/lib/mouvement';
 import { SprinterApp } from '@/game/engine';
 import { getSavedName, fetchLeaderboard } from '@/game/leaderboard';
 import { EST_TEST } from '@/game/canal';
-import { epreuvesDuJeu } from '@/game/jeux';
 import { DUELS_OUVERTS } from '@/game/duels';
 import { useRetour } from '@/hooks/use-retour';
 import {
@@ -474,22 +473,16 @@ function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer, direct }: {
                     style={{ background: COULEURS[moi.equipe] }}>
               {fr ? `COURIR LE ${NOM_EPREUVE[epreuve].fr.toUpperCase()} POUR MON ÉQUIPE` : `RUN THE ${NOM_EPREUVE[epreuve].en.toUpperCase()} FOR MY TEAM`}
             </button>
-            {/* Le duel en direct : la piste du salon de l'accueil, a deux, sur cette epreuve.
-                Le 60 m haies ne se court en direct que depuis Hurdlers. */}
+            {/* Le duel en direct : la piste du salon de l'accueil, a deux, sur cette
+                epreuve. Le 60 m haies fait passer dans Hurdlers (demanderDuelDirect). */}
             {DUELS_OUVERTS && !t.pause && t.phase === 'manche' && (
-              epreuvesDuJeu().includes(epreuve as never) ? (
-                <button onClick={() => direct(epreuve)}
-                  className="w-full rounded-xl py-3 font-black border-2 flex items-center justify-center gap-2"
-                  style={{ borderColor: COULEURS[moi.equipe], color: COULEURS[moi.equipe] }}>
-                  <Radio className="w-4 h-4" aria-hidden />
-                  {fr ? `DUEL EN DIRECT · ${NOM_EPREUVE[epreuve].fr.toUpperCase()} · +${t.regles.direct ?? 2 * t.regles.duel}`
-                      : `LIVE DUEL · ${NOM_EPREUVE[epreuve].en.toUpperCase()} · +${t.regles.direct ?? 2 * t.regles.duel}`}
-                </button>
-              ) : (
-                <p className="text-[11px] text-center text-muted-foreground">
-                  {fr ? 'Le 60 m haies en direct se lance depuis l’accueil de Hurdlers.' : 'Live 60 m hurdles starts from the Hurdlers home screen.'}
-                </p>
-              )
+              <button onClick={() => direct(epreuve)}
+                className="w-full rounded-xl py-3 font-black border-2 flex items-center justify-center gap-2"
+                style={{ borderColor: COULEURS[moi.equipe], color: COULEURS[moi.equipe] }}>
+                <Radio className="w-4 h-4" aria-hidden />
+                {fr ? `DUEL EN DIRECT · ${NOM_EPREUVE[epreuve].fr.toUpperCase()} · +${t.regles.direct ?? 2 * t.regles.duel}`
+                    : `LIVE DUEL · ${NOM_EPREUVE[epreuve].en.toUpperCase()} · +${t.regles.direct ?? 2 * t.regles.duel}`}
+              </button>
             )}
             {proies.length > 0 && !t.pause && (
               <div className="w-full flex flex-col gap-1">
