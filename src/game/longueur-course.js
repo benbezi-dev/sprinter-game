@@ -38,6 +38,7 @@ import {
   SENSATIONS, lancerGrains, avancerGrains, lancerOnde, avancerOnde, pousserTrainee, avancerTrainee,
 } from './longueur-sensations.js';
 import { stadeDuSaut } from './sauts-stades.js';
+import { GESTES_SAUT_OUVERTS } from './canal';
 import { ELAN, FOSSE, TEMPS_ESSAI } from './longueur.js';
 import {
   AVANCE_PIED, APPEL_MAXI, angleDe, TENUE_MAXI, ANGLE_MIN, ANGLE_PAR_S, RALENTI,
@@ -194,7 +195,13 @@ export function etatSaut() { return e; }
  * grande raison l'emporte ; l'athlete celebre en sortant du sable, et la
  * camera vient le chercher de pres.
  */
-export function celebrer(raison = 'record') { if (e) e.celebre = plusGrande(e.celebre || null, raison); }
+export function celebrer(raison = 'record') {
+  if (!e) return;
+  // Hors du canal de test, comme avant les gestes : seul le record personnel
+  // fait lever les bras (j.celebrate) et venir la camera.
+  if (!GESTES_SAUT_OUVERTS) { if (raison === 'record') e.celebre = 'record'; return; }
+  e.celebre = plusGrande(e.celebre || null, raison);
+}
 
 /** Le triple saut est-il l'epreuve en cours ? */
 const triple = () => !!e && e.epreuve === 'triple';
@@ -651,8 +658,8 @@ function pas(j, dt, elapsed) {
       j.v = 0; j.drivePitch = 0;
       // LA DEMANDE DU CLAP (sauts-gestes.js) : la posture d'attente leve les
       // bras sur ce temps-la ; le public frappe avec lui.
-      e.demande.t += dt;
-      while (e.demande.frappes < FRAPPES.length && e.demande.t >= FRAPPES[e.demande.frappes]) {
+      if (GESTES_SAUT_OUVERTS) e.demande.t += dt;
+      while (GESTES_SAUT_OUVERTS && e.demande.frappes < FRAPPES.length && e.demande.t >= FRAPPES[e.demande.frappes]) {
         lePublicFrappe(e.demande.frappes);
         e.demande.frappes++;
       }
@@ -757,7 +764,10 @@ function pas(j, dt, elapsed) {
       // LA CELEBRATION (sauts-gestes.js), une fois debout : le poing serre
       // s'il prend la tete, les poings au ciel et des bonds pour un record
       // personnel, plus haut et plus longtemps pour le record du monde.
-      if (c.t >= CELEBRATION.debut) {
+      if (!GESTES_SAUT_OUVERTS) {
+        // l'ancien geste : les bras montent quand il se releve
+        if (e.celebre) j.celebrate = lisse((c.t - 1.5) / 0.45);
+      } else if (c.t >= CELEBRATION.debut) {
         if (e.celebration == null) e.celebration = celebrationDe(e.resultat, e.celebre) || false;
         if (e.celebration) Object.assign(j, gestesCelebration(e.celebration, c.t - CELEBRATION.debut));
       }
