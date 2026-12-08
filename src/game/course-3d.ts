@@ -60,6 +60,7 @@ import { poserLeRelais } from './course-3d/relais';
 import { chargerLaBete, poserLaBete } from './course-3d/bete';
 import { initialiserLesEffets, dessinerLesEffets } from './course-3d/effets';
 import { lacherLaCamera, cadrer, vuePOV } from './course-3d/camera';
+import { indicesPOV } from './course-3d/pov-indices';
 import { dessinerLaCourse } from './course-3d/rendu-final';
 
 let imagePrecedente3D: number | null = null;
@@ -215,6 +216,7 @@ export function rendre(App: any, dt: number) {
   if (joints.instanceColor) joints.instanceColor.needsUpdate = true;
 
   const pl = cadrer(G, T, dt, nuitDuMolosse);
+  indicesPOV(G, pov, dt);
   // la foule : ou est la camera (dans le repere du monde), ou est le joueur, l'arrivee passee
   if (voute) voute.rotation.y += (dt || 0.016) * 0.006;
   if (pubAnim.length && stade) {
