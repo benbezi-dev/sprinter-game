@@ -35,8 +35,15 @@ Ce n'est pas un rapport de force. Dire l'écart factuellement, sans dramatiser,
 sans se justifier, sans s'excuser longuement — puis enchaîner sur le correctif.
 
 ## Équipe d'agents (consigne du 8 octobre 2026, toutes sessions)
-- **Chef de projet = Opus 5.5** (la session principale) : il décide, découpe le
+- **Chef de projet = la session principale** : il décide, découpe le
   travail, écrit le code critique, vérifie et répond à l'utilisateur.
+- **Sessions de routine en Sonnet 5.5** (consigne du 8 décembre 2026) : le
+  modèle par défaut du dépôt est `claude-sonnet-5-5` (`.claude/settings.json`).
+  Opus 5.5 seulement pour une tâche difficile (architecture, bug qui résiste,
+  refonte sur plusieurs fichiers, code critique du serveur) : `/model opus`,
+  puis `/model sonnet` une fois la tâche faite. Si la session en Sonnet bute
+  sur une telle tâche, elle le dit à l'utilisateur et propose de passer en
+  Opus au lieu d'insister.
 - **Recherche → Sonnet** : web, documentation, exploration de code sur
   plusieurs fichiers, comparaison d'options, revue. Agent `chercheur`, ou tout
   appel Agent avec `model: "sonnet"` (Explore, Plan, claude-code-guide,
