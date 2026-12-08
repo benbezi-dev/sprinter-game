@@ -57,4 +57,7 @@ sans se justifier, sans s'excuser longuement — puis enchaîner sur le correcti
 - Agent teams (coéquipiers) : activées dans `.claude/settings.json` du dépôt
   (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`), **CLI seulement** — l'app Desktop
   ne les lance pas. Coéquipiers en Sonnet par défaut
-  (`CLAUDE_CODE_SUBAGENT_MODEL=sonnet`).
+  (`CLAUDE_CODE_SUBAGENT_MODEL=claude-sonnet-5-5`).
+- Versions fixées dans `.claude/settings.json` (8 décembre 2026) : l'alias
+  `sonnet` donne `claude-sonnet-5-5` (`ANTHROPIC_DEFAULT_SONNET_MODEL`), l'alias
+  `haiku` donne `claude-haiku-5-5` (`ANTHROPIC_DEFAULT_HAIKU_MODEL`).
