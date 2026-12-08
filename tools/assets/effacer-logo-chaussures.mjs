@@ -6,6 +6,8 @@
 // vers le sol, ni la bande des 2 premiers centimetres (--semelle), ni le col au-dessus de 7 cm (--haut). Le logo y est la tache sombre et terne (luminance < seuil,
 // peu saturee). Ses pixels, elargis de 2, sont repeints de proche en proche par la moyenne de leurs voisins sains : la
 // couleur de la tige les recouvre. Le fichier est reecrit en place.
+// --inverse (8/12, Kofi : virgules BLANCHES sur chaussures NOIRES, que l'outil ne voyait pas) : le logo est la tache
+// claire et terne ; tout le reste marche pareil sur la clarte retournee (la semelle claire est suivie et epargnee).
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import sharp from 'sharp';
@@ -63,6 +65,7 @@ const logo = new Uint8Array(LA * HA);
 // (la clarte de chaque pixel, et la moyenne de son voisinage sur le dessus : rayon VOISIN, images integrales)
 const Lum = new Float32Array(LA * HA);
 for (let i = 0; i < LA * HA; i++) Lum[i] = Math.cbrt(0.2126 * lin(px[i * 4]) + 0.7152 * lin(px[i * 4 + 1]) + 0.0722 * lin(px[i * 4 + 2]));
+if (process.argv.includes('--inverse')) for (let i = 0; i < LA * HA; i++) Lum[i] = 1 - Lum[i];
 // (0) LE NOIR DE LA SEMELLE : le sombre qui touche le bas de la chaussure, suivi de proche en proche (le bout de la
 // semelle qui remonte sur la pointe en fait partie) ; il n'est jamais pris pour le logo
 const terne = (i) => { const hi = Math.max(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]), lo = Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]); return (hi - lo) < TERNE * (hi || 1); };
@@ -105,6 +108,23 @@ for (let y = 0; y < HA; y++) for (let x = 0; x < LA; x++) {
   const autour = boite(S1, x0, y0, x1, y1) / Math.max(1, boite(S0, x0, y0, x1, y1));
   if (Lum[i] < autour - ECART) { logo[i] = 1; n++; }
 }
+// --uni (8/12, Maya, Elena, Soraia, Camila, Tariq : logos de couleur, ou clairs sur une tige foncee) : la couleur
+// dominante de la tige (mediane du dessus, semelle a part) ; tout ce qui s'en ecarte de plus de --dist (RGB) est logo, et
+// le repeint ne puise qu'aux pixels proches de cette couleur (sinon il trainait les couleurs du logo en taches).
+const UNI = process.argv.includes('--uni'), DIST = Number(opt('dist', 70));
+let mediane = null;
+const procheDeLaTige = new Uint8Array(LA * HA);
+if (UNI) {
+  const cs = [[], [], []];
+  for (let i = 0; i < LA * HA; i++) if (dessus[i] && !semelleNoire[i]) for (let k = 0; k < 3; k++) cs[k].push(px[i * 4 + k]);
+  mediane = cs.map((c) => { c.sort((a, b) => a - b); return c[c.length >> 1] || 0; });
+  n = 0; logo.fill(0);
+  for (let i = 0; i < LA * HA; i++) {
+    if (!dessus[i] || semelleNoire[i]) continue;
+    const d = Math.hypot(px[i * 4] - mediane[0], px[i * 4 + 1] - mediane[1], px[i * 4 + 2] - mediane[2]);
+    if (d > DIST) { logo[i] = 1; n++; } else procheDeLaTige[i] = 1;
+  }
+}
 const elargi = new Uint8Array(logo);
 for (let y = 0; y < HA; y++) for (let x = 0; x < LA; x++) if (logo[y * LA + x])
   for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
@@ -135,7 +155,9 @@ function repeindre(img, L, H, masque, sain) {
   return { total, tours, reste };
 }
 const zoneLogo = new Uint8Array(elargi);
-const { total, tours, reste } = repeindre(px, LA, HA, elargi, dessus);
+const { total, tours, reste } = repeindre(px, LA, HA, elargi, UNI ? procheDeLaTige : dessus);
+// (--uni : ce que le repeint n'a pas atteint prend la couleur de la tige)
+if (UNI) for (let i = 0; i < LA * HA; i++) if (elargi[i]) for (let k = 0; k < 3; k++) px[i * 4 + k] = mediane[k];
 const png = await sharp(px, { raw: { width: LA, height: HA, channels: 4 } }).png().toBuffer();
 tex.setImage(new Uint8Array(png)).setMimeType('image/png');
 
@@ -163,4 +185,5 @@ if (APERCU) {
   for (let i = 0; i < LA * HA; i++) { vue[i * 3] = logo[i] ? 255 : dessus[i] ? 90 : 20; vue[i * 3 + 1] = dessus[i] && !logo[i] ? 90 : 20; vue[i * 3 + 2] = 20; }
   await sharp(vue, { raw: { width: LA, height: HA, channels: 3 } }).png().toFile(`${APERCU}/logo-repere.png`);
 }
+if (UNI) console.log('couleur de la tige', mediane.join(','));
 console.log(`${fichier} : sol ${sol.toFixed(3)} m, ${n} pixels de logo (seuil ${SEUIL}), ${total} repeints en ${tours} tours, ${reste} restes ; relief : ${reliefRepeint} pixels`);
