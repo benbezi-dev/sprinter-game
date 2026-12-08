@@ -610,7 +610,7 @@ function Fin({ C, epreuve, etape, carriere, accent, onRejouer, onSuivant, onCarr
   const derniere = etape + 1 >= EPREUVES[epreuve].plateau.length;
   const r = EPREUVES[epreuve].record;
   // LA MASCOTTE REAGIT AU CONCOURS comme a une course (« les danses doivent etre dispo dans jumper », l'auteur,
-  // 08/12/2026) : elle frime et danse si tu gagnes, enrage au milieu, pleure dernier. Canal de test seul (MASCOTTE_OUVERTE).
+  // 08/12/2026) : elle frime si tu gagnes, enrage au milieu, pleure dernier. Canal de test seul (MASCOTTE_OUVERTE).
   const issue = !moi || moi.meilleur <= 0 ? 'rate' : place === 1 ? 'gagne' : place <= 3 ? 'podium' : place >= cl.length ? 'dernier' : 'milieu';
   return (
     <div className="w-[min(94vw,24rem)] rounded-2xl border border-white/12 bg-black/80 backdrop-blur-md p-4 flex flex-col gap-3">
