@@ -1,0 +1,105 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sprinter — l'entrejambe des seize corps pros</title>
+<style>
+  body { margin: 0; background: #14161f; color: #cfd3e0; font: 12px ui-monospace, Menlo, monospace; }
+  .grille { display: grid; grid-template-columns: repeat(2, auto); gap: 10px 14px; padding: 12px; }
+  .cell b { display: block; margin: 0 0 3px; color: #8d93a8; font-weight: 600; }
+  canvas { display: block; border-radius: 4px; }
+</style>
+<!--
+  Les seize corps pros, jambes ecartees : a gauche tels que Meshy les livre, a droite apres athlete/entrejambe.ts.
+    npx vite   puis   /tools/apercu-entrejambe.html               (de face)
+                      /tools/apercu-entrejambe.html?dos           (de dos)
+                      /tools/apercu-entrejambe.html?dessous       (de face, d'en bas)
+                      /tools/apercu-entrejambe.html?foulee        (une cuisse devant, l'autre derriere, de cote)
+                      /tools/apercu-entrejambe.html?ecart=45      (l'ecart des cuisses, en degres)
+                      /tools/apercu-entrejambe.html?liste=kofi,liam
+  Un seul moteur de rendu : chaque image est recopiee dans un canevas 2D (pas trente-deux contextes WebGL).
+-->
+<div class="grille" id="grille"></div>
+<script type="module">
+  import * as THREE from 'three';
+  import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+  import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+  import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+  import { separerLesJambes } from '/src/game/athlete/entrejambe.ts';
+
+  const q = new URLSearchParams(location.search);
+  const TOUS = 'kofi,liam,diego,marcus,tariq,lucas,kenji,matteo,camila,chloe,elena,freja,ines,maya,nia,soraia';
+  const corps = (q.get('liste') || TOUS).split(',');
+  const ecart = (+(q.get('ecart') || 35)) * Math.PI / 180;
+  const L = 182, H = 176;
+
+  const rendu = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  rendu.setPixelRatio(2); rendu.setSize(L, H); rendu.outputColorSpace = THREE.SRGBColorSpace;
+  const ktx2 = new KTX2Loader().setTranscoderPath('/basis/'); ktx2.detectSupport(rendu);
+  const charg = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
+  const cam = new THREE.PerspectiveCamera(10, L / H, 0.1, 50);
+
+  function poser(racine) {
+    racine.updateMatrixWorld(true);
+    const tourner = (os, axe, a) => {
+      const qw = new THREE.Quaternion().setFromAxisAngle(axe, a);
+      const qp = new THREE.Quaternion(); os.parent.getWorldQuaternion(qp);
+      const qo = new THREE.Quaternion(); os.getWorldQuaternion(qo);
+      os.quaternion.copy(qp.clone().invert().multiply(qw).multiply(qo));
+    };
+    for (const nom of ['thigh_l', 'thigh_r']) {
+      const os = racine.getObjectByName(nom); if (!os) continue;
+      const p = new THREE.Vector3(); os.getWorldPosition(p);
+      if (q.has('foulee')) tourner(os, new THREE.Vector3(0, 0, 1), nom === 'thigh_l' ? 0.9 : -0.5);
+      else tourner(os, new THREE.Vector3(1, 0, 0), (p.z > 0 ? -1 : 1) * ecart);
+    }
+    for (const nom of ['calf_l', 'calf_r']) { const os = racine.getObjectByName(nom); if (os) os.rotateZ(-0.35); }
+    racine.updateMatrixWorld(true);
+  }
+
+  // les triangles encore tendus d'une jambe a l'autre : un sommet a plus de 60 % sur la jambe gauche, un autre sur la droite
+  function ponts(racine) {
+    let m = null; racine.traverse((o) => { if (o.isSkinnedMesh && !m) m = o; });
+    const noms = m.skeleton.bones.map((b) => b.name), g = m.geometry;
+    const jambe = noms.map((n) => /^(thigh|calf|foot|ball|tissu_short)/.test(n) ? (n.endsWith('_l') ? -1 : n.endsWith('_r') ? 1 : 0) : 0);
+    const si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'), pos = g.getAttribute('position'), ix = g.getIndex();
+    const dom = (v) => { let l = 0, r = 0; for (let k = 0; k < 4; k++) { const j = jambe[si.getComponent(v, k)]; if (j < 0) l += sw.getComponent(v, k); if (j > 0) r += sw.getComponent(v, k); } return l > 0.6 ? -1 : r > 0.6 ? 1 : 0; };
+    let n = 0; const ou = [];
+    for (let t = 0; t < ix.count; t += 3) {
+      const d = [0, 1, 2].map((k) => dom(ix.getX(t + k)));
+      if (d.includes(-1) && d.includes(1)) { n++; if (ou.length < 4) { const v = ix.getX(t); ou.push([pos.getX(v), pos.getY(v), pos.getZ(v)].map((x) => x.toFixed(3)).join(',')); } }
+    }
+    return n + (ou.length ? ' [' + ou.join(' ') + ']' : '');
+  }
+
+  async function image(c, corriger) {
+    const g = await charg.loadAsync(`/modeles/premium/pro-${c}.glb`);
+    const t0 = performance.now();
+    const bilan = corriger ? separerLesJambes(g.scene) : null;
+    if (bilan) bilan.ms = Math.round(performance.now() - t0);
+    if (bilan) bilan.ponts = ponts(g.scene);
+    const s = new THREE.Scene(); s.background = new THREE.Color(0x8a1d1d);
+    s.add(new THREE.HemisphereLight(0xffffff, 0x553333, 1.6));
+    const sol = new THREE.DirectionalLight(0xffffff, 1.6); sol.position.set(3, 4, 2); s.add(sol);
+    s.add(g.scene); poser(g.scene);
+    if (q.has('foulee')) cam.position.set(0.2, 0.7, 4.6);
+    else cam.position.set(q.has('dos') ? -4.6 : 4.6, q.has('dessous') ? 0.1 : 0.75, 0);
+    cam.lookAt(0, 0.66, 0);
+    rendu.render(s, cam);
+    const cv = document.createElement('canvas'); cv.width = L * 2; cv.height = H * 2; cv.style.width = L + 'px'; cv.style.height = H + 'px';
+    cv.getContext('2d').drawImage(rendu.domElement, 0, 0);
+    s.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    return { cv, bilan };
+  }
+
+  const bilans = {};
+  for (const c of corps) {
+    const cell = document.createElement('div'); cell.className = 'cell';
+    const avant = await image(c, false), apres = await image(c, true);
+    bilans[c] = apres.bilan;
+    const b = apres.bilan;
+    cell.innerHTML = `<b>${c} — entrejambe ${b ? b.entrejambe : '?'} m, ${b ? b.coupes : 0} coupes, ${b ? b.pans : 0} pans, ponts ${b ? b.ponts : '?'}${b && b.ouverts ? ', ' + b.ouverts + ' bords ouverts' : ''}${b && b.note ? ' — ' + b.note : ''}</b>`;
+    const ligne = document.createElement('div'); ligne.style.display = 'flex'; ligne.style.gap = '4px';
+    ligne.append(avant.cv, apres.cv); cell.append(ligne);
+    document.getElementById('grille').append(cell);
+  }
+  window.bilans = bilans; window.fini = true;
+</script>
