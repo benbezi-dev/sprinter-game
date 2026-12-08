@@ -73,7 +73,7 @@
 --------------------------------------------------------------------------- */
 import { EVENEMENT, inscriptionDe, ensureMarquesTables } from './marques.js';
 import { texteRecevable, nettoyer, TCHAT_MAX } from './mot.js';
-import { estBanni, listeBloques, motifPropre, ensureModerationTables } from './moderation.js';
+import { estBanni, listeBloques, motifPropre, ensureModerationTables, trancher as trancherSignalement } from './moderation.js';
 
 export const ECART_MS = 2000;
 export const PAR_MINUTE = 8;
@@ -142,6 +142,14 @@ export async function ensureTchatTables(db) {
     )`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_marques_invitations_pour
       ON marques_invitations(evenement, pour_key)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS marques_tchat_images (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, quand INTEGER NOT NULL,
+      auteur_key TEXT NOT NULL, auteur_name TEXT NOT NULL, camp TEXT NOT NULL,
+      pour_key TEXT, pour_name TEXT, prive INTEGER NOT NULL,
+      image TEXT, statut TEXT NOT NULL, message_id INTEGER UNIQUE
+    )`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_tchat_images_attente ON marques_tchat_images(statut, quand)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_tchat_images_auteur ON marques_tchat_images(auteur_key, quand)`),
     // La derniere sonnerie de chaque genre partie vers chaque joueur.
     db.prepare(`CREATE TABLE IF NOT EXISTS marques_sonneries (
       pour_key TEXT NOT NULL,
@@ -308,7 +316,7 @@ function enLigne(m, moi) {
   return {
     id: m.id, quand: m.quand, de: m.auteur_name, camp: m.camp,
     pour: m.pour_name || null, prive: !!m.prive,
-    texte: m.texte,
+    texte: m.texte, image: !!m.image,
     aimes: 0, aime: false,
     officiel: m.camp === OFFICIEL.camp,
     a_moi: !!moi && m.auteur_key === moi,
@@ -325,14 +333,16 @@ export async function lire(db, { cleLecteur, depuis = 0 }) {
   await ensureTchatTables(db);
   const d = Number.isFinite(depuis) && depuis > 0 ? Math.floor(depuis) : 0;
   const { results: communs } = await db.prepare(
-    `SELECT * FROM marques_tchat
+    `SELECT t.*, EXISTS(SELECT 1 FROM marques_tchat_images i
+        WHERE i.message_id = t.id AND i.statut = 'publie') AS image FROM marques_tchat t
       WHERE evenement = ? AND prive = 0 AND retire = 0 AND id > ?
       ORDER BY id DESC LIMIT ${LOT}`
   ).bind(EVENEMENT, d).all();
   let prives = [];
   if (cleLecteur) {
     const { results } = await db.prepare(
-      `SELECT * FROM marques_tchat
+      `SELECT t.*, EXISTS(SELECT 1 FROM marques_tchat_images i
+          WHERE i.message_id = t.id AND i.statut = 'publie') AS image FROM marques_tchat t
         WHERE evenement = ? AND prive = 1 AND retire = 0 AND id > ?
           AND (auteur_key = ? OR pour_key = ?)
         ORDER BY id DESC LIMIT ${LOT}`
@@ -572,4 +582,117 @@ export async function signalerMessage(db, { id, cleLecteur, motif }) {
      VALUES (?, ?, ?, ?, ?, ?)`
   ).bind(PREFIXE_SIGNALEMENT + n, m.auteur_key, cleLecteur, motifPropre(motif), m.texte, Date.now()).run();
   return { status: 200, corps: { ok: true } };
+}
+
+// Les images n'entrent dans le fil qu'apres une decision positive. Une image
+// en cours de controle ou en attente ne peut pas etre lue par les joueurs.
+export async function deposerImage(db, { auteurKey, auteurName, image, pour = null, prive = false, duelOuvert = true, maintenant = Date.now() }) {
+  await ensureTchatTables(db);
+  if (imiteOfficiel(auteurName) || imiteOfficiel(auteurKey)) return { status: 403, corps: { error: 'nom du jeu' } };
+  if (await estBanni(db, auteurKey)) return { status: 403, corps: { error: 'depot refuse' } };
+  const ins = duelOuvert ? await inscriptionDe(db, auteurKey) : { camp: SANS_CAMP };
+  if (!ins) return { status: 409, corps: { error: 'aucun camp choisi' } };
+  // JPEG produit par le client, limite stricte pour le stockage et le service.
+  if (typeof image !== 'string' || image.length > 300000 ||
+      !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(image)) {
+    return { status: 400, corps: { error: 'image invalide' } };
+  }
+  const pourKey = pour ? cle(pour) : null;
+  if ((prive && !pourKey) || pourKey === auteurKey) return { status: 400, corps: { error: 'destinataire invalide' } };
+  let pourName = null;
+  if (pourKey) {
+    if (!(duelOuvert ? await inscriptionDe(db, pourKey) : await nomReserve(db, pourKey))) {
+      return { status: 404, corps: { error: 'pas dans le duel' } };
+    }
+    pourName = await nomDe(db, pourKey);
+  }
+  // Une analyse interrompue repasse dans la file. Les fichiers non publies
+  // expirent : ils ne restent pas indefiniment dans la base.
+  await db.batch([
+    db.prepare(`UPDATE marques_tchat_images SET statut = 'attente' WHERE statut = 'analyse' AND quand < ?`).bind(maintenant - 300000),
+    db.prepare(`DELETE FROM marques_tchat_images WHERE statut IN ('attente', 'refuse') AND quand < ?`).bind(maintenant - 14 * 86400000),
+  ]);
+  // Les controles et le stockage ont un cout : plafond et cadence, y compris
+  // pour les refus. INSERT conditionnel atomique pour les requetes paralleles.
+  const r = await db.prepare(`INSERT INTO marques_tchat_images
+    (quand, auteur_key, auteur_name, camp, pour_key, pour_name, prive, image, statut)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'analyse'
+    WHERE (SELECT COUNT(*) FROM marques_tchat_images WHERE auteur_key = ? AND quand > ?) < 20
+      AND NOT EXISTS (SELECT 1 FROM marques_tchat_images WHERE auteur_key = ? AND quand > ?)`)
+    .bind(maintenant, auteurKey, auteurName, ins.camp, pourKey, pourName, prive ? 1 : 0, image,
+      auteurKey, maintenant - 86400000, auteurKey, maintenant - 10000).run();
+  if (!r.meta?.changes) return { status: 429, corps: { error: 'trop vite' } };
+  return { status: 200, corps: { id: r.meta.last_row_id } };
+}
+
+// Publie atomiquement et une seule fois. L'ordre du fil correspond a l'heure
+// de publication, pas a l'heure d'envoi d'une image restee en attente.
+export async function publierImage(db, id, depuis = 'analyse', maintenant = Date.now()) {
+  await ensureTchatTables(db);
+  const result = await db.batch([
+    db.prepare(`INSERT INTO marques_tchat
+      (evenement, quand, auteur_key, auteur_name, camp, pour_key, pour_name, prive, texte)
+      SELECT ?, ?, auteur_key, auteur_name, camp, pour_key, pour_name, prive, '[Image]'
+      FROM marques_tchat_images WHERE id = ? AND statut = ?`)
+      .bind(EVENEMENT, maintenant, id, depuis),
+    db.prepare(`UPDATE marques_tchat_images SET message_id = last_insert_rowid(), statut = 'publie'
+      WHERE id = ? AND statut = ?`).bind(id, depuis),
+  ]);
+  return (result[0]?.meta?.changes || 0) === 1;
+}
+
+export async function finirAnalyseImage(db, id, decision) {
+  if (decision === 'accepte') return publierImage(db, id);
+  const statut = decision === 'refuse' ? 'refuse' : 'attente';
+  await db.prepare(`UPDATE marques_tchat_images SET statut = ?, image = CASE WHEN ? = 'refuse' THEN NULL ELSE image END
+    WHERE id = ? AND statut = 'analyse'`).bind(statut, statut, id).run();
+  return false;
+}
+
+export async function lireImageTchat(db, { messageId, cleLecteur }) {
+  await ensureTchatTables(db);
+  const id = Number(messageId);
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  const m = await db.prepare(`SELECT t.auteur_key, t.pour_key, t.prive, i.image
+    FROM marques_tchat t JOIN marques_tchat_images i ON i.message_id = t.id
+    WHERE t.id = ? AND t.evenement = ? AND t.retire = 0 AND i.statut = 'publie'`)
+    .bind(id, EVENEMENT).first();
+  if (!m || (m.prive && m.auteur_key !== cleLecteur && m.pour_key !== cleLecteur)) return null;
+  if ((await listeBloques(db, cleLecteur)).includes(m.auteur_key)) return null;
+  return m.image;
+}
+
+export async function fileImages(db) {
+  await ensureTchatTables(db);
+  // Recuperer les analyses interrompues meme si personne n'a depose depuis.
+  await db.prepare(`UPDATE marques_tchat_images SET statut = 'attente' WHERE statut = 'analyse' AND quand < ?`)
+    .bind(Date.now() - 300000).run();
+  await db.prepare(`DELETE FROM marques_tchat_images WHERE statut IN ('attente', 'refuse') AND quand < ?`)
+    .bind(Date.now() - 14 * 86400000).run();
+  await ensureModerationTables(db);
+  const r = await db.prepare(`SELECT id, quand, auteur_name, prive, image, 'attente' AS origine FROM marques_tchat_images
+    WHERE statut = 'attente' ORDER BY quand ASC LIMIT 10`).all();
+  const signales = await db.prepare(`SELECT s.id, i.quand, i.auteur_name, i.prive, i.image, 'signale' AS origine
+    FROM signalements s JOIN marques_tchat_images i ON s.duel = 'tchat-marques:' || i.message_id
+    JOIN marques_tchat t ON t.id = i.message_id
+    WHERE s.tranche_le IS NULL AND i.statut = 'publie' AND t.retire = 0
+    ORDER BY s.cree_le ASC LIMIT 10`).all();
+  return [...(r.results || []), ...(signales.results || [])];
+}
+
+export async function trancherImage(db, id, verdict) {
+  await ensureTchatTables(db);
+  if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0 || !['accepter', 'refuser', 'garder', 'retirer'].includes(verdict)) return false;
+  if (verdict === 'garder' || verdict === 'retirer') {
+    await ensureModerationTables(db);
+    const signalement = await db.prepare(`SELECT s.id FROM signalements s JOIN marques_tchat_images i
+      ON s.duel = 'tchat-marques:' || i.message_id WHERE s.id = ? AND s.tranche_le IS NULL AND i.statut = 'publie'`).bind(Number(id)).first();
+    if (!signalement) return false;
+    const r = await trancherSignalement(db, { id: Number(id), verdict: verdict === 'retirer' ? 'retire' : 'garde' });
+    return !!r.ok;
+  }
+  if (verdict === 'accepter') return publierImage(db, Number(id), 'attente');
+  const r = await db.prepare(`UPDATE marques_tchat_images SET statut = 'refuse', image = NULL
+    WHERE id = ? AND statut = 'attente'`).bind(Number(id)).run();
+  return !!r.meta?.changes;
 }
