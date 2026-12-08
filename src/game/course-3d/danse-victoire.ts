@@ -125,9 +125,10 @@ export function tempsDeDanse(r: any): number {
 }
 
 // LA DANSE AU SAUTOIR (Jumper, 8/12, l'auteur : « les danses doivent etre dispo dans Jumper » — c'est le sauteur qui
-// danse, pas la mascotte). Le moteur du saut dit quand elle s'ouvre (`saut3D.danse()`, longueur-course.js : sorti du
-// sable, apres un essai valable) ; la roue est la meme que sur la piste (RaceHUD.tsx, monte par l'ecran du concours).
-// Pas de spectateurs : les adversaires attendent leur tour pres de la marque.
+// danse, pas la mascotte). Le moteur du saut dit quand elle s'ouvre (`saut3D.danse()` : longueur-course.js, sorti du
+// sable apres un essai valable ; hauteur-course.js, assis sur le tapis apres une barre franchie — il se releve, se
+// tourne vers la camera et danse debout sur le tapis, `danseSol`) ; la roue est la meme que sur la piste (RaceHUD.tsx,
+// montee par l'ecran du concours). Pas de spectateurs : les adversaires attendent leur tour pres de la marque.
 export function danseAuSautoir(G: any, r: any, ouverte: boolean): void {
   sourceDe(DANSES);
   G.danseOuverte = ouverte && !r.danseFete && !G.rejeu && !!corps.get(r) && !!r.squelette && sourceDe(DANSES) != null;

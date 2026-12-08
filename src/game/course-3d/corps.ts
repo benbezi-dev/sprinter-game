@@ -1109,7 +1109,9 @@ export function poserLeCorps(App: any, r: any, p: number[], cap: number, lean: n
     .multiply(_M).multiply(Qgl);
   c.m.racine.matrixWorldNeedsUpdate = true;
   // (les semelles AVANT les mains : remonter le corps apres les avoir posees les decollait de la piste — Marcus, 2,3 cm)
-  poserLesSemelles(c, salleActive ? zSol(p[0], p[1]) : 0);
+  // (la danse au sautoir se joue debout sur le tapis, 70 cm plus haut — `danseSol`, hauteur-course.js : le clip
+  //  baissait le bassin de 15 cm et, la piste prise pour sol, les pieds restaient enfonces dans le tapis, 8/12)
+  poserLesSemelles(c, (salleActive ? zSol(p[0], p[1]) : 0) + (r.danseFete && r.danseSol ? r.danseSol : 0));
   // les mains a plat derriere la ligne, bras tendus (course-3d/mains-blocs.ts)
   if (r.enBloc > 0) {
     if (r.epauleBloc === undefined) r.epauleBloc = 0;   // (un corps 3D : l'epaule part de BLOC.epaule, pas de celle du rig 2D)

@@ -14,6 +14,7 @@ import sharp from 'sharp';
 
 const fichier = process.argv[2];
 const opt = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1]; };
+const LANGUE = Number(opt('langue', 0)), VIF = Number(opt('garder-vif', 2)), BORD = Number(opt('bord', 6));
 const SEUIL = Number(opt('seuil', 0.45)), SEMELLE = Number(opt('semelle', 0.02)), HAUT = Number(opt('haut', 0.07)), TERNE = Number(opt('terne', 0.6)), VOISIN = Number(opt('voisin', 14)), ECART = Number(opt('ecart', 0.14)), PROCHE = Number(opt('proche', 30)), FLANC = Number(opt('flanc', 0.35)), BAS = Number(opt('bas', -0.2)), CLAIR = Number(opt('clair', 0.92)), APERCU = opt('apercu', null);
 if (!fichier) { console.error('usage : effacer-logo-chaussures.mjs <corps.glb> [--seuil 0.4] [--semelle 0.02] [--haut 0.07] [--apercu dossier]'); process.exit(1); }
 
@@ -44,7 +45,11 @@ for (let t = 0; t < I.length; t += 3) {
   const nz = (e1[0] * e2[1] - e1[1] * e2[0]) / n;
   // la semelle (bande noire jusqu'a ~2 cm), le col (liseré sombre), les faces tournees vers le sol, et la pointe (le bout
   // de la semelle y remonte, face a l'avant) : la virgule est sur les flancs, entre les deux
-  const surLeDessus = ym >= SEMELLE && ym <= HAUT && ny / n >= BAS && Math.abs(nz) >= FLANC;   // (BAS : le bout de la semelle sur la pointe penche vers le sol, -0,23 a -0,37)
+  const nx = (e1[1] * e2[2] - e1[2] * e2[1]) / n;
+  // (--langue H, 8/12, Kenji : une marque sur la languette, plus haut que le col ; seules les faces tournees vers l'avant
+  // et le haut y montent, le col et la cheville restent hors du dessus)
+  const surLaLangue = LANGUE > HAUT && ym > HAUT && ym <= LANGUE && nx > 0.25 && ny / n > 0.2;
+  const surLeDessus = (ym >= SEMELLE && ym <= HAUT && ny / n >= BAS && Math.abs(nz) >= FLANC) || surLaLangue;   // (BAS : le bout de la semelle sur la pointe penche vers le sol, -0,23 a -0,37)
   const q = v.map((i) => [UV[i * 2] * LA, UV[i * 2 + 1] * HA]);
   const x0 = Math.max(0, Math.floor(Math.min(q[0][0], q[1][0], q[2][0]))), x1 = Math.min(LA - 1, Math.ceil(Math.max(q[0][0], q[1][0], q[2][0])));
   const y0 = Math.max(0, Math.floor(Math.min(q[0][1], q[1][1], q[2][1]))), y1 = Math.min(HA - 1, Math.ceil(Math.max(q[0][1], q[1][1], q[2][1])));
@@ -56,6 +61,19 @@ for (let t = 0; t < I.length; t += 3) {
     const i = y * LA + x;
     tout[i] = 1; hauteur[i] = (d1 * p[0][1] + d2 * p[1][1] + d3 * p[2][1]) / A - sol;
     if (surLeDessus) dessus[i] = 1;
+  }
+}
+
+// (les pixels couverts par un triangle, tout le corps : le reste est la marge entre les ilots de la texture, qui deborde
+// sur les coutures quand la texture est filtree — 8/12, Diego : des fils jaunes le long des coutures apres le repeint)
+const couvert = new Uint8Array(LA * HA);
+for (let t = 0; t < I.length; t += 3) {
+  const q = [I[t], I[t + 1], I[t + 2]].map((i) => [UV[i * 2] * LA, UV[i * 2 + 1] * HA]);
+  const x0 = Math.max(0, Math.floor(Math.min(q[0][0], q[1][0], q[2][0]))), x1 = Math.min(LA - 1, Math.ceil(Math.max(q[0][0], q[1][0], q[2][0])));
+  const y0 = Math.max(0, Math.floor(Math.min(q[0][1], q[1][1], q[2][1]))), y1 = Math.min(HA - 1, Math.ceil(Math.max(q[0][1], q[1][1], q[2][1])));
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const c = [x + 0.5, y + 0.5], d1 = aire(q[1], q[2], c), d2 = aire(q[2], q[0], c), d3 = aire(q[0], q[1], c);
+    if ((d1 >= -1e-6 && d2 >= -1e-6 && d3 >= -1e-6) || (d1 <= 1e-6 && d2 <= 1e-6 && d3 <= 1e-6)) couvert[y * LA + x] = 1;
   }
 }
 
@@ -111,18 +129,33 @@ for (let y = 0; y < HA; y++) for (let x = 0; x < LA; x++) {
 // --uni (8/12, Maya, Elena, Soraia, Camila, Tariq : logos de couleur, ou clairs sur une tige foncee) : la couleur
 // dominante de la tige (mediane du dessus, semelle a part) ; tout ce qui s'en ecarte de plus de --dist (RGB) est logo, et
 // le repeint ne puise qu'aux pixels proches de cette couleur (sinon il trainait les couleurs du logo en taches).
-const UNI = process.argv.includes('--uni'), DIST = Number(opt('dist', 70));
+const UNI = process.argv.includes('--uni'), DIST = Number(opt('dist', 70)), DOMINANTE = process.argv.includes('--dominante');
 let mediane = null;
 const procheDeLaTige = new Uint8Array(LA * HA);
 if (UNI) {
   const cs = [[], [], []];
-  for (let i = 0; i < LA * HA; i++) if (dessus[i] && !semelleNoire[i]) for (let k = 0; k < 3; k++) cs[k].push(px[i * 4 + k]);
+  // (la couleur vive gardee — --garder-vif — n'entre pas dans la mediane : chez Maya elle la tirait vers le rouge)
+  const vif = (i) => { const hi = Math.max(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]), lo = Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]); return (hi - lo) > VIF * (hi || 1); };
+  for (let i = 0; i < LA * HA; i++) if (dessus[i] && !semelleNoire[i] && !vif(i)) for (let k = 0; k < 3; k++) cs[k].push(px[i * 4 + k]);
   mediane = cs.map((c) => { c.sort((a, b) => a - b); return c[c.length >> 1] || 0; });
+  // --dominante (8/12, Maya : les bandes couvrent presque autant que le noir, la mediane tombait entre les deux, brune) :
+  // la couleur la plus frequente (cases de 32 par canal), puis la mediane de ses seuls pixels
+  if (DOMINANTE) {
+    const cases = new Map();
+    for (let j = 0; j < cs[0].length; j++) { const k = (cs[0][j] >> 5) * 64 + (cs[1][j] >> 5) * 8 + (cs[2][j] >> 5); cases.set(k, (cases.get(k) || 0) + 1); }
+    let best = 0, nb = -1; for (const [k, c] of cases) if (c > nb) { nb = c; best = k; }
+    const cs2 = [[], [], []];
+    for (let i = 0; i < LA * HA; i++) if (dessus[i] && !semelleNoire[i] && !vif(i) && (px[i * 4] >> 5) * 64 + (px[i * 4 + 1] >> 5) * 8 + (px[i * 4 + 2] >> 5) === best) for (let k = 0; k < 3; k++) cs2[k].push(px[i * 4 + k]);
+    mediane = cs2.map((c) => { c.sort((a, b) => a - b); return c[c.length >> 1] || 0; });
+  }
   n = 0; logo.fill(0);
   for (let i = 0; i < LA * HA; i++) {
     if (!dessus[i] || semelleNoire[i]) continue;
     const d = Math.hypot(px[i * 4] - mediane[0], px[i * 4 + 1] - mediane[1], px[i * 4 + 2] - mediane[2]);
-    if (d > DIST) { logo[i] = 1; n++; } else procheDeLaTige[i] = 1;
+    // (--garder-vif S, 8/12, Maya : le rouge vif du col et des lacets est du dessin, pas une marque ; les bandes Asics
+    // sont beiges et brunes, ternes)
+    const hi = Math.max(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]), lo = Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+    if (d > DIST && (hi - lo) <= VIF * (hi || 1)) { logo[i] = 1; n++; } else if (d <= DIST) procheDeLaTige[i] = 1;
   }
 }
 const elargi = new Uint8Array(logo);
@@ -149,7 +182,9 @@ function repeindre(img, L, H, masque, sain) {
       if (k >= 2) faits.push([i, s0 / k, s1 / k, s2 / k]);
     }
     if (!faits.length) break;
-    for (const [i, a, b, c] of faits) { img[i * 4] = a; img[i * 4 + 1] = b; img[i * 4 + 2] = c; masque[i] = 0; }
+    // (--dominante : un pixel repeint sert a son tour au tour suivant — sinon, quand la source est la seule couleur de la
+    // tige, le repeint s'arretait a deux pixels du bord et le reste prenait la couleur unie)
+    for (const [i, a, b, c] of faits) { img[i * 4] = a; img[i * 4 + 1] = b; img[i * 4 + 2] = c; masque[i] = 0; if (DOMINANTE) sain[i] = 1; }
     reste -= faits.length; tours++;
   }
   return { total, tours, reste };
@@ -158,6 +193,27 @@ const zoneLogo = new Uint8Array(elargi);
 const { total, tours, reste } = repeindre(px, LA, HA, elargi, UNI ? procheDeLaTige : dessus);
 // (--uni : ce que le repeint n'a pas atteint prend la couleur de la tige)
 if (UNI) for (let i = 0; i < LA * HA; i++) if (elargi[i]) for (let k = 0; k < 3; k++) px[i * 4 + k] = mediane[k];
+// LA MARGE : le repeint deborde de BORD pixels dans la marge voisine (hors de tout triangle), qui garde sinon la couleur
+// du logo et la ramene en fil le long des coutures
+let marge = 0;
+{
+  const fait = new Uint8Array(zoneLogo);
+  for (let tour = 0; tour < BORD; tour++) {
+    const neufs = [];
+    for (let y = 0; y < HA; y++) for (let x = 0; x < LA; x++) {
+      const i = y * LA + x;
+      if (fait[i] || couvert[i]) continue;
+      let s0 = 0, s1 = 0, s2 = 0, k = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const X = x + dx, Y = y + dy, j = Y * LA + X;
+        if (X >= 0 && Y >= 0 && X < LA && Y < HA && fait[j]) { s0 += px[j * 4]; s1 += px[j * 4 + 1]; s2 += px[j * 4 + 2]; k++; }
+      }
+      if (k) neufs.push([i, s0 / k, s1 / k, s2 / k]);
+    }
+    for (const [i, a, b, c] of neufs) { px[i * 4] = a; px[i * 4 + 1] = b; px[i * 4 + 2] = c; fait[i] = 1; }
+    marge += neufs.length;
+  }
+}
 const png = await sharp(px, { raw: { width: LA, height: HA, channels: 4 } }).png().toBuffer();
 tex.setImage(new Uint8Array(png)).setMimeType('image/png');
 
@@ -186,4 +242,4 @@ if (APERCU) {
   await sharp(vue, { raw: { width: LA, height: HA, channels: 3 } }).png().toFile(`${APERCU}/logo-repere.png`);
 }
 if (UNI) console.log('couleur de la tige', mediane.join(','));
-console.log(`${fichier} : sol ${sol.toFixed(3)} m, ${n} pixels de logo (seuil ${SEUIL}), ${total} repeints en ${tours} tours, ${reste} restes ; relief : ${reliefRepeint} pixels`);
+console.log(`${fichier} : sol ${sol.toFixed(3)} m, ${n} pixels de logo (seuil ${SEUIL}), ${total} repeints en ${tours} tours, ${reste} restes, ${marge} dans la marge ; relief : ${reliefRepeint} pixels`);

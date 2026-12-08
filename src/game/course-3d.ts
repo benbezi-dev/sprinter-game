@@ -78,7 +78,10 @@ export function ecranDe(App: any, r: any, haut = 1.28): { x: number; y: number }
   const G = App.G, T = G.track;
   if (!camera || !r || !T || !toile || toile.style.display === 'none') return null;
   const p = ouCourt(T, r);
-  const v = _ecran.set(p[0], -p[1], (r.look && r.look.h ? r.look.h : 1.75) * haut).project(camera);
+  // (`danseSol` : il danse debout sur le tapis de la hauteur, 70 cm au-dessus de la piste — hauteur-course.js ;
+  //  sans lui, « TOI » tombait sur son visage)
+  const sol = r.danseFete && r.danseSol ? r.danseSol : 0;
+  const v = _ecran.set(p[0], -p[1], (r.look && r.look.h ? r.look.h : 1.75) * haut + sol).project(camera);
   if (v.z > 1 || v.z < -1) return null;
   return { x: (v.x + 1) / 2 * G.VW, y: (1 - v.y) / 2 * G.VH };
 }

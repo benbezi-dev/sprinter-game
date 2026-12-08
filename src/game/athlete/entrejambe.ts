@@ -13,21 +13,28 @@
 //     median : 3 a 13 cm sur la soudure, puis un saut a 15-22 cm (le bassin). L'entrejambe est juste sous ce saut.
 //  2. LA COUPE. Le cote de chaque sommet est celui de sa cuisse (voir coteParLaPeau). Sous l'entrejambe, chaque
 //     triangle a cheval sur les deux cotes va a la cuisse de la majorite de ses sommets ; ses sommets de l'autre cote
-//     sont dedoubles (meme place). Pas de nouveau point, pas de fente au repos. Les sommets des triangles a cheval
-//     entierement au-dessus de l'entrejambe restent communs : la couture s'arrete la.
+//     sont dedoubles. Les sommets des triangles a cheval entierement au-dessus de l'entrejambe restent communs : la
+//     couture s'arrete la. Le bord de la coupe RECULE dans sa cuisse de RECUL (7 mm), atteint sur les RECUL_SUR (3 cm)
+//     sous l'entrejambe ; la peau voisine (a moins de RECUL_PEAU du plan) recule avec lui, de moins en moins, et le bord
+//     est lisse en x, y, z. Sans ce recul, les deux pans se croisaient en foulee : des dents de scie, et le « trait
+//     orange » sur la cuisse de Kofi, qu'on avait pris pour la texture. Prix : une fente d'environ 1,4 cm au repos.
 //  3. LA FACE INTERIEURE. La coupe laisse chaque cuisse ouverte sur l'axe (la ou la peau commune passait). On suit
 //     chaque bord demi-arete par demi-arete ; entre deux sommets communs, il longe une seule cuisse, et cette ouverture
-//     est fermee par un pan plat (dans le plan median, tourne vers l'autre jambe), de la couleur du short (un point de
-//     texture pris sur le bord, hors des coutures d'UV), qui suit sa cuisse ; ses normales sont celles du bord
-//     penchees vers l'autre jambe (il s'eclaire comme une cuisse arrondie). L'ourlet d'un short ample (Lucas) est
-//     deja un bord : la coupe qui y aboutit ne se ferme pas, le tissu n'a qu'une epaisseur. Si un bord ne se referme
-//     pas, la coupe est annulee (une jambe ouverte serait pire) : le corps ne recoit que les poids.
+//     est fermee par un pan (tourne vers l'autre jambe), de la couleur du short (un point de texture pris sur le bord,
+//     hors des coutures d'UV), qui suit sa cuisse. Le pan est maille (chaque triangle coupe en quatre, DECOUPE fois) et
+//     bombe de BOMBE (5 mm) vers l'autre jambe en son milieu ; les normales de la peau a moins de ZONE_NORMALES du plan
+//     et des pans sont recalculees sur cette forme nouvelle (un pan plat se devinait de cote). L'ourlet d'un short ample
+//     (Lucas) est deja un bord : la coupe qui y aboutit ne se ferme pas, le tissu n'a qu'une epaisseur. Si un bord ne
+//     se referme pas, la coupe est annulee (une jambe ouverte serait pire) : le corps ne recoit que les poids.
 //  4. LES POIDS. Sous l'entrejambe, chaque sommet rend a sa jambe le poids qu'il donnait a l'autre (cuisse, mollet,
-//     pied, pan de short : le meme os de son cote) ; le transfert s'efface sur les 2 cm au-dessus (la charniere), les
-//     sommets communs gardent leurs poids, un sommet dedouble suit sa cuisse en entier.
+//     pied, pan de short : le meme os de son cote) ; le transfert s'efface sur les 2 cm au-dessus, les sommets communs
+//     gardent leurs poids, un sommet dedouble suit sa cuisse en entier. A la charniere meme (a moins de CHARNIERE_Z du
+//     plan, jusqu'a CHARNIERE_H au-dessus de l'entrejambe), les deux jambes se partagent les poids, moitie-moitie sur
+//     l'axe, de moins en moins en s'en eloignant : le pli de l'aine suit les deux cuisses.
 // Verifie le 8/12 sur les seize (tools/apercu-entrejambe.html : de face, de dos, d'en bas, en foulee) et en jeu (Kofi,
-// Hip_Hop_Dance au 60 m en salle, avant/apres). Il reste des triangles tendus a la charniere meme (devant et derriere
-// l'entrejambe, au-dessus de la coupe) : c'est le pli de l'aine.
+// Hip_Hop_Dance au 60 m en salle, avant/apres) ; plus de dents en foulee (Kofi, Marcus, Diego). Restent : quelques
+// triangles tendus a la charniere (Liam 8, Diego 6), des points minuscules au bord du pan de Marcus, un mince filet
+// sombre sous le short ample de Lucas, vu de face.
 //   ?entrejambe=brut : coupe (le corps tel que Meshy le livre).
 import * as THREE from 'three';
 
@@ -37,11 +44,19 @@ const BASSIN = 0.135;
 /** Les cm au-dessus de l'entrejambe ou le transfert des poids s'efface. */
 const FONDU = 0.02;
 const PRES_DE_L_AXE = 0.006, LARGEUR = 0.2;
+/** Un pan : ses triangles coupes en quatre DECOUPE fois, et son bombe vers l'autre jambe au milieu d'un pan de 8 cm (m). */
+const DECOUPE = 2, BOMBE = 0.005;
+/** Le recul de la coupe dans sa cuisse (m), atteint RECUL_SUR sous l'entrejambe : les deux pans ne se croisent plus. */
+const RECUL = 0.007, RECUL_SUR = 0.03, RECUL_PEAU = 0.02;
+/** La distance au plan median (m) en deca de laquelle la peau sous l'entrejambe prend les normales de sa forme nouvelle. */
+const ZONE_NORMALES = 0.03;
+/** La charniere : la distance au plan median (m) et la hauteur au-dessus de l'entrejambe (m) ou les poids des deux jambes se partagent. */
+const CHARNIERE_Z = 0.015, CHARNIERE_H = 0.04;
 const JAMBE = /^(thigh|calf|foot|ball|tissu_short)/;
 
 const brut = typeof location !== 'undefined' && new URLSearchParams(location.search).get('entrejambe') === 'brut';
 
-export type BilanEntrejambe = { entrejambe: number; coupes: number; doubles: number; pans: number; poids: number; ouverts?: number; note?: string };
+export type BilanEntrejambe = { entrejambe: number; coupes: number; doubles: number; pans: number; poids: number; ouverts?: number; note?: string; triPans?: number };
 
 /** Separe les deux jambes de chaque corps a squelette de coureur sous `racine`. */
 export function separerLesJambes(racine: THREE.Object3D): BilanEntrejambe | null {
@@ -267,32 +282,161 @@ function separer(m: THREE.SkinnedMesh): BilanEntrejambe | null {
   for (let v = 0; v < n; v++) if (!ancre[v] && Y(v) < yC + FONDU && rendre(v, Y(v), cote[v])) bilan.poids++;
   // (un double suit sa cuisse en entier : sinon le triangle qui le porte resterait tendu vers l'autre)
   for (let s = 0; s < sources.length; s++) rendre(n + s, Y(sources[s]), coteDouble[s], true);
+  // LA CHARNIERE (8/12, troisieme passe). Au-dessus de la coupe, la peau reste d'une piece, et le rig y fait suivre a
+  // des sommets voisins, sur le plan median, l'une la cuisse gauche, l'autre la droite : jambes ecartees, leurs
+  // triangles se tendaient d'une jambe a l'autre (le « rabat » sous le short ample de Lucas, a l'arriere de
+  // l'entrejambe ; 9 a 17 de ces ponts chez Lucas, Diego, Liam). Pres du plan, chaque os de jambe partage son poids
+  // avec son jumeau de l'autre cote : moitie-moitie sur le plan, rien de change a CHARNIERE_Z de lui ou a CHARNIERE_H
+  // au-dessus de l'entrejambe.
+  for (let v = 0; v < n; v++) {
+    const y = Y(v), z = Math.abs(Z(v));
+    if (z >= CHARNIERE_Z || y < yC - 0.003 || y >= yC + CHARNIERE_H || (!ancre[v] && y < yC)) continue;
+    const f = (1 - z / CHARNIERE_Z) * Math.min(1, (yC + CHARNIERE_H - y) / (CHARNIERE_H / 2));
+    const w = new Map<number, number>();
+    for (let k = 0; k < 4; k++) {
+      const j = idx[4 * v + k], p = pds[4 * v + k];
+      if (p <= 0) continue;
+      const part = miroir.has(j) ? p * f / 2 : 0;
+      w.set(j, (w.get(j) || 0) + p - part);
+      if (part) w.set(miroir.get(j)!, (w.get(miroir.get(j)!) || 0) + part);
+    }
+    const forts = [...w].sort((a, b) => b[1] - a[1]).slice(0, 4), s = forts.reduce((t, e) => t + e[1], 0) || 1;
+    for (let k = 0; k < 4; k++) { idx[4 * v + k] = forts[k] ? forts[k][0] : 0; pds[4 * v + k] = forts[k] ? forts[k][1] / s : 0; }
+  }
 
   // 5. la geometrie : anciens sommets, doubles, puis les sommets des pans
   const jumeaux = new Uint16Array(n);
   for (let v = 0; v < n; v++) jumeaux[soude[v]]++;
   const capT: number[] = [], capSrc: number[] = [], capCote: number[] = [], capRef: number[] = [];
+  // LE BORD DE LA COUPE, RECULE ET LISSE (8/12, deuxieme passe). Les deux pans etaient dans le plan median, face a face :
+  // des que les jambes s'ecartent un peu (danse, foulee), ils se croisent, et leur croisement dessinait des dents de scie
+  // le long de l'interieur de la cuisse (le « trait » orange vu en jeu sur Kofi). Et la coupe suit les aretes du
+  // maillage : ses sommets alternent de quelques millimetres de part et d'autre du plan (+/- 6 mm chez Kofi). Chaque
+  // sommet du bord (hors des sommets communs du haut) revient donc de son cote du plan, recule de RECUL dans sa cuisse
+  // (progressivement sur les RECUL_SUR sous l'entrejambe : en haut, la couture reste fermee), puis son z est lisse le
+  // long du bord. Il bouge pour sa cuisse seule : la cle (position soudee, double ou non) ne designe que les sommets de
+  // son cote. Au repos, une fente de 1,4 cm separe les cuisses sous le short. (Troisieme passe : le bord zigzague aussi
+  // en hauteur, d'un triangle a l'autre ; vu d'en bas, le pied des pans etait dentele. Il est lisse en x et en y aussi.)
+  const bordLisse = new Map<number, number[]>();
+  const recul = (y: number) => RECUL * Math.min(1, Math.max(0, (yC - y) / RECUL_SUR));
+  // (la peau autour recule avec lui, de moins en moins jusqu'a RECUL_PEAU du plan : un sommet du bord qui passait seul
+  //  derriere ses voisins repliait leurs triangles, et ces replis faisaient encore des dents)
+  const zRecule = (f: number) => {
+    const c = coteF(f), o = origineD(f), y = Y(o), z = Z(o);
+    if (!c || y >= yC || y < 0.3) return z;
+    const s = Math.max(0, c * z);
+    return s >= RECUL_PEAU ? z : c * (s + recul(y) * (1 - s / RECUL_PEAU));
+  };
   for (const pan of pans) {
-    const contour = pan.pts.map((v) => new THREE.Vector2(X(origineD(v)), Y(origineD(v))));
-    const faces = THREE.ShapeUtils.triangulateShape(contour, []);
+    const ch = pan.pts, nb = ch.length;
+    if (nb < 3) continue;
+    const ferme = coteF(ch[0]) !== 0;   // (une ile : le bord boucle sur lui-meme ; sinon ses deux bouts sont communs)
+    let q = ch.map((f) => [X(origineD(f)), Y(origineD(f)), zRecule(f)]);
+    for (let tour = 0; tour < 3; tour++) {
+      q = q.map((qi, i) => {
+        if (!ferme && (i === 0 || i === nb - 1)) return [X(origineD(ch[i])), Y(origineD(ch[i])), Z(origineD(ch[i]))];
+        const a = q[(i - 1 + nb) % nb], b = q[(i + 1) % nb];
+        return qi.map((x, k) => (a[k] + 2 * x + b[k]) / 4);
+      });
+    }
+    ch.forEach((f, i) => { if (coteF(f) !== 0) bordLisse.set(cleF(f), q[i]); });
+  }
+  const pDe = (f: number) => bordLisse.get(cleF(f)) ?? [X(origineD(f)), Y(origineD(f)), Z(origineD(f))];
+
+  // LES PANS, MAILLES ET BOMBES (8/12, deuxieme passe, l'auteur : « corrige tout »). Un pan fait de son seul bord etait
+  // une plaque de longs triangles (8 x 16 cm chez Kofi), plate : elle se voyait de cote en foulee. Le bord est
+  // triangule (ShapeUtils), puis chaque triangle est coupe en quatre, DECOUPE fois : un point nouveau est au milieu d'une
+  // arete, et ses poids sont le melange de ceux de ses deux bouts (les quatre plus forts) ; il suit la jambe sans
+  // dechirure. Les points loin du bord bombent vers l'autre jambe (BOMBE au plus, moins que le recul : le pan ne
+  // repasse pas le plan median). (Un premier essai semait une grille de points dans le pan : la triangulation, sur un
+  // bord qui se replie, laissait des fentes.)
+  const capP: number[] = [], capI: number[] = [], capW: number[] = [];
+  /** Le sommet de peau a la meme place qu'un point du pan (les points du bord d'origine), sinon rien. */
+  const capPeau: number[] = [];
+  for (const pan of pans) {
+    const pts = pan.pts.slice();
+    const pos2 = (v: number) => new THREE.Vector2(pDe(v)[0], pDe(v)[1]);
+    if (pts.length > 2 && pos2(pts[0]).equals(pos2(pts[pts.length - 1]))) pts.pop();   // (triangulateShape l'oterait)
+    const contour = pts.map(pos2);
+    const faces = THREE.ShapeUtils.triangulateShape(contour.map((q) => q.clone()), []);
     if (!faces.length) continue;
     // la couleur du pan : le point du bord a mi-hauteur, hors des coutures d'UV (au bord d'un ilot de texture, le texel
     // peut etre celui du fond)
-    const ys = contour.map((p) => p.y), yMil = (Math.min(...ys) + Math.max(...ys)) / 2;
-    const horsCouture = pan.pts.map((v) => jumeaux[soude[origineD(v)]] === 1);
+    const ys = contour.map((q) => q.y), yMil = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const horsCouture = pts.map((v) => jumeaux[soude[origineD(v)]] === 1);
     const permis = horsCouture.some(Boolean);
     let iRef = -1;
     contour.forEach((q, i) => { if ((!permis || horsCouture[i]) && (iRef < 0 || Math.abs(q.y - yMil) < Math.abs(contour[iRef].y - yMil))) iRef = i; });
-    const ref = pan.pts[iRef];
-    const base = total + capSrc.length;
-    for (const v of pan.pts) { capSrc.push(v); capCote.push(pan.c); capRef.push(ref); }
-    const p = (i: number) => { const s = origineD(pan.pts[i]); return new THREE.Vector3(X(s), Y(s), Z(s)); };
-    for (const [a, b, c] of faces) {
+    const ref = pts[iRef];
+    const ajouter = (x: number, y: number, z: number, ii: ArrayLike<number>, ww: ArrayLike<number>, src: number) => {
+      const i = capSrc.length;
+      capP.push(x, y, z);
+      for (let k = 0; k < 4; k++) { capI.push(ii[k]); capW.push(ww[k]); }
+      capSrc.push(src); capCote.push(pan.c); capRef.push(ref);
+      return i;
+    };
+    const base = capSrc.length;
+    for (const v of pts) { capPeau[ajouter(...pDe(v) as [number, number, number], idx.subarray(4 * v, 4 * v + 4), pds.subarray(4 * v, 4 * v + 4), v)] = v; }
+    const cle = (a: number, b: number) => Math.min(a, b) * 1048576 + Math.max(a, b);
+    const surLeBord = new Set<number>(), aretesDuBord = new Set<number>();
+    for (let i = 0; i < pts.length; i++) { surLeBord.add(base + i); aretesDuBord.add(cle(base + i, base + (i + 1) % pts.length)); }
+    let tris = faces.map(([a, b, c]) => [base + a, base + b, base + c]);
+    for (let niveau = 0; niveau < DECOUPE; niveau++) {
+      const milieux = new Map<number, number>();
+      const milieu = (a: number, b: number) => {
+        const k = cle(a, b);
+        let m = milieux.get(k);
+        if (m !== undefined) return m;
+        const w = new Map<number, number>();
+        for (const o of [a, b]) for (let q = 0; q < 4; q++) if (capW[4 * o + q] > 0) w.set(capI[4 * o + q], (w.get(capI[4 * o + q]) || 0) + capW[4 * o + q] / 2);
+        const forts = [...w].sort((u, v) => v[1] - u[1]).slice(0, 4);
+        const somme = forts.reduce((t, f) => t + f[1], 0) || 1;
+        while (forts.length < 4) forts.push([0, 0]);
+        m = ajouter((capP[3 * a] + capP[3 * b]) / 2, (capP[3 * a + 1] + capP[3 * b + 1]) / 2, (capP[3 * a + 2] + capP[3 * b + 2]) / 2,
+          forts.map((f) => f[0]), forts.map((f) => f[1] / somme), capSrc[a]);
+        if (aretesDuBord.has(k)) { surLeBord.add(m); aretesDuBord.add(cle(a, m)); aretesDuBord.add(cle(m, b)); }
+        milieux.set(k, m);
+        return m;
+      };
+      tris = tris.flatMap(([a, b, c]) => {
+        const ab = milieu(a, b), bc = milieu(b, c), ca = milieu(c, a);
+        return [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]];
+      });
+    }
+    // le bombe : d'autant plus qu'un point est loin du bord, d'autant moins que le pan est etroit, et pas pres de la
+    // couture du haut (ou le recul s'annule)
+    const auBord = (x: number, y: number) => {
+      let d = Infinity;
+      for (let i = 0, j = contour.length - 1; i < contour.length; j = i++) {
+        const a = contour[j], ex = contour[i].x - a.x, ey = contour[i].y - a.y;
+        const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (y - a.y) * ey) / (ex * ex + ey * ey || 1e-12)));
+        d = Math.min(d, Math.hypot(x - a.x - t * ex, y - a.y - t * ey));
+      }
+      return d;
+    };
+    const dedans: [number, number][] = [];
+    for (let i = base; i < capSrc.length; i++) if (!surLeBord.has(i)) dedans.push([i, auBord(capP[3 * i], capP[3 * i + 1])]);
+    const dMax = Math.max(1e-6, ...dedans.map((a) => a[1]));
+    for (const [i, d] of dedans) {
+      const r = d / dMax, y = capP[3 * i + 1];
+      capP[3 * i + 2] -= pan.c * BOMBE * Math.min(1, dMax / 0.04) * (1 - (1 - r) * (1 - r)) * Math.min(1, recul(y) / RECUL);
+    }
+    const p = (i: number) => new THREE.Vector3(capP[3 * i], capP[3 * i + 1], capP[3 * i + 2]);
+    for (const [a, b, c] of tris) {
       // tourne vers l'autre jambe : la normale va vers -cote
       const nz = new THREE.Vector3().subVectors(p(b), p(a)).cross(new THREE.Vector3().subVectors(p(c), p(a))).z;
-      if (nz * -pan.c >= 0) capT.push(base + a, base + b, base + c); else capT.push(base + a, base + c, base + b);
+      if (nz * -pan.c >= 0) capT.push(total + a, total + b, total + c); else capT.push(total + a, total + c, total + b);
     }
     bilan.pans++;
+  }
+  // les normales des pans : celles de leur surface bombee (moyenne des faces autour de chaque sommet)
+  const capN = new Float32Array(capSrc.length * 3);
+  for (let t = 0; t < capT.length; t += 3) {
+    const q = [0, 1, 2].map((k) => capT[t + k] - total);
+    const a = new THREE.Vector3(capP[3 * q[0]], capP[3 * q[0] + 1], capP[3 * q[0] + 2]);
+    const f = new THREE.Vector3(capP[3 * q[1]], capP[3 * q[1] + 1], capP[3 * q[1] + 2]).sub(a)
+      .cross(new THREE.Vector3(capP[3 * q[2]], capP[3 * q[2] + 1], capP[3 * q[2] + 2]).sub(a));
+    for (const i of q) { capN[3 * i] += f.x; capN[3 * i + 1] += f.y; capN[3 * i + 2] += f.z; }
   }
 
   const final = total + capSrc.length;
@@ -312,20 +456,59 @@ function separer(m: THREE.SkinnedMesh): BilanEntrejambe | null {
       for (let v = 0; v < final; v++) { const o = de(v); for (let k = 0; k < taille; k++) nouv.setComponent(v, k, lireC(o, k)); }
     }
     if (nom === 'normal') for (let i = 0; i < capSrc.length; i++) {
-      // (la normale du bord, penchee vers l'autre jambe : le pan prend la lumiere comme une cuisse arrondie, pas
-      //  comme une plaque tournee en plein vers le soleil)
-      const o = origine(capSrc[i]), nn = new THREE.Vector3(at.getX(o), at.getY(o), at.getZ(o));
-      nn.z += -capCote[i] * 1.2; nn.normalize();
+      // (la normale de la surface bombee du pan ; a defaut, celle du bord penchee vers l'autre jambe)
+      const nn = new THREE.Vector3(capN[3 * i], capN[3 * i + 1], capN[3 * i + 2]);
+      if (nn.lengthSq() < 1e-14) { const o = origine(capSrc[i]); nn.set(at.getX(o), at.getY(o), at.getZ(o) - capCote[i] * 1.2); }
+      nn.normalize();
       nouv.setComponent(total + i, 0, nn.x); nouv.setComponent(total + i, 1, nn.y); nouv.setComponent(total + i, 2, nn.z);
+    }
+    if (nom === 'position') {
+      // le bord recule et lisse (les sommets de la peau, anciens et doubles), et les sommets des pans
+      if (pans.length) for (let v = 0; v < total; v++) {
+        const b = bordLisse.get(cleF(v));
+        if (b) nouv.setXYZ(v, b[0], b[1], b[2]); else nouv.setComponent(v, 2, zRecule(v));
+      }
+      for (let i = 0; i < capSrc.length; i++) for (let k = 0; k < 3; k++) nouv.setComponent(total + i, k, capP[3 * i + k]);
     }
     if (nom === 'skinIndex' || nom === 'skinWeight') {
       const max = !at.normalized ? 1 : arr instanceof Uint8Array ? 255 : arr instanceof Uint16Array ? 65535 : 1;
       for (let v = 0; v < final; v++) {
-        const o = v < total ? v : capSrc[v - total];
-        for (let k = 0; k < 4; k++) arr[v * 4 + k] = nom === 'skinIndex' ? idx[4 * o + k] : max === 1 ? pds[4 * o + k] : Math.round(pds[4 * o + k] * max);
+        const I4 = v < total ? idx : capI, W4 = v < total ? pds : capW, o = v < total ? v : v - total;
+        for (let k = 0; k < 4; k++) arr[v * 4 + k] = nom === 'skinIndex' ? I4[4 * o + k] : max === 1 ? W4[4 * o + k] : Math.round(W4[4 * o + k] * max);
       }
     }
     g.setAttribute(nom, nouv);
+  }
+  // LES NORMALES AUTOUR DE LA COUPE (8/12, troisieme passe). La peau au bord de la coupe garde les normales de la
+  // soudure, tournees vers l'avant ou l'arriere ; le pan, lui, regarde l'autre jambe : a 90 degres, la lumiere cassait
+  // net le long du bord, et ce bord en zigzag dessinait des dents de scie sur l'interieur de la cuisse, de cote en
+  // foulee (Kofi, Marcus, Diego). Pres du plan median, sous l'entrejambe, la peau et le pan prennent donc les normales de
+  // leur forme nouvelle : la moyenne des faces autour de chaque place (un point du bord du pan et le sommet de peau au
+  // meme endroit ne font qu'une place, de leur cote seulement).
+  const Pn = g.getAttribute('position'), Nn = g.getAttribute('normal');
+  if (Nn && capSrc.length) {
+    const place = (v: number) => (v < total ? cleF(v) : capPeau[v - total] !== undefined ? cleF(capPeau[v - total]) : -1 - v);
+    const zone = (v: number) => v >= total || (coteF(v) !== 0 && Pn.getY(v) < yC + FONDU && Pn.getY(v) > 0.3 && Math.abs(Pn.getZ(v)) < ZONE_NORMALES);
+    const voulues = new Set<number>();
+    for (let v = 0; v < final; v++) if (zone(v)) voulues.add(place(v));
+    const somme = new Map<number, THREE.Vector3>();
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    const tri = (i0: number, i1: number, i2: number) => {
+      const k = [place(i0), place(i1), place(i2)];
+      if (!voulues.has(k[0]) && !voulues.has(k[1]) && !voulues.has(k[2])) return;
+      a.fromBufferAttribute(Pn, i0); b.fromBufferAttribute(Pn, i1).sub(a); c.fromBufferAttribute(Pn, i2).sub(a);
+      b.cross(c);   // (la normale de la face, ponderee par son aire)
+      for (const q of k) { const s = somme.get(q); if (s) s.add(b); else somme.set(q, b.clone()); }
+    };
+    for (let t = 0; t < nouvIndex.length; t += 3) tri(nouvIndex[t], nouvIndex[t + 1], nouvIndex[t + 2]);
+    for (let t = 0; t < capT.length; t += 3) tri(capT[t], capT[t + 1], capT[t + 2]);
+    for (let v = 0; v < final; v++) {
+      if (!zone(v)) continue;
+      const s = somme.get(place(v));
+      if (!s || s.lengthSq() < 1e-16) continue;
+      a.copy(s).normalize();
+      Nn.setXYZ(v, a.x, a.y, a.z);
+    }
   }
   const morph = g.morphAttributes as Record<string, any[]>;
   for (const nom of Object.keys(morph)) {
@@ -338,6 +521,7 @@ function separer(m: THREE.SkinnedMesh): BilanEntrejambe | null {
       return new THREE.BufferAttribute(arr, at.itemSize, at.normalized);
     });
   }
+  bilan.triPans = capT.length / 3;   // (les triangles des pans sont en fin d'index : l'apercu peut les colorer)
   const tout = new Uint32Array(nouvIndex.length + capT.length);
   tout.set(nouvIndex); tout.set(capT, nouvIndex.length);
   g.setIndex(new THREE.BufferAttribute(final > 65535 ? tout : new Uint16Array(tout), 1));

@@ -21,6 +21,9 @@ function enveloppe(t: number, d: number, entree = 0.4, sortie = 0.5): number {
 
 export function gestesDuSaut(e: any, r: any): Geste[] | null {
   if (!e) return null;
+  // (la hauteur, qui a une barre : sa reception est toute dans sa posture, hauteur-rendu.js — couche, assis, releve.
+  //  Le 8/12, la marche de sortie de fosse de la longueur s'y posait des 1,75 s : il « marchait » assis sur le tapis.)
+  if (e.barre) return null;
   const res = e.resultat;
   if (e.phase === 'reception' && e.reception) {
     const tc = e.reception.t - RAMENE.sequence.sortie;

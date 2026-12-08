@@ -480,8 +480,10 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       const sens = G.sceneDanse && G.sceneDanse.danseur === pl && G.sceneDanse.face < 0 ? -1 : 1;
       // (en pied, des pointes a la tete : 4,4 m → 3,8 m, objectif a 1,2 m, vise a 0,85 m — a 3 m les pieds sortaient du cadre)
       const dist = 4.4 - 0.6 * Math.min(1, pl.danseT / Math.max(1, pl.danseFin || pl.danseDuree || 1));
-      _c3.set(p[0] + sens * dist * ax + 0.7 * ix, -(p[1] + sens * dist * ay + 0.7 * iy), 1.2);
-      _d3.set(p[0], -p[1], 0.85);
+      // (`danseSol` : il danse plus haut que la piste — debout sur le tapis de la hauteur, hauteur-course.js)
+      const sol = pl.danseSol || 0;
+      _c3.set(p[0] + sens * dist * ax + 0.7 * ix, -(p[1] + sens * dist * ay + 0.7 * iy), 1.2 + sol);
+      _d3.set(p[0], -p[1], 0.85 + sol);
       camPos.lerp(_c3, m); camVise.lerp(_d3, m);
     }
     // LE PLAN D'OUVERTURE D'UNE ETAPE DE LA LEGENDE (06/12/2026) : tant que le boss attend son

@@ -9,6 +9,7 @@ import {
   type MemoireSaut,
 } from './sauts-commun';
 import { RECORDS, lireHauteur, cm } from '@/game/hauteur.js';
+import { DanseAuSautoir } from './RaceHUD';
 import {
   PLATEAU, nouveauConcours, avancerJusquAuJoueur, aQui, classement, joueurEnLice,
   placeDuJoueur, meilleur, aLaBarre, inscrire, inscrireJoueur, deciderPartage, choisirBarre, arreter,
@@ -115,6 +116,8 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
   const [, rafraichir] = useState(0);
   const [annonce, setAnnonce] = useState<Annonce | null>(null);
   const [live, setLive] = useState<{ phase: string; v: number; horloge: number } | null>(null);
+  // (la danse sur le tapis, 8/12 : le gros plan ne se cache pas sous l'annonce ni sous le tableau ; `live` redessine l'ecran)
+  const danse = temps === 'toi' && !!(SprinterApp.G.player && SprinterApp.G.player.danseFete);
   const [record, setRecord] = useState(false);
   const quitte = useRef(false);
   const memoireRef = useRef(memoire);
@@ -339,7 +342,7 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
               haut a droite, sous l'en-tete, sur un verre transparent a 80 %,
               comme a la longueur : a gauche, il couvrait le sautoir. */}
           {temps !== 'fin' && (
-            <div className="mt-1">
+            <div className={`mt-1 transition-opacity duration-500 ${danse ? 'opacity-0' : ''}`}>
               <Tableau lignes={cl} accent={accent} h={C.h} court />
             </div>
           )}
@@ -503,7 +506,7 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
       )}
 
       <AnimatePresence>
-        {temps === 'toi' && annonce && (
+        {temps === 'toi' && annonce && !danse && (
           <motion.div key={annonce.sorte + annonce.texte} initial={{ opacity: 0, scale: 0.94 }}
             animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}
             className="absolute inset-x-0 top-[30%] flex flex-col items-center gap-1">
@@ -526,6 +529,9 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* DANSER (8/12) : assis sur le tapis apres une barre franchie, la roue des danses de la piste (RaceHUD.tsx). */}
+      {temps === 'toi' && <DanseAuSautoir />}
 
       <AnimatePresence>
         {temps === 'fin' && (
