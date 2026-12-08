@@ -2798,6 +2798,9 @@
       const arret = this.total + 12;
       this.v = this.d > arret ? 2.8 * Math.min(1, (T - 0.35) / 0.2 + 0.25) : 0;
       this.d = Math.max(arret, this.d - this.v * dt);
+      // LA DANSE AU RETOUR DU TAPIS (course-3d/danse-victoire.ts, 8/12) : demandee pendant le retour, elle commence
+      // a l'arret ; `danseT` compte ses secondes, comme sur une course plate
+      if (this.danseFete && this.v === 0) { this.danseT = (this.danseT || 0) + dt; this.fete = Math.max(0, (this.fete || 0) - 2 * dt); }
       return;
     }
     if (this.freinTapis == null) {

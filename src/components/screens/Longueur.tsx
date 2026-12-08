@@ -16,6 +16,7 @@ import {
   type MemoireSaut,
 } from './sauts-commun';
 import { Cartouche, Insigne, VITRE } from './sauts-habillage';
+import { DanseAuSautoir } from './RaceHUD';
 import {
   PLATEAU, nouveauConcours, avancerJusquAuJoueur, inscrire, classement, aQui, tirerVent,
   joueurEnLice, placeDuJoueur, meilleur, tours,
@@ -153,6 +154,8 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
   const [, rafraichir] = useState(0);
   const [annonce, setAnnonce] = useState<null | { sorte: string; texte: string; sous?: string; couleur: string; m?: number }>(null);
   const [live, setLive] = useState<{ phase: string; v: number; angle: number | null; horloge: number } | null>(null);
+  // (la danse au sautoir, 8/12 : le gros plan ne se cache pas sous la marque ni sous le tableau ; `live` redessine l'ecran)
+  const danse = temps === 'toi' && !!(SprinterApp.G.player && SprinterApp.G.player.danseFete);
   const [record, setRecord] = useState<null | { m: number; vent: number; ok: boolean; avant: number | null }>(null);
   const coupeVue = useRef(false);
   const quitte = useRef(false);
@@ -440,7 +443,7 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
           {temps !== 'fin' && (
             // il s'efface pendant le gros plan du record, qu'il cacherait
             <div className={`mt-1 transition-opacity duration-500
-                             ${temps === 'toi' && annonce?.sorte === 'marque' && record?.ok ? 'opacity-0' : ''}`}>
+                             ${temps === 'toi' && ((annonce?.sorte === 'marque' && record?.ok) || danse) ? 'opacity-0' : ''}`}>
               <Tableau lignes={cl} accent={accent} court />
             </div>
           )}
@@ -513,7 +516,7 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
       )}
 
       <AnimatePresence>
-        {temps === 'toi' && annonce && (
+        {temps === 'toi' && annonce && !danse && (
           <motion.div key={annonce.sorte + annonce.texte} initial={{ opacity: 0, scale: 0.94 }}
             animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}
             className={`absolute inset-x-0 ${annonce.sorte === 'marque' ? 'top-[13%]' : 'top-[30%]'} flex flex-col items-center gap-1`}>
@@ -597,6 +600,9 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* DANSER (8/12) : sorti du sable apres un essai valable, la roue des danses de la piste (RaceHUD.tsx). */}
+      {temps === 'toi' && <DanseAuSautoir />}
 
       {/* LA FIN : la place, la medaille, et ce qu'on fait ensuite. */}
       <AnimatePresence>

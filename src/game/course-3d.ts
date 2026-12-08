@@ -56,7 +56,7 @@ import { voute, pluie, filante } from './course-3d/decors';
 import { videoPub, stade, themeVu, formeVue, stadeVu, construireLeStade, ruelle, pubAnim, hologrammes } from './course-3d/stade';
 import { chargerLeCorps, chargerLeBloc, corps, poserLeCorps } from './course-3d/corps';
 import { gestesDuSaut } from './course-3d/gestes-saut';
-import { poserDanse } from './course-3d/danse-victoire';
+import { poserDanse, danseAuSautoir, gesteDeDanse } from './course-3d/danse-victoire';
 import { eclairerLaScene } from './course-3d/eclairage-studio';
 import { poserDoublure, cacherDoublure } from './course-3d/doublure-meshy';
 import { poserLesHaies } from './course-3d/haies';
@@ -163,10 +163,15 @@ export function rendre(App: any, dt: number) {
     // le saut d'une haie : c'est l'obstacle qui pose la posture, a chaque image (drawRunner, sprinter-app.js)
     if (G.obstacles && (G.obstacles.haies3D || G.obstacles.saut3D)) G.obstacles.preparer(r, G, C);
     // les gestes animes du sauteur (course-3d/gestes-saut.ts) : sortie de fosse, celebration, deception
-    if (G.obstacles && G.obstacles.saut3D && G.obstacles.saut3D.etat) r.geste3D = r.gesteForce || (r === G.player ? gestesDuSaut(G.obstacles.saut3D.etat(), r) : null);   // (gesteForce : essai a la console)
+    // (et la danse au sautoir, a la demande du joueur, une fois sorti du sable : danse-victoire.ts, danseAuSautoir)
+    if (G.obstacles && G.obstacles.saut3D && G.obstacles.saut3D.etat) {
+      const S3 = G.obstacles.saut3D;
+      if (r === G.player) danseAuSautoir(G, r, !!(S3.danse && S3.danse()));
+      r.geste3D = r.gesteForce || (r === G.player ? gesteDeDanse(r) || gestesDuSaut(S3.etat(), r) : null);   // (gesteForce : essai a la console)
+    }
     // la danse apres la course, a la demande du joueur, et les spectateurs qui le regardent (course-3d/danse-victoire.ts)
     else if (!(G.obstacles && (G.obstacles.saut3D || G.obstacles.haies3D))) poserDanse(G, r, T);
-    if (r === G.player && G.obstacles && (G.obstacles.saut3D || G.obstacles.haies3D)) G.danseOuverte = false;   // (pas de danse aux haies ni aux sauts)
+    if (r === G.player && G.obstacles && G.obstacles.haies3D) G.danseOuverte = false;   // (pas de danse aux haies)
     let caps = App.personCapsules(r, cap, lean, false, false, r === G.player ? 0 : 1);
     // SUR LE TAPIS DE LA HAUTEUR, rien ne passe dessous (sautoir.ts) : le corps est remonte de ce qui depasse
     const plancher = r === G.player && r.posture && G.obstacles && G.obstacles.saut3D && G.obstacles.saut3D.plancher ? G.obstacles.saut3D.plancher() : null;

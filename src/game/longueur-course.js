@@ -276,6 +276,8 @@ export function armerConcoursSaut(etape, epreuve = 'longueur', adversaires = [])
     // sautoir au monde du moteur, en (d, demi) comme un coureur (sauts-vue.js, poser)
     saut3D: {
       etat: () => e,
+      // LA DANSE AU SAUTOIR (course-3d/danse-victoire.ts, danseAuSautoir) : ouverte une fois sorti du sable
+      danse: () => danseOuverteAuSable(),
       fosse: FOSSE,
       monde: (x, y) => { const p = vue.monde(x, y); return [p[0], p[1] - C.LANE_W * 0.5]; },
     },
@@ -302,6 +304,16 @@ export function armerConcoursSaut(etape, epreuve = 'longueur', adversaires = [])
   G.recTrace = null;          // rien a rejouer en fantome
   e.phase = 'repos';
   placerCamera(true);
+}
+
+// LA DANSE AU SAUTOIR (l'auteur, 8/12 : « les danses doivent etre dispo dans Jumper » — le sauteur, pas la mascotte) :
+// apres un essai valable du joueur, une fois sorti du sable, le bouton « Danser » s'ouvre (la roue de la piste, RaceHUD).
+// Lancee, la danse arrete sa marche (`danseT` compte ses secondes) et l'essai ne s'acheve qu'a la fin de la danse ;
+// sinon l'essai attend un peu plus qu'avant (FIN_SI_DANSE au lieu de 3,2 s), et tant que la roue est ouverte.
+const FIN_SI_DANSE = 5;
+function danseOuverteAuSable() {
+  const c = e && e.reception;
+  return !!c && e.phase === 'reception' && !c.mordu && !e.pilote && !c.fini && c.t >= RAMENE.sequence.sortie;
 }
 
 /** Un athlete neuf sur sa marque : la vitesse, la transition, tout repart. */
@@ -846,6 +858,10 @@ function pas(j, dt, elapsed) {
           : Rc.glisse[c.variante];
         j.d = c.x + glisse * lisse(c.t / S.absorbe) + (reussi ? avanceDuPivot(c.t) : 0);
         j.v = 0;
+      } else if (j.danseFete) {
+        // il danse (danseOuverteAuSable) : il s'arrete sur place
+        j.v = 0;
+        j.danseT = (j.danseT || 0) + dt;
       } else {
         // Il sort de la fosse en marchant, droit devant — revenir en arriere
         // dans le sable serait, au reglement, un essai nul.
@@ -890,7 +906,12 @@ function pas(j, dt, elapsed) {
         annoncer({ type: 'marque', resultat: e.resultat });
       }
       if (e.mesure) e.mesure.a = 1 - lisse((c.t - 2.6) / 0.4);
-      if (c.t >= 3.2 && !c.fini) { c.fini = true; annoncer({ type: 'fin', resultat: e.resultat }); }
+      // (la danse : l'essai attend sa fin ; le bouton ouvert, il attend un peu plus, et tant que la roue est ouverte)
+      const Gd = SprinterApp.G;
+      const danse = j.danseFete ? j.danseT >= (j.danseFin || j.danseDuree) + 0.6 : null;
+      // (une danse choisie part a l'image suivante, au rendu : l'essai l'attend — sinon, choisie tard, l'essai finissait avant)
+      const attend = danse == null && !!Gd.danseOuverte && (!!Gd.danseDemandee || c.t < (Gd.danseChoix ? 20 : FIN_SI_DANSE));
+      if ((danse ?? (!attend && c.t >= 3.2)) && !c.fini) { c.fini = true; annoncer({ type: 'fin', resultat: e.resultat }); }
       return;
     }
     case 'traverse': {

@@ -87,6 +87,23 @@ function RoueDesDanses({ N }: { N: any }) {
   );
 }
 
+/** LA ROUE AU SAUTOIR (Jumper, 8/12) : la meme roue, tant que le moteur du saut l'ouvre (course-3d/danse-victoire.ts,
+ *  danseAuSautoir). L'ecran du concours (Longueur.tsx) ne se redessine pas a chaque image : elle regarde le moteur. */
+export function DanseAuSautoir() {
+  const [ouverte, setOuverte] = React.useState(false);
+  React.useEffect(() => {
+    let id = 0;
+    const regarder = () => {
+      const G = SprinterApp.G;
+      setOuverte(!!G.danseOuverte && !(G.player && G.player.danseFete));
+      id = requestAnimationFrame(regarder);
+    };
+    id = requestAnimationFrame(regarder);
+    return () => cancelAnimationFrame(id);
+  }, []);
+  return ouverte ? <RoueDesDanses N={SprinterApp.N} /> : null;
+}
+
 export function RaceHUD() {
   // LE TABLEAU DE COURSE SE REDESSINE A CHAQUE IMAGE, ET C'EST VOULU : chrono,
   // vitesse, ecarts. `elapsed` (en course) et `countT` (au decompte) changent a
