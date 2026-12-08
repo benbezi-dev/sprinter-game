@@ -59,7 +59,8 @@ import { poserLesHaies } from './course-3d/haies';
 import { poserLeRelais } from './course-3d/relais';
 import { chargerLaBete, poserLaBete } from './course-3d/bete';
 import { initialiserLesEffets, dessinerLesEffets } from './course-3d/effets';
-import { lacherLaCamera, cadrer } from './course-3d/camera';
+import { lacherLaCamera, cadrer, vuePOV } from './course-3d/camera';
+import { indicesPOV } from './course-3d/pov-indices';
 import { dessinerLaCourse } from './course-3d/rendu-final';
 
 let imagePrecedente3D: number | null = null;
@@ -145,8 +146,11 @@ export function rendre(App: any, dt: number) {
   poserLesHaies(G, T, C);
   poserLeRelais(G, T, C);
   let n = 0, nj = 0;
+  // la vue du coureur (camera.ts, vuePOV) : son propre corps n'est pas dessine, la camera est dans sa tete
+  const pov = vuePOV(G);
   for (const r of tous) {
     if (!r || !r.look) continue;
+    if (pov && r === G.player) continue;
     const p = ouCourt(T, r);
     const cap = capIci(T.heading(r.d, r.lane)) - virageApres(T, r.lane, r.d) + (r.retour ? Math.PI : 0) + (r.cap || 0);
     const k = (r.look.h || C.MODEL_H) / C.MODEL_H;
@@ -212,6 +216,7 @@ export function rendre(App: any, dt: number) {
   if (joints.instanceColor) joints.instanceColor.needsUpdate = true;
 
   const pl = cadrer(G, T, dt, nuitDuMolosse);
+  indicesPOV(G, pov, dt);
   // la foule : ou est la camera (dans le repere du monde), ou est le joueur, l'arrivee passee
   if (voute) voute.rotation.y += (dt || 0.016) * 0.006;
   if (pubAnim.length && stade) {

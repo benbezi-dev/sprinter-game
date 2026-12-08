@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { monEdition } from '@/game/championnats';
+import { monEdition, lancerChampionnatAccelere } from '@/game/championnats';
+import { EST_TEST } from '@/game/canal';
 import { getSavedName } from '@/game/leaderboard';
 import { Championnat } from './Championnat';
 import { DefiDemieSpectateur } from './DefiDemie';
@@ -18,6 +19,7 @@ import { DefiDemieSpectateur } from './DefiDemie';
 export function ChampPanel() {
   const [editions, setEditions] = useState<string[]>([]);
   const [dehors, setDehors] = useState(false);
+  const [tour, setTour] = useState(0);
 
   useEffect(() => {
     let vivant = true;
@@ -30,10 +32,42 @@ export function ChampPanel() {
       else if (r) setDehors(true);
     });
     return () => { vivant = false; };
-  }, []);
+  }, [tour]);
 
   // Deux championnats le meme weekend (duel des epreuves a egalite) : un panneau chacun.
   if (editions.length) return <>{editions.map(id => <Championnat key={id} edition={id} />)}</>;
-  if (dehors) return <DefiDemieSpectateur />;
+  if (dehors) return <>{EST_TEST && <LancerAccelere relire={() => setTour(t => t + 1)} />}<DefiDemieSpectateur /></>;
   return null;
+}
+
+/**
+ * CANAL DE TEST SEULEMENT (05/12) : ouvrir soi-meme un Championnat de France
+ * accelere (65 min) pour le repeter de bout en bout depuis le telephone, sans
+ * la cle d'administration. Le serveur refuse hors du canal de test.
+ */
+function LancerAccelere({ relire }: { relire: () => void }) {
+  const [etat, setEtat] = useState<'' | 'envoi' | string>('');
+  const lancer = async () => {
+    const nom = getSavedName();
+    if (!nom) { setEtat('Choisis d abord ton nom dans le jeu.'); return; }
+    setEtat('envoi');
+    const r = await lancerChampionnatAccelere(nom);
+    if ('error' in r) { setEtat('Refus : ' + r.error); return; }
+    const h = new Date(r.debut).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    setEtat('Ouvert ! Serie 1 a ' + h + '.');
+    setTimeout(relire, 1500);
+  };
+  return (
+    <div className="bg-card/70 border border-white/10 rounded-2xl p-4 flex flex-col items-center gap-2 text-center">
+      <span className="text-[10px] tracking-widest text-foreground/50">VERSION DE TEST</span>
+      <button onClick={lancer} disabled={etat === 'envoi'}
+        className="px-4 py-2 rounded-full border text-[11px] font-black tracking-widest active:scale-95 transition disabled:opacity-50"
+        style={{ borderColor: 'rgba(248,205,74,0.7)', backgroundColor: 'rgba(248,205,74,0.18)', color: '#f8cd4a' }}>
+        {etat === 'envoi' ? 'OUVERTURE…' : 'LANCER UN CHAMPIONNAT ACCÉLÉRÉ (65 MIN)'}
+      </button>
+      <span className="text-[10px] text-foreground/60">
+        {etat && etat !== 'envoi' ? etat : 'Championnat de France 60 m en salle : séries, demies, finale. Tu cours contre des fictifs.'}
+      </span>
+    </div>
+  );
 }

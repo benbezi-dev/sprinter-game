@@ -444,6 +444,27 @@ export const qualifiables = (nom: string, edition?: string | null) =>
     + (edition ? '&edition=' + encodeURIComponent(edition) : ''));
 
 /**
+ * CANAL DE TEST SEULEMENT (05/12). Ouvre un Championnat de France accelere
+ * (65 min, 60 m salle) ou ce joueur court contre des fictifs. Le serveur
+ * refuse hors du canal de test ; le code de test part avec chaque requete.
+ * Rend l'edition ouverte, ou `{ error }` (« edition deja ouverte »...).
+ */
+export async function lancerChampionnatAccelere(nom: string): Promise<{ edition: string; debut: number } | { error: string }> {
+  try {
+    const r = await fetch(API_BASE + '/champ/ouvrir', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ express: true, joueur: nom, zone: 'FR', epreuve: '60' }),
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || j.error) return { error: (j && j.error) || 'erreur ' + r.status };
+    return j as { edition: string; debut: number };
+  } catch {
+    return { error: 'reseau' };
+  }
+}
+
+/**
  * Confirmer sa participation — ou la retirer — pour l'edition a venir.
  * Rend la selection relue par le serveur, ou `{ error }`.
  */
