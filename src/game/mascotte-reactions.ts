@@ -55,7 +55,8 @@ export type Programme = { etapes: Reaction[]; repos: { p: Personnage; gestes: st
 const sc = (etapes: Reaction[], p: Personnage, gestes: string[]): Programme => ({ etapes, repos: { p, gestes } });
 
 // les poses du repos, selon l'humeur
-const R_FIER = ['frime', 'numero1', 'epaules', 'depoussiere', 'lunettes', 'bras_croises'];
+// (« danse » : le clip Tripo existait sans jamais etre joue — 08/12/2026, « les danses doivent etre dispo »)
+const R_FIER = ['frime', 'numero1', 'danse', 'epaules', 'depoussiere', 'lunettes', 'bras_croises'];
 const R_REVANCHE = ['defi', 'gammes', 'echauffement', 'bras_croises', 'montre'];
 const R_VEXE = ['bras_croises', 'boude', 'montre', 'defi', 'echauffement'];
 const R_RIVAL_FIER = ['toise', 'epaules', 'lunettes', 'numero1', 'bras_croises', 'applaudit'];
