@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { delierLesJambes } from './athlete/fourche';
+import { EST_TEST } from './canal';
 
 const ktx2 = new KTX2Loader().setTranscoderPath(((import.meta as any).env?.BASE_URL || '/') + 'basis/');
 let detecte = false;
@@ -20,7 +21,9 @@ export function brancherKTX2(rendu: WebGLRenderer): void {
 
 export function chargeurGLTF(): GLTFLoader {
   // (chaque corps premium charge, ou qu'il le soit — course, avatar, carriere, ville —, rend ses cuisses a leur
-  //  jambe : athlete/fourche.ts. Sans effet sur un modele qui n'a pas leur squelette.)
-  return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2)
-    .register(() => ({ name: 'sprinter_jambes', afterRoot: async (g: any) => { delierLesJambes(g.scene); } }) as any);
+  //  jambe : athlete/fourche.ts. Sans effet sur un modele qui n'a pas leur squelette. SUR LE CANAL DE TEST SEUL pour
+  //  l'instant, 08/12/2026 : « pousse sur test ».)
+  const chargeur = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
+  if (EST_TEST) chargeur.register(() => ({ name: 'sprinter_jambes', afterRoot: async (g: any) => { delierLesJambes(g.scene); } }) as any);
+  return chargeur;
 }
