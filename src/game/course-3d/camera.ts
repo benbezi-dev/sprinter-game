@@ -27,6 +27,8 @@ export function vuePOV(G: any): boolean {
   if (!(POV_FORCE || (EST_TEST && G.champDirect))) return false;
   if (typeof G.raceKey === 'string' && G.raceKey.startsWith('nuit-')) return false;
   if (suiviDuRelais(G)) return false;
+  // la ligne passee, l'oeil rend la main : la camera glisse vers les plans d'habitude (sinon elle courait jusqu'au mur)
+  if (G.player.finished) return false;
   return G.state === 'count' || G.state === 'race' || G.state === 'falseout';
 }
 let povAvant = false;
