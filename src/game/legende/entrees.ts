@@ -22,6 +22,7 @@
 
 import { SprinterApp } from '../engine';
 import type { Lieu } from './etapes';
+import type { Geste } from '../course-3d/gestes';
 
 type V2 = [number, number];
 type V3 = [number, number, number];
@@ -102,9 +103,68 @@ const PAS_PAR_S = 1.95, VITESSE_PAS = 1.85;
 // l'axe du couloir a l'approche de la ligne.
 const ECART = 1.15, LONGE = -3.2, REJOINT = -1.5;
 function ecartDuChemin(depuis: number, d: number): number {
+  if (depuis > LONGE - 0.3) return 0;          // (parti pres de la ligne : deja dans l'axe, pas de detour)
   const ecarte = doux((d - depuis) / (LONGE - depuis));
   const revient = doux((d - REJOINT) / (0 - REJOINT));
   return -ECART * ecarte * (1 - revient);
+}
+
+/** La part du chemin faite a la fraction u du temps : on accelere sur 20 % du temps, on croise, on freine sur 20 %. */
+function trapeze(u: number, a = 0.2): number {
+  u = Math.max(0, Math.min(1, u));
+  const vm = 1 / (1 - a);
+  if (u < a) return vm * u * u / (2 * a);
+  if (u > 1 - a) return 1 - vm * (1 - u) * (1 - u) / (2 * a);
+  return vm * (u - a / 2);
+}
+
+/* ---------------------------------------------------------------------------
+   LES CLIPS MIXAMO (6/12/2026)
+   ---------------------------------------------------------------------------
+   L'auteur : « apporte-leur une demarche charismatique et propre a chacun
+   lorsqu'ils arrivent sur la piste » et « apporte aux dieux des arrivees
+   epiques ». Les clips sont des captures Mixamo (assets-sources/legende/
+   entrees-mixamo : les FBX et clips-vers-glb.mjs), poses par course-3d/gestes.ts
+   par-dessus la posture : en 3D seulement — le rendu 2D garde ses postures.
+   - LA DEMARCHE : son clip joue tant qu'il avance ; le temps du clip avance
+     de la distance faite divisee par l'avancee du clip (m/s, mesuree sur son
+     bassin) : le pied tombe la ou le corps passe. Son poids suit la vitesse.
+   - LES ARRIVEES : une suite de clips dans le temps, en fondus de 0,3 s.
+   --------------------------------------------------------------------------- */
+
+const CLIPS = 'modeles/legende/entrees-mixamo.glb';
+
+/** Duree (s) et avancee du bassin (m/s) de chaque demarche (entrees-mixamo.json). */
+const DEMARCHES: Record<string, [number, number]> = {
+  'side-step': [1.467, 0.596], walking: [1.033, 1.841], 'slide-hip-hop-walk': [0.967, 1.144],
+  'strut-walking': [1.433, 0.999], 'happy-walk': [1.1, 1.718], 'standard-walk': [1.167, 1.608],
+  'catwalk-walk-forward': [1.2, 1.04], 'swagger-walk': [2.8, 0.963], 'walk-with-briefcase': [1.033, 1.678],
+};
+
+/** Un clip d'une arrivee : `nom` a partir de l'instant `d` de l'entree, lu depuis `t0` dans le clip, a la vitesse
+ * `v` ; `boucle` le fait tourner ; `bassin` : la hauteur du bassin prise au clip (1 a terre, 0 en l'air, ou la
+ * posture `leve` porte le corps) ; `f` : la duree du fondu depuis le plan precedent (FONDU sinon). `nom: null` rend
+ * la main a la posture. */
+type Plan = { d: number; nom: string | null; t0?: number; v?: number; boucle?: number; bassin?: number; f?: number };
+
+const FONDU = 0.3;
+function lirePlan(nom: string, p: Plan, t: number, w: number): Geste {
+  let tc = (p.t0 || 0) + (t - p.d) * (p.v || 1);
+  if (p.boucle) tc = ((tc % p.boucle) + p.boucle) % p.boucle;
+  return { source: CLIPS, nom, t: Math.max(0, tc), w, bassin: p.bassin ?? 1, doigts: true };
+}
+/** Les gestes de la suite `plans` a l'instant t : le plan en cours, et le precedent tant que le fondu dure. */
+function suite(plans: Plan[], t: number): Geste[] {
+  let i = -1;
+  for (let k = 0; k < plans.length; k++) if (t >= plans[k].d) i = k;
+  if (i < 0) return [];
+  const out: Geste[] = [];
+  const cur = plans[i], prev = plans[i - 1];
+  const u = prev ? doux((t - cur.d) / (cur.f || FONDU)) : 1;
+  if (prev && prev.nom && u < 1) out.push(lirePlan(prev.nom, prev, t, 1));
+  if (cur.nom) out.push(lirePlan(cur.nom, cur, t, u));
+  else if (out.length) out[0].w = 1 - u;      // (le dernier clip s'efface sur la posture)
+  return out;
 }
 
 /**
@@ -115,9 +175,10 @@ function ecartDuChemin(depuis: number, d: number): number {
 function marcher(r: any, t: number, dt: number, t0: number, t1: number, depuis: number, vers: number,
                  chemin = true): number {
   const u = Math.max(0, Math.min(1, (t - t0) / (t1 - t0)));
-  // depart et arrivee adoucis : on ne se met pas en marche d'un coup
+  // depart et arrivee adoucis : on ne se met pas en marche d'un coup. (6/12 : un trapeze plutot que doux() —
+  // une vitesse de croisiere, que le pas du clip Mixamo suit sans patiner ; doux() montait a 1,5 fois la moyenne.)
   const avant = r.d;
-  r.d = mel(depuis, vers, doux(u));
+  r.d = mel(depuis, vers, trapeze(u));
   const v = dt > 0 ? Math.abs(r.d - avant) / dt : 0;
   if (chemin) {
     const pente = (ecartDuChemin(depuis, r.d + 0.05) - ecartDuChemin(depuis, r.d - 0.05)) / 0.1;
@@ -143,6 +204,10 @@ type Choregraphie = {
   plan?: number;
   visee?: number;
   jouer: (r: any, t: number, dt: number) => void;
+  /** sa demarche Mixamo (DEMARCHES) ; `bas` : les jambes seules, ses bras gardent la posture */
+  demarche?: { nom: string; bas?: boolean };
+  /** son arrivee en clips Mixamo (les dieux) */
+  plans?: Plan[];
 };
 
 /** Le geste d'Aurel, en posture : le bras droit tendu vers l'arrivee. */
@@ -163,7 +228,7 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   // bras en pinces qui claquent, en petits pas chasses : le crabe de la plage.
   // A la ligne il se redresse, se tourne vers l'arrivee et la montre, hilare.
   crabe: {
-    duree: 5.6, bulle: [3.2, 5.6],
+    duree: 6.2, bulle: [3.8, 6.2], demarche: { nom: 'side-step', bas: true },
     jouer(r, t, dt) {
       const pince = (u: number): Posture => {
         const pas = Math.sin(u * Math.PI * 2 * 3.0);
@@ -175,15 +240,15 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
         });
       };
       const cles: Cle[] = [
-        { t: 0, p: pince }, { t: 2.6, p: pince },
-        { t: 3.1, p: DEBOUT }, { t: 3.5, p: POINTE }, { t: 5.0, p: POINTE }, { t: 5.5, p: DEBOUT },
+        { t: 0, p: pince }, { t: 3.2, p: pince },
+        { t: 3.7, p: DEBOUT }, { t: 4.1, p: POINTE }, { t: 5.6, p: POINTE }, { t: 6.1, p: DEBOUT },
       ];
-      // en travers du couloir, face a la camera, de -5 m jusqu'a la ligne, par
-      // le chemin d'Aurel (qui evite les jambes du couloir 6 a l'ecran)
-      const u = Math.max(0, Math.min(1, t / 2.6));
-      r.d = mel(-5.0, 0, doux(u));
-      r.demi = ecartDuChemin(-5.0, r.d);
-      r.cap = t < 2.6 ? -1.30 : mel(-1.30, 0, doux((t - 2.6) / 0.5));
+      // en travers du couloir, face a la camera, de -3,2 m jusqu'a la ligne (6/12 : plus court et plus lent
+      // qu'avant, -5 m en 2,6 s : le pas chasse Mixamo avance de 0,6 m/s, il aurait mouline)
+      const u = Math.max(0, Math.min(1, t / 3.2));
+      r.d = mel(-3.2, 0, trapeze(u));
+      r.demi = 0;
+      r.cap = t < 3.2 ? -1.30 : mel(-1.30, 0, doux((t - 3.2) / 0.5));
       poser(r, entre(cles, t), 1);
     },
   },
@@ -193,7 +258,7 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   // le long des cuisses). Il se redresse, ferme les yeux un instant, puis les
   // rouvre sur l'arrivee.
   reverence: {
-    duree: 7.6, bulle: [5.4, 7.6],
+    duree: 7.6, bulle: [5.4, 7.6], demarche: { nom: 'walking' },
     jouer(r, t, dt) {
       const wm = marcher(r, t, dt, 0, 3.6, -6.2, 0);
       const joints = p({ jambes: [[0, 0, 0], [0, 0, 0]], bras: [[0.0, 0.03], [0.0, 0.03]], tete: 0.02 });
@@ -214,14 +279,14 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   // epaules qui roulent, les bras qui balancent devant lui. Deux tapes sur la
   // poitrine, et il montre la ligne.
   dancehall: {
-    duree: 6.8, bulle: [4.4, 6.6],
+    duree: 6.8, bulle: [4.4, 6.6], demarche: { nom: 'slide-hip-hop-walk' },
     jouer(r, t, dt) {
       let wm = 0;
-      if (t < 2.4) wm = marcher(r, t, dt, 0, 2.4, -6.2, -2.0);
+      if (t < 2.4) wm = marcher(r, t, dt, 0, 2.4, -4.6, -2.0);
       else {
         const u = doux((t - 2.4) / 2.0);
         r.d = mel(-2.0, 0, u);
-        r.demi = mel(ecartDuChemin(-6.2, -2.0), 0, u);
+        r.demi = mel(ecartDuChemin(-4.6, -2.0), 0, u);
         r.cap = 0;
       }
       const pas = (s: number): Posture => {
@@ -251,9 +316,9 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   // ouverts comme un aigle, un pas lent, une claque sur la cuisse, un genou a
   // terre — puis il se releve, et montre la ligne.
   zeybek: {
-    duree: 7.4, bulle: [5.1, 7.2],
+    duree: 7.4, bulle: [5.1, 7.2], demarche: { nom: 'strut-walking' },
     jouer(r, t, dt) {
-      const wm = marcher(r, t, dt, 0, 2.8, -6.2, 0);
+      const wm = marcher(r, t, dt, 0, 2.8, -3.2, 0);
       const aigle = p({ bras: [[1.55, 1.90], [1.55, 1.90]], roule: [-0.95, -0.35], tete: 0.15, buste: 0.04 });
       const leve = p({ jambes: [[0.60, 0.10, 0], [-0.04, -0.04, 0]], bras: [[1.55, 1.90], [1.55, 1.90]],
                        roule: [-0.95, -0.35], tete: 0.18, buste: 0.06 });
@@ -274,9 +339,9 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   // sommet du castell et le couronne (« fer l'aleta »). Il la tient, l'agite
   // un peu, et la redescend.
   enxaneta: {
-    duree: 6.2, bulle: [3.6, 6.0],
+    duree: 6.2, bulle: [3.6, 6.0], demarche: { nom: 'happy-walk' },
     jouer(r, t, dt) {
-      const wm = marcher(r, t, dt, 0, 2.8, -6.2, 0);
+      const wm = marcher(r, t, dt, 0, 2.8, -5.0, 0);
       const haut = (s: number): Posture => p({
         jambes: [[0.04, 0.04, -0.18], [-0.04, -0.04, -0.18]],
         brasD: [3.0, 3.08 + 0.12 * Math.sin(s * Math.PI * 2 * 1.6)], brasG: [0.05, 0.22],
@@ -294,9 +359,9 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   // le regard au loin — l'homme des montagnes qui regarde le sommet, ici
   // l'arrivee.
   atlas: {
-    duree: 7.2, bulle: [4.0, 6.8],
+    duree: 7.2, bulle: [4.0, 6.8], demarche: { nom: 'standard-walk' },
     jouer(r, t, dt) {
-      const wm = marcher(r, t, dt, 0, 3.4, -6.2, 0);
+      const wm = marcher(r, t, dt, 0, 3.4, -5.6, 0);
       const coeur = p({ brasD: [0.45, 2.25], roule: [0.25, 0.95], tete: 0.06 });
       const salut = p({ brasD: [0.45, 2.25], roule: [0.25, 0.95], tete: -0.24, buste: -0.08 });
       const visiere = p({ brasD: [1.95, 3.45], roule: [0.35, 0.60], tete: 0.14, buste: 0.04 });
@@ -313,15 +378,15 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   // quelques pas de legwork, les jambes qui lancent tour a tour, les epaules
   // qui rebondissent. Il s'arrete, montre le ciel, puis la ligne.
   legwork: {
-    duree: 6.4, bulle: [4.2, 6.4],
+    duree: 6.4, bulle: [4.2, 6.4], demarche: { nom: 'walking' },
     jouer(r, t, dt) {
       // il marche jusqu'a -3 m, puis avance en dansant jusqu'a la ligne
       let wm = 0;
-      if (t < 1.3) wm = marcher(r, t, dt, 0, 1.3, -6.2, -3.0);
+      if (t < 1.3) wm = marcher(r, t, dt, 0, 1.3, -5.3, -3.0);
       else {
         const u = doux((t - 1.3) / 2.3);
         r.d = mel(-3.0, 0, u);
-        r.demi = mel(ecartDuChemin(-6.2, -3.0), 0, u);
+        r.demi = mel(ecartDuChemin(-5.3, -3.0), 0, u);
         r.cap = 0;
       }
       const danse = (s: number): Posture => {
@@ -348,9 +413,9 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   // foulard des deux mains, leve un pied derriere lui pour verifier le reflet
   // de sa pointe, et hoche la tete, satisfait.
   dandy: {
-    duree: 7.8, bulle: [5.6, 7.6],
+    duree: 7.8, bulle: [5.6, 7.6], demarche: { nom: 'catwalk-walk-forward' },
     jouer(r, t, dt) {
-      const wm = marcher(r, t, dt, 0, 3.6, -6.2, 0);
+      const wm = marcher(r, t, dt, 0, 3.6, -3.8, 0);
       const foulard = (s: number): Posture => p({
         bras: [[0.85, 2.65 + 0.08 * Math.sin(s * 18)], [0.85, 2.65 - 0.08 * Math.sin(s * 18)]],
         roule: [0.30, 1.00], tete: 0.12,
@@ -372,16 +437,16 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   // torche, l'autre serrant la tablette contre lui. Il la tient, puis montre
   // l'arrivee.
   liberte: {
-    duree: 6.6, bulle: [3.7, 6.0],
+    duree: 7.2, bulle: [4.3, 6.6], demarche: { nom: 'swagger-walk' },
     jouer(r, t, dt) {
-      const wm = marcher(r, t, dt, 0, 2.8, -6.2, 0);
+      const wm = marcher(r, t, dt, 0, 3.4, -3.4, 0);
       const statue = p({ brasD: [2.85, 3.05], brasG: [0.55, 2.00], roule: [0.15, 0.85], tete: 0.18, buste: 0.05,
                          jambes: [[0.10, 0.06, 0], [-0.10, -0.06, 0]] });
       const cles: Cle[] = [
-        { t: 2.8, p: DEBOUT }, { t: 3.2, p: DEBOUT }, { t: 3.7, p: statue }, { t: 5.3, p: statue },
-        { t: 5.7, p: POINTE }, { t: 6.1, p: POINTE }, { t: 6.5, p: DEBOUT },
+        { t: 3.4, p: DEBOUT }, { t: 3.8, p: DEBOUT }, { t: 4.3, p: statue }, { t: 5.9, p: statue },
+        { t: 6.3, p: POINTE }, { t: 6.7, p: POINTE }, { t: 7.1, p: DEBOUT },
       ];
-      poser(r, entre(cles, t), t < 2.6 ? 0 : doux((t - 2.6) / 0.3), wm);
+      poser(r, entre(cles, t), t < 3.2 ? 0 : doux((t - 3.2) / 0.3), wm);
     },
   },
 
@@ -389,9 +454,9 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   // sa montre a gousset, la regarde, la referme d'un coup sec, puis salue d'un
   // chapeau qu'il n'a pas.
   montre: {
-    duree: 7.0, bulle: [5.3, 7.0],
+    duree: 7.0, bulle: [5.3, 7.0], demarche: { nom: 'walk-with-briefcase' },
     jouer(r, t, dt) {
-      const wm = marcher(r, t, dt, 0, 3.4, -6.2, 0);
+      const wm = marcher(r, t, dt, 0, 3.4, -5.7, 0);
       const lit = p({ brasD: [0.55, 1.55], roule: [0.15, 0.55], tete: -0.32 });
       const ferme = p({ brasD: [0.30, 0.60], roule: [0.05, 0.20], tete: 0.02 });
       const chapeau = p({ brasD: [1.85, 3.35], roule: [0.30, 0.50], tete: -0.12 });
@@ -406,59 +471,82 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
     },
   },
 
-  // HERMES « LE MESSAGER » — la ligne de Karman. Il ne marche pas jusqu'a la
-  // ligne : il y descend du ciel, les bras ouverts, la pointe des pieds
-  // tendue, se pose en flechissant, se dresse, et rebondit d'un rien.
+  // LES DIEUX (6/12 : « apporte aux dieux des arrivees epiques ») — chacun arrive sur une suite de clips Mixamo
+  // (`plans`) ; la posture ne garde que ce que le clip ne sait pas faire : la hauteur dans le ciel (`leve`), le
+  // rendu 2D. Au sol, `leve` reste a 0 : la hauteur du bassin vient du clip (bassin 1), sinon le corps
+  // descendrait deux fois.
+
+  // HERMES « LE MESSAGER » — la ligne de Karman. Il plonge du ciel en vol, les
+  // bras devant lui ; a deux metres du sol il se redresse, tombe, se recoit en
+  // flechissant, et leve les deux poings : la victoire, avant meme la course.
   descente: {
-    duree: 4.8, bulle: [2.4, 4.6], plan: 1.5, visee: -0.6,
+    duree: 6.2, bulle: [2.6, 5.9], plan: 1.5, visee: -0.6,
+    plans: [
+      // (vu le 6/12 : le vol tenu jusqu'au sol le posait a plat ventre sur la piste ; il se redresse donc en l'air,
+      // la chute lue au ralenti jusqu'au contact, ou la posture le pose — puis la reception a vitesse normale)
+      { d: 0, nom: 'flying', t0: 1.0, boucle: 2.633, bassin: 0 },
+      { d: 0.85, nom: 'falling-to-landing', t0: 0, v: 0.55, bassin: 0 },
+      { d: 1.5, nom: 'falling-to-landing', t0: 0.36, bassin: 1 },
+      { d: 2.4, nom: 'victory', t0: 0.6, bassin: 1 },
+      { d: 5.8, nom: null },
+    ],
     jouer(r, t) {
       r.d = 0; r.demi = 0; r.cap = 0;
       const vol = (s: number): Posture => p({
         jambes: [[0.05, 0.05, -0.45], [-0.05, -0.05, -0.45]],
         bras: [[2.3, 2.5], [2.3, 2.5]], roule: [-0.55, -0.20], buste: 0.04, tete: 0.10,
-        leve: 3.2 * (1 - doux(s / 1.8)),
+        leve: 3.2 * (1 - doux(s / 1.5)),
       });
-      const pose = p({ jambes: [[0.35, -0.30, 0], [0.30, -0.35, 0]], bras: [[1.2, 1.4], [1.2, 1.4]],
-                       roule: [-0.40, 0], leve: -0.06, tete: 0.0 });
-      const dresse = p({ jambes: [[0.04, 0.04, -0.20], [-0.04, -0.04, -0.20]], bras: [[0.6, 0.7], [0.6, 0.7]],
-                         roule: [-0.40, 0], leve: 0.02, tete: 0.16 });
-      const rebond = (s: number): Posture => ({ ...dresse, leve: 0.02 + 0.12 * Math.sin(Math.PI * doux((s - 2.8) / 0.8)) });
+      const poings = p({ bras: [[2.7, 2.6], [2.7, 2.6]], roule: [-0.30, -0.10], tete: 0.22 });
       const cles: Cle[] = [
-        { t: 0, p: vol }, { t: 1.8, p: vol }, { t: 2.15, p: pose }, { t: 2.7, p: dresse },
-        { t: 2.8, p: rebond }, { t: 3.6, p: rebond }, { t: 4.4, p: DEBOUT },
+        { t: 0, p: vol }, { t: 1.5, p: vol }, { t: 1.8, p: p({ jambes: [[0.35, -0.30, 0], [0.30, -0.35, 0]] }) },
+        { t: 2.4, p: DEBOUT }, { t: 2.8, p: poings }, { t: 5.4, p: poings }, { t: 6.0, p: DEBOUT },
       ];
       poser(r, entre(cles, t), 1);
     },
   },
 
-  // SUN WUKONG « LE ROI SINGE » — l'Olympe. Il tombe du ciel accroupi, comme
-  // sur son nuage, se pose, tourne une fois sur lui-meme, et prend la pose du
-  // Roi Singe : la main en visiere au-dessus des yeux, un genou leve.
+  // SUN WUKONG « LE ROI SINGE » — l'Olympe. Il descend du ciel assis en
+  // tailleur, en meditation, comme sur son nuage ; a un metre il se lache et
+  // s'ecrase en heros, un genou et un poing a terre, se releve, et se frappe la
+  // poitrine en defiant la piste.
   nuage: {
-    duree: 5.6, bulle: [2.6, 5.4], plan: 1.6, visee: -0.6,
+    duree: 5.8, bulle: [2.6, 5.5], plan: 1.6, visee: -0.6,
+    plans: [
+      { d: 0, nom: 'floating', boucle: 3.6, bassin: 0 },
+      { d: 1.15, nom: 'hard-landing', t0: 0, bassin: 1 },
+      { d: 2.6, nom: 'chest-thump', t0: 0, bassin: 1 },
+      { d: 5.4, nom: null },
+    ],
     jouer(r, t) {
-      r.d = 0; r.demi = 0;
-      // un tour complet entre 1,4 et 2,1 s
-      r.cap = t < 1.4 ? 0 : t < 2.1 ? -2 * Math.PI * doux((t - 1.4) / 0.7) : 0;
+      r.d = 0; r.demi = 0; r.cap = 0;
       const vol = (s: number): Posture => p({
         jambes: [[0.95, -0.35, 0.1], [0.85, -0.45, 0.1]], bras: [[1.0, 1.8], [1.0, 1.8]],
-        roule: [-0.4, 0], buste: -0.20, tete: 0.15, leve: 2.6 * (1 - doux(s / 1.2)) - 0.18,
+        roule: [-0.4, 0], buste: -0.20, tete: 0.15, leve: 2.6 * (1 - doux(s / 1.25)),
       });
-      const pose = p({ jambes: [[0.10, 0.05, -0.15], [1.10, -0.20, 0.10]], brasD: [1.95, 3.45], brasG: [0.40, 1.20],
-                       roule: [0.35, 0.60], buste: -0.06, tete: 0.18, leve: 0.02 });
+      const poitrine = p({ brasD: [0.50, 2.20], brasG: [0.50, 2.20], roule: [0.25, 0.95], tete: 0.12 });
       const cles: Cle[] = [
-        { t: 0, p: vol }, { t: 1.2, p: vol }, { t: 1.45, p: p({ jambes: [[0.5, -0.4, 0], [0.45, -0.45, 0]], leve: -0.12 }) },
-        { t: 2.1, p: DEBOUT }, { t: 2.5, p: pose }, { t: 4.8, p: pose }, { t: 5.4, p: DEBOUT },
+        { t: 0, p: vol }, { t: 1.25, p: vol }, { t: 1.5, p: p({ jambes: [[0.5, -0.4, 0], [0.45, -0.45, 0]] }) },
+        { t: 2.6, p: DEBOUT }, { t: 3.0, p: poitrine }, { t: 5.0, p: poitrine }, { t: 5.6, p: DEBOUT },
       ];
       poser(r, entre(cles, t), 1);
     },
   },
 
   // ANANSI « L'ARAIGNEE » — l'Olympe. Il descend du ciel au bout de son fil,
-  // les deux mains serrees au-dessus de la tete, se pose sans un bruit, agite
-  // l'index — on ne l'y prendra pas —, et salue, la main sur le coeur.
+  // pendu par les mains, les jambes qui se balancent ; il lache, se recoit
+  // sans un bruit, agite l'index — on ne l'y prendra pas —, et salue, la main
+  // sur le coeur.
   fil: {
     duree: 6.6, bulle: [3.4, 6.4], plan: 1.5, visee: -0.6,
+    plans: [
+      { d: 0, nom: 'swinging', t0: 0.2, v: 0.6, boucle: 1.967, bassin: 0 },
+      // (« Swing To Land » se recoit sur un rebord a 1,8 m : accroupi, il flottait au-dessus de la piste — vu le 6/12 ;
+      // la reception est donc celle d'une chute, au sol)
+      { d: 2.45, nom: 'falling-to-landing', t0: 0.3, bassin: 1 },
+      { d: 3.1, nom: 'taunt-gesture', t0: 0, bassin: 1 },
+      { d: 4.9, nom: null },
+    ],
     jouer(r, t) {
       r.d = 0; r.demi = 0; r.cap = 0;
       const fil = (s: number): Posture => p({
@@ -478,38 +566,54 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   },
 
   // INTI « LE SOLEIL » — l'Olympe. A genoux a la ligne quand la camera
-  // arrive, la tete baissee ; il se leve lentement en ouvrant les deux bras au
-  // ciel, paumes ouvertes, la tete renversee — le soleil qui se leve.
+  // arrive, la tete baissee ; il se leve lentement, comme le soleil, puis
+  // ouvre les deux bras au ciel, poings serres, et les y tient.
   soleil: {
-    duree: 6.0, bulle: [3.2, 5.8], plan: 1.7,
+    duree: 7.0, bulle: [3.4, 6.8], plan: 1.7,
+    plans: [
+      // (6/12 : « Standing Up » de Mixamo part couche sur le ventre — il se relevait le front au sol ; le lever est
+      // donc un long fondu du genou a terre vers la victoire, le bassin monte avec lui)
+      { d: 0, nom: 'kneeling', boucle: 4.667, bassin: 1 },
+      { d: 1.4, nom: 'victory', t0: 0.15, v: 0.25, bassin: 1, f: 1.8 },
+      { d: 3.2, nom: 'victory', t0: 0.6, bassin: 1, f: 0.6 },
+      { d: 6.6, nom: null },
+    ],
     jouer(r, t) {
       r.d = 0; r.demi = 0; r.cap = 0;
+      // (leve 0 : a genoux, le bassin descend par le clip ; le genou de la posture ne sert qu'au rendu 2D)
       const genou = p({ jambes: [[1.45, 0.0, 0], [-0.05, -1.55, 0.10]], bras: [[0.10, 0.30], [0.10, 0.30]],
-                        buste: -0.30, leve: -0.42, tete: -0.40 });
+                        buste: -0.30, tete: -0.40 });
       const leve = p({ bras: [[2.55, 2.85], [2.55, 2.85]], roule: [-0.55, -0.25], buste: 0.10, tete: 0.32,
                        jambes: [[0.06, 0.04, -0.10], [-0.06, -0.04, -0.10]], leve: 0.02 });
       const cles: Cle[] = [
-        { t: 0, p: genou }, { t: 1.0, p: genou }, { t: 2.8, p: leve }, { t: 5.2, p: leve }, { t: 5.9, p: DEBOUT },
+        { t: 0, p: genou }, { t: 1.4, p: genou }, { t: 3.2, p: DEBOUT }, { t: 3.8, p: leve }, { t: 6.4, p: leve },
+        { t: 6.9, p: DEBOUT },
       ];
       poser(r, entre(cles, t), 1);
     },
   },
 
-  // ZENITH « L'ASTRE » — l'apotheose. Il descend de tres haut, lentement, et
-  // s'ouvre en V quand il touche la piste, les bras au ciel.
+  // ZENITH « L'ASTRE » — l'apotheose. Il descend de tres haut, lentement,
+  // flottant, en meditation ; il se pose, et se fige dans une pose de heros.
   astre: {
-    duree: 5.4, bulle: [3.2, 5.2], plan: 1.35, visee: -0.4,
+    duree: 6.0, bulle: [3.4, 5.8], plan: 1.35, visee: -0.4,
+    plans: [
+      { d: 0, nom: 'floating', boucle: 3.6, bassin: 0 },
+      { d: 2.7, nom: 'falling-to-landing', t0: 0.2, bassin: 1 },
+      { d: 3.6, nom: 'male-dynamic-pose', t0: 0, bassin: 1 },
+      { d: 5.5, nom: null },
+    ],
     jouer(r, t) {
       r.d = 0; r.demi = 0; r.cap = 0;
       const chute = (s: number): Posture => p({
         jambes: [[0.02, 0.02, -0.40], [-0.02, -0.02, -0.40]],
         bras: [[0.30, 0.40], [0.30, 0.40]], roule: [-0.30, 0], tete: -0.10,
-        leve: 5.0 * (1 - doux(s / 3.0)),
+        leve: 5.0 * (1 - doux(s / 2.9)),
       });
       const v = p({ jambes: [[0.12, 0.08, -0.15], [-0.12, -0.08, -0.15]], bras: [[2.6, 2.9], [2.6, 2.9]],
                     roule: [-0.50, -0.20], tete: 0.28, buste: 0.08, leve: 0.03 });
       const cles: Cle[] = [
-        { t: 0, p: chute }, { t: 3.0, p: chute }, { t: 3.5, p: v }, { t: 4.6, p: v }, { t: 5.2, p: DEBOUT },
+        { t: 0, p: chute }, { t: 2.9, p: chute }, { t: 3.4, p: v }, { t: 5.2, p: v }, { t: 5.8, p: DEBOUT },
       ];
       poser(r, entre(cles, t), 1);
     },
@@ -551,9 +655,27 @@ export function entreeDe(l: Lieu): any {
     // la au bout de six secondes (reseau lent, rendu 2D sans camera de plan), le boss entre sans lui.
     if (E.attente && E.plan0 === undefined && (avD.t || 0) > 6) E.plan0 = -E.attente;
     const t = E.attente ? (avD.t || 0) - (E.plan0 === undefined ? Infinity : E.plan0) - E.attente : (avD.t || 0);
-    if (t < 0 || !isFinite(t)) { r.d = -40; r.v = 0; avD.reste = 99; return; }
+    if (t < 0 || !isFinite(t)) { r.d = -40; r.v = 0; r.geste3D = null; avD.reste = 99; return; }
+    const dAvant = r.d;
     ch.jouer(r, t, dt);
     r.v = 0;
+    // LES CLIPS MIXAMO, par-dessus la posture (course-3d/gestes.ts, corps.ts poserLeCorps)
+    const gestes: Geste[] = [];
+    if (ch.demarche && DEMARCHES[ch.demarche.nom]) {
+      const [duree, avance] = DEMARCHES[ch.demarche.nom];
+      const pas = Math.abs(r.d - dAvant);
+      const pasOk = dt > 0 && pas < 1;                // (au premier pas, r.d saute de -40 au depart)
+      const v = pasOk ? pas / dt : 0;
+      // le temps du clip : la distance faite sur l'avancee du clip, jamais plus de deux fois sa cadence
+      if (pasOk) E.pasT = ((E.pasT || 0) + Math.min(pas / avance, 2 * dt)) % duree;
+      // son poids suit la vitesse (lisse : la vitesse d'une image a l'autre tremble)
+      const cible = Math.min(1, v / 0.35);
+      E.wPas = (E.wPas || 0) + (cible - (E.wPas || 0)) * Math.min(1, dt * 10);
+      if (E.wPas > 0.01) gestes.push({ source: CLIPS, nom: ch.demarche.nom, t: E.pasT || 0, w: E.wPas, bassin: 1,
+                                       doigts: true, masque: ch.demarche.bas ? 'bas' : undefined });
+    }
+    if (ch.plans) gestes.push(...suite(ch.plans, t));
+    r.geste3D = gestes.length ? (gestes.length === 1 ? gestes[0] : gestes) : null;
     // SA BULLE, le temps de sa replique : le moteur la dessine au-dessus de
     // celui qu'on presente (drawBulle, sprinter-app.js), et la retire au coup
     // de pistolet (finirLesSaluts).
@@ -569,7 +691,7 @@ export function entreeDe(l: Lieu): any {
     if (t >= ch.duree) {
       // IL REND LA MAIN : debout a la ligne, au repos, dans l'axe de son couloir ;
       // le decompte part et il s'installe dans ses blocs avec les autres.
-      r.posture = null; r.marche = 0; r.pointe = 0;
+      r.posture = null; r.marche = 0; r.pointe = 0; r.geste3D = null;
       r.d = 0; r.demi = 0; r.cap = 0;
       if (G.presente === r) { G.presente = null; G.presBulle = null; }
       avD.reste = 0;

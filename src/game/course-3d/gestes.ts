@@ -21,9 +21,10 @@ import type { Modele } from '../vedette-3d';
  * `bassin` : la part de la hauteur du bassin prise au clip (s'asseoir, se relever) ; 0 par defaut.
  * `doigts` : les doigts suivent le clip (une danse, une celebration) ; 'repos' : la main ouverte, doigts au repos du corps ;
  * sinon le jeu garde ses poings. */
-export type Geste = { source: string; nom: string; t: number; w: number; bassin?: number; masque?: 'haut'; doigts?: boolean | 'repos' };
+export type Geste = { source: string; nom: string; t: number; w: number; bassin?: number; masque?: 'haut' | 'bas'; doigts?: boolean | 'repos' };
 
-/** Le haut du corps (masque 'haut') : un geste des bras par-dessus la marche que pose un autre clip ou le jeu. */
+/** Le haut du corps (masque 'haut') : un geste des bras par-dessus la marche que pose un autre clip ou le jeu.
+ * (masque 'bas', 6/12 : l'inverse — les jambes d'un clip sous les bras de la posture : le crabe de Kouassi.) */
 const HAUT_RE = /^(spine_0[1-5]|neck_0[12]|head|clavicle_|upperarm_|lowerarm_|hand_)/;
 
 /** Les os qui donnent la direction de chaque os (son enfant dans la chaine), dans l'ordre de preference : le
@@ -309,7 +310,7 @@ export function appliquerGeste(m: Modele, g: Geste): boolean {
     const qm = (qp ? qp.clone() : new THREE.Quaternion()).multiply(b.quaternion);
     const K = lien.K.get(b.name);
     const qc = K && mondeClip.get(b.name);
-    if (K && qc && (!g.masque || HAUT_RE.test(b.name)) && (g.doigts === true || !DOIGT.test(b.name))) {
+    if (K && qc && (!g.masque || (g.masque === 'haut') === HAUT_RE.test(b.name)) && (g.doigts === true || !DOIGT.test(b.name))) {
       _qa.copy(lien.G).multiply(qc).multiply(K);
       if (qm.dot(_qa) < 0) _qa.set(-_qa.x, -_qa.y, -_qa.z, -_qa.w);
       qm.slerp(_qa, w * (RETENUE[b.name] ?? 1));
@@ -318,7 +319,7 @@ export function appliquerGeste(m: Modele, g: Geste): boolean {
     mondeJeu.set(b, qm);
   }
   // 3. la hauteur du bassin (s'asseoir, se relever), a l'echelle des jambes du jeu
-  const kb = g.masque ? 0 : Math.max(0, Math.min(1, g.bassin || 0)) * w;
+  const kb = g.masque === 'haut' ? 0 : Math.max(0, Math.min(1, g.bassin || 0)) * w;
   const ib = s.interpBassin.get(g.nom);
   if (kb > 0 && ib) {
     const bassin = m.os.get('pelvis');
