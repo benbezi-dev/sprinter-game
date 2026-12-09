@@ -297,6 +297,8 @@ export function armerConcoursSaut(etape, epreuve = 'longueur', adversaires = [])
       // pilote par les phases (cadreLeLong, amorti par zoomer, coup de l'appel et de l'impact compris).
       cadre: () => (e && G.player ? local(() => ({ vise: viseLeLong(G.player), x: G.player.d, zoom: G.zoomMode || 1 })) : null),
       fosse: FOSSE,
+      // la longueur du ruban d'appel (course-3d/sautoir.ts, rubanDAppel de longueur-rendu.js)
+      appelMaxi: APPEL_MAXI,
       monde: (x, y) => { const p = vue.monde(x, y); return [p[0], p[1] - C.LANE_W * 0.5]; },
     },
     preparer(r, G2, C) {
