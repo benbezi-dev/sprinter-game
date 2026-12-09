@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import {
   poster, lire, participants, invitables, inviter, mesInvitations, signalerMessage,
   reserverSonnerie, ECART_MS, PAR_MINUTE, INVITS_PAR_JOUR, SONNERIE_TCHAT_MS,
-  posterOfficiel, imiteOfficiel, aimer, marquerLu,
+  posterOfficiel, imiteOfficiel, aimer, marquerLu, modifier, modifierOfficiel,
 } from '../worker/src/tchat-marques.js';
 import { choisirCamp } from '../worker/src/marques.js';
 import { bloquer, trancher, listeSignalements } from '../worker/src/moderation.js';
@@ -219,6 +219,27 @@ ok('Carla n a rien lu de Bob', (await lusDe('carla')).length === 0);
 ok('conversation avec soi-meme : refusee', (await marquerLu(db, { cleLecteur: 'bob', avec: 'Bob', jusqua: 5 })).status === 400);
 ok('id invalide : refuse', (await marquerLu(db, { cleLecteur: 'bob', avec: 'carla', jusqua: 'x' })).status === 400);
 ok('personne a qui on n a jamais parle : rien a marquer', (await marquerLu(db, { cleLecteur: 'bob', avec: 'zoe', jusqua: 5 })).corps.id === 0);
+
+titre('modifier un message');
+{
+  const m = (await poster(db, { auteurKey: 'alice', auteurName: 'Alice', texte: 'Bravo ♂ à tous', duelOuvert: false, maintenant: pas() })).corps.message;
+  await aimer(db, { id: m.id, cleLecteur: 'carla' });
+  let x = await modifier(db, { id: m.id, auteurKey: 'alice', texte: 'Bravo à tous', maintenant: pas() });
+  ok('Alice corrige son message', x.status === 200 && x.corps.message.texte === 'Bravo à tous' && x.corps.message.modifie > 0, x.corps);
+  ok('Bob ne modifie pas le message d Alice', (await modifier(db, { id: m.id, auteurKey: 'bob', texte: 'pirate' })).status === 403);
+  ok('le filtre s applique a la modification', (await modifier(db, { id: m.id, auteurKey: 'alice', texte: 'www.site.com' })).status === 422);
+  ok('message inconnu : 404', (await modifier(db, { id: 999999, auteurKey: 'alice', texte: 'x' })).status === 404);
+  const L = await lire(db, { cleLecteur: 'carla', depuis: m.id });
+  ok('une lecture incrementale rend la modification', L.modifies.some(y => y.id === m.id && y.texte === 'Bravo à tous'), L.modifies);
+  ok('qui a bloque Alice ne recoit pas sa modification', !(await lire(db, { cleLecteur: 'bob', depuis: m.id })).modifies.some(y => y.id === m.id));
+  const L2 = await lire(db, { cleLecteur: 'carla' });
+  const vu = L2.messages.find(y => y.id === m.id);
+  ok('le message garde sa place et ses j aime', vu && vu.texte === 'Bravo à tous' && vu.modifie && vu.aimes === 1, vu);
+  const o = (await posterOfficiel(db, { texte: 'Annonce ♂', maintenant: pas() })).corps.message;
+  x = await modifierOfficiel(db, { id: o.id, texte: 'Annonce' });
+  ok('SprinterGame corrige son message', x.status === 200 && x.corps.message.texte === 'Annonce' && x.corps.message.officiel, x.corps);
+  ok('la cle du jeu ne modifie pas un message de joueur', (await modifierOfficiel(db, { id: m.id, texte: 'x' })).status === 403);
+}
 
 console.log(e ? `\n   ${e} ECHEC(S)\n` : '\n   tout passe\n');
 process.exit(e ? 1 : 0);

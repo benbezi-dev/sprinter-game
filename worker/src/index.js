@@ -46,7 +46,7 @@ import { fenetre as fenetreMarques, tableau as tableauMarques, choisirCamp,
 import { poster as posterTchat, lire as lireTchat, participants as participantsTchat,
          invitables as invitablesTchat, inviter as inviterTchat, mesInvitations,
          signalerMessage as signalerTchat, aimer as aimerTchat, marquerLu as marquerLuTchat,
-         posterOfficiel, imiteOfficiel,
+         posterOfficiel, imiteOfficiel, modifier as modifierTchat, modifierOfficiel as modifierOfficielTchat,
          AUTEURS_OFFICIELS } from './tchat-marques.js';
 import {
   ensureRelayTables, creerEquipe, repondre, ordonner, mesEquipes,
@@ -3615,6 +3615,17 @@ async function servir(request, env, ctx, porteur) {
         })());
         return json(r.corps, r.status);
       }
+      // Modifier un message de SprinterGame (09/12) : la meme porte que pour l'ecrire.
+      if (url.pathname === '/marques/tchat/officiel/modifier' && request.method === 'POST') {
+        let body = {};
+        try { body = await request.json(); } catch { return json({ error: 'json invalide' }, 400); }
+        const cleAuteur = cleanName(body.name).trim().toLowerCase();
+        const parSonCompte = AUTEURS_OFFICIELS.has(cleAuteur)
+          && await nomReserveIci(env.DB, cleAuteur, body.device_id);
+        if (!parSonCompte && !estTchatOfficiel(request, env)) return json({ error: 'refuse' }, 403);
+        const r = await modifierOfficielTchat(env.DB, { id: body.id, texte: body.texte });
+        return json(r.corps, r.status);
+      }
       if (url.pathname.startsWith('/marques/tchat')
           || (f.ouvert && url.pathname.startsWith('/marques/invit'))) {
         let body = {};
@@ -3650,6 +3661,10 @@ async function servir(request, env, ctx, porteur) {
             duelOuvert: f.ouvert,
           });
           if (r.sonner) vibrer(r.sonner, 'marques_tchat');
+          return json(r.corps, r.status);
+        }
+        if (url.pathname === '/marques/tchat/modifier' && request.method === 'POST') {
+          const r = await modifierTchat(env.DB, { id: body.id, auteurKey: key, texte: body.texte });
           return json(r.corps, r.status);
         }
         if (url.pathname === '/marques/tchat/signaler' && request.method === 'POST') {
