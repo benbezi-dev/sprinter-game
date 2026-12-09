@@ -27,8 +27,11 @@ let rendu3D: any = null;
 // ecrit sur la piste, comme en championnat
 // Le fantome d'un duel porte aussi son nom, en cyan comme dans le HUD : savoir qui l'on bat
 // compte autant que savoir ou l'on est (demande du 18/11). Jamais en championnat (seul « TOI »).
+// (jamais coupe par le haut de l'image : en gros plan de danse — apres une course plate comme sur le tapis de la
+//  hauteur — la tete monte jusqu'au bord et « TOI » le touchait, 9/12 ; il descend alors sur le haut de la tete,
+//  le haut des lettres a 8 px du bord)
 function marquerLeJoueur(ctx: CanvasRenderingContext2D, e: { x: number; y: number }, texte = 'TOI', couleur = '#ffd23a') {
-  const y = e.y - 6;
+  const y = Math.max(e.y - 6, 8 + 11 + 12);
   ctx.save();
   ctx.globalAlpha = 0.92;
   ctx.fillStyle = couleur;

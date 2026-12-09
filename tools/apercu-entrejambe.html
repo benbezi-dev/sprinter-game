@@ -15,6 +15,10 @@
                       /tools/apercu-entrejambe.html?foulee        (une cuisse devant, l'autre derriere, de cote)
                       /tools/apercu-entrejambe.html?ecart=45      (l'ecart des cuisses, en degres)
                       /tools/apercu-entrejambe.html?liste=kofi,liam
+                      /tools/apercu-entrejambe.html?zoom=3        (de plus pres, sur l'entrejambe ; se combine aux autres)
+                      /tools/apercu-entrejambe.html?grand         (images deux fois plus grandes)
+                      /tools/apercu-entrejambe.html?pans          (les faces interieures ajoutees, en magenta)
+                      /tools/apercu-entrejambe.html?foulee&coupe  (la moitie cote camera retiree : l'interieur de l'autre cuisse)
   Un seul moteur de rendu : chaque image est recopiee dans un canevas 2D (pas trente-deux contextes WebGL).
 -->
 <div class="grille" id="grille"></div>
@@ -29,13 +33,14 @@
   const TOUS = 'kofi,liam,diego,marcus,tariq,lucas,kenji,matteo,camila,chloe,elena,freja,ines,maya,nia,soraia';
   const corps = (q.get('liste') || TOUS).split(',');
   const ecart = (+(q.get('ecart') || 35)) * Math.PI / 180;
-  const L = 182, H = 176;
+  const L = q.has('grand') ? 364 : 182, H = q.has('grand') ? 352 : 176;
 
   const rendu = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-  rendu.setPixelRatio(2); rendu.setSize(L, H); rendu.outputColorSpace = THREE.SRGBColorSpace;
+  rendu.setPixelRatio(2); rendu.setSize(L, H); rendu.localClippingEnabled = true; rendu.outputColorSpace = THREE.SRGBColorSpace;
   const ktx2 = new KTX2Loader().setTranscoderPath('/basis/'); ktx2.detectSupport(rendu);
   const charg = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
-  const cam = new THREE.PerspectiveCamera(10, L / H, 0.1, 50);
+  const zoom = +(q.get('zoom') || 1);
+  const cam = new THREE.PerspectiveCamera(10 / zoom, L / H, 0.1, 50);
 
   function poser(racine) {
     racine.updateMatrixWorld(true);
@@ -52,6 +57,9 @@
       else tourner(os, new THREE.Vector3(1, 0, 0), (p.z > 0 ? -1 : 1) * ecart);
     }
     for (const nom of ['calf_l', 'calf_r']) { const os = racine.getObjectByName(nom); if (os) os.rotateZ(-0.35); }
+    // (les bras leves devant lui : de cote, la main cachait l'entrejambe)
+    racine.updateMatrixWorld(true);
+    for (const nom of ['upperarm_l', 'upperarm_r']) { const os = racine.getObjectByName(nom); if (os) tourner(os, new THREE.Vector3(0, 0, 1), 1.4); }
     racine.updateMatrixWorld(true);
   }
 
@@ -70,19 +78,37 @@
     return n + (ou.length ? ' [' + ou.join(' ') + ']' : '');
   }
 
-  async function image(c, corriger) {
+  async function image(c, corriger, ref = null) {
     const g = await charg.loadAsync(`/modeles/premium/pro-${c}.glb`);
     const t0 = performance.now();
     const bilan = corriger ? separerLesJambes(g.scene) : null;
     if (bilan) bilan.ms = Math.round(performance.now() - t0);
     if (bilan) bilan.ponts = ponts(g.scene);
+    // ?pans : les faces interieures ajoutees (en fin d'index, bilan.triPans) en magenta
+    let teint = false;   // (le seul maillage que separerLesJambes a coupe : le premier a squelette)
+    if (bilan && q.has('pans') && bilan.triPans) g.scene.traverse((o) => {
+      if (!o.isSkinnedMesh || !o.skeleton || teint) return;
+      teint = true;
+      const n = o.geometry.getIndex().count, k = bilan.triPans * 3;
+      o.geometry.clearGroups(); o.geometry.addGroup(0, n - k, 0); o.geometry.addGroup(n - k, k, 1);
+      o.material = [o.material, new THREE.MeshLambertMaterial({ color: 0xff00ff })];
+    });
     const s = new THREE.Scene(); s.background = new THREE.Color(0x8a1d1d);
     s.add(new THREE.HemisphereLight(0xffffff, 0x553333, 1.6));
     const sol = new THREE.DirectionalLight(0xffffff, 1.6); sol.position.set(3, 4, 2); s.add(sol);
     s.add(g.scene); poser(g.scene);
-    if (q.has('foulee')) cam.position.set(0.2, 0.7, 4.6);
-    else cam.position.set(q.has('dos') ? -4.6 : 4.6, q.has('dessous') ? 0.1 : 0.75, 0);
-    cam.lookAt(0, 0.66, 0);
+    // ?coupe : la moitie du corps cote camera (z > 0, ou z > la valeur donnee, en m) est retiree — on voit de face l'interieur de l'autre cuisse
+    if (q.has('coupe')) g.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) m.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 0, -1), +(q.get('coupe') || 0))]; });
+    // (de plus pres, la vue se centre sur l'entrejambe pose : entre les deux hanches, `bas` m plus bas — 12 cm par defaut)
+    const vise = new THREE.Vector3(0, 0.66, 0);
+    if (zoom > 1) {
+      const a = new THREE.Vector3(), b = new THREE.Vector3();
+      g.scene.getObjectByName('thigh_l')?.getWorldPosition(a); g.scene.getObjectByName('thigh_r')?.getWorldPosition(b);
+      vise.addVectors(a, b).multiplyScalar(0.5); vise.y -= +(q.get('bas') || 0.12);
+    }
+    if (q.has('foulee')) cam.position.set(0.2, 0.04, 4.6);
+    else cam.position.set(q.has('dos') ? -4.6 : 4.6, q.has('dessous') ? -0.56 : 0.09, 0);
+    cam.position.add(vise); cam.lookAt(vise);
     rendu.render(s, cam);
     const cv = document.createElement('canvas'); cv.width = L * 2; cv.height = H * 2; cv.style.width = L + 'px'; cv.style.height = H + 'px';
     cv.getContext('2d').drawImage(rendu.domElement, 0, 0);
@@ -93,7 +119,7 @@
   const bilans = {};
   for (const c of corps) {
     const cell = document.createElement('div'); cell.className = 'cell';
-    const avant = await image(c, false), apres = await image(c, true);
+    const apres = await image(c, true), avant = await image(c, false, apres.bilan);
     bilans[c] = apres.bilan;
     const b = apres.bilan;
     cell.innerHTML = `<b>${c} — entrejambe ${b ? b.entrejambe : '?'} m, ${b ? b.coupes : 0} coupes, ${b ? b.pans : 0} pans, ponts ${b ? b.ponts : '?'}${b && b.ouverts ? ', ' + b.ouverts + ' bords ouverts' : ''}${b && b.note ? ' — ' + b.note : ''}</b>`;

@@ -29,12 +29,17 @@
 //  4. LES POIDS. Sous l'entrejambe, chaque sommet rend a sa jambe le poids qu'il donnait a l'autre (cuisse, mollet,
 //     pied, pan de short : le meme os de son cote) ; le transfert s'efface sur les 2 cm au-dessus, les sommets communs
 //     gardent leurs poids, un sommet dedouble suit sa cuisse en entier. A la charniere meme (a moins de CHARNIERE_Z du
-//     plan, jusqu'a CHARNIERE_H au-dessus de l'entrejambe), les deux jambes se partagent les poids, moitie-moitie sur
-//     l'axe, de moins en moins en s'en eloignant : le pli de l'aine suit les deux cuisses.
+//     plan, jusqu'a CHARNIERE_H au-dessus de l'entrejambe), les deux jambes se partagent les poids selon la place du
+//     sommet : moitie-moitie sur le plan, toute a la jambe de son cote a CHARNIERE_Z (3,5 cm). Juste sous l'entrejambe,
+//     les sommets de la coupe partent de cette part et suivent leur cuisse en entier DESCENTE (2 cm) plus bas : le pli
+//     de l'aine suit les deux cuisses sans que les triangles du haut de la coupe se tendent.
 // Verifie le 8/12 sur les seize (tools/apercu-entrejambe.html : de face, de dos, d'en bas, en foulee) et en jeu (Kofi,
-// Hip_Hop_Dance au 60 m en salle, avant/apres) ; plus de dents en foulee (Kofi, Marcus, Diego). Restent : quelques
-// triangles tendus a la charniere (Liam 8, Diego 6), des points minuscules au bord du pan de Marcus, un mince filet
-// sombre sous le short ample de Lucas, vu de face.
+// Hip_Hop_Dance au 60 m en salle, avant/apres) ; plus de dents en foulee (Kofi, Marcus, Diego). Le 9/12 (triangles de
+// peau de la jonction etires plus de trois fois, en foulee 0,9/-0,5 rad et jambes ecartees de 45°, sur les seize) :
+// 245 -> 89 en foulee, 418 -> 244 ecartees ; Diego 24 -> 5, Marcus 10 -> 0 en foulee ; le plus long de 11,9 a 7,7 cm.
+// Plus de fentes au bord des pans (Marcus). Restent : Liam et Tariq, une trentaine en foulee (leurs triangles de 2 a
+// 3 cm debordent la descente ; ecartees, Tariq passe meme de 61 a 70), un mince filet sombre sous le short ample de
+// Lucas, vu de face. Une part de cet etirement est inevitable : jambes ecartees de 45°, la peau de l'aine s'allonge.
 //   ?entrejambe=brut : coupe (le corps tel que Meshy le livre).
 import * as THREE from 'three';
 
@@ -51,7 +56,9 @@ const RECUL = 0.007, RECUL_SUR = 0.03, RECUL_PEAU = 0.02;
 /** La distance au plan median (m) en deca de laquelle la peau sous l'entrejambe prend les normales de sa forme nouvelle. */
 const ZONE_NORMALES = 0.03;
 /** La charniere : la distance au plan median (m) et la hauteur au-dessus de l'entrejambe (m) ou les poids des deux jambes se partagent. */
-const CHARNIERE_Z = 0.015, CHARNIERE_H = 0.04;
+const CHARNIERE_Z = 0.035, CHARNIERE_H = 0.04;
+/** La hauteur (m) sous l'entrejambe sur laquelle les sommets de la coupe passent de la part de la charniere a 100 % sur leur cuisse. */
+const DESCENTE = 0.02;
 const JAMBE = /^(thigh|calf|foot|ball|tissu_short)/;
 
 const brut = typeof location !== 'undefined' && new URLSearchParams(location.search).get('entrejambe') === 'brut';
@@ -285,24 +292,50 @@ function separer(m: THREE.SkinnedMesh): BilanEntrejambe | null {
   // LA CHARNIERE (8/12, troisieme passe). Au-dessus de la coupe, la peau reste d'une piece, et le rig y fait suivre a
   // des sommets voisins, sur le plan median, l'une la cuisse gauche, l'autre la droite : jambes ecartees, leurs
   // triangles se tendaient d'une jambe a l'autre (le « rabat » sous le short ample de Lucas, a l'arriere de
-  // l'entrejambe ; 9 a 17 de ces ponts chez Lucas, Diego, Liam). Pres du plan, chaque os de jambe partage son poids
-  // avec son jumeau de l'autre cote : moitie-moitie sur le plan, rien de change a CHARNIERE_Z de lui ou a CHARNIERE_H
-  // au-dessus de l'entrejambe.
-  for (let v = 0; v < n; v++) {
-    const y = Y(v), z = Math.abs(Z(v));
-    if (z >= CHARNIERE_Z || y < yC - 0.003 || y >= yC + CHARNIERE_H || (!ancre[v] && y < yC)) continue;
-    const f = (1 - z / CHARNIERE_Z) * Math.min(1, (yC + CHARNIERE_H - y) / (CHARNIERE_H / 2));
+  // l'entrejambe ; 9 a 17 de ces ponts chez Lucas, Diego, Liam). Le 9/12, la part de chaque jambe y depend de la
+  // place du sommet, plus de ce que le rig lui donnait : pour chaque paire d'os (cuisse gauche et droite, mollet...),
+  // moitie-moitie sur le plan, toute a la jambe de son cote a CHARNIERE_Z de lui ; le poids du bassin ne bouge pas.
+  // (le simple partage d'avant moyennait sans retourner : un sommet a 8 mm a droite du plan restait a 66 % sur la cuisse
+  //  gauche, entre deux voisins a la droite — les derniers ponts de Liam et de Diego). Tout cela s'efface entre
+  // CHARNIERE_H/2 et CHARNIERE_H au-dessus de l'entrejambe.
+  // (repartir : dans le sommet o, pour chaque paire d'os de jambe, la part `sien` a l'os du cote `son`, atteinte a f)
+  const repartir = (o: number, son: number, sien: number, f: number) => {
     const w = new Map<number, number>();
     for (let k = 0; k < 4; k++) {
-      const j = idx[4 * v + k], p = pds[4 * v + k];
-      if (p <= 0) continue;
-      const part = miroir.has(j) ? p * f / 2 : 0;
-      w.set(j, (w.get(j) || 0) + p - part);
-      if (part) w.set(miroir.get(j)!, (w.get(miroir.get(j)!) || 0) + part);
+      const j = idx[4 * o + k], p = pds[4 * o + k];
+      if (p > 0) w.set(j, (w.get(j) || 0) + p);
     }
-    const forts = [...w].sort((a, b) => b[1] - a[1]).slice(0, 4), s = forts.reduce((t, e) => t + e[1], 0) || 1;
-    for (let k = 0; k < 4; k++) { idx[4 * v + k] = forts[k] ? forts[k][0] : 0; pds[4 * v + k] = forts[k] ? forts[k][1] / s : 0; }
+    const voulu = new Map<number, number>();
+    for (const [j, p] of w) {
+      if (!miroir.has(j)) { voulu.set(j, (voulu.get(j) || 0) + p); continue; }
+      const jm = miroir.get(j)!;
+      if (voulu.has(j) || voulu.has(jm)) continue;   // (la paire est deja repartie, par son jumeau)
+      const paire = p + (w.get(jm) || 0), mien = coteOs.get(j) === son ? j : jm, autre = mien === j ? jm : j;
+      const pm = w.get(mien) || 0, pa = w.get(autre) || 0;
+      voulu.set(mien, pm + (paire * sien - pm) * f);
+      voulu.set(autre, pa + (paire * (1 - sien) - pa) * f);
+    }
+    const forts = [...voulu].filter((e) => e[1] > 1e-4).sort((a, b) => b[1] - a[1]).slice(0, 4), s = forts.reduce((t, e) => t + e[1], 0) || 1;
+    for (let k = 0; k < 4; k++) { idx[4 * o + k] = forts[k] ? forts[k][0] : 0; pds[4 * o + k] = forts[k] ? forts[k][1] / s : 0; }
+  };
+  for (let v = 0; v < n; v++) {
+    const y = Y(v), zs = Z(v), z = Math.abs(zs);
+    if (z >= CHARNIERE_Z || y < yC - 0.003 || y >= yC + CHARNIERE_H || (!ancre[v] && y < yC)) continue;
+    repartir(v, zs >= 0 ? 1 : -1, 0.5 + 0.5 * (z / CHARNIERE_Z), Math.min(1, (yC + CHARNIERE_H - y) / (CHARNIERE_H / 2)));
   }
+  // LA DESCENTE (9/12) : juste sous l'entrejambe, les sommets de la coupe (et leurs doubles) suivaient leur cuisse a
+  // 100 %, et ceux de la charniere, 2 a 3 mm plus haut, a moitie : en foulee, les triangles entre les deux passaient de
+  // 1-2 cm a 8-11 cm (le long trait de Liam, les pointes de Kofi, les trous de Marcus et de Diego, mesures dans
+  // l'apercu). La part de leur cuisse part donc de celle de la charniere a l'entrejambe et atteint 100 % DESCENTE plus bas
+  // (la coupe, qui ne recule pas encore la-haut, reste fermee pendant que les deux cotes s'ecartent).
+  const descente = (o: number, y: number, zs: number, son: number) => {
+    if (!son || y >= yC || y < yC - DESCENTE || Math.abs(zs) >= CHARNIERE_Z) return;
+    const auPlan = 0.5 + 0.5 * Math.min(1, Math.max(0, (zs * son) / CHARNIERE_Z));   // (un debord, de l'autre cote du plan : moitie)
+    const d = Math.min(1, (yC - y) / DESCENTE), l = d * d * (3 - 2 * d);
+    repartir(o, son, auPlan + (1 - auPlan) * l, 1);
+  };
+  for (let v = 0; v < n; v++) if (!ancre[v]) descente(v, Y(v), Z(v), cote[v]);
+  for (let s = 0; s < sources.length; s++) descente(n + s, Y(sources[s]), Z(sources[s]), coteDouble[s]);
 
   // 5. la geometrie : anciens sommets, doubles, puis les sommets des pans
   const jumeaux = new Uint16Array(n);
@@ -345,9 +378,9 @@ function separer(m: THREE.SkinnedMesh): BilanEntrejambe | null {
 
   // LES PANS, MAILLES ET BOMBES (8/12, deuxieme passe, l'auteur : « corrige tout »). Un pan fait de son seul bord etait
   // une plaque de longs triangles (8 x 16 cm chez Kofi), plate : elle se voyait de cote en foulee. Le bord est
-  // triangule (ShapeUtils), puis chaque triangle est coupe en quatre, DECOUPE fois : un point nouveau est au milieu d'une
-  // arete, et ses poids sont le melange de ceux de ses deux bouts (les quatre plus forts) ; il suit la jambe sans
-  // dechirure. Les points loin du bord bombent vers l'autre jambe (BOMBE au plus, moins que le recul : le pan ne
+  // triangule (ShapeUtils), puis chaque triangle est coupe en quatre, DECOUPE fois (sauf sur le bord, qui reste celui de
+  // la peau) : un point nouveau est au milieu d'une arete, et ses poids sont le melange de ceux de ses deux bouts (les
+  // quatre plus forts) ; il suit la jambe sans dechirure. Les points loin du bord bombent vers l'autre jambe (BOMBE au plus, moins que le recul : le pan ne
   // repasse pas le plan median). (Un premier essai semait une grille de points dans le pan : la triangulation, sur un
   // bord qui se replie, laissait des fentes.)
   const capP: number[] = [], capI: number[] = [], capW: number[] = [];
@@ -385,6 +418,7 @@ function separer(m: THREE.SkinnedMesh): BilanEntrejambe | null {
       const milieux = new Map<number, number>();
       const milieu = (a: number, b: number) => {
         const k = cle(a, b);
+        if (aretesDuBord.has(k)) return -1;   // (le bord n'est jamais coupe : voir LE BORD DU PAN, plus bas)
         let m = milieux.get(k);
         if (m !== undefined) return m;
         const w = new Map<number, number>();
@@ -394,13 +428,24 @@ function separer(m: THREE.SkinnedMesh): BilanEntrejambe | null {
         while (forts.length < 4) forts.push([0, 0]);
         m = ajouter((capP[3 * a] + capP[3 * b]) / 2, (capP[3 * a + 1] + capP[3 * b + 1]) / 2, (capP[3 * a + 2] + capP[3 * b + 2]) / 2,
           forts.map((f) => f[0]), forts.map((f) => f[1] / somme), capSrc[a]);
-        if (aretesDuBord.has(k)) { surLeBord.add(m); aretesDuBord.add(cle(a, m)); aretesDuBord.add(cle(m, b)); }
         milieux.set(k, m);
         return m;
       };
+      // LE BORD DU PAN (9/12) : il reste celui de la peau, arete pour arete. Coupe en son milieu, il portait des points
+      // que la peau n'a pas ; leurs poids, melanges, ne les gardaient pas sur l'arete de la peau des que les deux jambes
+      // bougeaient autrement (a la charniere surtout) : des fentes de 1 a 2 mm, les « points minuscules » au bord du pan
+      // de Marcus. Un triangle qui touche le bord n'est donc coupe que sur ses autres aretes (en deux ou en trois).
       tris = tris.flatMap(([a, b, c]) => {
-        const ab = milieu(a, b), bc = milieu(b, c), ca = milieu(c, a);
-        return [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]];
+        const V = [a, b, c], M = [milieu(a, b), milieu(b, c), milieu(c, a)], coupees = M.filter((m) => m >= 0).length;
+        if (coupees === 3) return [[a, M[0], M[2]], [M[0], b, M[1]], [M[2], M[1], c], [M[0], M[1], M[2]]];
+        if (coupees === 0) return [[a, b, c]];
+        if (coupees === 1) {
+          const i = M.findIndex((m) => m >= 0), [p, q, r] = [V[i], V[(i + 1) % 3], V[(i + 2) % 3]];
+          return [[p, M[i], r], [M[i], q, r]];
+        }
+        const i = M.findIndex((m) => m < 0), [r, p, q] = [V[i], V[(i + 1) % 3], V[(i + 2) % 3]];   // (r-p, l'arete du bord)
+        const pq = M[(i + 1) % 3], qr = M[(i + 2) % 3];
+        return [[pq, q, qr], [p, pq, qr], [p, qr, r]];
       });
     }
     // le bombe : d'autant plus qu'un point est loin du bord, d'autant moins que le pan est etroit, et pas pres de la
