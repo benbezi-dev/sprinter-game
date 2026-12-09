@@ -1591,6 +1591,9 @@
     reponse_r_vent:         ['Vent de face. Je dis ça, je dis rien.', 'Headwind. Just saying.'],
     reponse_r_blocs:        ['J’ai dormi dans les blocs.', 'I napped in the blocks.'],
     reponse_titre:   ['RÉPONDS À {n}', 'ANSWER {n}'],
+    // Le mot ecrit entre dans le prive (9/12) : on y repond en texte libre.
+    reponse_prive:   ['RÉPONDRE À {n}', 'REPLY TO {n}'],
+    reponse_prive_d: ['Son mot est dans vos messages privés', 'Their message is in your private chat'],
     reponse_envoyee: ['{n} la lira en revenant', '{n} will read it when they come back'],
     reponse_recue:   ['{n} TE RÉPOND', '{n} ANSWERS'],
     reponse_ratee:   ['pas parti — réessaie', 'not sent — try again'],

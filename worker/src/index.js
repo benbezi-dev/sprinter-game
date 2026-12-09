@@ -46,7 +46,7 @@ import { fenetre as fenetreMarques, tableau as tableauMarques, choisirCamp,
 import { poster as posterTchat, lire as lireTchat, participants as participantsTchat,
          invitables as invitablesTchat, inviter as inviterTchat, mesInvitations,
          signalerMessage as signalerTchat, aimer as aimerTchat, marquerLu as marquerLuTchat,
-         posterOfficiel, imiteOfficiel,
+         posterOfficiel, imiteOfficiel, deposerMotEnPrive,
          AUTEURS_OFFICIELS } from './tchat-marques.js';
 import {
   ensureRelayTables, creerEquipe, repondre, ordonner, mesEquipes,
@@ -3922,6 +3922,27 @@ async function servir(request, env, ctx, porteur) {
       const r = await poserMot(env.DB, {
         id: code, cle, texte, voix, voixType: voix_type,
       });
+
+      // LE MOT ECRIT OUVRE UNE CONVERSATION PRIVEE (9/12) : il y entre comme
+      // premier message du vainqueur au perdant, qui peut y repondre en texte
+      // libre. Voir tchat-marques.js, `deposerMotEnPrive`. Un echec ici ne
+      // retire rien au mot : il reste pose et lu comme avant.
+      if (!r.erreur && r.texte) {
+        try {
+          const d = await env.DB.prepare(
+            `SELECT outcome, challenger_key, opponent_key FROM duel_results WHERE challenge_id = ?`
+          ).bind(code).first();
+          const perdantCle = !d ? null : d.outcome === 'opponent' ? d.challenger_key
+                           : d.outcome === 'challenger' ? d.opponent_key : null;
+          if (perdantCle) {
+            const p = await deposerMotEnPrive(env.DB, {
+              vainqueurKey: cle, vainqueurName: cleanName(name),
+              perdantKey: String(perdantCle).trim().toLowerCase(), texte: r.texte,
+            });
+            r.prive = !!p.ok;
+          }
+        } catch (e) { console.log('mot en prive KO', String(e && e.message || e)); }
+      }
 
       // EN DIRECT, LA SALLE PORTE LE MOT. Le perdant est encore sur son ecran
       // de fin, branche a la meme salle : elle le lui remet dans la seconde,
