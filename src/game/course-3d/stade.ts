@@ -1328,7 +1328,7 @@ export function construireLeStade(nCouloirs: number, th: any, T: any, C: any, st
 
   if (cartes.length && Q.get('foule') !== '0') { const f = laFoule(cartes); f.userData.sansReflet = true; stade.add(f); }
   stade.traverse((o: any) => { if (o.isMesh) o.castShadow = false; });   // (voir pieceDuStade : seuls les coureurs projettent)
-  if (stadeCle !== 'mondiaux') poserLesPieces(T, stadeCle, etape);
+  if (stadeCle !== 'mondiaux') poserLesPieces(T, stadeCle, etape, (globalThis as any).SprinterApp?.G);
   // LA CARRIERE LEGENDE : le monument du lieu, ses objets, sa guirlande (legende-3d.ts)
   oublierLeMonument();
   if (stadeCle && stadeCle.startsWith('legende-')) {

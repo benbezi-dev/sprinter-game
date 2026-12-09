@@ -141,7 +141,20 @@ export function postureDe(e, r, ech) {
     }
     case 'elan': {
       // Il vient de partir : la posture s'efface en deux dixiemes.
-      P.w = Math.max(0, 1 - e.t / 0.22);
+      // LES PIEDS AU SOL A L'ARRET (l'auteur, 09/12, capture 3D : « pose son pied au sol, il n'a rien a faire en
+      // levitation ») : sur la piste d'elan sans vitesse, la foulee du moteur restait figee, un pied en l'air. Tant
+      // qu'il n'a pas pris 1,6 m/s, la posture d'attente — un pied devant, l'autre sur la pointe — reste et s'efface
+      // a mesure qu'il accelere.
+      const arret = 1 - lisse((r.v || 0) / 1.6);
+      if (arret > 1 - Math.max(0, 1 - e.t / 0.22)) {
+        J[A] = [0.14, 0.03, 0.05];
+        J[B] = [-0.20, -0.46, -0.55];
+        BR[A] = [-0.30, 0.10];
+        BR[B] = [0.28, 0.85];
+        P.buste = -0.16;
+        P.leve = -0.03;
+      }
+      P.w = Math.max(0, 1 - e.t / 0.22, arret);
       if (P.w > 0) return P;
       // L'AVANT-DERNIER APPUI (rapport WA Londres 2017 : la foulee s'allonge de 6 %, puis la derniere se
       // raccourcit de 9 %). Le sauteur s'ASSIED un peu sur l'avant-dernier appui — le centre de masse

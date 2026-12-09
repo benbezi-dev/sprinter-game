@@ -128,7 +128,9 @@ export function rendre(App: any, dt: number) {
   // ... et l'etape : les pieces du stade des quatre premieres en sortent de plus en plus
   const forme = (T.curved ? (T.fullLap ? 'tour' : 'demi') + T.straight : 'droite') + T.total + '/' + (G.levelIdx | 0)
     + '/' + ((App.theme && App.theme() && App.theme().moment) || 'jour')   // le moment de la journee aussi
-    + '/' + (tourDuChamp() || '');   // echauffement > course, ou reponse du serveur apres le premier stade : on rebatit
+    + '/' + (tourDuChamp() || '')   // echauffement > course, ou reponse du serveur apres le premier stade : on rebatit
+    // ... et la zone qu'un saut s'est reservee dans la pelouse (le decor ne s'y pose pas : poserLesPieces)
+    + '/' + (G.zoneReservee ? [G.zoneReservee.x0, G.zoneReservee.x1, G.zoneReservee.y0, G.zoneReservee.y1].map((v: number) => Math.round(v)).join(',') : '');
   caler(T);
   if (!stade || brut !== themeVu || forme !== formeVue) {
     stadeVu(brut, forme);
