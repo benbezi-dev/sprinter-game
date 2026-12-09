@@ -22,6 +22,8 @@ export type TableauEq = {
   regles: { candidats: number; chefs: number; duel: number; defense: number; direct?: number; epreuves: string[] };
   candidats: Candidat[]; mon_vote?: string | null;
   departage?: { places: number; egalite: (Candidat & { ms: number | null })[] };
+  /** Phase 'departage' sans egalite : les equipes sont formees, le Serment est ouvert (worker, sermentOuvert). */
+  serment?: boolean;
   equipes: EquipeNoel[];
   moi?: { equipe: number; fantomes: Record<string, number>; a_couru: boolean } | null;
   eliminations: { equipe: number; chef: string; points: number }[];
