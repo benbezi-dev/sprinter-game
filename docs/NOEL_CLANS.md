@@ -63,16 +63,16 @@ l'Étoile : le Gardien de la Trêve.
 
 Toujours aux côtés du Père Noël sprinteur, les deux mascottes du jeu. Leur
 caractère vient de leurs gestes et de leurs réactions dans le jeu
-(`src/game/mascotte-reactions.ts`). Leurs noms sont une **proposition** : le jeu
-ne leur en donnait pas.
+(`src/game/mascotte-reactions.ts`). Leurs noms sont ceux des
+vidéos.
 
-**Les noms (28/11, « les noms, change »)** : Grelot (en anglais Jingle), celui
-qu'on entend de loin, toujours en fête ; Tic-Tac (Tick-Tock), le chronométreur,
-la montre à la main. Ils remplacent Sonny et Frost : « Frost » se confondait
-avec les Givres (« The Frosts ») et avec Givre, le compagnon du calendrier de
-l'Avent.
+**Les noms (09/12, l'auteur : « garde les noms […] les noms sont dans les vidéos »)** :
+Zuka (le héros, bandeau blanc) et Kyro (le rival, lunettes bleues), les noms des
+vidéos. Ils remplacent Grelot et Tic-Tac (proposition du 28/11), eux-mêmes venus
+après Sonny et Frost. Les mêmes noms en anglais. Kyro s'écrit avec un y pour
+rappeler « cryo », le froid : le rival au sang-froid, aux lunettes bleues.
 
-| | Le Père Noël | Grelot (le héros) | Tic-Tac (le rival) |
+| | Le Père Noël | Zuka (le héros) | Kyro (le rival) |
 |---|---|---|---|
 | Rôle | Gardien de la Trêve | Porte-Voix de la Trêve | Chronométreur de la Trêve |
 | Qui il est | Le vieil homme en rouge du lac gelé. Un sprinteur que personne n'a jamais battu sur cent mètres, un rire qui fait trembler les vitres. | Le bandeau blanc, le cœur sur la main. Il vit chaque course comme si c'était la sienne : il fête plus fort que les vainqueurs et pleure plus fort que les perdants. | Les lunettes bleues sur la tête, même en pleine nuit. Il toise, regarde sa montre, a toujours une remarque. Rien ne l'impressionne… en apparence. |
@@ -81,7 +81,7 @@ l'Avent.
 **Ils sont neutres** : aucun n'appartient à un clan, pour ne favoriser aucune
 équipe.
 
-**Grelot et Tic-Tac, la Trêve en petit.** L'hiver dernier, ils ne se supportaient
+**Zuka et Kyro, la Trêve en petit.** L'hiver dernier, ils ne se supportaient
 pas : quarante défis, vingt victoires chacun. Le Père Noël les a assis au coin
 du feu, comme les quatre coureurs du lac. Depuis, ils ne se quittent plus, et
 se chamaillent toujours : c'est leur façon de s'aimer.
@@ -90,7 +90,7 @@ se chamaillent toujours : c'est leur façon de s'aimer.
 avec leur portrait, `PAROLES` dans `noel-clans.ts`), et la légende se termine
 par deux pages à leur sujet.
 
-Les portraits sont dans `public/noel/heros/` : Grelot et Tic-Tac photographiés
+Les portraits sont dans `public/noel/heros/` : Zuka et Kyro photographiés
 depuis leurs modèles 3D (`mascotte-3d.ts`), le Père Noël recadré dans
 l'illustration de la bande-annonce (générée avec ElevenLabs).
 

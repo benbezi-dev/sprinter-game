@@ -13,7 +13,7 @@ import {
   dernierVerdict, oublierVerdict, demanderDuelDirect,
   type TableauEq, type EquipeNoel, type VerdictEq, type FilEq,
 } from '@/game/noel-equipes';
-import { CLANS, clanDe, LEGENDE, MOMENTS, HEROS, PAROLES, RENCONTRE, urlBanniere, type Ligne } from '@/game/noel-clans';
+import { CLANS, clanDe, LEGENDE, MOMENTS, HEROS, PAROLES, RENCONTRE, ATTERRISSAGE, urlBanniere, type Ligne } from '@/game/noel-clans';
 
 /* ---------------------------------------------------------------------------
    NOEL 2026 — LES QUATRE EQUIPES. Une vue par phase du calendrier :
@@ -177,6 +177,8 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
             <p className="text-xs text-foreground/80 leading-snug">{L(MOMENTS[momentDe(t)].ligne, fr)}</p>
           </div>
         )}
+        {/* l'epilogue : Zuka et Kyro atterrissent dans le jeu (noel-clans.ts, ATTERRISSAGE) */}
+        {t && t.phase === 'fini' && <Atterrissage fr={fr} />}
         {t && <MotDesHeros moment={!t.moi && (t.phase === 'manche' || t.serment) ? 'tirage' : momentDe(t)} fr={fr} />}
         <button onClick={() => setLegende(true)}
           className="flex items-center gap-2 px-3 py-1.5 rounded-xl border text-[11px] font-black tracking-widest"
@@ -845,7 +847,27 @@ function MonClan({ n, fr }: { n: number; fr: boolean }) {
   );
 }
 
-/** Le mot des trois heros sur le moment de la Treve : le Pere Noel, Grelot, Tic-Tac. */
+/** L'epilogue de la Treve : Zuka et Kyro quittent le Grand Nord et atterrissent au bord de la piste. */
+function Atterrissage({ fr }: { fr: boolean }) {
+  const [zuka, kyro] = HEROS.filter(h => h.cle !== 'pere-noel');
+  return (
+    <div className="w-full rounded-2xl border px-4 py-3 flex flex-col gap-2" style={{ borderColor: OR + '66', background: OR + '0f' }}>
+      <div className="flex items-center justify-center gap-3">
+        {[zuka, kyro].map(h => (
+          <img key={h.cle} src={`${BASE}/${h.portrait}`} alt={L(h.nom, fr)} className="w-12 h-12 rounded-full object-cover border-2"
+               style={{ borderColor: h.couleur, background: '#0c1229' }} />
+        ))}
+      </div>
+      <div className="font-display font-black text-center tracking-widest uppercase text-sm" style={{ color: OR }}>{L(ATTERRISSAGE.titre, fr)}</div>
+      {ATTERRISSAGE.lignes.map((l, i) => (
+        <motion.p key={i} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 * i }}
+          className="text-[12px] leading-snug text-white/90 text-center">{L(l, fr)}</motion.p>
+      ))}
+    </div>
+  );
+}
+
+/** Le mot des trois heros sur le moment de la Treve : le Pere Noel, Zuka, Kyro. */
 function MotDesHeros({ moment, fr }: { moment: keyof typeof PAROLES; fr: boolean }) {
   const paroles = PAROLES[moment];
   return (
@@ -867,7 +889,7 @@ function MotDesHeros({ moment, fr }: { moment: keyof typeof PAROLES; fr: boolean
   );
 }
 
-/** La legende de la Treve, page a page ; puis les heros, et comment Grelot et Tic-Tac sont devenus amis. */
+/** La legende de la Treve, page a page ; puis les heros, et comment Zuka et Kyro sont devenus amis. */
 function Legende({ fr, onClose }: { fr: boolean; onClose: () => void }) {
   const [p, setP] = useState(0);
   const pages = LEGENDE.pages;
