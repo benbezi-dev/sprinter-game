@@ -11,6 +11,45 @@ import { profilBas, finaleVue, toitsStade, cameraSalle, blocsSalle, amsalemActif
 import { nCouloirs } from '../course-3d';
 import { suiviDuRelais } from './relais';
 import { monumentDuStade } from '../legende-3d';
+import { EST_TEST } from '../canal';
+
+// LA VUE DU COUREUR (l'auteur, 8/12 : « les joueurs voient en POV, premiere personne [...] ils voient quand on les
+// depasse, ils voient quand ils sont devant, ils voient personne. Vraiment sensation course » ; les spectateurs, eux,
+// gardent leurs plans). Pour le Championnat de France du 19/12, et d'abord sur le canal de test : le joueur qui court
+// une course de championnat en direct (G.champDirect) la voit par ses yeux. ?plan=pov l'impose partout, pour l'essayer
+// sur n'importe quelle course. Jamais au spectateur, au rejeu, au relais (la camera y suit le temoin), a la nuit du
+// molosse (sa poursuite), ni dans la vue de dos (?cam=dos).
+// LE CORPS DU JOUEUR N'EST PAS DESSINE (course-3d.ts) : sinon la camera serait dans sa tete.
+// LA TETE NE BALANCE PRESQUE PAS : un oeil qui suit chaque appui donne la nausee en dix metres. C'est la piste qui
+// defile, le champ qui s'ouvre avec la vitesse, et un tres leger pas (2 cm) qui disent la course.
+const POV_FORCE = Q.get('plan') === 'pov';
+export function vuePOV(G: any): boolean {
+  if (DOS || !G || !G.player || G.spectateur || G.rejeu) return false;
+  if (!(POV_FORCE || (EST_TEST && G.champDirect))) return false;
+  if (typeof G.raceKey === 'string' && G.raceKey.startsWith('nuit-')) return false;
+  if (suiviDuRelais(G)) return false;
+  // la ligne passee, l'oeil rend la main : la camera glisse vers les plans d'habitude (sinon elle courait jusqu'au mur)
+  if (G.player.finished) return false;
+  return G.state === 'count' || G.state === 'race' || G.state === 'falseout';
+}
+let povAvant = false;
+
+// LES PLANS DU SPECTATEUR (l'auteur, 8/12 : « des vues plus dynamiques, qui mettent beaucoup plus en valeur la course »).
+// Pour qui regarde une course de championnat en direct sans la courir (G.spectateur), en ligne droite, sur le canal de
+// test d'abord ; ?plan=spectacle les impose sur n'importe quelle ligne droite pour les essayer. Trois temps, coupes
+// franches comme a la television, decides par la distance du premier :
+// - le depart : au ras de la piste, cote exterieur, une douzaine de metres devant les blocs — le peloton jaillit vers nous ;
+// - le milieu : un travelling lateral qui suit la tete de course, ou un plan de face au teleobjectif, tire au hasard a
+//   chaque course (le teleobjectif ecrase la profondeur : les ecarts se jouent dans la largeur) ;
+// - l'arrivee, les dix derniers metres : plan fixe, de cote, sur la ligne — une arrivee serree doit se lire.
+// Le rejeu garde ses plans : c'est lui qui part en video.
+const SPECTACLE_FORCE = Q.get('plan') === 'spectacle';
+export function vueSpectacle(G: any, T: any): boolean {
+  if (DOS || !G || !T || T.curved) return false;
+  if (G.rejeu || vuePOV(G)) return false;
+  return SPECTACLE_FORCE || (EST_TEST && !!G.spectateur && !!G.champDirect);
+}
+let specCoupe = false, specPlan = '', specVariante: 'rail' | 'face' = 'rail', specPour: unknown = null, champSpec = 40;
 
 // LES PLANS DE CAMERA (« plusieurs plans de camera sur les courses, choisis au hasard » ;
 // « garde cette vue aussi », « alterne entre les vues », l'auteur, 23/10) : la camera 3D (a la
@@ -252,6 +291,66 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       // (de la tribune, ~85 m du depart : le telephone zoome plus serre)
       champFixe = Math.max(fixe === 'bord' ? 22 : 10, Math.min(55, 2 * Math.atan(9 / (dist * camera.aspect)) * 180 / Math.PI));
     }
+    // LES PLANS DU SPECTATEUR (voir vueSpectacle)
+    const spectacle = vueSpectacle(G, T);
+    if (spectacle) {
+      const total = T.total || 60, milieu = (nCouloirs - 1) / 2;
+      let dl = 0, dq = Infinity, sd = 0, n = 0;
+      for (const r of G.runners || []) if (r && r.look && !r.retour) {
+        const d = Math.max(0, r.d || 0); dl = Math.max(dl, d); dq = Math.min(dq, d); sd += d; n++;
+      }
+      if (!n) { dl = Math.max(0, pl.d || 0); dq = dl; sd = dl; n = 1; }
+      if (specPour !== T) { specPour = T; specVariante = Math.random() < 0.5 ? 'rail' : 'face'; specPlan = ''; }
+      const forceVar = Q.get('spectacle');
+      if (forceVar === 'rail' || forceVar === 'face') specVariante = forceVar;
+      // le premier ne recule jamais : une fois a l'arrivee, on y reste (et apres la ligne aussi)
+      const enCourse = G.state === 'race' || G.state === 'falseout';
+      const phase = !enCourse && G.state === 'count' ? 'depart' : dl < 9 && enCourse ? 'depart' : dl < total - 10 ? specVariante : 'arrivee';
+      if (phase !== specPlan) { specPlan = phase; camPret = false; specCoupe = true; }
+      // le centre du peloton : la moyenne, tiree vers la tete (c'est la tete qu'on regarde)
+      const dc = Math.min(dl, (sd / n + dl) / 2), dqc = Math.max(dq, dl - 10);
+      const aPos = (d: number, l: number) => ici(T.pos(d, l));
+      // le champ vertical qui tient `large` metres en largeur a `dist` metres, borne
+      const champPour = (large: number, dist: number, min: number, max: number) =>
+        Math.max(min, Math.min(max, 2 * Math.atan(Math.tan(Math.atan(large / 2 / Math.max(1, dist))) / camera.aspect) * 180 / Math.PI));
+      if (phase === 'depart') {
+        const q = aPos(13, nCouloirs + 0.9), c = aPos(Math.max(0, dc - 1), milieu);
+        voulu.set(q[0], -q[1], 0.45); vise.set(c[0], -c[1], 0.7);
+        champSpec = champPour(11, Math.hypot(q[0] - c[0], q[1] - c[1]), 24, 66);
+      } else if (phase === 'rail') {
+        const ecart = dl - dqc + 5;
+        // (juste derriere le dernier couloir et en hauteur : plus loin, la cage de lancer de la salle passe devant)
+        const q = aPos(dc, nCouloirs + 1.6), c = aPos(dc, milieu);
+        voulu.set(q[0], -q[1], 3.0); vise.set(c[0], -c[1], 0.6);
+        champSpec = champPour(ecart, Math.hypot(q[0] - c[0], q[1] - c[1]), 26, 72);
+      } else if (phase === 'face') {
+        const q = aPos(total + 18, milieu), c = aPos(dc, milieu);
+        voulu.set(q[0], -q[1], 2.0); vise.set(c[0], -c[1], 0.9);
+        // (sept metres de large, pas les huit couloirs : en portrait, tenir toute la largeur rendait les coureurs minuscules)
+        champSpec = champPour(camera.aspect < 1 ? 7 : nCouloirs * LANE_W + 2, Math.hypot(q[0] - c[0], q[1] - c[1]), 8, 50);
+      } else {
+        const q = aPos(total + 2, nCouloirs + 4.5), c = aPos(total - 5, milieu);
+        voulu.set(q[0], -q[1], 2.6); vise.set(c[0], -c[1], 0.8);
+        champSpec = champPour(14, Math.hypot(q[0] - c[0], q[1] - c[1]), 30, 72);
+      }
+    } else specPlan = '';
+    // LA VUE DU COUREUR (voir vuePOV) : dans les blocs, l'oeil au ras de la piste, qui regarde la ligne ; au coup de
+    // pistolet, il se redresse sur les dix premiers metres — c'est la mise en action — et regarde au loin, l'arrivee.
+    const pov = vuePOV(G) && pl === G.player;
+    if (pov) {
+      const k = ((pl.look && pl.look.h) || 1.8) / 1.8;
+      const u0 = G.state === 'race' ? Math.min(1, Math.max(0, (pl.d || 0) / 10)) : 0, u = u0 * u0 * (3 - 2 * u0);
+      // le pas : une foulee de ~2,2 m, deux appuis ; a peine, et seulement une fois redresse
+      const pas = G.state === 'race' ? Math.sin((pl.d || 0) * Math.PI / 1.1) * 0.02 * u : 0;
+      const roulis = G.state === 'race' ? Math.sin((pl.d || 0) * Math.PI / 2.2) * 0.015 * u : 0;
+      const oeil = (0.62 + (1.66 - 0.62) * u) * k;
+      const av = 0.25 + 0.05 * u;
+      voulu.set(p[0] + av * ax + roulis * ix, -(p[1] + av * ay + roulis * iy), oeil + Math.abs(pas));
+      // la visee : 4 m devant, au sol, dans les blocs ; 18 m devant, regard plonge de quelques degres, en course (plus de piste, moins de toit)
+      const loinV = 4 + 14 * u;
+      vise.set(p[0] + loinV * ax, -(p[1] + loinV * ay), oeil * 0.15 * u);
+    }
+    if (pov !== povAvant) { povAvant = pov; if (pov) camPret = false; }
     // LA NUIT DU MOLOSSE, L'AUTRE PLAN : UNE CAMERA DE POURSUITE (« recree l'evenement le molosse
     // en full 3D », l'auteur, 23/10). De face, le coureur vient vers nous et la bete grandit dans
     // son dos, les yeux dans la brume. Le depart garde notre camera, la bascule se fait sur les
@@ -454,7 +553,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       // 27/10) : montes d'une meme hauteur, camera et visee glissaient sans s'incliner — la pente ne se
       // voyait pas. La camera reste a sa place (plateau ou releve), le coureur monte devant elle.
       // (sauf la camera de la tribune : elle se tient sur la coursive, pas sur le virage releve)
-      if (fixe !== 'tribune') _a.z += zSol(_a.x, -_a.y);
+      if (fixe !== 'tribune' || pov || spectacle) _a.z += zSol(_a.x, -_a.y);
       _b.z += zSol(_b.x, -_b.y);
     }
     if (G.state !== 'count' && G.state !== 'race' && G.state !== 'falseout') entreeVue = false;
@@ -495,7 +594,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     if (!survol) {
       // le rail roule avec le peloton, ses cibles glissent deja (railC, railD) : lisse en plus, il trainait d'un metre et demi
       // (au saut, un changement de plan est une COUPE, pas un travelling : longueur, triple)
-      const lisse = coupeSaut ? 1 : camPret && !(rail && G.state === 'race') ? 1 - Math.exp(-(dt || 0.016) * 6) : 1;
+      const lisse = coupeSaut ? 1 : camPret && !(rail && G.state === 'race') && !(pov && G.state === 'race') && !(spectacle && specPlan === 'rail') ? 1 - Math.exp(-(dt || 0.016) * 6) : 1;
       if (coupeSaut) { coupeSaut = false; if (champSaut) camera.fov = champSaut; }
       camPos.lerp(voulu, lisse); camVise.lerp(vise, lisse);
       camPret = true;
@@ -570,10 +669,13 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     const fo = G.state === 'falseout' ? Math.min(1, (G.falseOutT || 0) / 0.8) : 0;
     if (fo > 0) camera.lookAt(camVise.x, camVise.y, camVise.z + fo * fo * (3 - 2 * fo) * 0.2 * camera.position.distanceTo(camVise));
     else camera.lookAt(camVise);
-    const fov = sautSuivi ? (camera.aspect < 1 ? 50 : 40) : saut3D && planSaut && champSaut ? champSaut : fixe ? champFixe : plan2D ? CHAMP_2D : rail ? (camera.aspect < 1 ? 40 : 32) : champBase + Math.min(1, Math.max(0, (pl.v || 0) / 11)) * 7;
+    // (la vue du coureur : un champ large, qui s'ouvre encore avec la vitesse ; en portrait, assez pour voir le couloir
+    // voisin quand il revient a sa hauteur)
+    const fov = sautSuivi ? (camera.aspect < 1 ? 50 : 40) : saut3D && planSaut && champSaut ? champSaut : spectacle ? champSpec : pov ? (camera.aspect < 1 ? 74 : 62) + Math.min(1, Math.max(0, (pl.v || 0) / 11)) * 8 : fixe ? champFixe : plan2D ? CHAMP_2D : rail ? (camera.aspect < 1 ? 40 : 32) : champBase + Math.min(1, Math.max(0, (pl.v || 0) / 11)) * 7;
     // (la danse de victoire : le meme champ quel que soit le plan tire — sinon le danseur change de taille d'une course a l'autre)
     const fete = pl === G.player && pl.danseFete && pl.danseT > 0;
     if (finActive && champNom > 0) camera.fov = champNom;
+    else if (spectacle && specCoupe) { camera.fov = fov; specCoupe = false; }   // une coupe franche : le champ aussi
     else if (fete) { const e = Math.min(1, pl.danseT), m = e * e * (3 - 2 * e); camera.fov += (32 - camera.fov) * Math.max(m, Math.min(1, (dt || 0.016) * 3)); }
     else if (Math.abs(camera.fov - fov) > 0.05) camera.fov += (fov - camera.fov) * Math.min(1, (dt || 0.016) * 3);
     // LE PIXEL DU 2D N'EST PAS CARRE (vue.py) : un metre en largeur y vaut cos.racine2/racine(2 sin2+1)
@@ -589,7 +691,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     // 1. s'il s'approche du bord (le rail de la salle, en sortie de virage), la camera tourne vers lui, en douceur ;
     // 2. un mat, un arbre ou une cage d'Amsalem entre la camera et lui est masque le temps de passer.
     // (en course seulement : pendant le decompte, la presentation d'une vedette vise un autre coureur, voir viseCamera.cri)
-    if (fo === 0 && G.state === 'race') {
+    if (fo === 0 && G.state === 'race' && !pov && !spectacle) {
       _joueur.set(p[0], -p[1], 1);
       camera.updateMatrixWorld();
       let voulu = 0;
@@ -603,7 +705,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       corrCadre += (voulu - corrCadre) * Math.min(1, (dt || 0.016) * 6);
       _viseCadre.lerpVectors(camVise, _joueur, corrCadre); camera.lookAt(_viseCadre); camera.updateMatrixWorld();
     } else corrCadre = 0;
-    if (OCCULTANTS.length && amsalemActif) {
+    if (OCCULTANTS.length && amsalemActif && !pov && !spectacle) {
       const vers = _joueur.set(p[0], -p[1], 1).sub(camera.position), loin = vers.length();
       _rayon.set(camera.position, vers.normalize());
       for (const o of OCCULTANTS) {

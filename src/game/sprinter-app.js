@@ -2506,8 +2506,8 @@ import { donnerLesPros } from './athlete/roster-course';
     // (pas de tapis dehors : au Village de l'Etoile, le 60 m finit sur la piste, comme un 100 m)
     K.Runner.prototype.tapis = R.salleDroite && RENDU_3D && lvl.cle !== 'noel' ? 25.7 : null;
     K.Runner.prototype.tapisRecord = K.RECORDS_DU_MONDE[R.key] || null;
-    // (le poing du vainqueur apres le tapis : sur le canal de test pour l'instant — Runner.apresLigne)
-    K.Runner.prototype.feteAuTapis = import.meta.env.VITE_CANAL === 'test';
+    // (le poing du vainqueur apres le tapis — Runner.apresLigne : ouvert a tous le 09/12/2026, l'auteur)
+    K.Runner.prototype.feteAuTapis = true;
     G.runners = [];
     // LE COULOIR TIRE AU SORT SUR L'ANNEAU COUVERT (« le couloir 6 a plus de montee, le couloir 1 un angle
     // plus serre », l'auteur, 27/10) : chaque couloir s'y court autrement — le joueur n'est plus toujours au 4

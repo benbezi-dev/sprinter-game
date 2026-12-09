@@ -354,7 +354,9 @@ function corpsDe(r: any): Corps | null {
     : liste[Math.abs(hacher(String(r.name || r.lane || ''))) % liste.length];
   const brassiere = tenue.startsWith('brassiere'), culotte = tenue.endsWith('culotte');
   // (une piece : le debardeur reste, le bas prend sa couleur ; la zone peinte du corps avait un bord en dents de scie)
-  const bas = tenue === 'une-piece' ? maillot : rgb(L.shorts);
+  // (SUR UN CORPS TRIPO, PAS D'UNE-PIECE : le bas y est peint dans la meme texture que le haut — de la meme couleur, le
+  // coureur portait une combinaison collee a la peau, 08/12. Le bas garde la couleur du short du look.)
+  const bas = tenue === 'une-piece' && !mats.tripo ? maillot : rgb(L.shorts);
   if (mats.tripo) reglerTenueTripo(tenueTripo(copie, mats.tripo), maillot, bas, femme, L.kit === 'vrac', dossardDe(r.dossard ?? ((r.lane ?? 0) as number) + 1));
   mats.debardeur?.color.copy(maillot); mats.brassiere?.color.copy(maillot); mats.shortlarge?.color.copy(bas);
   if (mats.debardeur) mats.debardeur.visible = !brassiere;
