@@ -70,6 +70,14 @@
    lue sur un telephone, elle l'est sur les autres, et au redemarrage. On
    retient, par lecteur et par interlocuteur, le dernier message RECU qu'il a
    vu (`marques_tchat_lus`) ; la lecture rend cette table a chaque fois.
+   MODIFIER UN MESSAGE (demande de l'auteur, 09/12/2026) : on corrige le texte
+   d'un message qu'on a ecrit, commun ou prive — jamais celui d'un autre. Le
+   nouveau texte passe le meme filtre qu'a l'envoi, et un banni ne modifie
+   plus. Le message garde sa place et ses j'aime ; il porte l'heure de sa
+   derniere modification (`modifie`), que le jeu affiche « modifie ». Le
+   compte SprinterGame modifie les siens avec sa cle (`modifierOfficiel`).
+   Comme les j'aime, les modifications arrivent sur des messages deja recus :
+   la lecture rend celles des derniers messages (`modifies`) a chaque fois.
 --------------------------------------------------------------------------- */
 import { EVENEMENT, inscriptionDe, ensureMarquesTables } from './marques.js';
 import { texteRecevable, nettoyer, TCHAT_MAX } from './mot.js';
@@ -164,6 +172,9 @@ export async function ensureTchatTables(db) {
       PRIMARY KEY (name_key, avec_key)
     )`),
   ]);
+  // La modification (09/12) : colonne ajoutee a une table deja en production.
+  try { await db.prepare(`ALTER TABLE marques_tchat ADD COLUMN modifie INTEGER`).run(); }
+  catch (e) { if (!/duplicate column/i.test(String(e && e.message || e))) throw e; }
   pret.add(db);
 }
 
@@ -309,6 +320,7 @@ function enLigne(m, moi) {
     id: m.id, quand: m.quand, de: m.auteur_name, camp: m.camp,
     pour: m.pour_name || null, prive: !!m.prive,
     texte: m.texte,
+    modifie: m.modifie || null,
     aimes: 0, aime: false,
     officiel: m.camp === OFFICIEL.camp,
     a_moi: !!moi && m.auteur_key === moi,
@@ -351,7 +363,57 @@ export async function lire(db, { cleLecteur, depuis = 0 }) {
     if (a) { m.aimes = a.n; m.aime = a.moi; }
   }
   const lus = cleLecteur ? await mesLus(db, cleLecteur) : [];
-  return { messages, dernier: messages.length ? messages[messages.length - 1].id : d, aimes, lus };
+  const modifies = (await modifiesRecents(db, cleLecteur)).filter(m => !bloques.has(m.auteur_key))
+    .map(m => ({ id: m.id, texte: m.texte, modifie: m.modifie }));
+  return { messages, dernier: messages.length ? messages[messages.length - 1].id : d, aimes, lus, modifies };
+}
+
+/** Les messages modifies parmi les derniers (meme fenetre que les j'aime), que le lecteur peut lire. */
+async function modifiesRecents(db, cleLecteur) {
+  const moi = cleLecteur || '';
+  const bas = await db.prepare(
+    `SELECT MIN(id) AS id FROM (SELECT id FROM marques_tchat
+       WHERE evenement = ? AND retire = 0 ORDER BY id DESC LIMIT ${FENETRE_AIMES})`
+  ).bind(EVENEMENT).first();
+  if (!bas || bas.id == null) return [];
+  const { results } = await db.prepare(
+    `SELECT id, auteur_key, texte, modifie FROM marques_tchat
+      WHERE evenement = ? AND id >= ? AND retire = 0 AND modifie IS NOT NULL
+        AND (prive = 0 OR auteur_key = ? OR pour_key = ?)`
+  ).bind(EVENEMENT, bas.id, moi, moi).all();
+  return results || [];
+}
+
+/**
+ * Modifier un de ses messages. Le texte passe le filtre de l'envoi. Rend le
+ * message tel que le jeu le recoit.
+ */
+export async function modifier(db, { id, auteurKey, texte, maintenant = Date.now() }) {
+  await ensureTchatTables(db);
+  const n = Number(id);
+  if (!Number.isInteger(n) || n <= 0) return { status: 400, corps: { error: 'message invalide' } };
+  const m = await db.prepare(`SELECT * FROM marques_tchat WHERE evenement = ? AND id = ? AND retire = 0`).bind(EVENEMENT, n).first();
+  if (!m) return { status: 404, corps: { error: 'message introuvable' } };
+  if (m.auteur_key !== auteurKey) return { status: 403, corps: { error: 'pas ton message' } };
+  if (await estBanni(db, auteurKey)) return { status: 403, corps: { error: 'depot refuse' } };
+  const lu = texteRecevable(texte, TCHAT_MAX, true);
+  if (!lu.ok) return { status: 422, corps: { error: 'texte refuse', raison: lu.raison } };
+  await db.prepare(`UPDATE marques_tchat SET texte = ?, modifie = ? WHERE id = ?`).bind(lu.texte, maintenant, n).run();
+  return { status: 200, corps: { ok: true, message: enLigne({ ...m, texte: lu.texte, modifie: maintenant }, auteurKey) } };
+}
+
+/** Modifier un message du compte SprinterGame. L'appelant a deja verifie la cle. */
+export async function modifierOfficiel(db, { id, texte, maintenant = Date.now() }) {
+  await ensureTchatTables(db);
+  const n = Number(id);
+  if (!Number.isInteger(n) || n <= 0) return { status: 400, corps: { error: 'message invalide' } };
+  const m = await db.prepare(`SELECT * FROM marques_tchat WHERE evenement = ? AND id = ? AND retire = 0`).bind(EVENEMENT, n).first();
+  if (!m) return { status: 404, corps: { error: 'message introuvable' } };
+  if (m.auteur_key !== OFFICIEL.key) return { status: 403, corps: { error: 'pas un message du jeu' } };
+  const propre = nettoyer(texte, true);
+  if (!propre) return { status: 422, corps: { error: 'texte refuse', raison: 'vide' } };
+  await db.prepare(`UPDATE marques_tchat SET texte = ?, modifie = ? WHERE id = ?`).bind(propre, maintenant, n).run();
+  return { status: 200, corps: { ok: true, message: enLigne({ ...m, texte: propre, modifie: maintenant }, OFFICIEL.key) } };
 }
 
 /** Ses conversations privees lues : `{ avec, id }`, la cle de l'autre et le dernier prive recu vu. */

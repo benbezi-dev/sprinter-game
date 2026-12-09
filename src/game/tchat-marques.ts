@@ -29,7 +29,11 @@ export type Message = {
   a_moi: boolean; pour_moi: boolean;
   /** Les j'aime (17/10) : combien, et si j'en suis. */
   aimes?: number; aime?: boolean;
+  /** L'heure de la derniere modification (09/12), ou null. */
+  modifie?: number | null;
 };
+/** Un message modifie, rendu a chaque lecture : il arrive sur un message deja recu. */
+export type Modifie = { id: number; texte: string; modifie: number };
 /** Le compteur de j'aime d'un message, rendu a chaque lecture. */
 export type Aimes = { id: number; n: number; moi: boolean };
 /** Une conversation privee lue (18/10) : la cle de l'autre, le dernier prive recu de lui qu'on a vu. */
@@ -86,6 +90,8 @@ export type Lecture = {
   aimes?: Aimes[];
   /** Ses conversations privees lues, rendues a chaque lecture. */
   lus?: Lu[];
+  /** Les derniers messages modifies, deja recus ou non. */
+  modifies?: Modifie[];
 };
 
 /**
@@ -128,6 +134,32 @@ export async function ecrireOfficiel(texte: string, pour: string | null = null):
   } catch { return { refus: 'reseau' }; }
   const d = await r.json().catch(() => ({}));
   if (r.status === 403) { if (cle) oublierCleOfficielle(); return { refus: cle ? 'cle' : 'nom' }; }
+  if (r.status !== 200) return { refus: refusDe(r.status, d), raison: d?.raison };
+  return { message: d.message };
+}
+
+/** Modifier un de ses messages (09/12) : le texte passe le meme filtre qu'a l'envoi. */
+export async function modifierMessage(id: number, texte: string): Promise<{ message: Message } | { refus: Refus; raison?: RaisonFiltre }> {
+  const { status, d } = await appel('/marques/tchat/modifier', { id, texte });
+  if (status !== 200) return { refus: refusDe(status, d), raison: d?.raison };
+  return { message: d.message };
+}
+
+/** Modifier un message de SprinterGame : la cle de ce telephone, ou le compte de l'auteur. */
+export async function modifierOfficiel(id: number, texte: string): Promise<{ message: Message } | { refus: Refus; raison?: RaisonFiltre }> {
+  const cle = cleOfficielle();
+  const name = getSavedName() || '';
+  if (!cle && !estAuteurOfficiel(name)) return { refus: 'cle' };
+  let r: Response;
+  try {
+    r = await fetch(`${API_BASE}/marques/tchat/officiel/modifier`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(cle ? { 'X-Sprinter-Tchat': cle } : {}) },
+      body: JSON.stringify({ id, texte, name, device_id: getDeviceId() }),
+    });
+  } catch { return { refus: 'reseau' }; }
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 403 && d?.error === 'refuse') return { refus: cle ? 'cle' : 'nom' };
   if (r.status !== 200) return { refus: refusDe(r.status, d), raison: d?.raison };
   return { message: d.message };
 }
