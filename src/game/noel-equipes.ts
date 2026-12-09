@@ -43,6 +43,28 @@ export async function fetchTableau(): Promise<TableauEq> {
   return r.json();
 }
 
+/* LES EPISODES DE LA SERIE « Le Feu de l'Hiver » (worker/src/noel-equipes.js, EPISODES) : le serveur dit ce que
+   ce joueur peut voir et ne sert la video qu'a qui y a droit — le clan d'origine encore en lice. */
+export type AccesEpisode = 'ouvert' | 'bientot' | 'elimine' | 'vainqueur' | 'hors';
+export type Episode = { n: number; ouvre: number; acces: AccesEpisode };
+function qui() {
+  const q = new URLSearchParams({ device_id: getDeviceId() });
+  const nom = (getSavedName() || '').trim();
+  if (nom) q.set('name', nom);
+  return q;
+}
+export async function fetchEpisodes(): Promise<Episode[]> {
+  const r = await fetch(`${API_BASE}/noel-equipes/episodes?${qui()}`);
+  if (!r.ok) throw new Error(`episodes ${r.status}`);
+  return ((await r.json()).episodes || []) as Episode[];
+}
+export function urlEpisode(n: number, fr: boolean) {
+  const q = qui();
+  q.set('n', String(n));
+  q.set('lang', fr ? 'fr' : 'en');
+  return `${API_BASE}/noel-equipes/episode?${q}`;
+}
+
 async function poster(chemin: string, corps: Record<string, unknown>) {
   try {
     const r = await fetch(`${API_BASE}/noel-equipes/${chemin}`, {

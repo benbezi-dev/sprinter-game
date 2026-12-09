@@ -65,6 +65,7 @@ import { InstallPrompt } from '@/components/screens/InstallPrompt';
 import { InviteNotifs } from '@/components/screens/InviteNotifs';
 import { TchatRapide } from '@/components/screens/TchatRapide';
 import { Bienvenue } from '@/components/screens/Bienvenue';
+import { VideoSprinter } from '@/components/screens/VideoSprinter';
 import { LiaisonEntrante } from '@/components/screens/LiaisonEntrante';
 import { PseudoAChanger } from '@/components/screens/PseudoAChanger';
 import { Dashboard } from '@/components/screens/Dashboard';
@@ -538,6 +539,8 @@ function MainGame() {
           chose a demander — pose ici plutot que dans l'ecran-titre pour
           passer AU-DESSUS de lui, et non dedans. */}
       <Bienvenue />
+      {/* La video « Sprinter » : une fois a l'ouverture, puis par une pastille pendant sa semaine (video-sprinter.ts). */}
+      <VideoSprinter />
       {/* Le telephone qui vient de viser un QR code : la liaison se fait seule,
           et se pose au-dessus de tout le reste — c'est la seule chose que ce
           joueur-la ait demandee en ouvrant le jeu. */}

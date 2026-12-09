@@ -165,6 +165,11 @@ export async function ensureTables(db) {
       points INTEGER NOT NULL, genre TEXT NOT NULL, a_name TEXT, b_name TEXT, ms INTEGER, quand INTEGER NOT NULL, epreuve TEXT)`),
   ]);
   await db.prepare(`CREATE INDEX IF NOT EXISTS idx_noel_eq_points ON noel_eq_points(evenement, manche, equipe)`).run();
+  // LE CLAN D'ORIGINE (episodes de la serie, voir EPISODES) : une elimination deplace les joueurs, `equipe` change ;
+  // `origine` garde le clan ou le joueur est entre. Vide pour les membres d'avant cette colonne : il se remplit
+  // avec `equipe` juste avant la premiere elimination (regler), quand les deux sont encore les memes.
+  try { await db.prepare(`ALTER TABLE noel_eq_membres ADD COLUMN origine INTEGER`).run(); }
+  catch { /* deja la */ }
   pret.add(db);
 }
 
@@ -306,6 +311,8 @@ export async function regler(db, { test, t, top60 }) {
     const restantes = eqs.map(e => e.n === perdante.n ? { ...e, eliminee: m.n } : e);
     eff.delete(perdante.n);
     const effets = [
+      // l'origine de chacun, figee AVANT les deplacements (dans le meme lot) : les episodes en dependent
+      db.prepare(`UPDATE noel_eq_membres SET origine = equipe WHERE evenement = ? AND origine IS NULL`).bind(ev),
       db.prepare(`UPDATE noel_eq_equipes SET eliminee = ? WHERE evenement = ? AND n = ?`).bind(m.n, ev, perdante.n),
       db.prepare(`INSERT INTO noel_eq_points (evenement, manche, equipe, points, genre, a_name, quand) VALUES (?, ?, ?, 0, 'eliminee', ?, ?)`)
         .bind(ev, m.n, perdante.n, perdante.chef_name, t),
@@ -317,6 +324,45 @@ export async function regler(db, { test, t, top60 }) {
     }
     await clore(db, ev, nom, t, { equipe: perdante.n, chef: perdante.chef_name, points: sc.get(perdante.n) || 0 }, effets);
   }
+}
+
+/* ------------------------------------------------- les episodes de la serie
+
+   « Le Feu de l'Hiver », quatre episodes, DANS LE JEU seulement (l'auteur, 9/12/2026 : « une video par
+   semaine, uniquement visible pour les membres des clans non elimines »). Chacun s'ouvre avec une manche :
+   E1 au debut de la manche 1, E2 apres la premiere elimination, E3 apres la seconde, E4 apres la finale.
+   C'est le CLAN D'ORIGINE qui compte (choix de l'auteur, 9/12) : un joueur dont le clan est elimine continue de
+   courir pour celui qui l'accueille, mais ne voit plus la suite. E4 est pour le clan vainqueur seul.
+   Un episode ouvert le reste : un clan elimine garde ceux qu'il a vus. */
+export const EPISODES = [
+  { n: 1, ouvre: CALENDRIER.manches[0].debut },
+  { n: 2, ouvre: CALENDRIER.manches[0].fin },
+  { n: 3, ouvre: CALENDRIER.manches[1].fin },
+  { n: 4, ouvre: CALENDRIER.manches[2].fin },
+];
+
+/**
+ * Ce que ce joueur peut voir : pour chaque episode, `ouvert`, `bientot` (pas encore l'heure), `elimine`
+ * (son clan d'origine est tombe avant), `vainqueur` (E4 : reserve au clan vainqueur) ou `hors` (pas membre).
+ */
+export async function episodes(db, { test, t, nameKey }) {
+  const ev = evenementDe(test);
+  const m = nameKey ? await membre(db, ev, nameKey) : null;
+  const eqs = await equipes(db, ev);
+  const origine = m ? (m.origine ?? m.equipe) : null;
+  const clan = eqs.find(e => e.n === origine) || null;
+  const v = await etape(db, ev, 'vainqueur');
+  const gagnant = v ? JSON.parse(v.donnees || '{}').equipe : null;
+  return EPISODES.map(e => {
+    let acces;
+    if (t < e.ouvre) acces = 'bientot';
+    else if (!m) acces = 'hors';
+    else if (e.n === 4) acces = gagnant === origine ? 'ouvert' : 'vainqueur';
+    // E2 : tombe a la manche 1 ? E3 : tombe a la manche 1 ou 2 ?
+    else if (e.n > 1 && clan && clan.eliminee != null && clan.eliminee <= e.n - 1) acces = 'elimine';
+    else acces = 'ouvert';
+    return { n: e.n, ouvre: e.ouvre, acces };
+  });
 }
 
 /* ------------------------------------------------------------- le vote */
@@ -343,8 +389,8 @@ async function rejoindre(db, ev, { nameKey, name, t, choix = null }) {
   const voulue = Number.isInteger(choix) ? eqs.find(e => e.n === choix && e.eliminee == null) : null;
   const dest = voulue || plusPetite(eqs, await effectifs(db, ev));
   if (!dest) return null;
-  await db.prepare(`INSERT OR IGNORE INTO noel_eq_membres (evenement, name_key, name, equipe, arrivee) VALUES (?, ?, ?, ?, ?)`)
-    .bind(ev, nameKey, name, dest.n, t).run();
+  await db.prepare(`INSERT OR IGNORE INTO noel_eq_membres (evenement, name_key, name, equipe, arrivee, origine) VALUES (?, ?, ?, ?, ?, ?)`)
+    .bind(ev, nameKey, name, dest.n, t, dest.n).run();
   return membre(db, ev, nameKey);
 }
 

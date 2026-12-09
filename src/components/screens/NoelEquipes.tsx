@@ -9,6 +9,7 @@ import { EST_TEST } from '@/game/canal';
 import { DUELS_OUVERTS } from '@/game/duels';
 import { useRetour } from '@/hooks/use-retour';
 import {
+  fetchEpisodes, urlEpisode, type Episode,
   fetchTableau, ecouterEq, voter, entrer, courir, courirDepartage, defier, secondes, EPREUVES_NOEL, NOM_EPREUVE,
   dernierVerdict, oublierVerdict, demanderDuelDirect,
   type TableauEq, type EquipeNoel, type VerdictEq, type FilEq,
@@ -181,6 +182,7 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
           <BookOpen className="w-4 h-4" aria-hidden /> {fr ? 'LA LÉGENDE DE LA TRÊVE' : 'THE LEGEND OF THE TRUCE'}
         </button>
         <AnimatePresence>{legende && <Legende fr={fr} onClose={() => setLegende(false)} />}</AnimatePresence>
+        {t && t.phase !== 'avant' && t.phase !== 'vote' && <Episodes fr={fr} cle={`${t.phase}-${t.manche ?? ''}-${t.moi ? 1 : 0}`} />}
 
         {!t && !erreur && <Loader2 className="w-5 h-5 animate-spin text-muted-foreground my-8" aria-hidden />}
         {erreur && !t && (
@@ -994,6 +996,60 @@ function Calendrier({ t, fr }: { t: TableauEq; fr: boolean }) {
           <span className="text-muted-foreground tabular-nums shrink-0 w-28">{date(q, fr)}</span><span>{l}</span>
         </div>
       ))}
+    </div>
+  );
+}
+
+/* --------------------------------------------------- les episodes de la serie */
+/* « Le Feu de l'Hiver » : un episode par manche (l'auteur, 9/12 : « une video par semaine, uniquement visible pour
+   les membres des clans non elimines »). Le serveur decide ; l'ecran dit seulement pourquoi c'est ferme. */
+function Episodes({ fr, cle }: { fr: boolean; cle: string }) {
+  const [eps, setEps] = useState<Episode[] | null>(null);
+  const [joue, setJoue] = useState<number | null>(null);
+  useEffect(() => {
+    let vivant = true;
+    fetchEpisodes().then(e => { if (vivant) setEps(e); }).catch(() => {});
+    return () => { vivant = false; };
+  }, [cle]);
+  useRetour(() => setJoue(null), joue != null);
+  if (!eps || !eps.length) return null;
+  const date = (ms: number) => new Date(ms).toLocaleString(fr ? 'fr-FR' : 'en-GB', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  const pourquoi = (e: Episode) => ({
+    bientot: (fr ? 'Le ' : 'On ') + date(e.ouvre),
+    elimine: fr ? 'Ton clan est tombé : la suite est pour les clans encore debout' : 'Your clan fell: the rest is for the clans still standing',
+    vainqueur: fr ? 'Réservé au clan vainqueur' : 'For the winning clan only',
+    hors: fr ? 'Rejoins un clan pour le voir' : 'Join a clan to watch it',
+    ouvert: '',
+  }[e.acces]);
+  return (
+    <div className="w-full flex flex-col gap-2">
+      <div className="text-[11px] font-black tracking-widest text-center" style={{ color: OR }}>
+        {fr ? 'LE FEU DE L\'HIVER · LA SÉRIE' : 'THE WINTER FIRE · THE SERIES'}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {eps.map(e => {
+          const ok = e.acces === 'ouvert';
+          return (
+            <button key={e.n} disabled={!ok} onClick={() => setJoue(e.n)}
+              className="rounded-xl border px-3 py-2.5 text-left flex flex-col gap-1 disabled:opacity-55"
+              style={{ borderColor: ok ? OR + '99' : 'rgba(255,255,255,0.12)', background: ok ? 'rgba(255,212,38,0.08)' : 'rgba(0,0,0,0.25)' }}>
+              <span className="flex items-center gap-1.5 text-xs font-black tracking-wide" style={{ color: ok ? OR : undefined }}>
+                {ok ? <Play className="w-3.5 h-3.5" fill={OR} aria-hidden /> : <Snowflake className="w-3.5 h-3.5 opacity-70" aria-hidden />}
+                {fr ? `Épisode ${e.n}` : `Episode ${e.n}`}
+              </span>
+              <span className="text-[10px] leading-tight text-foreground/70">{ok ? (fr ? 'Regarder' : 'Watch') : pourquoi(e)}</span>
+            </button>
+          );
+        })}
+      </div>
+      {joue != null && createPortal(
+        <div className="fixed inset-0 z-[80] bg-black flex items-center justify-center">
+          <video src={urlEpisode(joue, fr)} autoPlay controls playsInline className="w-full h-full object-contain" />
+          <button onClick={() => setJoue(null)}
+            className="absolute top-[max(env(safe-area-inset-top),0.75rem)] right-[max(env(safe-area-inset-right),0.75rem)] rounded-full bg-black/70 border border-white/30 px-3 py-2 text-[11px] font-black tracking-widest uppercase text-white">
+            {fr ? 'Fermer' : 'Close'}
+          </button>
+        </div>, document.body)}
     </div>
   );
 }
