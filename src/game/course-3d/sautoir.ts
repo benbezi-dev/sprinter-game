@@ -411,6 +411,11 @@ function poserEventail(s: any, T: any, x: number, y: number, dir: number[], a0: 
   (E.arc.material as THREE.MeshBasicMaterial).opacity = (deFace ? 0.5 : 0.28) * w;
   (E.secteur.material as THREE.MeshBasicMaterial).opacity = (deFace ? 0.55 : 0.35) * w;
   E.aiguille.rotation.set(0, -angle * Math.PI / 180, 0);
+  // le chiffre : au bout de l'aiguille ; a la hauteur il y tombait sous le texte du haut de l'ecran (la
+  // camera est loin, l'eventail grand) : il se pose bas, derriere le pied d'appel, sur la piste d'elan
+  const porteur = deFace ? E.g : E.aiguille;
+  if (E.texte.parent !== porteur) porteur.add(E.texte);
+  if (deFace) E.texte.position.set(-0.5, 0, 0.32); else E.texte.position.set(R_EV * 1.12 + 0.28, 0, 0.06);
   const tm = E.trait.material as THREE.MeshBasicMaterial; tm.color.setHex(couleur); tm.opacity = w;
   const deg = Math.round(angle), sm = E.texte.material as THREE.SpriteMaterial;
   if (deg !== E.deg || couleur !== E.teinte) {
