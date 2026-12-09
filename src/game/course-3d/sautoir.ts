@@ -33,6 +33,7 @@ const ALEA = Array.from({ length: N_GRAINS * 4 }, (_, i) => { const x = Math.sin
 const _g = new THREE.Matrix4(), _gp = new THREE.Vector3(), _gs = new THREE.Vector3(), _gq = new THREE.Quaternion();
 const _B = new THREE.Matrix4(), _P = new THREE.Matrix4(), _q = new THREE.Quaternion();
 const _f = new THREE.Vector3(), _l = new THREE.Vector3(), _u = new THREE.Vector3(0, 0, 1);
+const _v = new THREE.Vector3();
 const _c = new THREE.Vector3(), _s = new THREE.Vector3();
 
 function bloc(couleur: number, ombre = true): Piece {
@@ -387,14 +388,19 @@ function anneau(r0: number, r1: number, a0: number, a1: number): THREE.BufferGeo
  * sautoir), de `a0` a `a1` degres, le secteur juste de `v0` a `v1`. `couleur` de l'aiguille ; `w` son opacite.
  */
 function poserEventail(s: any, T: any, x: number, y: number, dir: number[], a0: number, a1: number, v0: number, v1: number,
-  angle: number, couleur: number, css: string, w: number) {
+  angle: number, couleur: number, css: string, w: number, deFace = false) {
   if (!eventail) eventail = creerEventail();
   const E = eventail;
   const [dA, hA] = s.monde(x, y), [dB, hB] = s.monde(x + dir[0], y + dir[1]);
   const p0 = ici(T.posDemi(dA, 0, hA)), p1 = ici(T.posDemi(dB, 0, hB));
   _f.set(p1[0] - p0[0], p1[1] - p0[1], 0).normalize();
+  // a la hauteur l'elan court vers la camera (-y) : l'eventail dans son plan se voyait par la tranche, un trait.
+  // On le dresse face a la camera (plan x-z), du cote ou court le sauteur dans l'image.
+  if (deFace) _f.set(_f.x < 0 ? -1 : 1, 0, 0);
   _l.crossVectors(_u, _f);
-  E.g.matrix.makeBasis(_f, _l, _u).setPosition(p0[0], p0[1], 0.02);
+  // a la hauteur la camera reste loin (plan large du tapis) : l'eventail y est deux fois plus grand
+  const k = deFace ? 2.2 : 1;
+  E.g.matrix.makeBasis(_f.multiplyScalar(k), _l.multiplyScalar(k), _v.copy(_u).multiplyScalar(k)).setPosition(p0[0], p0[1], 0.02);
   E.g.matrixWorldNeedsUpdate = true; E.g.visible = w > 0.01;
   const cle = `${a0}|${a1}|${v0}|${v1}`;
   if (cle !== E.cle) {
@@ -402,8 +408,8 @@ function poserEventail(s: any, T: any, x: number, y: number, dir: number[], a0: 
     E.arc.geometry.dispose(); E.arc.geometry = anneau(R_EV - 0.02, R_EV + 0.02, a0, a1);
     E.secteur.geometry.dispose(); E.secteur.geometry = anneau(0, R_EV, v0, v1);
   }
-  (E.arc.material as THREE.MeshBasicMaterial).opacity = 0.28 * w;
-  (E.secteur.material as THREE.MeshBasicMaterial).opacity = 0.35 * w;
+  (E.arc.material as THREE.MeshBasicMaterial).opacity = (deFace ? 0.5 : 0.28) * w;
+  (E.secteur.material as THREE.MeshBasicMaterial).opacity = (deFace ? 0.55 : 0.35) * w;
   E.aiguille.rotation.set(0, -angle * Math.PI / 180, 0);
   const tm = E.trait.material as THREE.MeshBasicMaterial; tm.color.setHex(couleur); tm.opacity = w;
   const deg = Math.round(angle), sm = E.texte.material as THREE.SpriteMaterial;
@@ -477,7 +483,7 @@ function poserLaHauteur(s: any, e: any, T: any) {
     const vise = a.vise ? a.vise.angle : 48, ec = Math.abs(a.angle - vise);
     const [c, css] = ec <= 2.5 ? [0x4ade80, 'rgb(74,222,128)'] : ec <= 6 ? [0xfad63c, 'rgb(250,214,60)'] : [0xf87171, 'rgb(248,113,113)'];
     const w = e.phase === 'appel' ? 1 : Math.max(0, 1 - e.vol.t / 0.3);
-    poserEventail(s, T, a.pointe[0], a.pointe[1], e.sautoir.dir, 25, 75, vise - 2.5, vise + 2.5, a.angle, c, css, w);
+    poserEventail(s, T, a.pointe[0], a.pointe[1], e.sautoir.dir, 25, 75, vise - 2.5, vise + 2.5, a.angle, c, css, w, true);
   } else cacherEventail();
   // un point du sautoir (x, y, z) dans le monde
   const ou = (v: THREE.Vector3, x: number, y: number, z: number) => {
