@@ -1,0 +1,9 @@
+<!doctype html>
+<!-- L'ESSAI DES MASCOTTES MIXAMO : npm run dev, puis /tools/mixamo/essai.html?m=zuka (ou kyro).
+     Joue chaque clip du fichier public/modeles/mascotte/mixamo/<m>.glb, l'un apres l'autre, avec le
+     lecteur du jeu (src/game/mascotte-mixamo.ts). Un bouton par clip. -->
+<html lang="fr"><head><meta charset="utf-8"><title>Mascottes Mixamo — essai</title>
+<style>body{margin:0;background:#1d2340;color:#fff;font:14px system-ui}#t{width:100vw;height:80vh;display:block}
+#b{display:flex;flex-wrap:wrap;gap:6px;padding:8px}button{padding:6px 10px;border-radius:8px;border:0;background:#ffd426;font-weight:700}</style>
+</head><body><canvas id="t"></canvas><div id="b"></div>
+<script type="module" src="./essai.ts"></script></body></html>

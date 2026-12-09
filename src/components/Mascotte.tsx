@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { vueMascotte, type Personnage, type Cadrage, type Vue, type Repos } from '@/game/mascotte-3d';
+import { vueMascotteMixamo, MIXAMO_PRET } from '@/game/mascotte-mixamo';
 
 /**
  * LA MASCOTTE ANIMEE DANS UN ECRAN (game/mascotte-3d.ts). Une toile transparente qui prend la
@@ -30,7 +31,8 @@ export function Mascotte({ personnage, geste, ensuite = 'idle', suite, repos, la
     toile.setAttribute('aria-hidden', 'true');
     toile.style.cssText = 'width:100%;height:100%;display:block;pointer-events:none';
     boite.current.appendChild(toile);
-    const v = vueMascotte({ toile, lacet, cadrage });
+    // Zuka et Kyro riggés par Mixamo des que leurs fichiers sont la (game/mascotte-mixamo.ts), sinon les corps Tripo
+    const v = (MIXAMO_PRET ? vueMascotteMixamo : vueMascotte)({ toile, lacet, cadrage });
     vue.current = v;
     return () => { v.liberer(); vue.current = null; toile.remove(); };
   }, [lacet, cadrage]);
