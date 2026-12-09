@@ -1,6 +1,7 @@
 // LA COURSE EN VRAIE 3D — le stade de l'etape, aux couleurs du theme du jeu (decoupe de course-3d.ts, 11/11/2026).
 
 import { sponsorDeLaCourse } from '../panneaux';
+import { titreDuRecord, secondes, drapeau as drapeauDuPays } from '../records-monde';
 import * as THREE from 'three';
 import { construirePlage } from '../plage-3d';
 import { construireAmsalem, habillerLeTartan, pelouseAmsalem, TRIBUNE_AMSALEM, RANGS_AMSALEM } from '../amsalem-3d';
@@ -1024,7 +1025,12 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
       const k = Math.min(1, u * 6), f = Math.min(1, (1 - u) * 8);
       cl.globalAlpha = f;
       cl.fillStyle = accent; cl.textAlign = 'center'; cl.textBaseline = 'middle';
-      const mot = accroches[Math.floor(n / 3) % accroches.length];
+      // le record du stade passe aussi sur les panneaux, une accroche sur deux (records-monde.ts)
+      const G = (globalThis as any).SprinterApp?.G, rc = G && G.recordsCourse;
+      const rec = rc && rc.race === G.raceKey && rc.recordStade && rc.recordStade.ms ? rc.recordStade : null;
+      const mot = rec && Math.floor(n / 3) % 2 === 1
+        ? `${titreDuRecord('stade')} ${secondes(rec.ms)} ${String(rec.nom || '').toUpperCase()}`
+        : accroches[Math.floor(n / 3) % accroches.length];
       let px = h * (0.42 + 0.12 * k + 0.02 * Math.sin(t * 6));
       cl.font = `900 ${Math.round(px)}px system-ui, sans-serif`;
       const lg = cl.measureText(mot).width;
@@ -1170,6 +1176,43 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
   ch.position.set(103, W + 1.2, 1.4); ch.rotation.set(Math.PI / 2, -Math.PI / 2, 0); ch.scale.x = -1;
   stade.add(ch);
   boite(lBloc, M0, 103.1, W + 1.2, 1.0, 0.2, 2.6, 2.0);
+  // LE RECORD DU STADE, au-dessus du chrono de l'arrivee (« sur chaque stade doit etre indique le meilleur
+  // chrono effectue dessus et le nom du joueur », l'auteur, 9/12/2026) : records-monde.ts le range dans
+  // G.recordsCourse avant le depart, `/race` le remplace des qu'il tombe. Repeint seulement quand il change.
+  const ecrireRecord = (c: CanvasRenderingContext2D, w: number, h: number, r: any) => {
+    c.fillStyle = '#0a0a0a'; c.fillRect(0, 0, w, h);
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#ffffff'; c.font = `800 ${Math.round(h * 0.17)}px system-ui, sans-serif`;
+    c.fillText(titreDuRecord('stade'), w / 2, h * 0.17);
+    c.fillStyle = '#ffd23a'; c.font = `700 ${Math.round(h * 0.36)}px ui-monospace, monospace`;
+    c.fillText(r && r.ms ? secondes(r.ms) : '—', w / 2, h * 0.52);
+    if (r && r.nom) {
+      let px = h * 0.19;
+      const nom = `${drapeauDuPays(r.pays)} ${r.nom}`.trim();
+      c.font = `700 ${Math.round(px)}px system-ui, sans-serif`;
+      const lg = c.measureText(nom).width;
+      if (lg > w * 0.92) { px *= w * 0.92 / lg; c.font = `700 ${Math.round(px)}px system-ui, sans-serif`; }
+      c.fillStyle = '#ffffff'; c.fillText(nom, w / 2, h * 0.85);
+    }
+  };
+  const recordStade = texteCanvas((c, w, h) => ecrireRecord(c, w, h, null), 320, 150);
+  let recordVu = '';
+  pubAnim.push(() => {
+    const G = (globalThis as any).SprinterApp?.G;
+    const rc = G && G.recordsCourse;
+    const r = rc && rc.race === G.raceKey && rc.stade === (stadeCle === 'amsalemFrance' ? 'amsalem' : stadeCle) ? rc.recordStade : null;
+    const sig = r ? `${r.ms}|${r.nom}|${r.pays}` : '';
+    if (sig === recordVu) return;
+    recordVu = sig;
+    const cv = recordStade.image as HTMLCanvasElement;
+    ecrireRecord(cv.getContext('2d')!, cv.width, cv.height, r);
+    recordStade.needsUpdate = true;
+  });
+  // (sous la poutre du portique, a 3,1 m : plus haut, elle mangeait la ligne du titre)
+  const rs = new THREE.Mesh(new THREE.PlaneGeometry(2.24, 1.05), new THREE.MeshBasicMaterial({ map: recordStade }));
+  rs.position.set(103, W + 1.2, 2.47); rs.rotation.set(Math.PI / 2, -Math.PI / 2, 0); rs.scale.x = -1;
+  stade.add(rs);
+  boite(lBloc, M0, 103.1, W + 1.2, 2.47, 0.2, 2.6, 1.15);
   // une poignee de gens au bord de la piste : officiels a l'arrivee, photographes apres la ligne
   if (atlasPublic) {
     // tournes vers la piste (+y) : officiels a l'arrivee, commissaires

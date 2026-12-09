@@ -9,7 +9,9 @@
 
 import { getDeviceId, getSavedName, estEpreuveIndividuelle, type RaceKey } from './leaderboard';
 import { mesureActive } from './mesure';
+import { EST_TEST } from './canal';
 import { noterNomRefuse, oublierNomRefuse } from './identity';
+import { stadeDuMoment, noterTitres } from './records-monde';
 
 const API_BASE = 'https://sprinter-leaderboard.benbezi-sprinter.workers.dev';
 
@@ -45,12 +47,21 @@ export function localHistory(race: RaceKey): Course[] {
  * qu'aucun ecran ne lui signale que son nom ne le suivait plus.
  */
 export function pushRace(race: RaceKey, seconds: number, mode: string, level: number, contexte?: string) {
-  if (!mesureActive()) return;
+  // LE CANAL DE TEST ENVOIE SES COURSES (9/12/2026). `mesureActive` l'ecarte
+  // depuis le 19/11 pour ne pas fausser les mesures d'audience — mais sans
+  // `/race`, aucun record (pays, continent, monde, stade : records-monde.ts)
+  // ne pouvait s'essayer en test. Rien ne fuit : canal.ts marque la requete,
+  // et le serveur l'ecrit dans la base du canal de test, pas dans la vraie.
+  if (!mesureActive() && !EST_TEST) return;
   // Un relais ne va pas a l'historique individuel : son temps est celui de
   // l'equipe, deja range par la salle a son classement, et le serveur refuse
   // cette epreuve sur `/race`. Voir estEpreuveIndividuelle.
   if (!estEpreuveIndividuelle(race)) return;
   const nom = getSavedName();
+  // Le stade de la course, pour son record (records-monde.ts). Lu ICI, a
+  // l'arrivee : c'est encore le decor de la course qui vient de finir.
+  const stade = stadeDuMoment();
+  const ms = Math.round(seconds * 1000);
   fetch(`${API_BASE}/race`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -58,12 +69,13 @@ export function pushRace(race: RaceKey, seconds: number, mode: string, level: nu
       device_id: getDeviceId(),
       name: nom || 'Anonyme',
       race_key: race,
-      time_ms: Math.round(seconds * 1000),
+      time_ms: ms,
       mode: mode === 'oneshot' ? 'oneshot' : 'campaign',
       level_idx: level,
       // Le vrai mode (direct, defi, vedette...) : voir contexte-course.ts.
       // Un serveur plus ancien l'ignore, un jeu plus ancien ne l'envoie pas.
       contexte: contexte || undefined,
+      stade: stade || undefined,
     }),
     keepalive: true,
   })
@@ -74,6 +86,8 @@ export function pushRace(race: RaceKey, seconds: number, mode: string, level: nu
       // c'est son choix, et allumer un avertissement serait un contresens.
       if (nom && d?.nom_refuse) noterNomRefuse(nom);
       else if (nom) oublierNomRefuse();
+      // Record du monde, du continent, du pays, du stade : l'ecran d'arrivee le dit.
+      if (nom && !d?.nom_refuse) noterTitres(race, ms, nom, d);
     })
     .catch(() => { /* hors ligne : l'exemplaire local suffit */ });
 }
