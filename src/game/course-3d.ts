@@ -47,14 +47,15 @@
 
 import * as THREE from 'three';
 import { uVent } from './drapeau-3d';
-import { STADE_FORCE, tourDuChamp, MAX_TRONCS, R_CORDE } from './course-3d/reglages';
+import { STADE_FORCE, tourDuChamp, MAX_TRONCS, R_CORDE, Q } from './course-3d/reglages';
 import { oublierLaMesure, IPS, compterLesImages, tenirLaCadence, laisserCompiler } from './course-3d/paliers';
 import { camera, toile, renderer, vignetteDe, initialiser, monde, _a, _b, _d, _c, _q, AXE_Y, _m, _s, troncs, aR, joints, scene } from './course-3d/scene';
 import { ouCourt, caler, capIci, virageApres, ici } from './course-3d/repere';
 import { chargerLePublic, uFoule } from './course-3d/public';
 import { voute, pluie, filante } from './course-3d/decors';
 import { videoPub, stade, themeVu, formeVue, stadeVu, construireLeStade, ruelle, pubAnim, hologrammes } from './course-3d/stade';
-import { chargerLeCorps, chargerLeBloc, corps, poserLeCorps } from './course-3d/corps';
+import { chargerLeCorps, chargerLeBloc, corps, poserLeCorps, sourcesEnCache } from './course-3d/corps';
+import { ressources, ressourcesDe, liberer } from './course-3d/memoire';
 import { poserLesHaies } from './course-3d/haies';
 import { poserLeRelais } from './course-3d/relais';
 import { chargerLaBete, poserLaBete } from './course-3d/bete';
@@ -139,9 +140,19 @@ export function rendre(App: any, dt: number) {
   for (const r of tous) App.phaseBlocs(r);
 
   // les corps des coureurs d'une course passee s'en vont avec elle
+  const partis: THREE.Object3D[] = [];
   for (const [r, c] of corps) {
     c.m.racine.visible = false;
-    if (tous.indexOf(r) < 0) { monde.remove(c.m.racine); corps.delete(r); }
+    if (tous.indexOf(r) < 0) { monde.remove(c.m.racine); corps.delete(r); partis.push(c.m.racine); }
+  }
+  // ET RENDENT LEUR MEMOIRE (9/12/2026, memoire.ts) : le dossard et le squelette de chacun restaient sur le GPU,
+  // 16 textures par course a 8 ; les corps charges une fois (le cache) et ce que la scene montre encore restent
+  if (partis.length && Q.get('menage') !== '0') {
+    const garde = ressourcesDe(scene);
+    for (const s of sourcesEnCache()) ressourcesDe(s, garde);
+    const vieux = ressources();
+    for (const o of partis) ressourcesDe(o, vieux);
+    liberer(vieux, garde);
   }
   poserLesHaies(G, T, C);
   poserLeRelais(G, T, C);

@@ -59,6 +59,13 @@ export type Corps = { m: Modele; mats: Record<string, THREE.MeshStandardMaterial
 type Semelle = { peau: THREE.SkinnedMesh; os: THREE.Bone; pts: THREE.Vector3[] };
 const hauteurDe = (o: THREE.Object3D) => { const b = new THREE.Box3().setFromObject(o); return b.max.y - b.min.y; };
 export const corps = new Map<any, Corps>();
+/** Les corps charges une fois et reclones a chaque course : leurs textures restent sur le GPU (memoire.ts). */
+export function sourcesEnCache(): THREE.Object3D[] {
+  const l: THREE.Object3D[] = [];
+  for (const c of [premium, maillages]) for (const o of c.values()) if (o) l.push(o);
+  for (const o of [gabarit, pointesTripo.homme, pointesTripo.femme, ...autresCorps.homme, ...autresCorps.femme]) if (o) l.push(o);
+  return l;
+}
 
 // LE BLOC DE DEPART : la piece Blender des images 2D (pieces.blocs), exportee par
 // tools/blender/bloc_depart_glb.py, fondue en un maillage par matiere : quatre
