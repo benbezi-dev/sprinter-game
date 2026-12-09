@@ -317,7 +317,7 @@ type Eventail = { g: THREE.Group; arc: THREE.Mesh; secteur: THREE.Mesh; aiguille
 let ruban: { m: THREE.Mesh; ligne: THREE.Mesh } | null = null;
 let eventail: Eventail | null = null;
 const R_EV = 1.25;
-const basique = (c: number, o = 1) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide });
+const basique = (c: number, o = 1, devant = false) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, depthTest: !devant, side: THREE.DoubleSide });
 
 function creerRuban() {
   // le degrade, de L - maxi - 0,6 a L + 0,35 : il se refait si la longueur change (rubanTex)
@@ -359,11 +359,12 @@ function texteAngle(deg: number, couleur: string): THREE.Texture {
 
 function creerEventail(): Eventail {
   const g = new THREE.Group(); g.matrixAutoUpdate = false; g.frustumCulled = false;
-  const arc = new THREE.Mesh(new THREE.BufferGeometry(), basique(0xffffff, 0.28)); arc.renderOrder = 5; g.add(arc);
-  const secteur = new THREE.Mesh(new THREE.BufferGeometry(), basique(0x4ade80, 0.35)); secteur.renderOrder = 5; g.add(secteur);
+  // (devant le sauteur, comme la 2D le peint par-dessus : ses jambes le cachaient a moitie)
+  const arc = new THREE.Mesh(new THREE.BufferGeometry(), basique(0xffffff, 0.28, true)); arc.renderOrder = 5; g.add(arc);
+  const secteur = new THREE.Mesh(new THREE.BufferGeometry(), basique(0x4ade80, 0.35, true)); secteur.renderOrder = 5; g.add(secteur);
   // l'aiguille : un pivot au pied, tourne dans le plan vertical (x devant, z en haut) autour de -y
   const aiguille = new THREE.Group(); g.add(aiguille);
-  const trait = new THREE.Mesh(new THREE.BoxGeometry(R_EV * 1.12, 0.035, 0.035).translate(R_EV * 0.56, 0, 0), basique(0x4ade80, 1));
+  const trait = new THREE.Mesh(new THREE.BoxGeometry(R_EV * 1.12, 0.035, 0.035).translate(R_EV * 0.56, 0, 0), basique(0x4ade80, 1, true));
   trait.renderOrder = 6; aiguille.add(trait);
   const texte = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, depthTest: false }));
   texte.scale.set(0.5, 0.25, 1); texte.position.set(R_EV * 1.12 + 0.28, 0, 0.06); texte.renderOrder = 7; aiguille.add(texte);
