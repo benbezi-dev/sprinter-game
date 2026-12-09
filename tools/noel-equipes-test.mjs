@@ -96,6 +96,7 @@ ok('aurel court 22,10', (await course(t, 'aurel', 22100, null, '200s')).status =
 const r2 = await course(t, 'aurel', 23000, null, '200s');
 ok('un moins bon chrono ne remplace pas le meilleur', r2.corps.meilleur === 22100, r2.corps);
 ok('pas de 60 compte pendant le departage', (await course(t, 'kin', 6700)).status === 409);
+ok('avec egalite, pas de serment pendant le departage', T.serment === false && (await N.entrer(db, { test: true, t, nameKey: 'tot', name: 'Tot' })).status === 409);
 
 titre('les equipes');
 t = C.departageFin + H;
@@ -245,6 +246,29 @@ titre('le choix du clan, definitif');
   ok('un clan inconnu est refuse', rc.status === 400, rc);
   rc = await N.entrer(db, { test: true, t: tf, nameKey: 'choix4', name: 'Choix4' });
   ok('sans choix (ancienne appli) : la moins nombreuse, comme avant', rc.status === 200 && actives.includes(rc.corps.equipe), rc);
+}
+
+titre('sans egalite : le serment s\'ouvre des la cloture du vote');
+{
+  // on repart d'une base vide : 4 chefs nets (3, 2, 1, 1 voix ; le 5e a 0)
+  const tables = base.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'noel_eq_%'`).all();
+  for (const { name } of tables) base.exec(`DELETE FROM ${name}`);
+  await regler(C.vote);
+  const voix = { kin: 3, barnabe: 2, zeze: 1, aurel: 1 };
+  let d = 0;
+  for (const [k, n] of Object.entries(voix)) for (let i = 0; i < n; i++) await N.voter(db, { test: true, t: C.vote + H, deviceId: `nt${d++}`, cibleKey: k });
+  const ts = C.voteFin + H;
+  await regler(ts);
+  let S = await tab(ts);
+  ok('phase toujours departage (compat. anciennes applis)', S.phase === 'departage');
+  ok('aucune egalite, 4 equipes deja formees', S.departage.egalite.length === 0 && S.equipes.length === 4, S.departage);
+  ok('serment ouvert', S.serment === true);
+  const r = await N.entrer(db, { test: true, t: ts, nameKey: 'tot', name: 'Tot', choix: 2 });
+  ok('on choisit son clan pendant la journee du departage', r.status === 200 && r.corps.equipe === 2, r);
+  ok('le choix reste definitif', (await N.entrer(db, { test: true, t: ts, nameKey: 'tot', name: 'Tot', choix: 1 })).status === 409);
+  ok('les courses ne comptent pas avant la manche 1', (await course(ts, 'tot', 6700)).status === 409);
+  S = await tab(C.departageFin + H, 'tot');
+  ok('en manche 1, le membre est toujours dans son clan', S.moi && S.moi.equipe === 2 && S.serment === false, S.moi);
 }
 
 titre('le canal');
