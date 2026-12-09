@@ -735,7 +735,7 @@ function CarteEquipe({ e, fr, mienne }: { e: EquipeNoel; fr: boolean; mienne: bo
         <div className="font-black truncate flex items-center gap-1 text-sm"><Crown className="w-3.5 h-3.5 shrink-0" style={{ color: OR }} aria-hidden />{e.chef}</div>
         <div className="flex items-baseline justify-between">
           <span className="font-display font-black text-2xl tabular-nums">{out ? '—' : e.score}</span>
-          <span className="text-[10px] text-muted-foreground">{e.effectif} {fr ? 'coureurs' : 'runners'}</span>
+          <span className="text-[10px] text-muted-foreground">{e.effectif} {fr ? (e.effectif > 1 ? 'coureurs' : 'coureur') : (e.effectif === 1 ? 'runner' : 'runners')}</span>
         </div>
         {out && <div className="text-[10px] font-black leading-tight" style={{ color: c }}>{fr ? `TORCHE ÉTEINTE (manche ${e.eliminee})` : `TORCH OUT (round ${e.eliminee})`}</div>}
       </div>
@@ -792,7 +792,7 @@ function ChoixDuClan({ t, fr, entrer }: { t: TableauEq; fr: boolean; entrer: (n:
               <span className="font-black text-sm leading-tight" style={{ color: c.couleur }}>{L(c.nom, fr)}</span>
               <span className="text-[10px] italic text-white/75 leading-tight">« {L(c.devise, fr)} »</span>
               <span className="text-[10px] text-white/60 leading-tight">{L(c.vertu, fr)}</span>
-              <span className="text-[10px] font-bold text-white/70">{L(c.champion, fr)} : {e.chef} · {e.effectif} {fr ? 'coureurs' : 'runners'}</span>
+              <span className="text-[10px] font-bold text-white/70">{L(c.champion, fr)} : {e.chef} · {e.effectif} {fr ? (e.effectif > 1 ? 'coureurs' : 'coureur') : (e.effectif === 1 ? 'runner' : 'runners')}</span>
             </motion.button>
           );
         })}
@@ -1017,8 +1017,14 @@ function Calendrier({ t, fr }: { t: TableauEq; fr: boolean }) {
   const C = t.calendrier;
   const lignes: [number, string][] = [
     [C.vote, fr ? 'L’Appel des Champions : vote parmi les 8 premiers du 60 m' : 'Call of Champions: vote among the top 8 of the 60 m'],
-    [C.voteFin, fr ? 'Le Duel des Prétendants : 200 m en salle si égalité' : 'Contenders’ Duel: indoor 200 m if tied'],
-    [C.departageFin, fr ? 'Le Serment de la Bannière · le Feu des Premières Neiges (manche 1)' : 'Oath of the Banner · Fire of the First Snow (round 1)'],
+    // Vote clos sans egalite : pas de duel, le Serment s'ouvre a la cloture (worker, sermentOuvert).
+    ...(t.departage && t.departage.egalite.length === 0 ? [
+      [C.voteFin, fr ? 'Le Serment de la Bannière : les champions sont élus, choisis ton clan' : 'Oath of the Banner: the champions are elected, choose your clan'],
+      [C.departageFin, fr ? 'Le Feu des Premières Neiges (manche 1)' : 'Fire of the First Snow (round 1)'],
+    ] as [number, string][] : [
+      [C.voteFin, fr ? 'Le Duel des Prétendants : 200 m en salle si égalité' : 'Contenders’ Duel: indoor 200 m if tied'],
+      [C.departageFin, fr ? 'Le Serment de la Bannière · le Feu des Premières Neiges (manche 1)' : 'Oath of the Banner · Fire of the First Snow (round 1)'],
+    ] as [number, string][]),
     [C.manches[0].fin, fr ? 'Un clan éteint sa torche · la Longue Nuit (manche 2)' : 'A clan puts out its torch · the Long Night (round 2)'],
     [C.pause.debut, fr ? 'La Trêve du Solstice : championnat de France' : 'Solstice Truce: French championship'],
     [C.manches[1].fin, fr ? 'Un second clan s’éteint · la Course de l’Étoile (finale)' : 'A second clan goes out · the Star Race (final)'],
