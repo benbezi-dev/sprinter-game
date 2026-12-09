@@ -4,6 +4,8 @@
 
 import { getDeviceId, getSavedName } from './leaderboard';
 import { SprinterApp } from './engine';
+import { jeuDe, jeuCourant } from './jeux';
+import { allerAu } from './mondes';
 
 const API_BASE = 'https://sprinter-leaderboard.benbezi-sprinter.workers.dev';
 
@@ -13,11 +15,11 @@ export type EquipeNoel = {
   n: number; chef: string; chef_key: string; eliminee: number | null;
   scores: Record<string, number>; score: number; effectif: number; membres: MembreEq[];
 };
-export type FilEq = { manche: number; equipe: number; points: number; genre: 'ffa' | 'duel' | 'defense' | 'eliminee' | 'vainqueur'; a: string | null; b: string | null; ms: number | null; quand: number; epreuve: string | null };
+export type FilEq = { manche: number; equipe: number; points: number; genre: 'ffa' | 'duel' | 'direct' | 'defense' | 'eliminee' | 'vainqueur'; a: string | null; b: string | null; ms: number | null; quand: number; epreuve: string | null };
 export type TableauEq = {
   maintenant: number; phase: 'avant' | 'vote' | 'departage' | 'manche' | 'fini'; manche: number | null; pause: boolean;
   calendrier: { vote: number; voteFin: number; departageFin: number; manches: { n: number; debut: number; fin: number }[]; pause: { debut: number; fin: number } };
-  regles: { candidats: number; chefs: number; duel: number; defense: number; epreuves: string[] };
+  regles: { candidats: number; chefs: number; duel: number; defense: number; direct?: number; epreuves: string[] };
   candidats: Candidat[]; mon_vote?: string | null;
   departage?: { places: number; egalite: (Candidat & { ms: number | null })[] };
   equipes: EquipeNoel[];
@@ -86,6 +88,36 @@ export async function defier(nom: string, epreuve: string): Promise<boolean> {
     });
     return true;
   } catch { return false; }
+}
+
+/**
+ * Un duel EN DIRECT contre un joueur d'une autre equipe : le vainqueur rapporte
+ * le double d'un duel de fantome (worker/src/noel-equipes.js, noterDirect). Le
+ * salon est celui de l'accueil (LivePanel) : on lui demande d'ouvrir une piste
+ * a deux sur l'epreuve choisie.
+ */
+export const DEMANDE_DIRECT_NOEL = 'sprinter:noel-direct';
+let enAttente: { epreuve: string; quand: number } | null = null;
+/**
+ * La demande pas encore servie. Le changement de monde remonte l'accueil : le
+ * salon qui la sert est celui dont le jeu court l'epreuve, pas forcement le
+ * premier monte. Perimee au bout de 20 s : elle n'ouvre pas une piste plus tard.
+ */
+export function demandeDirect(): string | null {
+  if (enAttente && Date.now() - enAttente.quand > 20_000) enAttente = null;
+  return enAttente ? enAttente.epreuve : null;
+}
+export function servirDemandeDirect() { enAttente = null; }
+export function demanderDuelDirect(epreuve: string) {
+  // Le salon ne court que les epreuves du jeu courant : le 60 m haies demande
+  // Hurdlers, les autres Sprinter. On change de monde d'abord ; le salon garde
+  // la demande et ouvre la piste des que ses epreuves sont celles du bon jeu.
+  const jeu = jeuDe(epreuve);
+  if (jeuCourant() !== jeu) allerAu(jeu === 'hurdlers' ? 'hurdlers' : 'sprinter');
+  // Le salon vit dans l'onglet DEFI de l'accueil : l'accueil y passe a
+  // l'evenement, et le salon, monte apres coup, retrouve la demande ici.
+  enAttente = { epreuve, quand: Date.now() };
+  window.dispatchEvent(new CustomEvent(DEMANDE_DIRECT_NOEL, { detail: { epreuve } }));
 }
 
 /* ------------------------------------------------- le verdict d'une course */

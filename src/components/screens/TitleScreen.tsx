@@ -6,6 +6,7 @@ import { RecordChip } from './RecordPerso';
 import { CarteObjectif } from './Revanche';
 import { lireObjectif, lancerObjectif, useObjectif, accueilMontre } from '@/game/objectif';
 import { OneShotPanel, ChallengePanel } from './ModePanels';
+import { DEMANDE_DIRECT_NOEL, demandeDirect } from '@/game/noel-equipes';
 import { DuelRanking } from './DuelRanking';
 import { DUELS_OUVERTS } from '@/game/duels';
 import { PoulsDuels } from './arene/PoulsDuels';
@@ -253,9 +254,15 @@ export function TitleScreen() {
   // carriere, et il fallait savoir que la salle vivait encore un onglet plus
   // loin.
   const [tab, setTab] = useState<Tab>(() =>
-    (venuPourUnDuel || (DUELS_OUVERTS && (!!salonCourant() || demandeRejoindreEnAttente() || ongletDefiEnAttente()))
+    (venuPourUnDuel || (DUELS_OUVERTS && (!!salonCourant() || demandeRejoindreEnAttente() || ongletDefiEnAttente() || !!demandeDirect()))
       ? 'versus' : 'career'));
   useEffect(() => surDemandePourAccueil(() => { if (DUELS_OUVERTS) { ongletDefiEnAttente(); setTab('versus'); } }), []);
+  // NOEL 2026 : « DUEL EN DIRECT » de l'evenement ouvre le salon, qui vit sous DEFI.
+  useEffect(() => {
+    const f = () => { if (DUELS_OUVERTS) setTab('versus'); };
+    window.addEventListener(DEMANDE_DIRECT_NOEL, f);
+    return () => window.removeEventListener(DEMANDE_DIRECT_NOEL, f);
+  }, []);
 
   // Premiere course : on PROPOSE le tutoriel, on ne l'impose pas. Le joueur
   // vient d'appuyer sur COMMENCER — il voulait courir. Lui ouvrir un tutoriel

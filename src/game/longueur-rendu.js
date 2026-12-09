@@ -21,6 +21,7 @@
    qu'une image n'est pas chargee, un dessin plus simple la remplace.
 --------------------------------------------------------------------------- */
 
+import { etatDemande, brasDemande, CLAP_HAUT } from './sauts-gestes.js';
 import { FOSSE, PISTE_ELAN, PLANCHE, PLASTICINE } from './longueur.js';
 import { RAMENE_VISE, AVANCE_PIED, APPEL_MAXI } from './longueur-jeu.js';
 import MANIFESTE from './longueur-manifeste.json';
@@ -99,6 +100,9 @@ export function postureDe(e, r, ech) {
   const B = 1 - A;
   const J = P.jambes, BR = P.bras;
   P.hanche = 0;
+  // le roulis des bras et la tete imposee : seulement la demande du clap
+  // (a l'elan, ceux de l'attente s'effacent avec la posture, sans a-coup)
+  if (e.phase !== 'elan') { P.roule = null; P.tete = null; }
   // La tete, que le rig sait pencher (positif : en arriere) : droite en
   // course, un rien renversee dans la suspension, haute pendant le ramene.
   r.tete = 0;
@@ -117,6 +121,21 @@ export function postureDe(e, r, ech) {
       BR[B] = [0.28, 0.85];
       P.buste = -0.16 + b;
       P.leve = -0.03 + b * 0.5;
+      // LA DEMANDE DU CLAP (sauts-gestes.js) : il se redresse, leve les bras
+      // au-dessus de la tete, le menton vers la tribune, et frappe.
+      const d = e.demande ? etatDemande(e.demande.t) : null;
+      if (d && d.w > 0) {
+        const w = d.w, c = brasDemande(d.ferme);
+        J[A] = mix3(J[A], [0.06, 0.02, 0.0], w);
+        J[B] = mix3(J[B], [-0.06, -0.06, -0.02], w);
+        BR[0] = mix2(BR[0], c.bras[0], w);
+        BR[1] = mix2(BR[1], c.bras[1], w);
+        P.roule = [c.roule[0] * w, c.roule[1] * w];
+        P.tete = CLAP_HAUT.tete * w;
+        // le corps accompagne chaque frappe : un rien de buste, un rien de genoux
+        P.buste = mix(P.buste, 0.02 + 0.05 * d.ferme, w);
+        P.leve = mix(P.leve, -0.012 * d.ferme, w);
+      }
       P.w = 1;
       return P;
     }

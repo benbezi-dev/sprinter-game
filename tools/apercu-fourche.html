@@ -1,0 +1,92 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sprinter — les jambes ne sont plus collees par le short</title>
+<style>
+  body { margin: 0; background: #14161f; color: #cfd3e0; font: 13px ui-monospace, Menlo, monospace; }
+  h2 { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: #8d93a8;
+       font-weight: 600; margin: 14px 0 6px 16px; }
+  canvas { display: block; margin: 0 16px; border-radius: 6px; }
+</style>
+<!--
+  Les corps premium vus de dos, jambes ecartees (comme a la celebration).
+  En haut tels que Tripo les livre, en bas apres athlete/fourche.ts.
+
+    npx vite   puis   /tools/apercu-fourche.html            (les hommes)
+                      /tools/apercu-fourche.html?f          (les femmes)
+                      /tools/apercu-fourche.html?ecart=40   (l'ecart des cuisses, en degres)
+-->
+<h2>brut (rig Tripo)</h2><canvas id="brut"></canvas>
+<h2>corrige (fourche.ts)</h2><canvas id="corrige"></canvas>
+<script type="module">
+  import * as THREE from 'three';
+  import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+  import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+  import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+  import { delierLesJambes } from '/src/game/athlete/fourche.ts';
+
+  const q = new URLSearchParams(location.search);
+  const corps = q.get('seul') ? [q.get('seul')] : (q.has('f') ? ['f1', 'f2', 'f3', 'f4'] : ['h1', 'h2', 'h3', 'h4']);
+  const ecart = (+(q.get('ecart') || 32)) * Math.PI / 180;
+  const L = q.get('seul') ? 560 : 1200, H = q.get('seul') ? 420 : 520;
+
+  function scene(canvas) {
+    canvas.width = L; canvas.height = H;
+    const rendu = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+    rendu.outputColorSpace = THREE.SRGBColorSpace;
+    const s = new THREE.Scene(); s.background = new THREE.Color(0x8a1d1d);
+    s.add(new THREE.HemisphereLight(0xffffff, 0x553333, 1.6));
+    const sol = new THREE.DirectionalLight(0xffffff, 1.6); sol.position.set(-2, 4, 3); s.add(sol);
+    const cam = new THREE.PerspectiveCamera(28, L / H, 0.1, 50);
+    return { rendu, s, cam };
+  }
+  const ktx2 = new KTX2Loader().setTranscoderPath('/basis/');
+  const charger = (rendu) => { ktx2.detectSupport(rendu); return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2); };
+
+  // ecarter les cuisses dans le monde : rotation autour de l'axe avant du corps
+  function ecarter(racine) {
+    racine.updateMatrixWorld(true);
+    const avant = new THREE.Vector3(1, 0, 0);
+    for (const nom of ['thigh_l', 'thigh_r']) {
+      const os = racine.getObjectByName(nom); if (!os) continue;
+      // (le pied part du cote de sa cuisse : autour de l'axe avant, un angle negatif pousse le bas vers +z)
+      const p = new THREE.Vector3(); os.getWorldPosition(p);
+      const signe = p.z - racine.position.z > 0 ? -1 : 1;
+      const qw = new THREE.Quaternion().setFromAxisAngle(avant, signe * ecart);
+      const qp = new THREE.Quaternion(); os.parent.getWorldQuaternion(qp);
+      const qo = new THREE.Quaternion(); os.getWorldQuaternion(qo);
+      os.quaternion.copy(qp.clone().invert().multiply(qw).multiply(qo));
+    }
+    // ?foulee : une cuisse devant, l'autre derriere, comme en course (vue de cote)
+    if (q.has('foulee')) for (const [nom, a] of [['thigh_l', 0.9], ['thigh_r', -0.5]]) {
+      const os = racine.getObjectByName(nom); if (!os) continue;
+      const qw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a);
+      const qp = new THREE.Quaternion(); os.parent.getWorldQuaternion(qp);
+      const qo = new THREE.Quaternion(); os.getWorldQuaternion(qo);
+      os.quaternion.copy(qp.clone().invert().multiply(qw).multiply(qo));
+    }
+    // et un genou plie, comme a la celebration
+    for (const nom of ['calf_l', 'calf_r']) { const os = racine.getObjectByName(nom); if (os) os.rotateZ(-0.35); }
+    racine.updateMatrixWorld(true);
+  }
+
+  async function rangee(id, corriger) {
+    const { rendu, s, cam } = scene(document.getElementById(id));
+    const charg = charger(rendu);
+    for (const [i, c] of corps.entries()) {
+      const g = await charg.loadAsync(`/modeles/premium/${c}v2.glb`);
+      if (corriger) delierLesJambes(g.scene);
+      g.scene.position.set(0, 0, (i - (corps.length - 1) / 2) * 0.9);
+      s.add(g.scene);
+      ecarter(g.scene);
+    }
+    // de dos (le corps regarde vers +x), a hauteur de hanches
+    if (q.has('foulee')) { cam.fov = 14; cam.updateProjectionMatrix(); cam.position.set(0.6, 0.75, 4.2); cam.lookAt(0, 0.62, 0); }
+    else if (q.get('seul')) { cam.fov = 12; cam.updateProjectionMatrix(); cam.position.set(-4.2, 0.75, 0); cam.lookAt(0, 0.62, 0); }
+    else { cam.position.set(-5.2, 0.85, 0); cam.lookAt(0, 0.62, 0); }
+    rendu.render(s, cam);
+    window['fini_' + id] = true;
+  }
+  await rangee('brut', false);
+  await rangee('corrige', true);
+  window.fini = true;
+</script>

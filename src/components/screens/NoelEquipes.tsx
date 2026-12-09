@@ -1,14 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Loader2, Crown, Ghost, RotateCcw, Swords, Vote, Trophy, Snowflake, Users, Timer, Play } from 'lucide-react';
+import { Loader2, Crown, Ghost, RotateCcw, Swords, Vote, Trophy, Snowflake, Users, Timer, Play, Radio } from 'lucide-react';
 import { MONTEE, useAnimationsReduites } from '@/lib/mouvement';
 import { SprinterApp } from '@/game/engine';
 import { getSavedName, fetchLeaderboard } from '@/game/leaderboard';
 import { EST_TEST } from '@/game/canal';
+import { DUELS_OUVERTS } from '@/game/duels';
 import { useRetour } from '@/hooks/use-retour';
 import {
   fetchTableau, ecouterEq, voter, entrer, courir, courirDepartage, defier, secondes, EPREUVES_NOEL, NOM_EPREUVE,
-  dernierVerdict, oublierVerdict,
+  dernierVerdict, oublierVerdict, demanderDuelDirect,
   type TableauEq, type EquipeNoel, type VerdictEq, type FilEq,
 } from '@/game/noel-equipes';
 
@@ -167,7 +168,8 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
         )}
         {t && (t.phase === 'manche' || t.phase === 'fini') && (
           <VueManche t={t} fr={fr} nom={nom} enRoute={enRoute}
-            courir={ep => partir(() => courir(ep))} attaquer={attaquer} entrer={() => agir(entrer())} />
+            courir={ep => partir(() => courir(ep))} attaquer={attaquer} entrer={() => agir(entrer())}
+            direct={ep => { onClose(); demanderDuelDirect(ep); }} />
         )}
         {t && t.phase !== 'avant' && t.phase !== 'vote' && <Calendrier t={t} fr={fr} />}
       </div>
@@ -209,7 +211,7 @@ function useRang60(nom: string) {
 function Presentation({ t, fr, nom, courir60 }: { t: TableauEq; fr: boolean; nom: string; courir60: () => void }) {
   const reste = useRebours(t.maintenant, t.calendrier.vote);
   const rang = useRang60(nom);
-  const R = t.regles || { candidats: 8, chefs: 4, duel: 5, defense: 3 };
+  const R = { direct: 10, ...(t.regles || { candidats: 8, chefs: 4, duel: 5, defense: 3 }) };
   const j = Math.floor(reste / 86_400_000), h = Math.floor(reste / 3_600_000) % 24,
         m = Math.floor(reste / 60_000) % 60, sec = Math.floor(reste / 1000) % 60;
   const cases: [number, string][] = [[j, fr ? 'jours' : 'days'], [h, fr ? 'heures' : 'hours'], [m, 'min'], [sec, 's']];
@@ -221,8 +223,8 @@ function Presentation({ t, fr, nom, courir60 }: { t: TableauEq; fr: boolean; nom
       texte: fr ? 'Rouge, Vert, Or ou Glace : chaque arrivant va dans l’équipe la moins nombreuse. Les forces restent équilibrées.'
                 : 'Red, Green, Gold or Ice: each newcomer joins the smallest team, so the forces stay even.' },
     { Icone: Swords, titre: fr ? 'Tu marques pour elle' : 'You score for it',
-      texte: fr ? `Ton meilleur chrono du jour en salle (60, 200, 400, 60 haies) rapporte ses points FFA. Bats le fantôme d’un rival : +${R.duel}. Ton fantôme résiste : +${R.defense}, même quand tu n’es pas là.`
-                : `Your best indoor time of the day (60, 200, 400, 60 hurdles) earns its FFA points. Beat a rival’s ghost: +${R.duel}. Your ghost holds: +${R.defense}, even when you are away.` },
+      texte: fr ? `Ton meilleur chrono du jour en salle (60, 200, 400, 60 haies) rapporte ses points FFA. Bats le fantôme d’un rival : +${R.duel}. Ton fantôme résiste : +${R.defense}, même quand tu n’es pas là. Gagne un duel en direct : +${R.direct}, deux fois plus.`
+                : `Your best indoor time of the day (60, 200, 400, 60 hurdles) earns its FFA points. Beat a rival’s ghost: +${R.duel}. Your ghost holds: +${R.defense}, even when you are away. Win a live duel: +${R.direct}, twice as much.` },
     { Icone: Trophy, titre: fr ? 'Une équipe tombe à chaque manche' : 'One team falls each round',
       texte: fr ? 'Les 15 et 22/12, la dernière équipe est éliminée et ses joueurs rejoignent les survivantes. Finale le 25 : une seule équipe gagne Noël.'
                 : 'On 15 and 22/12 the last team is out and its players join the survivors. Final on the 25th: one team wins Christmas.' },
@@ -300,48 +302,210 @@ function Presentation({ t, fr, nom, courir60 }: { t: TableauEq; fr: boolean; nom
 
 /* ---------------------------------------------------------------- vote */
 
+/* LE VOTE DES CHEFS (l'auteur, 07/12 : « trop plat et monotone, montre de
+   l'enjeu »). Avant : six paragraphes de regles puis la liste au chrono du
+   60 m. Maintenant : le rebours de la cloture, les 4 couronnes, l'egalite a
+   la frontiere (une voix peut faire un chef), le classement AUX VOIX coupe
+   par la ligne des chefs, et les regles repliees. Le decompte recopie
+   compterChefs (worker/src/noel-equipes.js) : voix puis rang au 60 m ; les
+   couleurs suivent le rang au 60 m des 4 chefs, pas leurs voix. */
+
+type Ligne = TableauEq['candidats'][number];
+
+/** Qui serait chef si le vote fermait maintenant (miroir de compterChefs). */
+function decompte(candidats: Ligne[], chefs: number) {
+  const l = [...candidats].sort((a, b) => b.voix - a.voix || a.rang - b.rang);
+  if (l.length <= chefs) return { l, surs: l, egalite: [] as Ligne[], places: 0, seuil: 0 };
+  const seuil = l[chefs - 1].voix;
+  const surs = l.filter(c => c.voix > seuil);
+  const egalite = l.filter(c => c.voix === seuil);
+  const places = chefs - surs.length;
+  if (egalite.length === places) return { l, surs: [...surs, ...egalite], egalite: [], places: 0, seuil };
+  return { l, surs, egalite, places, seuil };
+}
+
 function VueVote({ t, fr, voter }: { t: TableauEq; fr: boolean; voter: (k: string) => void }) {
-  const max = Math.max(1, ...t.candidats.map(c => c.voix));
+  const reduit = useAnimationsReduites();
+  const reste = useRebours(t.maintenant, t.calendrier.voteFin);
+  const [copie, setCopie] = useState(false);
+  const R = t.regles;
+  const d = decompte(t.candidats, R.chefs);
+  const complet = d.surs.length === R.chefs;
+  // Les couronnes : couleurs d'equipe seulement quand les 4 chefs sont fixes
+  // (le worker les range alors par rang au 60 m : Rouge, Vert, Or, Glace).
+  const sieges: (Ligne | null)[] = complet
+    ? [...d.surs].sort((a, b) => a.rang - b.rang)
+    : [...d.surs, ...Array(R.chefs - d.surs.length).fill(null)];
+  const couleurDe = (c: Ligne) => complet ? COULEURS[sieges.indexOf(c)] : OR;
+  const h = Math.floor(reste / 3_600_000), m = Math.floor(reste / 60_000) % 60, s = Math.floor(reste / 1000) % 60;
+  const mien = t.candidats.find(c => c.key === t.mon_vote);
+  const C = t.calendrier;
+  const jour = (ms: number) => new Date(ms).toLocaleDateString(fr ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'numeric', timeZone: 'Europe/Paris' });
+  const partager = async () => {
+    const url = `${location.origin}${BASE}/`;
+    const texte = mien
+      ? (fr ? `Vote ${mien.name} chef d’équipe pour Noël sur Sprinter !` : `Vote ${mien.name} as a Christmas team captain on Sprinter!`)
+      : (fr ? 'Viens voter pour les chefs d’équipe de Noël sur Sprinter !' : 'Come vote for the Christmas team captains on Sprinter!');
+    try { if (navigator.share) { await navigator.share({ text: texte, url }); return; } } catch { return; }
+    try { await navigator.clipboard.writeText(`${texte} ${url}`); setCopie(true); setTimeout(() => setCopie(false), 2000); } catch { /* rien de plus */ }
+  };
+  const etapes: [string, string, string | null][] = [
+    [fr ? 'Vote' : 'Vote', fr ? 'maintenant' : 'now', OR],
+    [fr ? 'Équipes' : 'Teams', jour(C.manches[0]?.debut ?? C.departageFin), null],
+    [fr ? '1 tombe' : '1 out', jour(C.manches[0]?.fin ?? 0), '#ff5a5a'],
+    [fr ? '1 tombe' : '1 out', jour(C.manches[1]?.fin ?? 0), '#ff5a5a'],
+    [fr ? 'Finale' : 'Final', jour(C.manches[2]?.fin ?? 0), null],
+  ];
+  const coupe = d.surs.length;
+
   return (
-    <div className="w-full flex flex-col gap-2">
-      <p className="text-xs text-foreground/80 text-center">
-        {fr ? `Les ${t.regles.candidats} premiers du 60 m sont candidats. Les ${t.regles.chefs} plus votés deviennent chefs. Une voix par appareil, tu peux changer d’avis jusqu’au ${date(t.calendrier.voteFin, fr)}.`
-            : `The top ${t.regles.candidats} of the 60 m are candidates. The ${t.regles.chefs} most voted become captains. One vote per device, you can change it until ${date(t.calendrier.voteFin, fr)}.`}
+    <div className="w-full flex flex-col gap-3">
+      {/* Le rebours et les couronnes */}
+      <div className="w-full rounded-2xl border-2 px-3 py-4 flex flex-col items-center gap-3 text-center"
+        style={{ borderColor: GLACE, background: 'linear-gradient(135deg, rgba(255,90,90,0.15), rgba(74,222,128,0.1) 45%, rgba(255,212,38,0.13) 75%, rgba(191,230,255,0.12))' }}>
+        <span className="text-[10px] font-bold tracking-[0.2em] uppercase text-white/70">{fr ? 'Le vote ferme dans' : 'Voting closes in'}</span>
+        <div className="flex gap-2">
+          {([[h, fr ? 'heures' : 'hours'], [m, 'min'], [s, 's']] as [number, string][]).map(([v, l]) => (
+            <div key={l} className="flex flex-col items-center rounded-xl bg-black/45 border border-white/10 px-3 py-1.5 min-w-[3.6rem]">
+              <span className="font-display font-black text-2xl tabular-nums" style={{ color: GLACE }}>{String(v).padStart(2, '0')}</span>
+              <span className="text-[9px] uppercase tracking-wider text-white/60">{l}</span>
+            </div>
+          ))}
+        </div>
+        <div className="font-display font-black text-lg leading-tight">
+          {fr ? `${R.chefs} couronnes. ${t.candidats.length} candidats.` : `${R.chefs} crowns. ${t.candidats.length} candidates.`}
+        </div>
+        <div className="w-full grid grid-cols-4 gap-1.5">
+          {sieges.map((c, i) => {
+            const coul = complet ? COULEURS[i] : (c ? OR : 'rgba(255,255,255,0.35)');
+            return (
+              <motion.div key={c ? c.key : `vide${i}`} layout={!reduit}
+                className="rounded-xl px-1 py-2 flex flex-col items-center min-w-0"
+                style={{ border: `2px ${c ? 'solid' : 'dashed'} ${coul}`, background: c ? `${coul}1f` : 'transparent' }}>
+                {c ? <Crown className="w-5 h-5" style={{ color: coul }} aria-hidden />
+                   : <span className="font-black text-lg leading-5" style={{ color: coul }}>?</span>}
+                <span className="text-[11px] font-black truncate max-w-full mt-1">{c ? c.name : (fr ? 'À prendre' : 'Open')}</span>
+                <span className="text-[10px] truncate max-w-full" style={{ color: coul }}>
+                  {complet ? NOMS_COULEUR[fr ? 'fr' : 'en'][i] : (c ? (fr ? 'chef' : 'captain') : '')}
+                </span>
+              </motion.div>
+            );
+          })}
+        </div>
+        {d.egalite.length > 0 && (
+          <div className="w-full rounded-xl px-3 py-2 flex items-center gap-2.5 text-left text-xs" style={{ background: 'rgba(255,212,38,0.1)', border: '1px solid rgba(255,212,38,0.55)' }}>
+            <Swords className="w-5 h-5 shrink-0" style={{ color: OR }} aria-hidden />
+            <span>
+              <b className="font-black">{fr ? `${d.egalite.length} candidats à égalité pour ${d.places} couronne${d.places > 1 ? 's' : ''}.` : `${d.egalite.length} candidates tied for ${d.places} crown${d.places > 1 ? 's' : ''}.`}</b>{' '}
+              {fr ? 'Une seule voix peut faire un chef. Sinon : départage au 200 m en salle.' : 'A single vote can make a captain. Otherwise: a 200 m indoor decider.'}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Le classement aux voix, coupe par la ligne des chefs */}
+      <h3 className="text-[11px] font-black tracking-[0.2em] uppercase text-white/80 mt-1">
+        {fr ? 'Si le vote fermait maintenant' : 'If voting closed now'}
+      </h3>
+      <div className="w-full flex flex-col gap-1.5">
+        {d.l.map((c, i) => {
+          const chef = d.surs.includes(c);
+          const mienC = t.mon_vote === c.key;
+          const devant = d.l[1];
+          const sous = chef
+            ? (i === 0 && devant && devant.voix < c.voix
+                ? (fr ? `en tête de ${c.voix - devant.voix} voix` : `ahead by ${c.voix - devant.voix} vote${c.voix - devant.voix > 1 ? 's' : ''}`)
+                : (fr ? 'chef si ça ferme' : 'captain if it closes'))
+            : null;
+          const manque = d.seuil - c.voix + 1;
+          return (
+            <React.Fragment key={c.key}>
+              {i === coupe && coupe < d.l.length && (
+                <div className="flex items-center gap-2 my-1.5" aria-hidden>
+                  <span className="flex-1 border-t-2 border-dashed" style={{ borderColor: GLACE }} />
+                  <span className="text-[10px] font-black tracking-[0.15em]" style={{ color: GLACE }}>{fr ? 'LIGNE DES CHEFS' : 'CAPTAINS LINE'}</span>
+                  <span className="flex-1 border-t-2 border-dashed" style={{ borderColor: GLACE }} />
+                </div>
+              )}
+              <motion.button layout={!reduit} onClick={() => voter(c.key)}
+                className="relative w-full rounded-xl border-2 px-3 py-2 flex items-center gap-3 text-left"
+                style={{ borderColor: mienC ? OR : 'rgba(255,255,255,0.1)', background: mienC ? 'rgba(255,212,38,0.09)' : 'rgba(255,255,255,0.03)', opacity: chef ? 1 : 0.9 }}>
+                <span className="w-6 flex justify-center shrink-0">
+                  {chef ? <Crown className="w-5 h-5" style={{ color: couleurDe(c) }} aria-hidden />
+                        : <span className="text-sm font-black text-muted-foreground">{c.voix === d.seuil ? '=' : '·'}</span>}
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="font-black truncate block">{c.name}</span>
+                  <span className="text-[10px] text-muted-foreground">
+                    {secondes(c.ms, fr)} s · {sous ?? <span style={{ color: OR }}>{fr ? `à ${manque} voix d’une couronne` : `${manque} vote${manque > 1 ? 's' : ''} from a crown`}</span>}
+                  </span>
+                </span>
+                <span className="font-display font-black text-xl tabular-nums">{c.voix}</span>
+                <span className="text-[10px] font-black px-2 py-1 rounded-lg shrink-0" style={{ background: mienC ? OR : 'rgba(255,255,255,0.1)', color: mienC ? 'black' : undefined }}>
+                  {mienC ? (fr ? 'TA VOIX' : 'YOUR VOTE') : (<span className="flex items-center gap-1"><Vote className="w-3 h-3" aria-hidden />{fr ? 'VOTER' : 'VOTE'}</span>)}
+                </span>
+              </motion.button>
+            </React.Fragment>
+          );
+        })}
+        {!t.candidats.length && <p className="text-xs text-muted-foreground text-center">{fr ? 'Pas encore de candidats.' : 'No candidates yet.'}</p>}
+      </div>
+      <p className="text-[10px] text-muted-foreground text-center -mt-1">
+        {fr ? `Une voix par appareil, tu peux changer d’avis jusqu’au ${date(C.voteFin, fr)}.` : `One vote per device, you can change it until ${date(C.voteFin, fr)}.`}
       </p>
-      <CommentCaMarche t={t} fr={fr} />
-      {t.candidats.map(c => {
-        const mien = t.mon_vote === c.key;
-        return (
-          <button key={c.key} onClick={() => voter(c.key)}
-            className="relative w-full rounded-xl border-2 px-3 py-2 flex items-center gap-3 text-left overflow-hidden"
-            style={{ borderColor: mien ? OR : 'rgba(255,255,255,0.12)' }}>
-            <span className="absolute inset-y-0 left-0 opacity-20" style={{ width: `${(c.voix / max) * 100}%`, background: OR }} />
-            <span className="relative w-6 text-center font-black tabular-nums text-muted-foreground">{c.rang}</span>
-            <span className="relative flex-1 min-w-0">
-              <span className="font-black truncate block">{c.name}</span>
-              <span className="text-[10px] text-muted-foreground">{secondes(c.ms, fr)} s</span>
-            </span>
-            <span className="relative font-black tabular-nums">{c.voix}</span>
-            <span className="relative text-[10px] font-black px-2 py-1 rounded-lg" style={{ background: mien ? OR : 'rgba(255,255,255,0.1)', color: mien ? 'black' : undefined }}>
-              {mien ? (fr ? 'TA VOIX' : 'YOUR VOTE') : (<span className="flex items-center gap-1"><Vote className="w-3 h-3" aria-hidden />{fr ? 'VOTER' : 'VOTE'}</span>)}
-            </span>
-          </button>
-        );
-      })}
-      {!t.candidats.length && <p className="text-xs text-muted-foreground text-center">{fr ? 'Pas encore de candidats.' : 'No candidates yet.'}</p>}
+
+      {/* Faire voter ses amis */}
+      <button onClick={partager} className="w-full rounded-xl border px-3 py-2.5 flex items-center gap-3 text-left" style={{ borderColor: 'rgba(191,230,255,0.45)' }}>
+        <Users className="w-5 h-5 shrink-0" style={{ color: GLACE }} aria-hidden />
+        <span className="flex-1 text-xs">
+          {copie ? (fr ? 'Lien copié : envoie-le à tes amis' : 'Link copied: send it to your friends')
+            : mien ? (fr ? `Fais voter tes amis pour ${mien.name}` : `Get your friends to vote for ${mien.name}`)
+            : (fr ? 'Vote, puis fais voter tes amis' : 'Vote, then get your friends to vote')}
+        </span>
+        <span className="text-[10px] font-black px-2.5 py-1.5 rounded-lg text-black" style={{ background: GLACE }}>{fr ? 'PARTAGER' : 'SHARE'}</span>
+      </button>
+
+      {/* Le parcours, puis les regles repliees */}
+      <h3 className="text-[11px] font-black tracking-[0.2em] uppercase text-white/80 mt-2">{fr ? 'Le parcours' : 'The road'}</h3>
+      <div className="relative flex justify-between px-0.5">
+        <span className="absolute top-[9px] left-4 right-4 border-t-2 border-white/15" aria-hidden />
+        {etapes.map(([nom, quand, coul], i) => (
+          <div key={i} className="relative z-10 flex flex-col items-center text-center text-[10px] leading-tight" style={{ color: i === 0 ? OR : 'rgba(255,255,255,0.6)' }}>
+            {i === etapes.length - 1
+              ? <Trophy className="w-[18px] h-[18px] mb-1" style={{ color: OR }} aria-hidden />
+              : <span className="w-[18px] h-[18px] rounded-full mb-1 border-2" style={{ background: i === 0 ? OR : '#0b1020', borderColor: coul ?? 'rgba(255,255,255,0.5)' }} />}
+            <span>{nom}</span><span>{quand}</span>
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-3 gap-1.5 text-center">
+        {([['FFA', fr ? 'ton chrono du jour' : 'your best time', GLACE], [`+${R.duel}`, fr ? 'fantôme battu' : 'ghost beaten', GLACE], [`+${R.direct ?? 2 * R.duel}`, fr ? 'duel en direct' : 'live duel', OR]] as [string, string, string][]).map(([v, l, c]) => (
+          <div key={l} className="rounded-xl bg-white/5 px-1 py-2">
+            <div className="font-display font-black text-base" style={{ color: c }}>{v}</div>
+            <div className="text-[10px] text-muted-foreground">{l}</div>
+          </div>
+        ))}
+      </div>
+      <details className="w-full group">
+        <summary className="text-xs font-bold text-center cursor-pointer list-none" style={{ color: GLACE }}>
+          {fr ? 'Toutes les règles' : 'All the rules'} <span className="inline-block group-open:rotate-180 transition-transform">▾</span>
+        </summary>
+        <div className="mt-2"><CommentCaMarche t={t} fr={fr} /></div>
+      </details>
     </div>
   );
 }
 
 /** Les regles du jeu, en clair, pendant le vote (worker/src/noel-equipes.js fait foi). */
 function CommentCaMarche({ t, fr }: { t: TableauEq; fr: boolean }) {
-  const R = t.regles;
+  const R = { direct: 2 * t.regles.duel, ...t.regles };
   const epreuves = R.epreuves.map(ep => NOM_EPREUVE[ep]?.[fr ? 'fr' : 'en'] ?? ep).join(' · ');
   const points = fr
     ? [
         `${R.chefs} chefs, ${R.chefs} équipes. Après le vote, tu rejoins une équipe : la moins nombreuse, pour que les forces restent égales.`,
         `Épreuves en salle : ${epreuves}. Ton meilleur chrono du jour dans chaque épreuve rapporte ses points FFA à ton équipe.`,
         `Bats le fantôme d’un joueur adverse : +${R.duel} pour ton équipe. S’il te bat, la sienne prend +${R.defense}. Même absent, tu défends ton équipe.`,
+        `Une victoire dans un duel en direct contre un joueur adverse rapporte deux fois plus : +${R.direct} pour ton équipe. Une fois par adversaire, par jour et par épreuve.`,
         'Trois manches, points remis à zéro à chaque manche. À la fin des manches 1 et 2, la dernière équipe est éliminée et ses joueurs sont répartis dans les autres.',
         'La manche 3 est la finale : la meilleure équipe gagne Noël. Pendant le championnat de France, rien ne compte.',
       ]
@@ -349,6 +513,7 @@ function CommentCaMarche({ t, fr }: { t: TableauEq; fr: boolean }) {
         `${R.chefs} captains, ${R.chefs} teams. After the vote, you join a team: the smallest one, so the sides stay even.`,
         `Indoor events: ${epreuves}. Your best time of the day in each event gives its FFA points to your team.`,
         `Beat a rival player's ghost: +${R.duel} for your team. If it beats you, theirs takes +${R.defense}. Even when you're away, you defend your team.`,
+        `A win in a live duel against a rival player is worth twice as much: +${R.direct} for your team. Once per opponent, per day and per event.`,
         'Three rounds, points reset each round. At the end of rounds 1 and 2, the last team is out and its players are shared among the others.',
         'Round 3 is the final: the best team wins Christmas. During the French championship, nothing counts.',
       ];
@@ -398,9 +563,10 @@ function VueDepartage({ t, fr, moiKey, courir }: { t: TableauEq; fr: boolean; mo
 
 /* ---------------------------------------------------------------- manches */
 
-function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer }: {
+function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer, direct }: {
   t: TableauEq; fr: boolean; nom: string | null; enRoute: string | null;
   courir: (epreuve: string) => void; attaquer: (k: string, epreuve: string) => void; entrer: () => void;
+  direct: (epreuve: string) => void;
 }) {
   const [epreuve, setEpreuve] = useState<string>(EPREUVES_NOEL[0]);
   const moi = t.moi;
@@ -452,8 +618,8 @@ function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer }: {
         ) : (
           <>
             <p className="text-xs text-center text-foreground/80">
-              {fr ? `Dans chaque épreuve, ton meilleur chrono du jour rapporte ses points FFA à ton équipe. Bats le fantôme d’un adversaire : +${t.regles.duel}. S’il te bat, son équipe prend +${t.regles.defense}.`
-                  : `In each event, your best time of the day gives its FFA points to your team. Beat a rival's ghost: +${t.regles.duel}. If it beats you, its team takes +${t.regles.defense}.`}
+              {fr ? `Dans chaque épreuve, ton meilleur chrono du jour rapporte ses points FFA à ton équipe. Bats le fantôme d’un adversaire : +${t.regles.duel}. S’il te bat, son équipe prend +${t.regles.defense}. Gagne un duel en direct : +${t.regles.direct ?? 2 * t.regles.duel}, deux fois plus.`
+                  : `In each event, your best time of the day gives its FFA points to your team. Beat a rival's ghost: +${t.regles.duel}. If it beats you, its team takes +${t.regles.defense}. Win a live duel: +${t.regles.direct ?? 2 * t.regles.duel}, twice as much.`}
             </p>
             <div className="grid grid-cols-4 gap-1" role="tablist">
               {EPREUVES_NOEL.map(ep => (
@@ -468,6 +634,17 @@ function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer }: {
                     style={{ background: COULEURS[moi.equipe] }}>
               {fr ? `COURIR LE ${NOM_EPREUVE[epreuve].fr.toUpperCase()} POUR MON ÉQUIPE` : `RUN THE ${NOM_EPREUVE[epreuve].en.toUpperCase()} FOR MY TEAM`}
             </button>
+            {/* Le duel en direct : la piste du salon de l'accueil, a deux, sur cette
+                epreuve. Le 60 m haies fait passer dans Hurdlers (demanderDuelDirect). */}
+            {DUELS_OUVERTS && !t.pause && t.phase === 'manche' && (
+              <button onClick={() => direct(epreuve)}
+                className="w-full rounded-xl py-3 font-black border-2 flex items-center justify-center gap-2"
+                style={{ borderColor: COULEURS[moi.equipe], color: COULEURS[moi.equipe] }}>
+                <Radio className="w-4 h-4" aria-hidden />
+                {fr ? `DUEL EN DIRECT · ${NOM_EPREUVE[epreuve].fr.toUpperCase()} · +${t.regles.direct ?? 2 * t.regles.duel}`
+                    : `LIVE DUEL · ${NOM_EPREUVE[epreuve].en.toUpperCase()} · +${t.regles.direct ?? 2 * t.regles.duel}`}
+              </button>
+            )}
             {proies.length > 0 && !t.pause && (
               <div className="w-full flex flex-col gap-1">
                 <h3 className="text-[11px] font-black tracking-[0.2em] uppercase text-white/80">{fr ? `Fantômes à défier · ${NOM_EPREUVE[epreuve].fr}` : `Ghosts to challenge · ${NOM_EPREUVE[epreuve].en}`}</h3>
@@ -540,12 +717,13 @@ function Fil({ fil, equipes, fr }: { fil: FilEq[]; equipes: EquipeNoel[]; fr: bo
   const eq = (n: number) => equipes.find(e => e.n === n);
   const phrase = (f: FilEq) => {
     const ep = f.epreuve && NOM_EPREUVE[f.epreuve] ? ` · ${NOM_EPREUVE[f.epreuve][fr ? 'fr' : 'en']}` : '';
-    return base(f) + (f.genre === 'ffa' || f.genre === 'duel' || f.genre === 'defense' ? ep : '');
+    return base(f) + (f.genre === 'ffa' || f.genre === 'duel' || f.genre === 'direct' || f.genre === 'defense' ? ep : '');
   };
   const base = (f: FilEq) => {
     switch (f.genre) {
       case 'ffa': return fr ? `${f.a} : ${f.b} (+${f.points})` : `${f.a}: ${f.b} (+${f.points})`;
       case 'duel': return fr ? `${f.a} bat le fantôme de ${f.b} (+${f.points})` : `${f.a} beats ${f.b}'s ghost (+${f.points})`;
+      case 'direct': return fr ? `⚡ ${f.a} bat ${f.b} en direct (+${f.points})` : `⚡ ${f.a} beats ${f.b} live (+${f.points})`;
       case 'defense': return fr ? `Le fantôme de ${f.a} résiste à ${f.b} (+${f.points})` : `${f.a}'s ghost holds off ${f.b} (+${f.points})`;
       case 'eliminee': return fr ? `✖ L’équipe ${f.a} est éliminée` : `✖ ${f.a}'s team is out`;
       case 'vainqueur': return fr ? `🏆 L’équipe ${f.a} gagne Noël` : `🏆 ${f.a}'s team wins Christmas`;

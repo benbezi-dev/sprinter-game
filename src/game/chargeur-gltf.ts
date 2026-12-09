@@ -8,6 +8,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { separerLesJambes } from './athlete/entrejambe';
+import { delierLesJambes } from './athlete/fourche';
+import { EST_TEST } from './canal';
 
 const ktx2 = new KTX2Loader().setTranscoderPath(((import.meta as any).env?.BASE_URL || '/') + 'basis/');
 let detecte = false;
@@ -26,6 +28,10 @@ export function chargeurGLTF(): GLTFLoader {
   l.load = (url, fini, ...reste) => charger(url, (g) => {
     if (/premium\/pro-[^/]*\.glb/.test(url)) {
       try { separerLesJambes(g.scene); } catch (e) { console.warn('entrejambe', url, e); }
+    } else if (EST_TEST) {
+      // les corps premium Tripo (athlete/fourche.ts, venu de main le 08/12 : canal de test seul) — pas les pros,
+      // que separerLesJambes vient de traiter
+      try { delierLesJambes(g.scene); } catch (e) { console.warn('fourche', url, e); }
     }
     fini(g);
   }, ...reste);

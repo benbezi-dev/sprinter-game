@@ -7,9 +7,9 @@ export const LIBELLE_IMPACT = { depart: 'MONSTER KICK !', transition: 'BEAST MOD
 export const LARGEUR_IMPACT = 260;
 export const HAUTEUR_IMPACT = 70;
 
-// Annonces ouvertes au lendemain du Championnat de France du 19/12 (heure de Paris).
-const OUVERTURE_IMPACTS = Date.parse('2026-12-20T00:00:00+01:00');
-export const impactsOuverts = (maintenant = Date.now()) => maintenant >= OUVERTURE_IMPACTS;
+// Annonces ouvertes a tout le monde le 08/12/2026, a la demande de l'auteur
+// (elles attendaient le lendemain du Championnat de France, le 20/12).
+export const impactsOuverts = (_maintenant = Date.now()) => true;
 
 export const dureeFlash = { depart: 2.2, transition: 2.4 };
 const mouvementReduit = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)');

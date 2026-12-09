@@ -19,6 +19,13 @@
      rapporte DUEL_POINTS a ton equipe ; s'il te bat, son equipe gagne
      DEFENSE_POINTS — c'est ainsi que les absents participent. Une fois par
      paire et par jour.
+   - un duel EN DIRECT (salle.js) entre deux joueurs d'equipes differentes,
+     sur une epreuve en salle de l'evenement : le vainqueur rapporte
+     DIRECT_POINTS = 2 x DUEL_POINTS a son equipe (auteur, 7/12 : « une
+     victoire dans un defi en direct fait gagner 2x plus de points »). Le
+     perdant ne fait rien gagner a la sienne : il etait la, rien a defendre.
+     Une fois par paire, par jour et par epreuve, comme les fantomes, pour
+     que deux amis d'equipes rivales ne s'echangent pas des victoires.
 
    LA BATTLE ROYALE. A la fin des manches 1 et 2, l'equipe active la plus
    faible de la manche est eliminee ; ses joueurs sont repartis dans les
@@ -62,6 +69,7 @@ export const CANDIDATS = 8;
 export const CHEFS = 4;
 export const DUEL_POINTS = 5;
 export const DEFENSE_POINTS = 3;
+export const DIRECT_POINTS = 2 * DUEL_POINTS;
 const FIL_N = 30;
 
 /* Toutes les epreuves en salle du jeu qui ont une ligne au barème hommes
@@ -424,6 +432,57 @@ const changes = (r) => {
   return n == null ? 1 : n;
 };
 
+/* ------------------------------------------------------------- le direct */
+
+/**
+ * Une course EN DIRECT vient de finir (salle.js, apres le verdict). Chaque
+ * paire de partants nommes d'equipes differentes est un duel : le premier sur
+ * la ligne rapporte DIRECT_POINTS a son equipe. `paires` :
+ * [{ a: { nom, ms }, b: { nom, ms } }], un chrono >= abandonMs est un abandon.
+ * Jamais bloquant pour la salle : elle appelle et oublie.
+ */
+export async function noterDirect(db, { test, epreuves, paires, abandonMs = Infinity, maintenant = Date.now() }) {
+  if (!Array.isArray(epreuves) || epreuves.length !== 1 || !EPREUVES.includes(epreuves[0])) return [];
+  if (!Array.isArray(paires) || !paires.length) return [];
+  const epreuve = epreuves[0];
+  if (!test && !ouvert(false, maintenant)) return [];
+  await ensureTables(db);
+  const t = await horloge(db, test, maintenant);
+  if (!ouvert(test, t)) return [];
+  const ev = evenementDe(test);
+  // Pas d'equipes, rien a regler : la photo des candidats ne se prend pas d'ici.
+  if (!(await etape(db, ev, 'equipes'))) return [];
+  await regler(db, { test, t, top60: async () => [] });
+  const ph = phaseA(t);
+  if (ph.phase !== 'manche' || ph.pause) return [];
+  const manche = ph.manche, jour = jourDe(t), cle = `direct-${epreuve}`;
+  const gains = [];
+  for (const { a, b } of paires) {
+    const na = String((a && a.nom) || '').trim(), nb = String((b && b.nom) || '').trim();
+    const ka = na.toLowerCase(), kb = nb.toLowerCase();
+    if (!ka || !kb || ka === kb) continue;
+    const ma = Number(a.ms), mb = Number(b.ms);
+    const aFini = Number.isFinite(ma) && ma > 0 && ma < abandonMs;
+    const bFini = Number.isFinite(mb) && mb > 0 && mb < abandonMs;
+    if (!aFini && !bFini) continue;
+    if (aFini && bFini && ma === mb) continue; // egalite : personne ne gagne
+    const aGagne = aFini && (!bFini || ma < mb);
+    const [gN, gK, gMs, pN, pK] = aGagne ? [na, ka, ma, nb, kb] : [nb, kb, mb, na, ka];
+    if (sousLePlancher(epreuve, gMs)) continue;
+    const g = await rejoindre(db, ev, { nameKey: gK, name: gN, t });
+    const p = await rejoindre(db, ev, { nameKey: pK, name: pN, t });
+    if (!g || !p || g.equipe === p.equipe) continue;
+    const [k1, k2] = gK < pK ? [gK, pK] : [pK, gK];
+    const r = await db.prepare(`INSERT OR IGNORE INTO noel_eq_duels (evenement, manche, jour, chasseur_key, cible_key, epreuve) VALUES (?, ?, ?, ?, ?, ?)`)
+      .bind(ev, manche, jour, k1, k2, cle).run();
+    if (!changes(r)) continue;
+    await db.prepare(`INSERT INTO noel_eq_points (evenement, manche, equipe, points, genre, a_name, b_name, ms, quand, epreuve) VALUES (?, ?, ?, ?, 'direct', ?, ?, ?, ?, ?)`)
+      .bind(ev, manche, g.equipe, DIRECT_POINTS, gN, pN, gMs, t, epreuve).run();
+    gains.push({ gagnant: gN, perdant: pN, equipe: g.equipe, points: DIRECT_POINTS });
+  }
+  return gains;
+}
+
 /* ------------------------------------------------------------- le fantome */
 
 export async function fantome(db, { test, cibleKey, epreuve }) {
@@ -442,7 +501,7 @@ export async function tableau(db, { test, t, nameKey = null, deviceId = null }) 
   const ev = evenementDe(test);
   const ph = phaseA(t);
   const out = { evenement: ev, maintenant: t, ...ph, calendrier: CALENDRIER,
-    regles: { candidats: CANDIDATS, chefs: CHEFS, duel: DUEL_POINTS, defense: DEFENSE_POINTS, epreuves: EPREUVES } };
+    regles: { candidats: CANDIDATS, chefs: CHEFS, duel: DUEL_POINTS, defense: DEFENSE_POINTS, direct: DIRECT_POINTS, epreuves: EPREUVES } };
 
   const { results: cand } = await db.prepare(`SELECT name_key, name, rang, ms FROM noel_eq_candidats WHERE evenement = ? ORDER BY rang`).bind(ev).all();
   const { results: v } = await db.prepare(`SELECT cible_key, COUNT(*) AS n FROM noel_eq_votes WHERE evenement = ? GROUP BY cible_key`).bind(ev).all();

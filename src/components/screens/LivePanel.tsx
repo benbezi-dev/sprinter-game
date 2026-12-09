@@ -41,6 +41,7 @@ import { ReviewVideo } from './ReviewVideo';
 import { IconeRapide } from './TchatRapide';
 import { ouvrirChoixRapide } from '@/game/tchat-rapide';
 import { TCHAT_RAPIDE_OUVERT } from '@/game/canal';
+import { DEMANDE_DIRECT_NOEL, demandeDirect, servirDemandeDirect } from '@/game/noel-equipes';
 
 
 /** Le mot du vainqueur, apres la course. */
@@ -733,6 +734,35 @@ export function LivePanel() {
     setCode(c); setEtape('ouverture');
     brancher(c, null, tournoi && tournoiPossible);
   });
+
+  /**
+   * NOEL 2026 (NoelEquipes.tsx) : « DUEL EN DIRECT » ouvre ici une piste a
+   * deux sur l'epreuve choisie. On pose l'epreuve et les couloirs, puis on
+   * ouvre au rendu suivant, quand `creer` les voit. Rien si une piste est
+   * deja ouverte : on n'arrache personne a son salon.
+   */
+  const [appelNoel, setAppelNoel] = useState(0);
+  const [noelPret, setNoelPret] = useState<string | null>(null);
+  useEffect(() => {
+    const f = () => setAppelNoel(n => n + 1);
+    window.addEventListener(DEMANDE_DIRECT_NOEL, f);
+    return () => window.removeEventListener(DEMANDE_DIRECT_NOEL, f);
+  }, []);
+  // Monte par la demande (l'accueil vient de passer a DEFI), ou la recoit ; le
+  // 60 m haies attend que le monde soit passe a Hurdlers : RACE_KEYS change alors.
+  useEffect(() => {
+    const ep = demandeDirect();
+    if (!ep || !(RACE_KEYS as readonly string[]).includes(ep)) return;
+    servirDemandeDirect();
+    setEpreuve(ep as RaceKey); setPlaces(2); setTournoi(false); setNoelPret(ep);
+  }, [appelNoel, RACE_KEYS]);
+  useEffect(() => {
+    if (!noelPret || epreuve !== noelPret || places !== 2 || tournoi) return;
+    setNoelPret(null);
+    if (etape === 'repos' && !salle.current) creer();
+    else setSalonVu(true);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noelPret, epreuve, places, tournoi]);
 
   const rejoindre = (brut?: string, invite = false) => {
     // Venu d'une invitation, le panneau est replie et y cacherait l'erreur.

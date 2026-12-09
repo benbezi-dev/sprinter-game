@@ -5,6 +5,7 @@ import { RESSORT, SURGISSEMENT } from '@/lib/mouvement';
 import { SprinterApp } from '@/game/engine';
 import '@/game/sauts-mots.js'; // les mots des sauts, hors de la table commune
 import { EST_TEST } from '@/game/canal';
+import { MascotteFin } from '@/components/MascotteFin';
 import { RECORDS, ESSAIS, lireVent, homologable } from '@/game/longueur.js';
 import { RECORDS as RECORDS_TRIPLE } from '@/game/triple.js';
 import { STYLES_LONGUEUR, STYLES_TRIPLE } from '@/game/sauts-profils.js';
@@ -321,6 +322,16 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
           sous: bonds + (homologable(r.vent) ? N.t('saut_vent', { v: vent }) : N.t('saut_vent_trop', { v: vent }))
             + (a && a.sorte === 'ramene' ? ' · ' + a.texte : ''),
           couleur: accent }));
+        // IL PREND LA TETE : sa marque passe devant celle de tous les autres,
+        // alors qu'il n'etait pas devant. Le classement n'a pas encore cette
+        // marque (inscrire() vient a la fin de l'essai). Un concours ou
+        // personne n'a encore de marque ne se « prend » pas.
+        const autres = classement(c.current).filter((x: any) => !x.joueur);
+        const teteAutres = autres.length ? autres[0].meilleur : 0;
+        const moiAvant = meilleur(c.current.athletes[joueur]);
+        if (teteAutres > 0 && r.marque! > teteAutres && moiAvant <= teteAutres) celebrer('tete');
+        // LE RECORD DU MONDE, vent homologable, comme le veut le reglement.
+        if (homologable(r.vent) && r.marque! > cfg.record.m) celebrer('monde');
         // LE RECORD PERSONNEL : seul un vent de moins de deux metres le fait
         // entrer au palmares. Au-dela, on le dit, sans le retenir.
         const mem = memoireRef.current;
@@ -332,7 +343,7 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
           // Un vrai record, battu et homologue : l'athlete leve les bras et la
           // camera vient le chercher (longueur-course.js). La premiere marque
           // n'en est pas un — il n'y avait rien a battre.
-          if (ok && avant !== null) celebrer();
+          if (ok && avant !== null) celebrer('record');
         }
       }
     }
@@ -666,8 +677,12 @@ function Fin({ C, epreuve, etape, carriere, accent, onRejouer, onSuivant, onCarr
   const couleur = medaille ? ['rgb(250,204,21)', 'rgb(203,213,225)', 'rgb(217,119,6)'][place - 1] : accent;
   const derniere = etape + 1 >= EPREUVES[epreuve].plateau.length;
   const r = EPREUVES[epreuve].record;
+  // LA MASCOTTE REAGIT AU CONCOURS comme a une course (« les danses doivent etre dispo dans jumper », l'auteur,
+  // 08/12/2026) : elle frime si tu gagnes, enrage au milieu, pleure dernier. Canal de test seul (MASCOTTE_OUVERTE).
+  const issue = !moi || moi.meilleur <= 0 ? 'rate' : place === 1 ? 'gagne' : place <= 3 ? 'podium' : place >= cl.length ? 'dernier' : 'milieu';
   return (
     <div className="w-[min(94vw,24rem)] rounded-2xl border border-white/12 bg-black/80 backdrop-blur-md p-4 flex flex-col gap-3">
+      <MascotteFin hauteur={140} heros={issue} />
       <div className="text-center">
         <p className="text-[9px] tracking-widest uppercase text-white/45">{N.t('saut_fini')} · {N.levelName(etape)}</p>
         <p className="mt-1 font-display font-black tracking-tight text-3xl" style={{ color: couleur }}>
