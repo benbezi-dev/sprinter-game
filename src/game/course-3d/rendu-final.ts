@@ -17,6 +17,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Q } from './reglages';
 import { palier } from './paliers';
+import { mondeCourant } from '../mondes';
 
 export const BLOOM_DEMANDE = Q.get('bloom') !== '0';
 export const TON_AGX = Q.get('ton') === 'agx';
@@ -56,7 +57,8 @@ function preparer(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Came
 
 /** Dessine l'image de la course : avec halo si demande et si le palier le permet, sinon comme avant. */
 export function dessinerLaCourse(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
-  if (!BLOOM_DEMANDE || palier < 2 || refuse) { r.render(scene, camera); return; }
+  // PAS DE HALO DANS JUMPER (9/12/2026, l'auteur : « les assets ont des halos de lumiere, retire-les »)
+  if (!BLOOM_DEMANDE || palier < 2 || refuse || mondeCourant() === 'jumper') { r.render(scene, camera); return; }
   try {
     preparer(r, scene, camera);
     composeur!.render();
