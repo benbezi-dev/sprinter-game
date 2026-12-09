@@ -295,7 +295,7 @@ export function armerConcoursSaut(etape, epreuve = 'longueur', adversaires = [])
       // LE CADRE DE LA 2D, pour la camera 3D (course-3d/camera.ts) : le point vise dans le repere du sautoir
       // (viseLeLong : l'avance qui grandit avec la vitesse, le glissement vers le point de chute) et le zoom
       // pilote par les phases (cadreLeLong, amorti par zoomer, coup de l'appel et de l'impact compris).
-      cadre: () => (e && G.player ? local(() => ({ vise: viseLeLong(G.player), zoom: G.zoomMode || 1 })) : null),
+      cadre: () => (e && G.player ? local(() => ({ vise: viseLeLong(G.player), x: G.player.d, zoom: G.zoomMode || 1 })) : null),
       fosse: FOSSE,
       monde: (x, y) => { const p = vue.monde(x, y); return [p[0], p[1] - C.LANE_W * 0.5]; },
     },

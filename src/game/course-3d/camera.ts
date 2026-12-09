@@ -400,7 +400,10 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       const sg = ((v1[0] - o[0]) * ix + (v1[1] - o[1]) * iy) >= 0 ? -1 : 1;
       const lx = (v1[0] - o[0]) * -sg, ly = (v1[1] - o[1]) * -sg;     // vers la pelouse (le cote camera)
       const ph = saut3D.phase;
-      const c = w(K.vise[0], Y);
+      // (le gros plan de la celebration : la 2D le pose devant lui, en bas de l'image ; de trois quarts arriere, la
+      //  camera le vise lui, sinon il sort du cadre par le bord)
+      const fete = ph === 'reception' && saut3D.celebre && saut3D.reception && saut3D.reception.t > 1.2;
+      const c = w(fete ? K.x + 0.4 : K.vise[0], Y);
       const k = Math.max(0.45, Math.min(1.8, ZOOM_REF / Math.max(0.5, K.zoom)));
       const arriere = (portrait ? 6.4 : 5.2) * k, cote = (portrait ? 4.2 : 3.4) * k, haut = (portrait ? 3.6 : 2.9) * k;
       voulu.set(c[0] - arriere * fx + cote * lx, -(c[1] - arriere * fy + cote * ly), haut);
