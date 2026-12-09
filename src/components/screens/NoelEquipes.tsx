@@ -35,6 +35,7 @@ const L = (l: Ligne, fr: boolean) => (fr ? l[0] : l[1]);
 /** Le moment de l'histoire qui correspond a l'etat du tableau. */
 function momentDe(t: TableauEq): keyof typeof MOMENTS {
   if (t.phase === 'manche') return t.pause ? 'pause' : t.manche === 3 ? 'finale' : t.manche === 2 ? 'manche2' : 'manche1';
+  if (t.serment) return 'tirage';
   return t.phase;
 }
 
@@ -68,7 +69,9 @@ function resume(t: TableauEq, fr: boolean): { titre: string; ligne: string } {
       ligne: fr ? `L’Appel des Champions le ${date(C.vote, fr)}` : `Call of Champions on ${date(C.vote, fr)}` };
     case 'vote': return { titre: L(m.titre, fr),
       ligne: fr ? `Élis les 4 champions · clôture ${date(C.voteFin, fr)}` : `Elect the 4 champions · closes ${date(C.voteFin, fr)}` };
-    case 'departage': return { titre: L(m.titre, fr),
+    case 'departage': if (t.serment) return { titre: L(m.titre, fr),
+      ligne: fr ? `Champions élus · manche 1 le ${date(C.departageFin, fr)}` : `Champions elected · round 1 on ${date(C.departageFin, fr)}` };
+      return { titre: L(m.titre, fr),
       ligne: (t.departage?.egalite || []).map(x => x.name).join(' · ') };
     case 'manche': {
       const tete = [...t.equipes].filter(e => e.eliminee == null).sort((a, b) => b.score - a.score)[0];
@@ -174,7 +177,7 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
             <p className="text-xs text-foreground/80 leading-snug">{L(MOMENTS[momentDe(t)].ligne, fr)}</p>
           </div>
         )}
-        {t && <MotDesHeros moment={!t.moi && t.phase === 'manche' ? 'tirage' : momentDe(t)} fr={fr} />}
+        {t && <MotDesHeros moment={!t.moi && (t.phase === 'manche' || t.serment) ? 'tirage' : momentDe(t)} fr={fr} />}
         <button onClick={() => setLegende(true)}
           className="flex items-center gap-2 px-3 py-1.5 rounded-xl border text-[11px] font-black tracking-widest"
           style={{ borderColor: OR + '88', color: OR }}>
@@ -196,10 +199,10 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
         )}
         {t && t.phase === 'avant' && <Calendrier t={t} fr={fr} />}
         {t && t.phase === 'vote' && <VueVote t={t} fr={fr} voter={k => agir(voter(k))} />}
-        {t && t.phase === 'departage' && (
+        {t && t.phase === 'departage' && !t.serment && (
           <VueDepartage t={t} fr={fr} moiKey={(nom || '').trim().toLowerCase()} courir={() => partir(courirDepartage)} />
         )}
-        {t && (t.phase === 'manche' || t.phase === 'fini') && (
+        {t && (t.phase === 'manche' || t.phase === 'fini' || t.serment) && (
           <VueManche t={t} fr={fr} nom={nom} enRoute={enRoute}
             courir={ep => partir(() => courir(ep))} attaquer={attaquer} entrer={n => agir(entrer(n))}
             direct={ep => { onClose(); demanderDuelDirect(ep); }} />
@@ -644,6 +647,19 @@ function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer, direct }: {
         {tri.map(e => <CarteEquipe key={e.n} e={e} fr={fr} mienne={mienne?.n === e.n} />)}
       </div>
 
+      {t.serment && (
+        !nom ? <p className="text-xs text-center text-muted-foreground">{fr ? 'Choisis ton nom pour entrer dans la Trêve.' : 'Pick your name to join the Truce.'}</p>
+        : !moi ? <ChoixDuClan t={t} fr={fr} entrer={entrer} />
+        : (
+          <>
+            <MonClan n={moi.equipe} fr={fr} />
+            <p className="text-xs text-center text-foreground/80">
+              {fr ? `Ton serment est prêté. Les courses comptent à partir de la manche 1, le ${date(t.calendrier.departageFin, fr)}.`
+                  : `Your oath is sworn. Races count from round 1, on ${date(t.calendrier.departageFin, fr)}.`}
+            </p>
+          </>
+        )
+      )}
       {t.phase === 'manche' && (
         !nom ? <p className="text-xs text-center text-muted-foreground">{fr ? 'Choisis ton nom pour entrer dans la Trêve.' : 'Pick your name to join the Truce.'}</p>
         : !moi ? (

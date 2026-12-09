@@ -353,9 +353,24 @@ async function rejoindre(db, ev, { nameKey, name, t, choix = null }) {
  * membre ne change pas (409 s'il en demande une autre). Une equipe eliminee ne se choisit
  * pas (409). Sans `choix` : la moins nombreuse.
  */
+/**
+ * LE SERMENT S'OUVRE DES QUE LES CHEFS SONT CONNUS (l'auteur, 09/12/2026 : « ouvre
+ * le Serment tout de suite »). Sans egalite au vote, il n'y a personne a departager :
+ * les equipes sont formees a la cloture du vote, et le joueur peut choisir son clan
+ * pendant la journee du departage au lieu d'attendre la manche 1. Les courses, elles,
+ * ne comptent toujours qu'a partir de la manche 1 (noterCourse ne change pas).
+ * La phase publiee reste 'departage' : les applis deja installees ne connaissent pas
+ * d'autre nom ; le tableau ajoute `serment: true`.
+ */
+async function sermentOuvert(db, ev, t) {
+  const ph = phaseA(t);
+  if (ph.phase === 'manche') return true;
+  return ph.phase === 'departage' && !!(await etape(db, ev, 'equipes'));
+}
+
 export async function entrer(db, { test, t, nameKey, name, choix = null }) {
   const ev = evenementDe(test);
-  if (phaseA(t).phase !== 'manche') return { status: 409, corps: { error: 'les equipes ne sont pas ouvertes' } };
+  if (!(await sermentOuvert(db, ev, t))) return { status: 409, corps: { error: 'les equipes ne sont pas ouvertes' } };
   const deja = await membre(db, ev, nameKey);
   if (deja) {
     if (Number.isInteger(choix) && choix !== deja.equipe) return { status: 409, corps: { error: 'ton choix est definitif', equipe: deja.equipe } };
@@ -538,6 +553,7 @@ export async function tableau(db, { test, t, nameKey = null, deviceId = null }) 
     const ms = new Map((results || []).map(r => [r.name_key, r.ms]));
     out.departage = { places: d.places, egalite: d.egalite.map(x => ({ ...x, ms: ms.get(x.key) ?? null })) };
   }
+  out.serment = ph.phase === 'departage' && await sermentOuvert(db, ev, t);
 
   const eqs = await equipes(db, ev);
   const { results: mbs } = await db.prepare(`SELECT name_key, name, equipe FROM noel_eq_membres WHERE evenement = ? ORDER BY arrivee`).bind(ev).all();
