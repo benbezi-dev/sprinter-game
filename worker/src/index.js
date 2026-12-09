@@ -2758,15 +2758,26 @@ async function servir(request, env, ctx, porteur) {
       // gele le classement a l'instant de l'appel, ce qui est exactement ce que
       // la cloture annoncee sert a ne plus faire.
       if (sous === 'ouvrir' && request.method === 'POST') {
-        if (!estAdmin(request, env)) return json({ error: 'refuse' }, 403);
         let body;
         try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
-        const { pays, zone, echelon, debut, epreuve } = body || {};
-        const t = Number(debut);
+        const { pays, zone, echelon, debut, epreuve, express, joueur } = body || {};
+        // LE CHAMPIONNAT ACCELERE (CALENDRIER_EXPRESS) n'existe que sur la base de test : un weekend
+        // entier en une heure n'a rien a faire dans le vrai jeu.
+        if (express && !canal.test) return json({ error: 'championnat accelere : canal de test seulement' }, 403);
+        // Sur la base de test, le code d'acces suffit pour un championnat accelere (le bouton du jeu de
+        // test, l'auteur, 5/12) : il ne touche que cette base. Tout le reste demande la cle.
+        const libre = !!express && canal.test && !!(joueur && String(joueur).trim());
+        if (!libre && !estAdmin(request, env)) return json({ error: 'refuse' }, 403);
+        // Sans heure de depart, l'accelere part dans cinq minutes : le temps d'ouvrir la salle.
+        const t = debut == null && express ? Date.now() + 5 * 60 * 1000 : Number(debut);
         if (!Number.isFinite(t)) return json({ error: 'date de debut invalide' }, 400);
+        // Le joueur qui repete (son nom dans le jeu) : inscrit d'office, et seul a ne pas courir en fictif.
+        const nomJoueur = express && joueur ? cleanName(String(joueur)).trim() : '';
         const r = await ouvrirEchelon(env.DB, {
-          echelon: echelon || 'national',
-          zone: zone || pays || 'MONDE',
+          express: !!express,
+          joueur: nomJoueur ? { cle: nomJoueur.toLowerCase(), nom: nomJoueur } : null,
+          echelon: libre ? 'national' : (echelon || 'national'),
+          zone: zone || pays || (express ? 'FR' : 'MONDE'),
           debutSamedi: t,
           // Absente, l'epreuve retombe sur le 100 m : les appels ecrits avant
           // qu'elle existe ouvrent donc exactement ce qu'ils ouvraient.
@@ -3541,6 +3552,40 @@ async function servir(request, env, ctx, porteur) {
         return json(await noelEq.tableau(db, { test: canal.test, t,
           nameKey: nom && nom !== 'anonyme' ? nom : null, deviceId: isValidDeviceId(dev) ? dev : null }));
       }
+      /* LES EPISODES DE LA SERIE (noel-equipes.js, EPISODES) : la liste, puis la video elle-meme, servie depuis R2
+         seulement a qui y a droit. Le nom doit appartenir a cet appareil : sans ce verrou, il suffirait de taper le
+         nom d'un membre d'un clan en lice. */
+      if ((url.pathname === '/noel-equipes/episodes' || url.pathname === '/noel-equipes/episode') && request.method === 'GET') {
+        const nom = (url.searchParams.get('name') || '').trim().toLowerCase();
+        const dev = url.searchParams.get('device_id') || '';
+        const a_moi = !!nom && nom !== 'anonyme' && isValidDeviceId(dev) && await peutUtiliser(env.DB, nom, dev);
+        const liste = await noelEq.episodes(db, { test: canal.test, t, nameKey: a_moi ? nom : null });
+        if (url.pathname === '/noel-equipes/episodes') return json({ episodes: liste });
+        const n = Number(url.searchParams.get('n'));
+        const ep = liste.find(e => e.n === n);
+        if (!ep) return json({ error: 'episode inconnu' }, 404);
+        if (ep.acces !== 'ouvert') return json({ error: ep.acces }, 403);
+        if (!env.EPISODES) return json({ error: 'videos absentes' }, 503);
+        const langue = url.searchParams.get('lang') === 'en' ? 'en' : 'fr';
+        const obj = await env.EPISODES.get(`noel-equipes/E${n}-${langue}.mp4`, { range: request.headers });
+        if (!obj) return json({ error: 'video absente' }, 404);
+        const h = new Headers({
+          'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600',
+          'Access-Control-Allow-Origin': '*',
+        });
+        if (obj.etag) h.set('ETag', obj.httpEtag || obj.etag);
+        // une plage demandee (le lecteur video avance par morceaux) : 206 et sa position
+        const r = obj.range;
+        if (r && request.headers.has('range')) {
+          const debut = 'suffix' in r ? obj.size - r.suffix : (r.offset ?? 0);
+          const long = 'suffix' in r ? r.suffix : (r.length ?? obj.size - debut);
+          h.set('Content-Range', `bytes ${debut}-${debut + long - 1}/${obj.size}`);
+          h.set('Content-Length', String(long));
+          return new Response(obj.body, { status: 206, headers: h });
+        }
+        h.set('Content-Length', String(obj.size));
+        return new Response(obj.body, { status: 200, headers: h });
+      }
       if (url.pathname === '/noel-equipes/fantome' && request.method === 'GET') {
         const cible = (url.searchParams.get('cible') || '').trim().toLowerCase();
         if (!cible) return json({ error: 'cible manquante' }, 400);
@@ -3565,7 +3610,9 @@ async function servir(request, env, ctx, porteur) {
           return json({ error: 'ce nom ne t appartient pas' }, 403);
         }
         if (url.pathname === '/noel-equipes/entrer') {
-          const r = await noelEq.entrer(db, { test: canal.test, t, nameKey: key, name });
+          // le choix du clan, definitif (noel-equipes.js, entrer) ; absent : la moins nombreuse
+          const choix = Number.isInteger(body.equipe) && body.equipe >= 0 && body.equipe < 4 ? body.equipe : null;
+          const r = await noelEq.entrer(db, { test: canal.test, t, nameKey: key, name, choix });
           return json(r.corps, r.status);
         }
         const timeMs = Math.round(Number(body.time_ms));

@@ -223,6 +223,8 @@ export function armerConcoursHauteur(etape, adversaires = []) {
     saut3D: {
       etat: () => e,
       hauteur: true,
+      // LA DANSE SUR LE TAPIS (course-3d/danse-victoire.ts, danseAuSautoir) : ouverte une fois assis, la barre franchie
+      danse: () => danseOuverteAuTapis(),
       monde: (x, y) => { const p = vue.monde(x, y); return [p[0], p[1] - SprinterCore.C.LANE_W * 0.5]; },
       // LE DESSUS DU TAPIS, sous le joueur (null ailleurs) : la 3D n'y laisse passer aucune partie du corps
       plancher: () => local(() => {
@@ -252,6 +254,17 @@ export function armerConcoursHauteur(etape, adversaires = []) {
   G.depart = null;
   G.recTrace = null;
   placerCamera(true);
+}
+
+// LA DANSE SUR LE TAPIS (8/12, l'auteur : « corrige tout » — elle manquait a la hauteur, l'athlete finissait assis) :
+// apres un essai franchi du joueur, une fois assis sur le tapis, les bras au ciel, le bouton « Danser » s'ouvre (la roue
+// de la piste, RaceHUD). Lancee, il se releve sur le tapis en LEVER s (hauteur-rendu.js) et y danse ; l'essai ne
+// s'acheve qu'a la fin de la danse. Sinon l'essai attend un peu plus qu'avant (FIN_SI_DANSE), et tant que la roue est
+// ouverte. Pas apres une barre tombee, ni pendant le saut d'un adversaire.
+const ASSIS = 1.8, LEVER = 0.7, FIN_SI_DANSE = 6;
+function danseOuverteAuTapis() {
+  const c = e && e.reception;
+  return !!c && e.phase === 'reception' && !e.pilote && !!e.resultat && !!e.resultat.franchi && !e.finAnnoncee && c.t >= ASSIS;
 }
 
 /** Un athlete neuf sur sa marque. */
@@ -647,15 +660,29 @@ function pas(j, dt, elapsed) {
       if (c.t > 0.35) rendreLeTempo();
       // Il glisse un peu sur le tapis, puis s'arrete.
       const k = lisse(c.t / 0.45);
-      poserA(j, c.x + c.glisse[0] * k, c.y + c.glisse[1] * k, -Math.PI);
+      // (pour danser, il se tourne en se relevant vers la camera du gros plan, placee devant lui le long de la piste,
+      //  course-3d/camera.ts : sur le tapis, il lui tournait le dos)
+      const tourne = j.danseFete ? lisse((c.debout || 0) / LEVER) : 0;
+      poserA(j, c.x + c.glisse[0] * k, c.y + c.glisse[1] * k, -Math.PI * (1 - tourne));
       j.v = 0;
+      // il danse (danseOuverteAuTapis) : il se releve d'abord (hauteur-rendu.js), puis `danseT` compte les secondes
+      if (j.danseFete) {
+        j.danseSol = TAPIS.hauteur;   // (la camera du gros plan monte d'autant, course-3d/camera.ts)
+        c.debout = (c.debout || 0) + dt;
+        if (c.debout >= LEVER) j.danseT = (j.danseT || 0) + dt;
+      }
       // LE JUGE ATTEND QUE LA BARRE SE SOIT TUE : tombee, ou immobile.
       const barreCalme = e.barre.chute ? e.barre.chute.pose : (!e.barre.tremble || e.barre.tremble.t > 0.9);
       if (!e.drapeau && c.t >= 0.7 && barreCalme) {
         e.drapeau = { blanc: e.resultat.franchi, age: 0 };
         annoncer({ type: 'marque', resultat: e.resultat });
       }
-      if (e.drapeau && e.drapeau.age >= 2.1 && !e.finAnnoncee) {
+      // (la danse : l'essai attend sa fin ; le bouton ouvert, il attend un peu plus, et tant que la roue est ouverte ;
+      //  une danse choisie part a l'image suivante, au rendu : l'essai l'attend)
+      const Gd = SprinterApp.G;
+      const danse = j.danseFete ? (j.danseT || 0) >= (j.danseFin || j.danseDuree) + 0.6 : null;
+      const attend = danse == null && !!Gd.danseOuverte && (!!Gd.danseDemandee || c.t < (Gd.danseChoix ? 20 : FIN_SI_DANSE));
+      if (e.drapeau && (danse ?? (!attend && e.drapeau.age >= 2.1)) && !e.finAnnoncee) {
         e.finAnnoncee = true;
         annoncer({ type: 'fin', resultat: e.resultat });
       }

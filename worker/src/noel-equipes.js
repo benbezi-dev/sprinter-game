@@ -8,9 +8,12 @@
    departagent au 200 m en salle (meilleur chrono du jour de departage ; qui ne
    court pas passe apres, puis le rang au 60 m).
 
-   LES EQUIPES. Chaque chef ouvre la sienne. Tout nouvel arrivant va dans
-   l'equipe active la moins nombreuse : les affrontements restent a effectifs
-   proches.
+   LES EQUIPES. Chaque chef ouvre la sienne. LE JOUEUR CHOISIT SON EQUIPE (son
+   clan, cote jeu : src/game/noel-clans.ts) parmi les actives, et ce choix est
+   DEFINITIF — l'auteur, 28/11 : « un choix definitif ». Un second choix est
+   refuse (409). Sans choix (une version de l'appli d'avant le choix, ou une
+   course courue avant d'avoir choisi), l'arrivant va dans l'equipe active la
+   moins nombreuse, comme avant.
 
    LES POINTS, par manche (remis a zero a chaque manche — auteur, 23/11) :
    - le barème FFA (IA 40 … D7 2) du MEILLEUR 60 m du jour de chaque joueur,
@@ -19,6 +22,13 @@
      rapporte DUEL_POINTS a ton equipe ; s'il te bat, son equipe gagne
      DEFENSE_POINTS — c'est ainsi que les absents participent. Une fois par
      paire et par jour.
+   - un duel EN DIRECT (salle.js) entre deux joueurs d'equipes differentes,
+     sur une epreuve en salle de l'evenement : le vainqueur rapporte
+     DIRECT_POINTS = 2 x DUEL_POINTS a son equipe (auteur, 7/12 : « une
+     victoire dans un defi en direct fait gagner 2x plus de points »). Le
+     perdant ne fait rien gagner a la sienne : il etait la, rien a defendre.
+     Une fois par paire, par jour et par epreuve, comme les fantomes, pour
+     que deux amis d'equipes rivales ne s'echangent pas des victoires.
 
    LA BATTLE ROYALE. A la fin des manches 1 et 2, l'equipe active la plus
    faible de la manche est eliminee ; ses joueurs sont repartis dans les
@@ -62,6 +72,7 @@ export const CANDIDATS = 8;
 export const CHEFS = 4;
 export const DUEL_POINTS = 5;
 export const DEFENSE_POINTS = 3;
+export const DIRECT_POINTS = 2 * DUEL_POINTS;
 const FIL_N = 30;
 
 /* Toutes les epreuves en salle du jeu qui ont une ligne au barème hommes
@@ -154,6 +165,11 @@ export async function ensureTables(db) {
       points INTEGER NOT NULL, genre TEXT NOT NULL, a_name TEXT, b_name TEXT, ms INTEGER, quand INTEGER NOT NULL, epreuve TEXT)`),
   ]);
   await db.prepare(`CREATE INDEX IF NOT EXISTS idx_noel_eq_points ON noel_eq_points(evenement, manche, equipe)`).run();
+  // LE CLAN D'ORIGINE (episodes de la serie, voir EPISODES) : une elimination deplace les joueurs, `equipe` change ;
+  // `origine` garde le clan ou le joueur est entre. Vide pour les membres d'avant cette colonne : il se remplit
+  // avec `equipe` juste avant la premiere elimination (regler), quand les deux sont encore les memes.
+  try { await db.prepare(`ALTER TABLE noel_eq_membres ADD COLUMN origine INTEGER`).run(); }
+  catch { /* deja la */ }
   pret.add(db);
 }
 
@@ -295,6 +311,8 @@ export async function regler(db, { test, t, top60 }) {
     const restantes = eqs.map(e => e.n === perdante.n ? { ...e, eliminee: m.n } : e);
     eff.delete(perdante.n);
     const effets = [
+      // l'origine de chacun, figee AVANT les deplacements (dans le meme lot) : les episodes en dependent
+      db.prepare(`UPDATE noel_eq_membres SET origine = equipe WHERE evenement = ? AND origine IS NULL`).bind(ev),
       db.prepare(`UPDATE noel_eq_equipes SET eliminee = ? WHERE evenement = ? AND n = ?`).bind(m.n, ev, perdante.n),
       db.prepare(`INSERT INTO noel_eq_points (evenement, manche, equipe, points, genre, a_name, quand) VALUES (?, ?, ?, 0, 'eliminee', ?, ?)`)
         .bind(ev, m.n, perdante.n, perdante.chef_name, t),
@@ -306,6 +324,45 @@ export async function regler(db, { test, t, top60 }) {
     }
     await clore(db, ev, nom, t, { equipe: perdante.n, chef: perdante.chef_name, points: sc.get(perdante.n) || 0 }, effets);
   }
+}
+
+/* ------------------------------------------------- les episodes de la serie
+
+   « Le Feu de l'Hiver », quatre episodes, DANS LE JEU seulement (l'auteur, 9/12/2026 : « une video par
+   semaine, uniquement visible pour les membres des clans non elimines »). Chacun s'ouvre avec une manche :
+   E1 au debut de la manche 1, E2 apres la premiere elimination, E3 apres la seconde, E4 apres la finale.
+   C'est le CLAN D'ORIGINE qui compte (choix de l'auteur, 9/12) : un joueur dont le clan est elimine continue de
+   courir pour celui qui l'accueille, mais ne voit plus la suite. E4 est pour le clan vainqueur seul.
+   Un episode ouvert le reste : un clan elimine garde ceux qu'il a vus. */
+export const EPISODES = [
+  { n: 1, ouvre: CALENDRIER.manches[0].debut },
+  { n: 2, ouvre: CALENDRIER.manches[0].fin },
+  { n: 3, ouvre: CALENDRIER.manches[1].fin },
+  { n: 4, ouvre: CALENDRIER.manches[2].fin },
+];
+
+/**
+ * Ce que ce joueur peut voir : pour chaque episode, `ouvert`, `bientot` (pas encore l'heure), `elimine`
+ * (son clan d'origine est tombe avant), `vainqueur` (E4 : reserve au clan vainqueur) ou `hors` (pas membre).
+ */
+export async function episodes(db, { test, t, nameKey }) {
+  const ev = evenementDe(test);
+  const m = nameKey ? await membre(db, ev, nameKey) : null;
+  const eqs = await equipes(db, ev);
+  const origine = m ? (m.origine ?? m.equipe) : null;
+  const clan = eqs.find(e => e.n === origine) || null;
+  const v = await etape(db, ev, 'vainqueur');
+  const gagnant = v ? JSON.parse(v.donnees || '{}').equipe : null;
+  return EPISODES.map(e => {
+    let acces;
+    if (t < e.ouvre) acces = 'bientot';
+    else if (!m) acces = 'hors';
+    else if (e.n === 4) acces = gagnant === origine ? 'ouvert' : 'vainqueur';
+    // E2 : tombe a la manche 1 ? E3 : tombe a la manche 1 ou 2 ?
+    else if (e.n > 1 && clan && clan.eliminee != null && clan.eliminee <= e.n - 1) acces = 'elimine';
+    else acces = 'ouvert';
+    return { n: e.n, ouvre: e.ouvre, acces };
+  });
 }
 
 /* ------------------------------------------------------------- le vote */
@@ -324,21 +381,38 @@ export async function voter(db, { test, t, deviceId, cibleKey }) {
 
 /* ------------------------------------------------------------- rejoindre */
 
-async function rejoindre(db, ev, { nameKey, name, t }) {
+async function rejoindre(db, ev, { nameKey, name, t, choix = null }) {
   const deja = await membre(db, ev, nameKey);
   if (deja) return deja;
   const eqs = await equipes(db, ev);
-  const dest = plusPetite(eqs, await effectifs(db, ev));
+  // le choix du joueur, s'il en a fait un (et seulement vers une equipe encore active)
+  const voulue = Number.isInteger(choix) ? eqs.find(e => e.n === choix && e.eliminee == null) : null;
+  const dest = voulue || plusPetite(eqs, await effectifs(db, ev));
   if (!dest) return null;
-  await db.prepare(`INSERT OR IGNORE INTO noel_eq_membres (evenement, name_key, name, equipe, arrivee) VALUES (?, ?, ?, ?, ?)`)
-    .bind(ev, nameKey, name, dest.n, t).run();
+  await db.prepare(`INSERT OR IGNORE INTO noel_eq_membres (evenement, name_key, name, equipe, arrivee, origine) VALUES (?, ?, ?, ?, ?, ?)`)
+    .bind(ev, nameKey, name, dest.n, t, dest.n).run();
   return membre(db, ev, nameKey);
 }
 
-export async function entrer(db, { test, t, nameKey, name }) {
+/**
+ * Entrer dans une equipe. `choix` : l'equipe voulue (0..3), DEFINITIF — un joueur deja
+ * membre ne change pas (409 s'il en demande une autre). Une equipe eliminee ne se choisit
+ * pas (409). Sans `choix` : la moins nombreuse.
+ */
+export async function entrer(db, { test, t, nameKey, name, choix = null }) {
   const ev = evenementDe(test);
   if (phaseA(t).phase !== 'manche') return { status: 409, corps: { error: 'les equipes ne sont pas ouvertes' } };
-  const m = await rejoindre(db, ev, { nameKey, name, t });
+  const deja = await membre(db, ev, nameKey);
+  if (deja) {
+    if (Number.isInteger(choix) && choix !== deja.equipe) return { status: 409, corps: { error: 'ton choix est definitif', equipe: deja.equipe } };
+    return { status: 200, corps: { ok: true, equipe: deja.equipe } };
+  }
+  if (Number.isInteger(choix)) {
+    const e = (await equipes(db, ev)).find(x => x.n === choix);
+    if (!e) return { status: 400, corps: { error: 'equipe inconnue' } };
+    if (e.eliminee != null) return { status: 409, corps: { error: 'cette equipe est eliminee' } };
+  }
+  const m = await rejoindre(db, ev, { nameKey, name, t, choix });
   if (!m) return { status: 409, corps: { error: 'pas encore d equipes' } };
   return { status: 200, corps: { ok: true, equipe: m.equipe } };
 }
@@ -424,6 +498,57 @@ const changes = (r) => {
   return n == null ? 1 : n;
 };
 
+/* ------------------------------------------------------------- le direct */
+
+/**
+ * Une course EN DIRECT vient de finir (salle.js, apres le verdict). Chaque
+ * paire de partants nommes d'equipes differentes est un duel : le premier sur
+ * la ligne rapporte DIRECT_POINTS a son equipe. `paires` :
+ * [{ a: { nom, ms }, b: { nom, ms } }], un chrono >= abandonMs est un abandon.
+ * Jamais bloquant pour la salle : elle appelle et oublie.
+ */
+export async function noterDirect(db, { test, epreuves, paires, abandonMs = Infinity, maintenant = Date.now() }) {
+  if (!Array.isArray(epreuves) || epreuves.length !== 1 || !EPREUVES.includes(epreuves[0])) return [];
+  if (!Array.isArray(paires) || !paires.length) return [];
+  const epreuve = epreuves[0];
+  if (!test && !ouvert(false, maintenant)) return [];
+  await ensureTables(db);
+  const t = await horloge(db, test, maintenant);
+  if (!ouvert(test, t)) return [];
+  const ev = evenementDe(test);
+  // Pas d'equipes, rien a regler : la photo des candidats ne se prend pas d'ici.
+  if (!(await etape(db, ev, 'equipes'))) return [];
+  await regler(db, { test, t, top60: async () => [] });
+  const ph = phaseA(t);
+  if (ph.phase !== 'manche' || ph.pause) return [];
+  const manche = ph.manche, jour = jourDe(t), cle = `direct-${epreuve}`;
+  const gains = [];
+  for (const { a, b } of paires) {
+    const na = String((a && a.nom) || '').trim(), nb = String((b && b.nom) || '').trim();
+    const ka = na.toLowerCase(), kb = nb.toLowerCase();
+    if (!ka || !kb || ka === kb) continue;
+    const ma = Number(a.ms), mb = Number(b.ms);
+    const aFini = Number.isFinite(ma) && ma > 0 && ma < abandonMs;
+    const bFini = Number.isFinite(mb) && mb > 0 && mb < abandonMs;
+    if (!aFini && !bFini) continue;
+    if (aFini && bFini && ma === mb) continue; // egalite : personne ne gagne
+    const aGagne = aFini && (!bFini || ma < mb);
+    const [gN, gK, gMs, pN, pK] = aGagne ? [na, ka, ma, nb, kb] : [nb, kb, mb, na, ka];
+    if (sousLePlancher(epreuve, gMs)) continue;
+    const g = await rejoindre(db, ev, { nameKey: gK, name: gN, t });
+    const p = await rejoindre(db, ev, { nameKey: pK, name: pN, t });
+    if (!g || !p || g.equipe === p.equipe) continue;
+    const [k1, k2] = gK < pK ? [gK, pK] : [pK, gK];
+    const r = await db.prepare(`INSERT OR IGNORE INTO noel_eq_duels (evenement, manche, jour, chasseur_key, cible_key, epreuve) VALUES (?, ?, ?, ?, ?, ?)`)
+      .bind(ev, manche, jour, k1, k2, cle).run();
+    if (!changes(r)) continue;
+    await db.prepare(`INSERT INTO noel_eq_points (evenement, manche, equipe, points, genre, a_name, b_name, ms, quand, epreuve) VALUES (?, ?, ?, ?, 'direct', ?, ?, ?, ?, ?)`)
+      .bind(ev, manche, g.equipe, DIRECT_POINTS, gN, pN, gMs, t, epreuve).run();
+    gains.push({ gagnant: gN, perdant: pN, equipe: g.equipe, points: DIRECT_POINTS });
+  }
+  return gains;
+}
+
 /* ------------------------------------------------------------- le fantome */
 
 export async function fantome(db, { test, cibleKey, epreuve }) {
@@ -442,7 +567,7 @@ export async function tableau(db, { test, t, nameKey = null, deviceId = null }) 
   const ev = evenementDe(test);
   const ph = phaseA(t);
   const out = { evenement: ev, maintenant: t, ...ph, calendrier: CALENDRIER,
-    regles: { candidats: CANDIDATS, chefs: CHEFS, duel: DUEL_POINTS, defense: DEFENSE_POINTS, epreuves: EPREUVES } };
+    regles: { candidats: CANDIDATS, chefs: CHEFS, duel: DUEL_POINTS, defense: DEFENSE_POINTS, direct: DIRECT_POINTS, epreuves: EPREUVES } };
 
   const { results: cand } = await db.prepare(`SELECT name_key, name, rang, ms FROM noel_eq_candidats WHERE evenement = ? ORDER BY rang`).bind(ev).all();
   const { results: v } = await db.prepare(`SELECT cible_key, COUNT(*) AS n FROM noel_eq_votes WHERE evenement = ? GROUP BY cible_key`).bind(ev).all();

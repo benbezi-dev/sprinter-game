@@ -51,9 +51,15 @@ function peutDanser(G: any, r: any): boolean {
   if (!r.finished || r.danseFete) return false;
   if (G.rejeu || G.spectateur || G.liveOn || G.champDirect || G.sautEnCours) return false;
   if (G.obstacles && (G.obstacles.saut3D || G.obstacles.haies3D)) return false;
-  if (r.tapis != null && r.total === 60) return false;        // (le tapis du 60 m en salle a sa propre fin)
+  // LE 60 M EN SALLE (8/12, l'auteur : « les danses doivent etre dispo dans Jumper et en salle ») : le tapis a sa propre
+  // fin — le choc, puis le retour en trottinant (Runner.apresLigne). La danse s'ouvre une fois le tapis touche et
+  // repousse ; lancee pendant le retour, elle ne commence qu'a l'arret, de retour sur les couloirs.
+  if (auTapis(r) && !(r.auTapisT >= 0.35)) return false;
   return !!corps.get(r) && !!r.squelette && sourceDe(DANSES) != null;
 }
+
+/** Le 60 m en salle, qui finit contre le tapis (Runner.apresLigne). */
+const auTapis = (r: any) => r.tapis != null && r.total === 60;
 
 /** Lance une danse sur un coureur : il freine jusqu'a l'arret, puis danse (Runner.apresLigne compte `danseT`). */
 function lancer(r: any, nom: string): boolean {
@@ -118,6 +124,30 @@ export function tempsDeDanse(r: any): number {
   return r.danseT >= fin ? d : r.danseT % d;
 }
 
+// LA DANSE AU SAUTOIR (Jumper, 8/12, l'auteur : « les danses doivent etre dispo dans Jumper » — c'est le sauteur qui
+// danse, pas la mascotte). Le moteur du saut dit quand elle s'ouvre (`saut3D.danse()` : longueur-course.js, sorti du
+// sable apres un essai valable ; hauteur-course.js, assis sur le tapis apres une barre franchie — il se releve, se
+// tourne vers la camera et danse debout sur le tapis, `danseSol`) ; la roue est la meme que sur la piste (RaceHUD.tsx,
+// montee par l'ecran du concours). Pas de spectateurs : les adversaires attendent leur tour pres de la marque.
+export function danseAuSautoir(G: any, r: any, ouverte: boolean): void {
+  sourceDe(DANSES);
+  G.danseOuverte = ouverte && !r.danseFete && !G.rejeu && !!corps.get(r) && !!r.squelette && sourceDe(DANSES) != null;
+  if (!ouverte && !r.danseFete) { G.danseDemandee = null; return; }
+  const voulue = G.danseDemandee;
+  if (voulue && G.danseOuverte) {
+    G.danseDemandee = null; G.danseChoix = false;   // (un clip introuvable ne laisse pas l'essai attendre pour rien)
+    if (lancer(r, voulue)) G.sceneDanse = { danseur: r, debut: G.elapsed, face: 1 };
+  }
+}
+
+/** Le geste du danseur a cet instant : fondu d'entree d'une demi-seconde, les temps de la danse, la pose finale. */
+export function gesteDeDanse(r: any): any {
+  if (!r.danseFete || !(r.danseT > 0)) return null;
+  const doigts = corps.get(r)?.meshy ? true : 'repos' as const, entree = doux(r.danseT / 0.5), it = instantsDeDanse(r);
+  const geste = { source: DANSES, nom: r.danseFete, t: it.t, w: entree, bassin: 1, doigts };
+  return it.ancien ? [{ ...geste, t: it.ancien.t }, { ...geste, w: entree * doux(1 - it.ancien.w) }] : geste;
+}
+
 /** Le cap qui tourne un coureur vers un point du monde, en ecart par rapport a la piste (comme `r.cap`). */
 function capVers(T: any, r: any, cible: any): number {
   const p = ouCourt(T, r), q = ouCourt(T, cible);
@@ -133,14 +163,19 @@ export function poserDanse(G: any, r: any, T: any): void {
     if (!r.finished) { G.sceneDanse = null; G.danseDemandee = null; G.danseChoix = false; r.capDanse = null; }
     G.danseOuverte = peutDanser(G, r);
     const voulue = G.danseDemandee;
-    if (voulue && G.danseOuverte && lancer(r, voulue)) {
-      G.danseDemandee = null; G.danseChoix = false;
+    // (la demande est consommee meme si le clip est introuvable : la course ne l'attend pas pour rien, engine.ts)
+    const lancee = !!voulue && G.danseOuverte && lancer(r, voulue);
+    if (voulue && G.danseOuverte) { G.danseDemandee = null; G.danseChoix = false; }
+    if (lancee) {
       // LA SCENE : les arrives regardent le danseur. S'ils sont tous devant lui (il a perdu), il se retourne vers eux,
       // et la camera passe de l'autre cote (camera.ts lit `face`).
       const autres = (G.runners || []).filter((o: any) => o !== r && o.finished);
       const devant = autres.filter((o: any) => o.d > r.d + 1).length;
-      G.sceneDanse = { danseur: r, debut: G.elapsed, face: autres.length && devant > autres.length / 2 ? -1 : 1 };
-      r.capDanse = G.sceneDanse.face < 0 ? Math.PI : 0;
+      // (au 60 m en salle, il revient du tapis face a la piste, et y danse : la camera se met cote piste, le tapis
+      // dans son dos ; son cap reste celui du retour, que pose Runner.apresLigne)
+      const salle = auTapis(r);
+      G.sceneDanse = { danseur: r, debut: G.elapsed, face: salle || (autres.length && devant > autres.length / 2) ? -1 : 1 };
+      r.capDanse = salle ? null : G.sceneDanse.face < 0 ? Math.PI : 0;
     }
   } else {
     const s = G.sceneDanse;
@@ -197,10 +232,8 @@ export function poserDanse(G: any, r: any, T: any): void {
   // le danseur (joueur ou spectateur) : fondu d'entree d'une demi-seconde, puis le clip une fois ; la derniere pose tient
   if (r.capDanse != null && r === G.player) r.cap = r.capDanse * doux((r.danseT || 0) / 0.6);
   if (!r.danseFete || !(r.danseT > 0)) return;
-  const doigts = corps.get(r)?.meshy ? true : 'repos' as const, entree = doux(r.danseT / 0.5), it = instantsDeDanse(r);
-  const geste = { source: DANSES, nom: r.danseFete, t: it.t, w: entree, bassin: 1, doigts };
   // (un raccord entre deux temps de la danse : l'ancien segment en dessous, le nouveau qui monte par-dessus)
-  r.geste3D = it.ancien ? [{ ...geste, t: it.ancien.t }, { ...geste, w: entree * doux(1 - it.ancien.w) }] : geste;
+  r.geste3D = gesteDeDanse(r);
   // (sur un corps Meshy, ses clips sont les siens : les doigts suivent le clip — 4/12)
   // (doigts 'repos' — les 40 os de doigts des clips Meshy tordaient les mains de nos corps, l'auteur 3/12 : « les doigts ont
   // pas de sens » ; les poings du jeu, eux, faisaient des moignons : la main reste ouverte, au repos)

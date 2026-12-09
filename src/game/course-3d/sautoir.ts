@@ -33,6 +33,7 @@ const ALEA = Array.from({ length: N_GRAINS * 4 }, (_, i) => { const x = Math.sin
 const _g = new THREE.Matrix4(), _gp = new THREE.Vector3(), _gs = new THREE.Vector3(), _gq = new THREE.Quaternion();
 const _B = new THREE.Matrix4(), _P = new THREE.Matrix4(), _q = new THREE.Quaternion();
 const _f = new THREE.Vector3(), _l = new THREE.Vector3(), _u = new THREE.Vector3(0, 0, 1);
+const _v = new THREE.Vector3();
 const _c = new THREE.Vector3(), _s = new THREE.Vector3();
 
 function bloc(couleur: number, ombre = true): Piece {
@@ -188,7 +189,8 @@ function creer() {
 export function poserLeSautoir(G: any, T: any) {
   const s = G.obstacles && G.obstacles.saut3D;
   const e = s && s.etat();
-  if (!e || s.hauteur) { if (pieces) toutes(pieces).forEach(m => { m.visible = false; }); }
+  if (!e || s.hauteur) { if (pieces) toutes(pieces).forEach(m => { m.visible = false; }); cacherRuban(); }
+  if (!e) cacherEventail();
   if (!e || !s.hauteur) { if (hauteur) toutesH(hauteur).forEach(m => { m.visible = false; }); }
   if (!e || s.hauteur) ecarterDuSautoir(null);
   if (!e) return;
@@ -266,6 +268,8 @@ export function poserLeSautoir(G: any, T: any) {
   // les cameras sur trepied, entre la camera du plan large et la fosse, assez basses pour ne rien cacher
   P.trepieds.forEach((g, i) => poserGroupe(g, s, T, e.fosseX + 0.6 + i * 3.6, y - (F.largeur / 2 + 4.6 + (i % 2) * 0.8)));
 
+  aidesDuSautoir(s, e, T, pave);
+
   // LA GERBE DE SABLE, a l'impact (e.gerbe, 0,7 s) : des grains projetes devant et sur les cotes, qui
   // retombent ; la force vient de la vitesse du sauteur.
   const g = e.gerbe;
@@ -299,6 +303,157 @@ export function poserLeSautoir(G: any, T: any) {
   } else P.nuage.count = 0;
 }
 
+
+/* ------------------------------------------- les aides de la 2D, en 3D */
+
+// LE RUBAN D'APPEL ET L'EVENTAIL DE L'ANGLE (l'auteur, 09/12 : « sur les deux sauts je ne vois pas, a l'arrivee de la
+// planche, la zone coloree comme sur la version 2D, et je ne vois pas le choix de l'angle »). Les memes que la 2D
+// (longueur-rendu.js : rubanDAppel, dessinerAngle ; hauteur-rendu.js : dessinerAngle), aux memes places, memes
+// couleurs, memes seuils :
+//   - le ruban, au sol juste avant la planche qui sert : jaune ou le pied se poserait trop loin, vert dans la bonne
+//     zone, vert vif dans les vingt derniers centimetres, rouge au-dela de la ligne ; il s'eteint a l'appel ;
+//   - l'eventail, dans le plan vertical de l'elan, au pied d'appel : l'arc pale, le secteur juste en vert, l'aiguille
+//     qui monte avec le pouce (verte, jaune ou rouge) et le chiffre de l'angle.
+type Eventail = { g: THREE.Group; arc: THREE.Mesh; secteur: THREE.Mesh; aiguille: THREE.Group; trait: THREE.Mesh; texte: THREE.Sprite; cle: string; deg: number; teinte: number };
+let ruban: { m: THREE.Mesh; ligne: THREE.Mesh } | null = null;
+let eventail: Eventail | null = null;
+const R_EV = 1.25;
+const basique = (c: number, o = 1, devant = false) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, depthTest: !devant, side: THREE.DoubleSide });
+
+function creerRuban() {
+  // le degrade, de L - maxi - 0,6 a L + 0,35 : il se refait si la longueur change (rubanTex)
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+  m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = 3; monde.add(m);
+  const ligne = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), basique(0xffffff, 0.85));
+  ligne.matrixAutoUpdate = false; ligne.frustumCulled = false; ligne.renderOrder = 4; monde.add(ligne);
+  return { m, ligne };
+}
+let rubanPour = -1;
+function rubanTex(mat: THREE.MeshBasicMaterial, maxi: number) {
+  if (rubanPour === maxi) return;
+  rubanPour = maxi;
+  const W = 512, c = document.createElement('canvas'); c.width = W; c.height = 4;
+  const g = c.getContext('2d')!, n = maxi + 0.95, t = (x: number) => Math.max(0, Math.min(1, (x + maxi + 0.6) / n));
+  // x : la distance a la ligne (negative avant elle)
+  const d = g.createLinearGradient(0, 0, W, 0);
+  d.addColorStop(0, 'rgba(250,214,60,0)');
+  d.addColorStop(t(-maxi), 'rgba(250,214,60,0.75)');
+  d.addColorStop(t(-0.45), 'rgba(96,222,110,0.8)');
+  d.addColorStop(t(-0.2), 'rgba(60,240,120,0.95)');
+  d.addColorStop(t(-0.001), 'rgba(160,255,170,1)');
+  d.addColorStop(t(0.001), 'rgba(240,60,60,0.9)');
+  d.addColorStop(1, 'rgba(240,60,60,0)');
+  g.fillStyle = d; g.fillRect(0, 0, W, 4);
+  if (mat.map) mat.map.dispose();
+  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
+  mat.map = tx; mat.needsUpdate = true;
+}
+
+function texteAngle(deg: number, couleur: string): THREE.Texture {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 64;
+  const g = c.getContext('2d')!;
+  g.font = '800 44px ui-monospace, monospace'; g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,0.55)'; g.strokeText(`${deg}°`, 6, 34);
+  g.fillStyle = couleur; g.fillText(`${deg}°`, 6, 34);
+  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; return tx;
+}
+
+function creerEventail(): Eventail {
+  const g = new THREE.Group(); g.matrixAutoUpdate = false; g.frustumCulled = false;
+  // (devant le sauteur, comme la 2D le peint par-dessus : ses jambes le cachaient a moitie)
+  const arc = new THREE.Mesh(new THREE.BufferGeometry(), basique(0xffffff, 0.28, true)); arc.renderOrder = 5; g.add(arc);
+  const secteur = new THREE.Mesh(new THREE.BufferGeometry(), basique(0x4ade80, 0.35, true)); secteur.renderOrder = 5; g.add(secteur);
+  // l'aiguille : un pivot au pied, tourne dans le plan vertical (x devant, z en haut) autour de -y
+  const aiguille = new THREE.Group(); g.add(aiguille);
+  const trait = new THREE.Mesh(new THREE.BoxGeometry(R_EV * 1.12, 0.035, 0.035).translate(R_EV * 0.56, 0, 0), basique(0x4ade80, 1, true));
+  trait.renderOrder = 6; aiguille.add(trait);
+  const texte = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, depthTest: false }));
+  texte.scale.set(0.5, 0.25, 1); texte.position.set(R_EV * 1.12 + 0.28, 0, 0.06); texte.renderOrder = 7; aiguille.add(texte);
+  monde.add(g);
+  return { g, arc, secteur, aiguille, trait, texte, cle: '', deg: -1, teinte: -1 };
+}
+/** Un bout d'anneau (ou un secteur plein, r0 = 0) de a0 a a1 degres, dans le plan x-z. */
+function anneau(r0: number, r1: number, a0: number, a1: number): THREE.BufferGeometry {
+  const pts: number[] = [], n = Math.max(2, Math.ceil((a1 - a0) / 2));
+  for (let i = 0; i < n; i++) {
+    const u = (a0 + (a1 - a0) * i / n) * Math.PI / 180, v = (a0 + (a1 - a0) * (i + 1) / n) * Math.PI / 180;
+    const A = [Math.cos(u) * r0, 0, Math.sin(u) * r0], B = [Math.cos(u) * r1, 0, Math.sin(u) * r1];
+    const C = [Math.cos(v) * r1, 0, Math.sin(v) * r1], D = [Math.cos(v) * r0, 0, Math.sin(v) * r0];
+    pts.push(...A, ...B, ...C, ...A, ...C, ...D);
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); return geo;
+}
+/**
+ * L'eventail, pose au pied d'appel (x, y du sautoir), tourne vers `dir` (le sens de l'elan, dans le repere du
+ * sautoir), de `a0` a `a1` degres, le secteur juste de `v0` a `v1`. `couleur` de l'aiguille ; `w` son opacite.
+ */
+function poserEventail(s: any, T: any, x: number, y: number, dir: number[], a0: number, a1: number, v0: number, v1: number,
+  angle: number, couleur: number, css: string, w: number, deFace = false) {
+  if (!eventail) eventail = creerEventail();
+  const E = eventail;
+  const [dA, hA] = s.monde(x, y), [dB, hB] = s.monde(x + dir[0], y + dir[1]);
+  const p0 = ici(T.posDemi(dA, 0, hA)), p1 = ici(T.posDemi(dB, 0, hB));
+  _f.set(p1[0] - p0[0], p1[1] - p0[1], 0).normalize();
+  // a la hauteur l'elan court vers la camera (-y) : l'eventail dans son plan se voyait par la tranche, un trait.
+  // On le dresse face a la camera (plan x-z), du cote ou court le sauteur dans l'image.
+  if (deFace) _f.set(_f.x < 0 ? -1 : 1, 0, 0);
+  _l.crossVectors(_u, _f);
+  // a la hauteur la camera reste loin (plan large du tapis) : l'eventail y est deux fois plus grand
+  const k = deFace ? 2.2 : 1;
+  E.g.matrix.makeBasis(_f.multiplyScalar(k), _l.multiplyScalar(k), _v.copy(_u).multiplyScalar(k)).setPosition(p0[0], p0[1], 0.02);
+  E.g.matrixWorldNeedsUpdate = true; E.g.visible = w > 0.01;
+  const cle = `${a0}|${a1}|${v0}|${v1}`;
+  if (cle !== E.cle) {
+    E.cle = cle;
+    E.arc.geometry.dispose(); E.arc.geometry = anneau(R_EV - 0.02, R_EV + 0.02, a0, a1);
+    E.secteur.geometry.dispose(); E.secteur.geometry = anneau(0, R_EV, v0, v1);
+  }
+  (E.arc.material as THREE.MeshBasicMaterial).opacity = (deFace ? 0.5 : 0.28) * w;
+  (E.secteur.material as THREE.MeshBasicMaterial).opacity = (deFace ? 0.55 : 0.35) * w;
+  E.aiguille.rotation.set(0, -angle * Math.PI / 180, 0);
+  // le chiffre : au bout de l'aiguille ; a la hauteur il y tombait sous le texte du haut de l'ecran (la
+  // camera est loin, l'eventail grand) : il se pose bas, derriere le pied d'appel, sur la piste d'elan
+  const porteur = deFace ? E.g : E.aiguille;
+  if (E.texte.parent !== porteur) porteur.add(E.texte);
+  if (deFace) E.texte.position.set(-0.5, 0, 0.32); else E.texte.position.set(R_EV * 1.12 + 0.28, 0, 0.06);
+  const tm = E.trait.material as THREE.MeshBasicMaterial; tm.color.setHex(couleur); tm.opacity = w;
+  const deg = Math.round(angle), sm = E.texte.material as THREE.SpriteMaterial;
+  if (deg !== E.deg || couleur !== E.teinte) {
+    E.deg = deg; E.teinte = couleur;
+    if (sm.map) sm.map.dispose();
+    sm.map = texteAngle(deg, css); sm.needsUpdate = true;
+  }
+  sm.opacity = w;   // (un sprite reste droit a l'ecran : le chiffre ne tourne pas avec l'aiguille)
+}
+function cacherEventail() { if (eventail) eventail.g.visible = false; }
+function cacherRuban() { if (ruban) { ruban.m.visible = false; ruban.ligne.visible = false; } }
+
+/** Le ruban et l'eventail de la longueur et du triple. */
+function aidesDuSautoir(s: any, e: any, T: any, pave: (m: Piece, x0: number, x1: number, y: number, larg: number, z0: number, z1: number) => void) {
+  const y = e.pisteY, L = e.ligne, maxi = s.appelMaxi || 3;
+  const vis = e.phase === 'attente' || e.phase === 'elan' ? 1 : e.phase === 'appel' && !e.bond ? Math.max(0, 1 - e.t / 0.25) : 0;
+  if (vis > 0.01) {
+    if (!ruban) ruban = creerRuban();
+    const mat = ruban.m.material as THREE.MeshBasicMaterial;
+    rubanTex(mat, maxi);
+    mat.opacity = vis;
+    const d = LARGEUR_PISTE / 2 * 0.92 * 2;
+    // le plan est a plat : `pave` l'etire comme une boite de hauteur nulle (une dalle)
+    pave(ruban.m as Piece, L - maxi - 0.6, L + 0.35, y, d, 0.019, 0.019);
+    pave(ruban.ligne as Piece, L - 0.2 - 0.012, L - 0.2 + 0.012, y, d, 0.021, 0.021);
+    (ruban.ligne.material as THREE.MeshBasicMaterial).opacity = 0.85 * vis;
+  } else cacherRuban();
+  const a = e.appel;
+  if (a && (e.phase === 'appel' || (e.phase === 'vol' && e.vol && e.vol.t < 0.35))) {
+    const angle = e.phase === 'appel' ? a.angle : (e.angleEnvol ?? a.angle);
+    const vise = e.angleVise || [19, 24];
+    const bon = angle >= vise[0] && angle <= vise[1], loin = angle < vise[0] - 5 || angle > vise[1] + 5;
+    const [c, css] = bon ? [0x4ade80, 'rgb(74,222,128)'] : loin ? [0xf87171, 'rgb(248,113,113)'] : [0xfad63c, 'rgb(250,214,60)'];
+    const w = e.phase === 'appel' ? 1 : Math.max(0, 1 - e.vol.t / 0.35);
+    poserEventail(s, T, a.orteil, y, [1, 0], 5, 45, vise[0], vise[1], angle, c, css, w);
+  } else cacherEventail();
+}
+
 function toutes(P: NonNullable<typeof pieces>): THREE.Object3D[] {
   return [P.piste, P.sable, P.trace, ...P.lignes, ...P.planches, ...P.plasticines, ...P.cadre, ...P.juge, P.hampe, P.drapeau, P.grains,
     P.panneau, ...P.pieds, P.nuage, P.arbitre.corps, ...P.trepieds];
@@ -309,11 +464,11 @@ function toutes(P: NonNullable<typeof pieces>): THREE.Object3D[] {
 // LE SAUT EN HAUTEUR (hauteur-course.js) : l'aire d'elan en tartan, le tapis, les deux montants, la barre — qui
 // TREMBLE quand on l'effleure et TOMBE quand on la touche (e.barre.chute : chaque bout quitte son taquet,
 // longueur-course la fait rebondir sur le tapis) — et le juge au drapeau, a cote du tapis.
-let hauteur: { aire: Piece; tapis: Piece; dessus: Piece; montants: Piece[]; barre: Piece; juge: Piece[]; hampe: Piece; drapeau: Piece } | null = null;
+let hauteur: { aire: Piece; tapis: Piece; dessus: Piece; montants: Piece[]; barre: Piece; juge: Piece[]; hampe: Piece; drapeau: Piece; marques: Piece[] } | null = null;
 const _a3 = new THREE.Vector3(), _b3 = new THREE.Vector3(), _d3 = new THREE.Vector3(), _y3 = new THREE.Vector3(0, 1, 0);
 
 function toutesH(H: NonNullable<typeof hauteur>): Piece[] {
-  return [H.aire, H.tapis, H.dessus, ...H.montants, H.barre, ...H.juge, H.hampe, H.drapeau];
+  return [H.aire, H.tapis, H.dessus, ...H.montants, H.barre, ...H.juge, H.hampe, H.drapeau, ...H.marques];
 }
 
 function poserLaHauteur(s: any, e: any, T: any) {
@@ -321,8 +476,20 @@ function poserLaHauteur(s: any, e: any, T: any) {
     aire: bloc(0x8e3a2a), tapis: bloc(0x1d4f9e), dessus: bloc(0x2a66c4),
     montants: [bloc(0xb9c0c8), bloc(0xb9c0c8)], barre: bloc(0xf2c21b),
     juge: [bloc(0x4a4f5a), bloc(0x1f2d55), bloc(0x8a5a3c)], hampe: bloc(0x2a2a2a), drapeau: bloc(0xffffff),
+    // les reperes que l'athlete colle lui-meme (hauteur-rendu.js) : sa marque, le debut de sa courbe
+    marques: [bloc(0xf09e2e, false), bloc(0xf09e2e, false)],
   };
   const H = hauteur;
+  cacherRuban();
+  // L'EVENTAIL DE L'ANGLE A L'APPEL, comme la 2D (hauteur-rendu.js, dessinerAngle) : de 25 a 75 degres, le secteur
+  // juste a 2,5 degres de part et d'autre de l'angle vise, l'aiguille verte, jaune (6 degres) ou rouge
+  const a = e.appel;
+  if (a && (e.phase === 'appel' || (e.phase === 'vol' && e.vol && e.vol.t < 0.3))) {
+    const vise = a.vise ? a.vise.angle : 48, ec = Math.abs(a.angle - vise);
+    const [c, css] = ec <= 2.5 ? [0x4ade80, 'rgb(74,222,128)'] : ec <= 6 ? [0xfad63c, 'rgb(250,214,60)'] : [0xf87171, 'rgb(248,113,113)'];
+    const w = e.phase === 'appel' ? 1 : Math.max(0, 1 - e.vol.t / 0.3);
+    poserEventail(s, T, a.pointe[0], a.pointe[1], e.sautoir.dir, 25, 75, vise - 2.5, vise + 2.5, a.angle, c, css, w, true);
+  } else cacherEventail();
   // un point du sautoir (x, y, z) dans le monde
   const ou = (v: THREE.Vector3, x: number, y: number, z: number) => {
     const [d, h] = s.monde(x, y); const q = ici(T.posDemi(d, 0, h)); return v.set(q[0], q[1], z);
@@ -348,6 +515,8 @@ function poserLaHauteur(s: any, e: any, T: any) {
   // l'aire d'elan : tout le J, de la marque au plan de la barre, et un peu au-dela
   // (le demi-cercle d'elan, ramene a un rectangle : de la fin de la courbe au plan, sur la largeur du tapis et du J)
   pave(H.aire, S.finCourbe[0] - 4, bx + 0.4, by - TAPIS.largeur / 2 - 1, Math.max(S.finCourbe[1], S.courbe[1]) + 1.5, 0, 0.012);
+  // ses deux reperes, l'adhesif de couleur de la 2D
+  [S.marque, S.courbe].forEach((q: number[], i: number) => pave(H.marques[i], q[0] - 0.05, q[0] + 0.05, q[1] - 0.22, q[1] + 0.22, 0.012, 0.016));
   // le tapis, a dix centimetres du plan, et son dessus plus clair
   const tx0 = bx + MONTANTS.jeuTapis;
   pave(H.tapis, tx0, tx0 + TAPIS.profondeur, by - TAPIS.largeur / 2, by + TAPIS.largeur / 2, 0, TAPIS.hauteur - 0.03);

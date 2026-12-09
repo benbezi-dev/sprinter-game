@@ -1447,8 +1447,10 @@ export function updateLogic(dt: number) {
     // LE TEMPS DE LANCER SA DANSE (danse a la demande, 3/12) : la ligne passee, la course attend sept secondes que le
     // joueur appuie sur « Danser » (RaceHUD.tsx) — et tant que la roue des danses est ouverte, jusqu'a vingt.
     // « Passer » coupe court, comme avant.
+    // (une danse choisie ne part qu'a l'image suivante, au rendu : la course l'attend — choisie apres sept secondes,
+    // la roue refermee, la course finissait avant qu'elle parte)
     const attendDanse = danse == null && G.player.finished && !!G.danseOuverte
-      && G.elapsed < G.player.finishTime + (G.danseChoix ? 20 : 7);
+      && (!!G.danseDemandee || G.elapsed < G.player.finishTime + (G.danseChoix ? 20 : auTapis ? 10 : 7));   // (en salle, la danse ne s'ouvre qu'au rebond sur le tapis)
     const out = danse ?? (!attendDanse && G.player.finished && (auTapis ? G.player.auTapisT >= 3.4 : G.player.d >= G.track.total + C.RUNOUT));
     // (six secondes apres la ligne : le temps de voir le podium celebrer et les autres trottiner, Runner.apresLigne)
     const slow = G.player.finished && !attendDanse && G.elapsed >= G.player.finishTime + (danse != null ? 30 : auTapis ? 9 : 6);

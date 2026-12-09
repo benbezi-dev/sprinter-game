@@ -38,7 +38,7 @@ import {
   SENSATIONS, lancerGrains, avancerGrains, lancerOnde, avancerOnde, pousserTrainee, avancerTrainee,
 } from './longueur-sensations.js';
 import { stadeDuSaut } from './sauts-stades.js';
-import { RENDU_3D } from './canal';
+import { RENDU_3D, GESTES_SAUT_OUVERTS } from './canal';
 import { journaliserJoueur } from './sauts-telemetrie.js';
 import { ELAN, FOSSE, TEMPS_ESSAI } from './longueur.js';
 import {
@@ -58,6 +58,10 @@ import {
 } from './longueur-rendu.js';
 import { creerVue, PROFIL } from './sauts-vue.js';
 import { athletesEnAttente, prendreSaPlace } from './sauts-attente.js';
+import {
+  FRAPPES, CELEBRATION, celebrationDe, plusGrande, gestesCelebration,
+  fabriquerApplaudissement, tailleDuPublic,
+} from './sauts-gestes.js';
 
 /** La ligne d'appel du saut en longueur, en metres le long de la ligne droite. */
 export const LIGNE = 50;
@@ -191,11 +195,19 @@ export function ecouterSaut(f) {
 export function etatSaut() { return e; }
 
 /**
- * Le joueur vient de battre son record personnel (l'ecran le sait, lui qui
- * tient la memoire) : l'athlete leve les bras en sortant du sable, et la
+ * Le joueur a de quoi celebrer — l'ecran le sait, lui qui tient le
+ * classement et la memoire : 'tete' (il prend la tete du concours),
+ * 'record' (son record personnel) ou 'monde' (le record du monde). La plus
+ * grande raison l'emporte ; l'athlete celebre en sortant du sable, et la
  * camera vient le chercher de pres.
  */
-export function celebrer() { if (e) e.celebre = true; }
+export function celebrer(raison = 'record') {
+  if (!e) return;
+  // Hors du canal de test, comme avant les gestes : seul le record personnel
+  // fait lever les bras (j.celebrate) et venir la camera.
+  if (!GESTES_SAUT_OUVERTS) { if (raison === 'record') e.celebre = 'record'; return; }
+  e.celebre = plusGrande(e.celebre || null, raison);
+}
 
 /** Le triple saut est-il l'epreuve en cours ? */
 const triple = () => !!e && e.epreuve === 'triple';
@@ -276,7 +288,17 @@ export function armerConcoursSaut(etape, epreuve = 'longueur', adversaires = [])
     // sautoir au monde du moteur, en (d, demi) comme un coureur (sauts-vue.js, poser)
     saut3D: {
       etat: () => e,
+      // LA DANSE AU SAUTOIR (course-3d/danse-victoire.ts, danseAuSautoir) : ouverte une fois sorti du sable
+      danse: () => danseOuverteAuSable(),
+      // la celebration de l'essai (sauts-gestes.js), connue avant son debut : les clips 3D s'effacent devant elle
+      celebration: () => celebrationPrevue(),
+      // LE CADRE DE LA 2D, pour la camera 3D (course-3d/camera.ts) : le point vise dans le repere du sautoir
+      // (viseLeLong : l'avance qui grandit avec la vitesse, le glissement vers le point de chute) et le zoom
+      // pilote par les phases (cadreLeLong, amorti par zoomer, coup de l'appel et de l'impact compris).
+      cadre: () => (e && G.player ? local(() => ({ vise: viseLeLong(G.player), x: G.player.d, zoom: G.zoomMode || 1 })) : null),
       fosse: FOSSE,
+      // la longueur du ruban d'appel (course-3d/sautoir.ts, rubanDAppel de longueur-rendu.js)
+      appelMaxi: APPEL_MAXI,
       monde: (x, y) => { const p = vue.monde(x, y); return [p[0], p[1] - C.LANE_W * 0.5]; },
     },
     preparer(r, G2, C) {
@@ -304,6 +326,24 @@ export function armerConcoursSaut(etape, epreuve = 'longueur', adversaires = [])
   placerCamera(true);
 }
 
+// LA DANSE AU SAUTOIR (l'auteur, 8/12 : « les danses doivent etre dispo dans Jumper » — le sauteur, pas la mascotte) :
+// apres un essai valable du joueur, une fois sorti du sable, le bouton « Danser » s'ouvre (la roue de la piste, RaceHUD).
+// Lancee, la danse arrete sa marche (`danseT` compte ses secondes) et l'essai ne s'acheve qu'a la fin de la danse ;
+// sinon l'essai attend un peu plus qu'avant (FIN_SI_DANSE au lieu de 3,2 s), et tant que la roue est ouverte.
+const FIN_SI_DANSE = 5;
+function danseOuverteAuSable() {
+  const c = e && e.reception;
+  return !!c && e.phase === 'reception' && !c.mordu && !e.pilote && !c.fini && c.t >= RAMENE.sequence.sortie
+    // (il celebre d'abord — prise de tete, record : sauts-gestes.js —, puis la roue s'ouvre)
+    && (!celebrationPrevue() || c.t >= finReception(celebrationPrevue()) - 0.1);
+}
+/** La celebration de cet essai, avant meme qu'elle commence (e.celebration n'est fixee qu'a son debut). */
+function celebrationPrevue() {
+  if (!e) return null;
+  if (e.celebration != null) return e.celebration || null;
+  return GESTES_SAUT_OUVERTS ? celebrationDe(e.resultat, e.celebre) : null;
+}
+
 /** Un athlete neuf sur sa marque : la vitesse, la transition, tout repart. */
 function nouveauSauteur() {
   const A = SprinterApp, G = A.G, C = SprinterCore.C;
@@ -326,6 +366,7 @@ function nouveauSauteur() {
   // (poussee-gestes.ts) le reconnait a ce drapeau, et le juge de nouveau —
   // l'image remanente se merite a chaque elan, par une transition parfaite.
   j.sauteur = true;
+  rangerLesGestes(j);
   // L'ELAN DU SAUTEUR (SENSATIONS.elan) : plus de poussee par appui, moins de
   // freinage. Le plafond reste VITESSE_ELAN_MAX : le meilleur saut ne change pas.
   j.coefBoost = SENSATIONS.elan.poussee;
@@ -347,8 +388,32 @@ function essaiNeuf() {
     angleEnvol: null, resultat: null, empreinte: null, gerbes: [],
     grains: [], grainsOrigine: null, onde: null, trainee: [], arret: null,
     mesure: null, drapeau: null, traceMordue: null, finAnnoncee: false,
-    pilote: null, celebre: false,
+    pilote: null, demande: { t: 0, frappes: 0 }, celebration: null, celebre: false,
   };
+}
+
+/** Les gestes de celebration poses sur le coureur, remis a zero. */
+function rangerLesGestes(j) {
+  j.fete = 0; j.criHaut = 0; j.criBond = 0; j.gesteT = 0; j.celebrate = 0;
+}
+
+/**
+ * LE PUBLIC REPOND A LA DEMANDE : un claquement de foule par frappe de
+ * l'athlete, de plus en plus fort a mesure que la tribune s'y met. Le son
+ * est fabrique une fois par taille de foule (sauts-gestes.js).
+ */
+const applaudissements = new Map();
+function lePublicFrappe(k) {
+  const Au = SprinterApp.Audio_;
+  if (!Au || !Au.ok || !Au.ctx || !Au.sfx) return;
+  const n = tailleDuPublic(e.etape);
+  const nom = 'saut_public_' + n;
+  if (!Au.buf[nom]) {
+    if (!applaudissements.has(n)) applaudissements.set(n, fabriquerApplaudissement(Au.ctx, n));
+    Au.buf[nom] = applaudissements.get(n);
+  }
+  const monte = Math.min(1, (k + 1) / 5);
+  Au.sfx(nom, { gain: 0.18 + 0.42 * monte, rate: 0.97 + 0.06 * Math.random() });
 }
 
 /**
@@ -393,6 +458,7 @@ function nettoyer() {
   G.zoomMode = 1;
   if (G.player) {
     const j = G.player;
+    rangerLesGestes(j);
     j.posture = null; j.celebrate = 0; j.fallAnim = 0; j.tete = 0; j.cap = 0; j.demi = 0; j.roulis = 0;
   }
   if (vue) vue.oublier();
@@ -732,6 +798,13 @@ function pas(j, dt, elapsed) {
       return;
     case 'attente':
       j.v = 0; j.drivePitch = 0;
+      // LA DEMANDE DU CLAP (sauts-gestes.js) : la posture d'attente leve les
+      // bras sur ce temps-la ; le public frappe avec lui.
+      if (GESTES_SAUT_OUVERTS) e.demande.t += dt;
+      while (GESTES_SAUT_OUVERTS && e.demande.frappes < FRAPPES.length && e.demande.t >= FRAPPES[e.demande.frappes]) {
+        lePublicFrappe(e.demande.frappes);
+        e.demande.frappes++;
+      }
       e.horloge -= dt;
       if (e.horloge <= 0) {
         // Une minute sans s'elancer : l'essai est perdu.
@@ -831,8 +904,16 @@ function pas(j, dt, elapsed) {
       c.t += dt;
       // heel_impact_absorb, puis forward_exit (sauts-ramene.js)
       c.sousPhase = sousPhaseReception(c.t);
-      // Record personnel : les bras montent quand il se releve.
-      if (e.celebre) j.celebrate = lisse((c.t - 1.5) / 0.45);
+      // LA CELEBRATION (sauts-gestes.js), une fois debout : le poing serre
+      // s'il prend la tete, les poings au ciel et des bonds pour un record
+      // personnel, plus haut et plus longtemps pour le record du monde.
+      if (!GESTES_SAUT_OUVERTS) {
+        // l'ancien geste : les bras montent quand il se releve
+        if (e.celebre) j.celebrate = lisse((c.t - 1.5) / 0.45);
+      } else if (c.t >= CELEBRATION.debut) {
+        if (e.celebration == null) e.celebration = celebrationDe(e.resultat, e.celebre) || false;
+        if (e.celebration && !j.danseFete) Object.assign(j, gestesCelebration(e.celebration, c.t - CELEBRATION.debut));
+      }
       if (c.t > 0.3) rendreLeTempo();
       if (c.t < S.sortie) {
         // LES FESSES AU NIVEAU DES PIEDS. A une bonne reception, le bassin ne
@@ -846,10 +927,16 @@ function pas(j, dt, elapsed) {
           : Rc.glisse[c.variante];
         j.d = c.x + glisse * lisse(c.t / S.absorbe) + (reussi ? avanceDuPivot(c.t) : 0);
         j.v = 0;
+      } else if (j.danseFete) {
+        // il danse (danseOuverteAuSable) : il s'arrete sur place
+        j.v = 0;
+        j.danseT = (j.danseT || 0) + dt;
       } else {
         // Il sort de la fosse en marchant, droit devant — revenir en arriere
-        // dans le sable serait, au reglement, un essai nul.
-        j.v = 1.25;
+        // dans le sable serait, au reglement, un essai nul. Pour un record,
+        // il s'arrete le temps de bondir.
+        const B = CELEBRATION[e.celebration];
+        j.v = (e.celebration === 'record' || e.celebration === 'monde') && c.t < CELEBRATION.debut + B.duree - 0.3 ? 0 : 1.25;
         j.d += j.v * dt;
         j.stride += j.v * dt * (Math.PI / j.strideLength());
       }
@@ -890,7 +977,14 @@ function pas(j, dt, elapsed) {
         annoncer({ type: 'marque', resultat: e.resultat });
       }
       if (e.mesure) e.mesure.a = 1 - lisse((c.t - 2.6) / 0.4);
-      if (c.t >= 3.2 && !c.fini) { c.fini = true; annoncer({ type: 'fin', resultat: e.resultat }); }
+      // (la danse : l'essai attend sa fin ; le bouton ouvert, il attend un peu plus, et tant que la roue est ouverte)
+      const Gd = SprinterApp.G;
+      const danse = j.danseFete ? j.danseT >= (j.danseFin || j.danseDuree) + 0.6 : null;
+      // (une danse choisie part a l'image suivante, au rendu : l'essai l'attend — sinon, choisie tard, l'essai finissait avant)
+      // (la celebration, elle, est attendue dans tous les cas : finReception, sauts-gestes.js)
+      const attend = danse == null && !!Gd.danseOuverte
+        && (!!Gd.danseDemandee || c.t < (Gd.danseChoix ? 20 : Math.max(FIN_SI_DANSE, finReception() + 1.8)));
+      if ((danse ?? (!attend && c.t >= finReception())) && !c.fini) { c.fini = true; annoncer({ type: 'fin', resultat: e.resultat }); }
       return;
     }
     case 'traverse': {
@@ -1059,6 +1153,14 @@ function contact() {
   arreterLeMonde(S.arret.impact);
   SprinterApp.Audio_.sfx && SprinterApp.Audio_.sfx('trip');
   annoncer({ type: 'contact', resultat: r });
+}
+
+/** L'instant ou la reception rend la main : plus tard, le temps de celebrer. */
+function finReception(cel = e.celebration) {
+  const C = CELEBRATION;
+  if (cel === 'record' || cel === 'monde') return C.debut + C[cel].duree + 0.2;
+  if (cel === 'poing') return C.debut + C.poing.duree + 0.1;
+  return 3.2;
 }
 
 /** Le decametre du juge, puis le drapeau blanc. */

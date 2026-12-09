@@ -369,6 +369,17 @@ export const TRIPLE_OUVERT = true;
 export const HAUTEUR_OUVERTE = EST_TEST;
 
 /**
+ * LES GESTES DU SAUTEUR (sauts-gestes.js) : il demande le clap au public
+ * avant de s'elancer, et celebre la prise de tete, son record personnel ou
+ * le record du monde. Sur le canal de test d'abord (demande de l'auteur,
+ * 08/12/2026) ; ailleurs, le saut reste tel qu'il etait.
+ *
+ * OUVERTS A TOUS le 09/12/2026 (l'auteur : « fais les 2 et 3 », la mascotte
+ * reste pour plus tard).
+ */
+export const GESTES_SAUT_OUVERTS = true;
+
+/**
  * JUMPER EST UN JEU — la ou au moins un saut est ouvert.
  *
  * Il prend alors l'enveloppe de Sprinter comme Hurdlers : son accueil avec les

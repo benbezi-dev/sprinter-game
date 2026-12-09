@@ -5,7 +5,7 @@ import { SprinterApp, useGameStore } from '@/game/engine';
 import { motion, AnimatePresence } from 'motion/react';
 import { VOILE, PANNEAU, TRANSITION } from '@/lib/mouvement';
 import { Swords, Loader2 } from 'lucide-react';
-import { fetchInboxEtat, fetchChallenge, type InboxChallenge } from '@/game/challenge';
+import { fetchInboxEtat, fetchChallenge, estReleve, surReleve, type InboxChallenge } from '@/game/challenge';
 import { noterDefi, rapprocherBoite } from '@/game/journal-defis';
 import { useSondageAuRepos, estAuCalme } from '@/hooks/use-sondage';
 import { surCourrier } from '@/game/boite';
@@ -67,7 +67,13 @@ export function InboxPopup() {
     if (quoi === 'defi') interroger.current();
   }), []);
 
-  const enAttente = defis.filter(d => !vu.current.has(d.id));
+  // Un defi releve (perdu comme gagne) sort de la liste a l'instant, puis le serveur confirme (challenge.ts, estReleve)
+  useEffect(() => surReleve(id => {
+    setDefis(x => x.filter(d => d.id !== id));
+    setTimeout(() => interroger.current(), 1500);
+  }), []);
+
+  const enAttente = defis.filter(d => !vu.current.has(d.id) && !estReleve(d.id));
   if (!estAuCalme() || enAttente.length === 0) return null;
 
   const relever = async (d: InboxChallenge) => {

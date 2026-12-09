@@ -6,6 +6,7 @@ import { RecordChip } from './RecordPerso';
 import { CarteObjectif } from './Revanche';
 import { lireObjectif, lancerObjectif, useObjectif, accueilMontre } from '@/game/objectif';
 import { OneShotPanel, ChallengePanel } from './ModePanels';
+import { DEMANDE_DIRECT_NOEL, demandeDirect } from '@/game/noel-equipes';
 import { DuelRanking } from './DuelRanking';
 import { DUELS_OUVERTS } from '@/game/duels';
 import { PoulsDuels } from './arene/PoulsDuels';
@@ -53,6 +54,13 @@ const BanderoleMarques = /* @__PURE__ */ lazy(() => import('./DuelMarques')
 // Le tchat du duel lui survit (16/10) : apres la fermeture, il vit sur l'accueil.
 const TchatDuJeu = /* @__PURE__ */ lazy(() => import('./TchatMarques')
   .then(m => ({ default: m.TchatDuJeu })));
+// JUMPER DANS CET ACCUEIL (9/12/2026, « le meme menu mais dedie a Jumpers ») :
+// ses panneaux, charges quand on y entre (MenuSauts.tsx).
+const CarriereSauts = /* @__PURE__ */ lazy(() => import('./MenuSauts').then(m => ({ default: m.CarriereSauts })));
+const OneShotSauts = /* @__PURE__ */ lazy(() => import('./MenuSauts').then(m => ({ default: m.OneShotSauts })));
+const DefiSauts = /* @__PURE__ */ lazy(() => import('./MenuSauts').then(m => ({ default: m.DefiSauts })));
+const SousTitreSauts = /* @__PURE__ */ lazy(() => import('./MenuSauts').then(m => ({ default: m.SousTitreSauts })));
+const AideSauts = /* @__PURE__ */ lazy(() => import('./MenuSauts').then(m => ({ default: m.AideSauts })));
 // La carriere Legende : canal de test seulement (LEGENDE_OUVERTE, canal.ts),
 // chargee a la demande pour la meme raison que les deux autres.
 const PanneauLegende = /* @__PURE__ */ lazy(() => import('./Legende')
@@ -93,6 +101,7 @@ import { gererConsentement } from '@/game/pub';
 import { accueilPose } from '@/game/scene-accueil';
 import type { Direction } from '@/game/mondes';
 import { ChevronDown, ChevronUp, ChevronLeft as FlecheG, ChevronRight as FlecheD } from 'lucide-react';
+import { usePartieSaut, ouvrirAideSaut } from '@/game/sauts-partie';
 import { venuPourLeDefi } from '@/game/defi-demie';
 import { usePresences } from '@/game/presence';
 
@@ -135,12 +144,13 @@ const TABS: { id: Tab; key: string }[] = [
  * renvoyer le joueur vers le tutoriel du plat lui apprendrait exactement le
  * contraire de ce qu'il doit faire.
  */
-function PiedLiens({ onTour, onTuto, haies }:
-                   { onTour: () => void; onTuto: () => void; haies: boolean }) {
+function PiedLiens({ onTour, onTuto, haies, sauts = false }:
+                   { onTour: () => void; onTuto: () => void; haies: boolean; sauts?: boolean }) {
   const { N } = SprinterApp;
   const liens = [
-    { cle: 'tour_open', action: onTour },
-    { cle: haies ? 'tutoh_open' : 'tuto_open', action: onTuto },
+    // Jumper : son reglement et « comment on saute », a la place de la visite et du tutoriel du sprint
+    sauts ? { cle: 'jumper_reglement', action: () => ouvrirAideSaut('regle') } : { cle: 'tour_open', action: onTour },
+    sauts ? { cle: 'jumper_comment', action: () => ouvrirAideSaut('jeu') } : { cle: haies ? 'tutoh_open' : 'tuto_open', action: onTuto },
     // mailto: par window.location — un <a href> ne mene nulle part dans la
     // fenetre sans barre d'adresse d'une application installee.
     { cle: 'contact',
@@ -197,6 +207,11 @@ export function TitleScreen() {
   // Sprinter ou Hurdlers : le meme accueil, avec les epreuves du jeu courant.
   const jeu = useJeu();
   const haies = jeu === 'hurdlers';
+  // Jumper : le meme accueil, ses sauts a la place des courses (MenuSauts.tsx).
+  const sauts = jeu === 'jumper';
+  // Hurdlers et Jumper ne montrent pas les rendez-vous propres a Sprinter.
+  const autre = haies || sauts;
+  const partieSaut = usePartieSaut();
   const epreuves = epreuvesDuJeu(jeu);
   // La salle a son interrupteur, comme dans le one shot : trois distances a la fois.
   const salleCarriere = (jeu === 'sprinter' || jeu === 'hurdlers') && epreuves.some(k => estEnSalle(k));
@@ -210,10 +225,10 @@ export function TitleScreen() {
   // avant les 30. Canal de test seulement, et Sprinter seulement.
   const [carriere, setCarriere] = useState<ChoixCarriere | null>(() => carriereDeLaVisite);
   const choisirCarriere = (c: ChoixCarriere | null) => { carriereDeLaVisite = c; setCarriere(c); };
-  const legendeOffre = LEGENDE_OUVERTE && !haies;
+  const legendeOffre = LEGENDE_OUVERTE && !autre;
   const legendeOuverte = legendeOffre && legendeAccessible();
   // La carriere d'athlete, troisieme carte du choix (canal de test, Sprinter).
-  const athleteOffre = CARRIERE_ATHLETE_OUVERTE && !haies;
+  const athleteOffre = CARRIERE_ATHLETE_OUVERTE && !autre;
   const choixOffert = legendeOffre || athleteOffre;
   const auChoix = choixOffert && carriere === null;
   const legendeChoisie = legendeOuverte && carriere === 'legende';
@@ -253,9 +268,15 @@ export function TitleScreen() {
   // carriere, et il fallait savoir que la salle vivait encore un onglet plus
   // loin.
   const [tab, setTab] = useState<Tab>(() =>
-    (venuPourUnDuel || (DUELS_OUVERTS && (!!salonCourant() || demandeRejoindreEnAttente() || ongletDefiEnAttente()))
+    (venuPourUnDuel || (DUELS_OUVERTS && (!!salonCourant() || demandeRejoindreEnAttente() || ongletDefiEnAttente() || !!demandeDirect()))
       ? 'versus' : 'career'));
   useEffect(() => surDemandePourAccueil(() => { if (DUELS_OUVERTS) { ongletDefiEnAttente(); setTab('versus'); } }), []);
+  // NOEL 2026 : « DUEL EN DIRECT » de l'evenement ouvre le salon, qui vit sous DEFI.
+  useEffect(() => {
+    const f = () => { if (DUELS_OUVERTS) setTab('versus'); };
+    window.addEventListener(DEMANDE_DIRECT_NOEL, f);
+    return () => window.removeEventListener(DEMANDE_DIRECT_NOEL, f);
+  }, []);
 
   // Premiere course : on PROPOSE le tutoriel, on ne l'impose pas. Le joueur
   // vient d'appuyer sur COMMENCER — il voulait courir. Lui ouvrir un tutoriel
@@ -333,7 +354,9 @@ export function TitleScreen() {
   // que faisait deja l'ancien accueil des haies — et les deux cotes ne menent
   // nulle part : les concours sont autour de Sprinter, pas autour des haies.
   useGesteMondes(zoneGeste, (d: Direction) => {
-    if (!haies) allerAu(mondeVers(d));
+    // depuis Jumper, Sprinter est a gauche : on y revient par le geste inverse
+    if (sauts) { if (d === 'gauche') allerAu('sprinter'); }
+    else if (!haies) allerAu(mondeVers(d));
     else if (d === 'bas') allerAu('sprinter');
   }, MONDES_OUVERTS, rouleau);
 
@@ -370,14 +393,14 @@ export function TitleScreen() {
   // Tout le menu a l'ecran, sans defiler, quelle que soit sa hauteur (hooks/use-menu-sans-defiler.ts)
   const { cadre: menuCadre, contenu: menuContenu } = useMenuSansDefiler();
   const efface = !!passage && !passage.surPlace;
-  // Jumper a son accueil, qui se pose a la place de celui-ci (Mondes.tsx).
-  if (jeu === 'jumper') return null;
+  // Un concours de Jumper en cours se pose a la place de l'accueil (Jumper.tsx).
+  if (sauts && partieSaut) return null;
 
   return (
     <div style={efface
            ? { opacity: 0, pointerEvents: 'none' }
            : { opacity: 1, transition: 'opacity 240ms ease-out' }}
-         data-halloween={estHalloween() ? '' : undefined}
+         data-halloween={estHalloween() && !sauts ? '' : undefined}
          className="w-full h-full flex flex-col pointer-events-auto overflow-hidden bg-black/20 px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)] pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),0.25rem)]">
       {/* Tout ce qui recoit le geste des mondes : l'accueil entier, le pied de
           page et les fenetres posees par-dessus exceptes. */}
@@ -425,12 +448,13 @@ export function TitleScreen() {
               {/* le titre d'origine (l'auteur, 20/11/2026 : « le tout premier logo etait meilleur ») ;
                   les deux mascottes apres le R restent au canal de test (MASCOTTE_OUVERTE) */}
               <h1 className={`text-5xl sm:text-6xl lg:text-7xl serre:text-4xl font-black font-display tracking-tight text-primary drop-shadow-md${MASCOTTE_OUVERTE ? ' logo-titre' : ''}`}>
-                {haies ? 'HURDLERS' : 'SPRINTER'}
+                {haies ? 'HURDLERS' : sauts ? 'JUMPER' : 'SPRINTER'}
                 {MASCOTTE_OUVERTE && <img src={`${import.meta.env.BASE_URL}logo/duo-mascottes-buste.webp`} alt=""
                      className="logo-titre__duo" draggable={false} />}
               </h1>
               <p className="mt-1 md:mt-2 serre:mt-0 text-[10px] sm:text-xs md:text-base lg:text-xl serre:text-[10px] font-medium text-foreground/80 tracking-wide uppercase">
-                {tab === 'career'
+                {sauts ? <Suspense fallback={null}><SousTitreSauts tab={tab} /></Suspense>
+                  : tab === 'career'
                   ? (auChoix
                       ? <>{N.getLang() === 'en' ? 'CAREER — PICK YOUR MODE' : 'CARRIÈRE — CHOISIS TON MODE'}</>
                       : legendeChoisie
@@ -441,10 +465,10 @@ export function TitleScreen() {
                   : N.t(tab === 'oneshot' ? 'oneshot_desc' : 'versus_desc')}
               </p>
             </div>
-            <div data-accueil-scene aria-hidden
+            <div {...(sauts ? {} : { 'data-accueil-scene': '' })} aria-hidden
                  className="relative order-2 landscape:order-1 w-full max-w-md flex-1 min-h-[84px] serre:min-h-0 landscape:min-h-[96px]">
               {/* la mascotte salue, sur le cote de la scene (components/MascotteFin.tsx) */}
-              {!haies && <MascotteAccueil />}
+              {!autre && <MascotteAccueil />}
             </div>
             <div className="hidden landscape:block order-3 flex-1" />
           </div>
@@ -462,7 +486,7 @@ export function TitleScreen() {
                           w-[calc(100%+4rem)] max-w-[calc(28rem+4rem)] -mx-8 px-8 -mb-4">
           <div ref={menuContenu} className="my-auto flex flex-col gap-3 sm:gap-4 md:gap-6 serre:gap-2 w-full pt-2 pb-6 serre:pt-1 serre:pb-3">
 
-            <EvenementsAccueil actif={EST_TEST && !haies}>
+            <EvenementsAccueil actif={EST_TEST && !autre}>
             {/* L'EDITION DU MOMENT, tout en haut de la colonne.
                 Au-dessus du defi du jour parce qu'elle ne dure qu'une
                 semaine, quand le defi revient tous les jours : c'est la
@@ -478,24 +502,24 @@ export function TitleScreen() {
             {/* LES DEFIS DES VEDETTES, tout en haut, chacun dans son jeu :
                 Meba-Mickael Zeze sur l'accueil de Sprinter, Aurel Manga sur
                 celui de Hurdlers (`jeux`, game/vedettes.ts). */}
-            {DEFI_VEDETTE_OUVERT && <Suspense fallback={null}><BanderoleVedette haies={haies} /></Suspense>}
+            {DEFI_VEDETTE_OUVERT && !sauts && <Suspense fallback={null}><BanderoleVedette haies={haies} /></Suspense>}
 
             {/* LE DUEL DES EPREUVES : le serveur dit s'il est ouvert. Sprinter seulement. */}
-            {!haies && <Suspense fallback={null}><BanderoleEpreuves /></Suspense>}
+            {!autre && <Suspense fallback={null}><BanderoleEpreuves /></Suspense>}
 
             {/* NOEL 2026, un 60 m : Sprinter seulement. */}
-            {!haies && NOEL_OUVERT && <Suspense fallback={null}><BanderoleAvent /></Suspense>}
-            {!haies && NOEL_EQUIPES_OUVERT && <Suspense fallback={null}><BanderoleNoel /></Suspense>}
+            {!autre && NOEL_OUVERT && <Suspense fallback={null}><BanderoleAvent /></Suspense>}
+            {!autre && NOEL_EQUIPES_OUVERT && <Suspense fallback={null}><BanderoleNoel /></Suspense>}
 
             {/* LE DUEL DES MARQUES, un 100 m : Sprinter seulement. */}
-            {!haies && DUEL_MARQUES_OUVERT && <Suspense fallback={null}><BanderoleMarques /></Suspense>}
-            {(!EST_TEST || haies) && !DUEL_MARQUES_OUVERT && <Suspense fallback={null}><TchatDuJeu /></Suspense>}
+            {!autre && DUEL_MARQUES_OUVERT && <Suspense fallback={null}><BanderoleMarques /></Suspense>}
+            {(!EST_TEST || autre) && !DUEL_MARQUES_OUVERT && <Suspense fallback={null}><TchatDuJeu /></Suspense>}
 
 
 
-            {!haies && HALLOWEEN_OUVERT && <Suspense fallback={null}><BanderoleMolosse /></Suspense>}
+            {!autre && HALLOWEEN_OUVERT && <Suspense fallback={null}><BanderoleMolosse /></Suspense>}
 
-            {!haies && <BanderoleEdition />}
+            {!autre && <BanderoleEdition />}
 
             {/* LE DEFI DU JOUR, au-dessus du selecteur de mode.
                 Il n'apparait que s'il y en a un d'ouvert : hors fenetre, hors
@@ -503,11 +527,11 @@ export function TitleScreen() {
                 d'annoncer un defi qui n'existe pas.
                 Dans les DEUX jeux, chacun avec ses epreuves : le 100, le 200
                 et le 400 m ici, les trois courses de haies sur Hurdlers. */}
-            <CarteObjectif
+            {!sauts && <CarteObjectif
               jeu={jeu}
               onLancer={(o) => lancerObjectif(o)}
               onFin={() => { void lireObjectif(); }}
-            />
+            />}
 
             {/* LA SÉLECTION DU CHAMPIONNAT, sur les trois onglets.
                 Sous le défi du jour et au-dessus du sélecteur de mode : c'est
@@ -521,11 +545,11 @@ export function TitleScreen() {
 
                 Fermée avec les duels : la sélection lit leur classement, elle
                 ne peut pas ouvrir avant lui. */}
-            {DUELS_OUVERTS && !haies && <BanderoleSelection onVoir={() => setTab('versus')} />}
+            {DUELS_OUVERTS && !autre && <BanderoleSelection onVoir={() => setTab('versus')} />}
             </EvenementsAccueil>
 
             {/* Le tchat reste accessible depuis l'accueil. */}
-            {EST_TEST && !haies && !DUEL_MARQUES_OUVERT && <Suspense fallback={null}><TchatDuJeu /></Suspense>}
+            {EST_TEST && !autre && !DUEL_MARQUES_OUVERT && <Suspense fallback={null}><TchatDuJeu /></Suspense>}
 
             {/* Selecteur de mode */}
             {/* Le selecteur flotte au-dessus de la piste, tres claire : sans
@@ -552,7 +576,7 @@ export function TitleScreen() {
             {/* LE POULS DES DUELS (30/11, « anime-le, il faut qu'il soit le poumon du jeu ») :
                 ta place, le rival a passer, ce qui bouge — et l'epee pour y aller. Toucher le
                 bloc ouvre l'arene. Voir screens/arene/PoulsDuels. */}
-            {DUELS_OUVERTS && <PoulsDuels jeu={jeu} presences={presences} onOuvrir={() => setShowDuels(true)} />}
+            {DUELS_OUVERTS && <PoulsDuels jeu={sauts ? 'sprinter' : jeu} presences={presences} onOuvrir={() => setShowDuels(true)} />}
 
             {/* Les trois autres jeux, annonces.
                 Un geste que rien n'annonce n'existe pas : personne ne tire
@@ -569,7 +593,16 @@ export function TitleScreen() {
                 </button>
               </div>
             )}
-            {MONDES_OUVERTS && !haies && (
+            {MONDES_OUVERTS && sauts && (
+              <div className="flex items-center justify-start gap-2 px-1 pt-1 pb-0.5">
+                <button onClick={() => allerAu('sprinter')}
+                        className="flex items-center gap-1 text-[9px] tracking-widest
+                                   text-white/40 hover:text-white/80 transition-colors">
+                  <FlecheG className="w-3 h-3" /> SPRINTER
+                </button>
+              </div>
+            )}
+            {MONDES_OUVERTS && !autre && (
               <div className="flex items-center justify-between gap-2 px-1 pt-1 pb-0.5">
                 <button onClick={() => allerAu('thrower')}
                         className="flex items-center gap-1 text-[9px] tracking-widest
@@ -589,8 +622,9 @@ export function TitleScreen() {
               </div>
             )}
 
-            {tab === 'oneshot' && <OneShotPanel />}
-            {tab === 'versus' && <ChallengePanel />}
+            {tab === 'oneshot' && (sauts ? <Suspense fallback={null}><OneShotSauts /></Suspense> : <OneShotPanel />)}
+            {tab === 'versus' && (sauts ? <Suspense fallback={null}><DefiSauts /></Suspense> : <ChallengePanel />)}
+            {tab === 'career' && sauts && <Suspense fallback={null}><CarriereSauts /></Suspense>}
 
             {/* LE CHOIX DE LA CARRIERE, a l'ouverture de l'onglet : deux cartes,
                 la classique et la Legende — fermee, avec le compte des
@@ -622,7 +656,7 @@ export function TitleScreen() {
               <Suspense fallback={null}><PanneauLegende /></Suspense>
             )}
 
-            {tab === 'career' && !auChoix && !legendeChoisie && !athleteChoisie && <>
+            {tab === 'career' && !sauts && !auChoix && !legendeChoisie && !athleteChoisie && <>
             {/* Les meilleurs parcours, resserres.
                 Cette carte poussait COMMENCER sous la ligne de flottaison : il
                 fallait derouler pour lancer une course, sur l'ecran dont c'est
@@ -738,7 +772,8 @@ export function TitleScreen() {
         </div>
       </div>
 
-      <PiedLiens onTour={() => setTour(true)} haies={tutoDesHaies}
+      {sauts && <Suspense fallback={null}><AideSauts /></Suspense>}
+      <PiedLiens onTour={() => setTour(true)} haies={tutoDesHaies} sauts={sauts}
                  onTuto={() => (tutoDesHaies ? ouvrirLeTuto() : ouvrirLeTutoSprint())} />
 
       {/* Les pages legales. Sur le site l'adresse suffit a les atteindre ;

@@ -21,6 +21,7 @@
    qu'une image n'est pas chargee, un dessin plus simple la remplace.
 --------------------------------------------------------------------------- */
 
+import { etatDemande, brasDemande, CLAP_HAUT } from './sauts-gestes.js';
 import { FOSSE, PISTE_ELAN, PLANCHE, PLASTICINE } from './longueur.js';
 import { RAMENE_VISE, AVANCE_PIED, APPEL_MAXI } from './longueur-jeu.js';
 import MANIFESTE from './longueur-manifeste.json';
@@ -99,6 +100,9 @@ export function postureDe(e, r, ech) {
   const B = 1 - A;
   const J = P.jambes, BR = P.bras;
   P.hanche = 0;
+  // le roulis des bras et la tete imposee : seulement la demande du clap
+  // (a l'elan, ceux de l'attente s'effacent avec la posture, sans a-coup)
+  if (e.phase !== 'elan') { P.roule = null; P.tete = null; }
   // La tete, que le rig sait pencher (positif : en arriere) : droite en
   // course, un rien renversee dans la suspension, haute pendant le ramene.
   r.tete = 0;
@@ -117,12 +121,40 @@ export function postureDe(e, r, ech) {
       BR[B] = [0.28, 0.85];
       P.buste = -0.16 + b;
       P.leve = -0.03 + b * 0.5;
+      // LA DEMANDE DU CLAP (sauts-gestes.js) : il se redresse, leve les bras
+      // au-dessus de la tete, le menton vers la tribune, et frappe.
+      const d = e.demande ? etatDemande(e.demande.t) : null;
+      if (d && d.w > 0) {
+        const w = d.w, c = brasDemande(d.ferme);
+        J[A] = mix3(J[A], [0.06, 0.02, 0.0], w);
+        J[B] = mix3(J[B], [-0.06, -0.06, -0.02], w);
+        BR[0] = mix2(BR[0], c.bras[0], w);
+        BR[1] = mix2(BR[1], c.bras[1], w);
+        P.roule = [c.roule[0] * w, c.roule[1] * w];
+        P.tete = CLAP_HAUT.tete * w;
+        // le corps accompagne chaque frappe : un rien de buste, un rien de genoux
+        P.buste = mix(P.buste, 0.02 + 0.05 * d.ferme, w);
+        P.leve = mix(P.leve, -0.012 * d.ferme, w);
+      }
       P.w = 1;
       return P;
     }
     case 'elan': {
       // Il vient de partir : la posture s'efface en deux dixiemes.
-      P.w = Math.max(0, 1 - e.t / 0.22);
+      // LES PIEDS AU SOL A L'ARRET (l'auteur, 09/12, capture 3D : « pose son pied au sol, il n'a rien a faire en
+      // levitation ») : sur la piste d'elan sans vitesse, la foulee du moteur restait figee, un pied en l'air. Tant
+      // qu'il n'a pas pris 1,6 m/s, la posture d'attente — un pied devant, l'autre sur la pointe — reste et s'efface
+      // a mesure qu'il accelere.
+      const arret = 1 - lisse((r.v || 0) / 1.6);
+      if (arret > 1 - Math.max(0, 1 - e.t / 0.22)) {
+        J[A] = [0.14, 0.03, 0.05];
+        J[B] = [-0.20, -0.46, -0.55];
+        BR[A] = [-0.30, 0.10];
+        BR[B] = [0.28, 0.85];
+        P.buste = -0.16;
+        P.leve = -0.03;
+      }
+      P.w = Math.max(0, 1 - e.t / 0.22, arret);
       if (P.w > 0) return P;
       // L'AVANT-DERNIER APPUI (rapport WA Londres 2017 : la foulee s'allonge de 6 %, puis la derniere se
       // raccourcit de 9 %). Le sauteur s'ASSIED un peu sur l'avant-dernier appui — le centre de masse

@@ -24,6 +24,7 @@ import { carteNeon, retirerLaPluie, oublierLEspace, espaceAutour, pieceDuStade, 
 import { lExtinction, presente, presenteTexte, presenteMoi, lesLampesDuPublic, laPresentationAuSol, DUREE_EXTINCTION, lesLignesRouges, lArriveeEnOr } from './salle-noire';
 import { uLisere, eclairerLesCorps, uLisereCoul, uLisereForce, uLisereFace, blocLots, _T } from './corps';
 import { soleilDecal } from './camera';
+import { ressourcesDe, liberer, compter } from './memoire';
 
 let envPalais: THREE.Texture | null = null;
 // LE REFLET DU STADE NEON (23/10, « plus de reflets de ce type sur la piste du stade cyberpunk ») :
@@ -152,10 +153,33 @@ function paletteDuPublic(th: any, luxe: boolean, cyber: boolean) {
   return { peaux, coulMaillots, coulCheveux, coulPantalons };
 }
 
+// L'ANCIEN STADE REND SA MEMOIRE (9/12/2026, voir memoire.ts) : on ne liberait que ses formes. Ses textures (ciel,
+// panneaux LED, ecran geant, film, lampes, chrono, decors charges) et ses materiaux restaient sur le GPU : ~50
+// textures et au moins 8 Mo de plus a chaque changement de stade, meme en revenant sur un stade deja vu.
+function libererLAncienStade(ancien: THREE.Group, fond: any) {
+  const garde = ressourcesDe(scene);
+  for (const t of [scene.background, scene.environment, envPalais, envNeon]) if ((t as any)?.isTexture) garde.texs.add(t);
+  const vieux = ressourcesDe(ancien);
+  if (fond?.isTexture) vieux.texs.add(fond);
+  liberer(vieux, garde);
+}
+(globalThis as any).__memoire3d = () => ({ stade: compter(stade), scene: compter(scene) });
+
 export function construireLeStade(nCouloirs: number, th: any, T: any, C: any, stadeCle: string | null, etape: number, affluence = 1) {
+  const ancien = stade, fond = scene.background;
+  if (ancien) monde.remove(ancien);
+  try {
+    construireLeStadeNeuf(nCouloirs, th, T, C, stadeCle, etape, affluence);
+  } finally {
+    // ?menage=0 : l'ancien comportement, pour mesurer la difference
+    if (ancien && ancien !== stade && Q.get('menage') !== '0') libererLAncienStade(ancien, fond);
+    else if (ancien) ancien.traverse((o: any) => { o.geometry?.dispose?.(); });
+  }
+}
+
+function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stadeCle: string | null, etape: number, affluence = 1) {
   // le virage du depart : celui du stade sur un virage, plus loin derriere au 100 m (sa ligne droite est plus longue)
   const DROITE0 = T.curved ? DROITE1 - T.straight : DROITE0_100;
-  if (stade) { monde.remove(stade); stade.traverse((o: any) => { o.geometry?.dispose?.(); }); }
   if (miroir) { miroir.dispose(); miroir = null; }
   stade = new THREE.Group();
   monde.add(stade);
@@ -1328,7 +1352,7 @@ export function construireLeStade(nCouloirs: number, th: any, T: any, C: any, st
 
   if (cartes.length && Q.get('foule') !== '0') { const f = laFoule(cartes); f.userData.sansReflet = true; stade.add(f); }
   stade.traverse((o: any) => { if (o.isMesh) o.castShadow = false; });   // (voir pieceDuStade : seuls les coureurs projettent)
-  if (stadeCle !== 'mondiaux') poserLesPieces(T, stadeCle, etape);
+  if (stadeCle !== 'mondiaux') poserLesPieces(T, stadeCle, etape, (globalThis as any).SprinterApp?.G);
   // LA CARRIERE LEGENDE : le monument du lieu, ses objets, sa guirlande (legende-3d.ts)
   oublierLeMonument();
   if (stadeCle && stadeCle.startsWith('legende-')) {

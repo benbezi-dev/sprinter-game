@@ -241,6 +241,10 @@ export function tenueTripo(copie: THREE.Object3D, m: THREE.MeshStandardMaterial)
     teinte = devant > 0.5 ? texture2D(uVracFace, vec2(q.x, 1.0 - q.y)).rgb : texture2D(uVracDos, vec2(1.0 - q.x, 1.0 - q.y)).rgb;
   }
   vec3 couleur = teinte * clamp(hi / 0.16, 0.55, 1.25);
+  // LA CEINTURE DU SHORT (08/12, « le short est colle par la texture ») : une bande de 3 cm plus sombre sous la taille,
+  // pour que le bas se lise comme une piece a part et non comme une peinture sur la peau
+  float ceinture = smoothstep(uTaille - 0.035, uTaille - 0.028, vRepos.y) * (1.0 - smoothstep(uTaille - 0.004, uTaille, vRepos.y));
+  couleur *= 1.0 - 0.35 * ceinture * (1.0 - haut);
   // (dossardDe ecrit en miroir : on le relit a l'envers devant)
   diffuseColor.rgb = mix(c, couleur, tissu);
   // LE DOSSARD est epingle : il couvre le tissu comme la peau (le ventre des femmes, sous la brassiere), sur le tronc
@@ -249,6 +253,8 @@ export function tenueTripo(copie: THREE.Object3D, m: THREE.MeshStandardMaterial)
     diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uDossard, vec2(devant > 0.5 ? 1.0 - d.x : d.x, d.y)).rgb * clamp(hi / 0.16, 0.8, 1.1), smoothstep(0.35, 0.6, vTronc));
 }`);
   };
+  // (les uniformes branches ici ne sont pas sur le materiau : la liberation de la memoire les y trouve, course-3d/memoire.ts)
+  m.userData.uniforms = U;
   m.customProgramCacheKey = () => 'tenue-tripo';
   m.needsUpdate = true;
   return U;
@@ -262,6 +268,8 @@ export function reglerTenueTripo(U: TenueTripo, maillot: THREE.Color, bas: THREE
     t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; textesVrac[n] = t;
   }
   U.uMaillot.value.copy(maillot); U.uBas.value.copy(bas);
+  // (un bas presque de la couleur du maillot faisait une combinaison : il prend alors un ton nettement plus sombre)
+  if (Math.abs(maillot.r - bas.r) + Math.abs(maillot.g - bas.g) + Math.abs(maillot.b - bas.b) < 0.25) U.uBas.value.copy(maillot).multiplyScalar(0.3);
   // LE DOSSARD, devant et dans le dos : sur le debardeur des hommes, sur le ventre des femmes (epingle sous la brassiere).
   // Sans dossard, son cadre part hors du corps (bas a 10 m).
   if (dossard) U.uBib.value.set(...((femme ? [1.04, 0.14, 0.175] : [1.03, 0.16, 0.20]) as [number, number, number]));   // (bas, hauteur, largeur — metres)

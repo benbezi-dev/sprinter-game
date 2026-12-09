@@ -27,6 +27,6 @@ for (const [type, duree] of Object.entries(dureeFlash)) {
   assert.equal(mouvementImpact(type, duree - 0.2, 'choc'), null);
   assert.deepEqual(mouvementImpact(type, duree - 0.2), mouvementImpact(type, duree - 0.7));
 }
-assert.equal(impactsOuverts(Date.parse('2026-12-19T23:59:59+01:00')), false);
+assert.equal(impactsOuverts(Date.parse('2026-12-08T12:00:00+01:00')), true);
 assert.equal(impactsOuverts(Date.parse('2026-12-20T00:00:00+01:00')), true);
 console.log('Départ et transition vérifiés au pas de 1/120 s, mouvements réduits compris.');

@@ -47,16 +47,17 @@
 
 import * as THREE from 'three';
 import { uVent } from './drapeau-3d';
-import { STADE_FORCE, tourDuChamp, MAX_TRONCS, R_CORDE } from './course-3d/reglages';
+import { STADE_FORCE, tourDuChamp, MAX_TRONCS, R_CORDE, Q } from './course-3d/reglages';
 import { oublierLaMesure, IPS, compterLesImages, tenirLaCadence, laisserCompiler } from './course-3d/paliers';
 import { camera, toile, renderer, vignetteDe, initialiser, monde, _a, _b, _d, _c, _q, AXE_Y, _m, _s, troncs, aR, joints, scene } from './course-3d/scene';
 import { ouCourt, caler, capIci, virageApres, ici } from './course-3d/repere';
 import { chargerLePublic, uFoule } from './course-3d/public';
 import { voute, pluie, filante } from './course-3d/decors';
 import { videoPub, stade, themeVu, formeVue, stadeVu, construireLeStade, ruelle, pubAnim, hologrammes } from './course-3d/stade';
-import { chargerLeCorps, chargerLeBloc, corps, poserLeCorps } from './course-3d/corps';
+import { chargerLeCorps, chargerLeBloc, corps, poserLeCorps, sourcesEnCache } from './course-3d/corps';
+import { ressources, ressourcesDe, liberer } from './course-3d/memoire';
 import { gestesDuSaut } from './course-3d/gestes-saut';
-import { poserDanse } from './course-3d/danse-victoire';
+import { poserDanse, danseAuSautoir, gesteDeDanse } from './course-3d/danse-victoire';
 import { eclairerLaScene } from './course-3d/eclairage-studio';
 import { poserDoublure, cacherDoublure } from './course-3d/doublure-meshy';
 import { poserLesHaies } from './course-3d/haies';
@@ -64,7 +65,8 @@ import { poserLeSautoir } from './course-3d/sautoir';
 import { poserLeRelais } from './course-3d/relais';
 import { chargerLaBete, poserLaBete } from './course-3d/bete';
 import { initialiserLesEffets, dessinerLesEffets } from './course-3d/effets';
-import { lacherLaCamera, cadrer } from './course-3d/camera';
+import { lacherLaCamera, cadrer, vuePOV } from './course-3d/camera';
+import { indicesPOV } from './course-3d/pov-indices';
 import { dessinerLaCourse } from './course-3d/rendu-final';
 
 let imagePrecedente3D: number | null = null;
@@ -78,7 +80,10 @@ export function ecranDe(App: any, r: any, haut = 1.28): { x: number; y: number }
   const G = App.G, T = G.track;
   if (!camera || !r || !T || !toile || toile.style.display === 'none') return null;
   const p = ouCourt(T, r);
-  const v = _ecran.set(p[0], -p[1], (r.look && r.look.h ? r.look.h : 1.75) * haut).project(camera);
+  // (`danseSol` : il danse debout sur le tapis de la hauteur, 70 cm au-dessus de la piste — hauteur-course.js ;
+  //  sans lui, « TOI » tombait sur son visage)
+  const sol = r.danseFete && r.danseSol ? r.danseSol : 0;
+  const v = _ecran.set(p[0], -p[1], (r.look && r.look.h ? r.look.h : 1.75) * haut + sol).project(camera);
   if (v.z > 1 || v.z < -1) return null;
   return { x: (v.x + 1) / 2 * G.VW, y: (1 - v.y) / 2 * G.VH };
 }
@@ -124,7 +129,9 @@ export function rendre(App: any, dt: number) {
   // ... et l'etape : les pieces du stade des quatre premieres en sortent de plus en plus
   const forme = (T.curved ? (T.fullLap ? 'tour' : 'demi') + T.straight : 'droite') + T.total + '/' + (G.levelIdx | 0)
     + '/' + ((App.theme && App.theme() && App.theme().moment) || 'jour')   // le moment de la journee aussi
-    + '/' + (tourDuChamp() || '');   // echauffement > course, ou reponse du serveur apres le premier stade : on rebatit
+    + '/' + (tourDuChamp() || '')   // echauffement > course, ou reponse du serveur apres le premier stade : on rebatit
+    // ... et la zone qu'un saut s'est reservee dans la pelouse (le decor ne s'y pose pas : poserLesPieces)
+    + '/' + (G.zoneReservee ? [G.zoneReservee.x0, G.zoneReservee.x1, G.zoneReservee.y0, G.zoneReservee.y1].map((v: number) => Math.round(v)).join(',') : '');
   caler(T);
   if (!stade || brut !== themeVu || forme !== formeVue) {
     stadeVu(brut, forme);
@@ -143,9 +150,19 @@ export function rendre(App: any, dt: number) {
   for (const r of tous) App.phaseBlocs(r);
 
   // les corps des coureurs d'une course passee s'en vont avec elle
+  const partis: THREE.Object3D[] = [];
   for (const [r, c] of corps) {
     c.m.racine.visible = false;
-    if (tous.indexOf(r) < 0) { monde.remove(c.m.racine); corps.delete(r); }
+    if (tous.indexOf(r) < 0) { monde.remove(c.m.racine); corps.delete(r); partis.push(c.m.racine); }
+  }
+  // ET RENDENT LEUR MEMOIRE (9/12/2026, memoire.ts) : le dossard et le squelette de chacun restaient sur le GPU,
+  // 16 textures par course a 8 ; les corps charges une fois (le cache) et ce que la scene montre encore restent
+  if (partis.length && Q.get('menage') !== '0') {
+    const garde = ressourcesDe(scene);
+    for (const s of sourcesEnCache()) ressourcesDe(s, garde);
+    const vieux = ressources();
+    for (const o of partis) ressourcesDe(o, vieux);
+    liberer(vieux, garde);
   }
   cacherDoublure();
   eclairerLaScene(G);   // (le studio trois points pendant la danse : course-3d/eclairage-studio.ts)
@@ -153,8 +170,11 @@ export function rendre(App: any, dt: number) {
   poserLeSautoir(G, T);
   poserLeRelais(G, T, C);
   let n = 0, nj = 0;
+  // la vue du coureur (camera.ts, vuePOV) : son propre corps n'est pas dessine, la camera est dans sa tete
+  const pov = vuePOV(G);
   for (const r of tous) {
     if (!r || !r.look) continue;
+    if (pov && r === G.player) continue;
     const p = ouCourt(T, r);
     const cap = capIci(T.heading(r.d, r.lane)) - virageApres(T, r.lane, r.d) + (r.retour ? Math.PI : 0) + (r.cap || 0);
     const k = (r.look.h || C.MODEL_H) / C.MODEL_H;
@@ -163,10 +183,15 @@ export function rendre(App: any, dt: number) {
     // le saut d'une haie : c'est l'obstacle qui pose la posture, a chaque image (drawRunner, sprinter-app.js)
     if (G.obstacles && (G.obstacles.haies3D || G.obstacles.saut3D)) G.obstacles.preparer(r, G, C);
     // les gestes animes du sauteur (course-3d/gestes-saut.ts) : sortie de fosse, celebration, deception
-    if (G.obstacles && G.obstacles.saut3D && G.obstacles.saut3D.etat) r.geste3D = r.gesteForce || (r === G.player ? gestesDuSaut(G.obstacles.saut3D.etat(), r) : null);   // (gesteForce : essai a la console)
+    // (et la danse au sautoir, a la demande du joueur, une fois sorti du sable : danse-victoire.ts, danseAuSautoir)
+    if (G.obstacles && G.obstacles.saut3D && G.obstacles.saut3D.etat) {
+      const S3 = G.obstacles.saut3D;
+      if (r === G.player) danseAuSautoir(G, r, !!(S3.danse && S3.danse()));
+      r.geste3D = r.gesteForce || (r === G.player ? gesteDeDanse(r) || gestesDuSaut(S3.etat(), r, S3.celebration ? S3.celebration() : null) : null);   // (gesteForce : essai a la console)
+    }
     // la danse apres la course, a la demande du joueur, et les spectateurs qui le regardent (course-3d/danse-victoire.ts)
     else if (!(G.obstacles && (G.obstacles.saut3D || G.obstacles.haies3D))) poserDanse(G, r, T);
-    if (r === G.player && G.obstacles && (G.obstacles.saut3D || G.obstacles.haies3D)) G.danseOuverte = false;   // (pas de danse aux haies ni aux sauts)
+    if (r === G.player && G.obstacles && G.obstacles.haies3D) G.danseOuverte = false;   // (pas de danse aux haies)
     let caps = App.personCapsules(r, cap, lean, false, false, r === G.player ? 0 : 1);
     // SUR LE TAPIS DE LA HAUTEUR, rien ne passe dessous (sautoir.ts) : le corps est remonte de ce qui depasse
     const plancher = r === G.player && r.posture && G.obstacles && G.obstacles.saut3D && G.obstacles.saut3D.plancher ? G.obstacles.saut3D.plancher() : null;
@@ -233,6 +258,7 @@ export function rendre(App: any, dt: number) {
   if (joints.instanceColor) joints.instanceColor.needsUpdate = true;
 
   const pl = cadrer(G, T, dt, nuitDuMolosse);
+  indicesPOV(G, pov, dt);
   // la foule : ou est la camera (dans le repere du monde), ou est le joueur, l'arrivee passee
   if (voute) voute.rotation.y += (dt || 0.016) * 0.006;
   if (pubAnim.length && stade) {

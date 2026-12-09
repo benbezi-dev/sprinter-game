@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useDragControls, useMotionValue, animate } from 'motion/react';
-import { Loader2, Send, X, AtSign, Lock, UserPlus, Check, Flag, Ban, Bell, MessageCircle, Search, ChevronDown, BadgeCheck, Heart } from 'lucide-react';
+import { Loader2, Send, X, AtSign, Lock, UserPlus, Check, Flag, Ban, Bell, MessageCircle, Search, ChevronDown, BadgeCheck, Heart, Smile } from 'lucide-react';
 import { FEUILLE, VOILE, RESSORT, useAnimationsReduites } from '@/lib/mouvement';
 import { useRetour } from '@/hooks/use-retour';
 import { surCourrier, reprendreTouchee } from '@/game/boite';
@@ -52,6 +52,7 @@ import { PointPresence } from './PointPresence';
 
 const TEINTE: Record<Camp | 'sprinter' | 'joueur', string> = { adidas: '#FFFFFF', nike: '#FFD426', sprinter: '#5CC8FF', joueur: '#C8CDD6' };
 const RELIRE_MS = 4000;
+const EMOJIS = ['😀', '😂', '😅', '😎', '🔥', '💪', '👏', '🙌', '❤️', '🏃', '🏁', '🏆', '🥇', '⚡', '👀', '🇫🇷'];
 const RELIRE_REPLIE_MS = 15000;
 /** Replie sur l'accueil, chez tous les joueurs : une relecture par minute suffit a la pastille. */
 const RELIRE_REPLIE_ACCUEIL_MS = 60000;
@@ -540,6 +541,7 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
   const [onglet, setOnglet] = useState<Onglet>(ouvrirSur);
   useEffect(() => { setOnglet(ouvrirSur); }, [ouvrirSur]);
   const [texte, setTexte] = useState('');
+  const [emojisOuverts, setEmojisOuverts] = useState(false);
   const [pour, setPour] = useState<string | null>(null);       // designe, dans le tchat commun
   const [avec, setAvec] = useState<string | null>(null);       // la conversation privee ouverte
   const [envoi, setEnvoi] = useState(false);
@@ -551,6 +553,15 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
   const [voixDuJeu, setVoixDuJeu] = useState(true);
   const fin = useRef<HTMLDivElement>(null);
   const saisie = useRef<HTMLTextAreaElement>(null);
+  const insererEmoji = (emoji: string) => {
+    const el = saisie.current;
+    const debut = el?.selectionStart ?? texte.length;
+    const finSelection = el?.selectionEnd ?? debut;
+    const prochain = texte.slice(0, debut) + emoji + texte.slice(finSelection);
+    if (!enJeu && prochain.length > MAX) return;
+    setTexte(prochain);
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(debut + emoji.length, debut + emoji.length); });
+  };
   const tactile = useMemo(() => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches, []);
   // le champ grandit avec ses lignes, jusqu'a 160 px puis defile
   useEffect(() => {
@@ -807,6 +818,16 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
                     <button onClick={() => setPour(null)} className="p-0.5 rounded-full hover:bg-white/10"><X className="w-3 h-3" /></button>
                   </span>
                 )}
+                {emojisOuverts && (
+                  <div className="flex flex-wrap gap-1 rounded-xl bg-card border border-white/10 p-2" aria-label={fr ? 'Choisir un émoji' : 'Choose an emoji'}>
+                    {EMOJIS.map(emoji => (
+                      <button key={emoji} type="button" onClick={() => insererEmoji(emoji)}
+                              className="w-9 h-9 rounded-lg text-xl hover:bg-white/10" aria-label={emoji}>
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="flex items-end gap-1.5">
                   {onglet === 'tous' && (
                     <button onClick={() => setChoix('designer')} title={fr ? 'Désigner quelqu’un' : 'Mention someone'}
@@ -814,6 +835,11 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
                       <AtSign className="w-4 h-4" />
                     </button>
                   )}
+                  <button type="button" onClick={() => setEmojisOuverts(v => !v)} aria-expanded={emojisOuverts}
+                          aria-label={fr ? 'Émojis' : 'Emoji'}
+                          className="p-2.5 rounded-xl bg-card/80 border border-white/10 hover:bg-white/10 shrink-0">
+                    <Smile className="w-4 h-4" />
+                  </button>
                   <div className="flex-1 relative">
                     {/* SprinterGame ecrit sans limite de longueur (17/10) */}
                     {/* Entree envoie au clavier physique ; au doigt, elle va a la ligne (5/11) */}

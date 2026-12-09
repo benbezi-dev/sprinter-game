@@ -47,6 +47,13 @@ function chargerPro(cle: string): THREE.Object3D | null | false {
   }
   return premium.get(cle)!;
 }
+/** Les corps charges une fois et reclones a chaque course : leurs textures restent sur le GPU (memoire.ts). */
+export function sourcesEnCache(): THREE.Object3D[] {
+  const l: THREE.Object3D[] = [];
+  for (const c of [premium, maillages]) for (const o of c.values()) if (o) l.push(o);
+  for (const o of [pointesTripo.homme, pointesTripo.femme]) if (o) l.push(o);
+  return l;
+}
 /** Le corps du coureur : null tant qu'il charge, faux si aucun corps pro de son genre ne se charge. */
 function premiumDe(look: any): THREE.Object3D | null | false {
   const ap = athleteDuLook(look);
@@ -354,7 +361,9 @@ function corpsDe(r: any): Corps | null {
     : liste[Math.abs(hacher(String(r.name || r.lane || ''))) % liste.length];
   const brassiere = tenue.startsWith('brassiere'), culotte = tenue.endsWith('culotte');
   // (une piece : le debardeur reste, le bas prend sa couleur ; la zone peinte du corps avait un bord en dents de scie)
-  const bas = tenue === 'une-piece' ? maillot : rgb(L.shorts);
+  // (SUR UN CORPS TRIPO, PAS D'UNE-PIECE : le bas y est peint dans la meme texture que le haut — de la meme couleur, le
+  // coureur portait une combinaison collee a la peau, 08/12. Le bas garde la couleur du short du look.)
+  const bas = tenue === 'une-piece' && !mats.tripo ? maillot : rgb(L.shorts);
   if (mats.tripo) reglerTenueTripo(tenueTripo(copie, mats.tripo), maillot, bas, femme, L.kit === 'vrac', dossardDe(r.dossard ?? ((r.lane ?? 0) as number) + 1));
   mats.debardeur?.color.copy(maillot); mats.brassiere?.color.copy(maillot); mats.shortlarge?.color.copy(bas);
   if (mats.debardeur) mats.debardeur.visible = !brassiere;
@@ -1109,7 +1118,9 @@ export function poserLeCorps(App: any, r: any, p: number[], cap: number, lean: n
     .multiply(_M).multiply(Qgl);
   c.m.racine.matrixWorldNeedsUpdate = true;
   // (les semelles AVANT les mains : remonter le corps apres les avoir posees les decollait de la piste — Marcus, 2,3 cm)
-  poserLesSemelles(c, salleActive ? zSol(p[0], p[1]) : 0);
+  // (la danse au sautoir se joue debout sur le tapis, 70 cm plus haut — `danseSol`, hauteur-course.js : le clip
+  //  baissait le bassin de 15 cm et, la piste prise pour sol, les pieds restaient enfonces dans le tapis, 8/12)
+  poserLesSemelles(c, (salleActive ? zSol(p[0], p[1]) : 0) + (r.danseFete && r.danseSol ? r.danseSol : 0));
   // les mains a plat derriere la ligne, bras tendus (course-3d/mains-blocs.ts)
   if (r.enBloc > 0) {
     if (r.epauleBloc === undefined) r.epauleBloc = 0;   // (un corps 3D : l'epaule part de BLOC.epaule, pas de celle du rig 2D)

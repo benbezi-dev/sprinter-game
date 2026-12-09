@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { SprinterApp } from '@/game/engine';
 import { Ghost, Loader2 } from 'lucide-react';
-import { fetchChallenge, codeFromUrl, clearUrlCode, normalizeCode, type Challenge } from '@/game/challenge';
+import { fetchChallenge, codeFromUrl, clearUrlCode, normalizeCode, estReleve, surReleve, type Challenge } from '@/game/challenge';
 import type { RaceKey } from '@/game/leaderboard';
 import { estInstallee, estIOS } from '@/game/pwa';
 import { UA_INTEGRE } from '@/game/navigateur';
@@ -206,7 +206,7 @@ export function ChallengePanel() {
   const jeu = useJeu();
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<'none' | 'bad' | 'net'>('none');
+  const [err, setErr] = useState<'none' | 'bad' | 'net' | 'releve'>('none');
   const [ch, setCh] = useState<Challenge | null>(null);
   const autoTried = useRef(false);
 
@@ -217,6 +217,8 @@ export function ChallengePanel() {
     try {
       const found = await fetchChallenge(id);
       if (!found) setErr('bad');
+      // un defi qu'on vient de relever ne se recourt pas en retapant son code (challenge.ts, estReleve)
+      else if (estReleve(found.id)) setErr('releve');
       else setCh(found);
     } catch {
       setErr('net');
@@ -225,8 +227,16 @@ export function ChallengePanel() {
     }
   };
 
-  // Un lien ?defi=CODE ouvre directement le defi correspondant.
   const [venuDuLien, setVenuDuLien] = useState('');
+  // LE DEFI RELEVE QUITTE LE PANNEAU A L'INSTANT (9/12/2026) : perdu comme gagne, son bouton restait la, pret a le
+  // recourir, tant que l'ecran n'etait pas recharge. Il s'en va des que son resultat part (challenge.ts, estReleve).
+  useEffect(() => surReleve(id => {
+    setCh(c => (c && normalizeCode(c.id) === id ? null : c));
+    setVenuDuLien(v => (v && normalizeCode(v) === id ? '' : v));
+    setCode(c => (c && normalizeCode(c) === id ? '' : c));
+  }), []);
+
+  // Un lien ?defi=CODE ouvre directement le defi correspondant.
   useEffect(() => {
     if (autoTried.current) return;
     autoTried.current = true;
@@ -330,6 +340,7 @@ export function ChallengePanel() {
         )}
         {err === 'bad' && <p className="text-center text-xs text-destructive">{N.t('challenge_bad')}</p>}
         {err === 'net' && <p className="text-center text-xs text-destructive">{N.t('challenge_net')}</p>}
+        {err === 'releve' && <p className="text-center text-xs text-muted-foreground">{N.t('challenge_releve')}</p>}
 
         {ch && (
           <div className="mt-1 rounded-xl border border-primary/30 bg-primary/10 p-3 flex flex-col gap-2">

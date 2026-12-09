@@ -196,6 +196,16 @@ export function postureDe(e, r, ech) {
       P.buste = phi;
       // le menton rentre pour rouler, puis la tete se releve vers la barre
       r.tete = mix(-0.45, 0.15, couche) * (1 - assis) + 0.25 * assis;
+      // IL SE RELEVE POUR DANSER (la danse sur le tapis, hauteur-course.js) : debout sur le tapis, en 0,7 s ; le clip
+      // de la danse se pose ensuite par-dessus (course-3d/danse-victoire.ts)
+      const lev = r.danseFete ? lisse((c.debout || 0) / 0.7) : 0;
+      if (lev > 0) {
+        J[A] = mix3(J[A], DEBOUT.a, lev); J[B] = mix3(J[B], DEBOUT.b, lev);
+        BR[A] = mix2(BR[A], DEBOUT.ba, lev); BR[B] = mix2(BR[B], DEBOUT.bb, lev);
+        P.buste = mix(P.buste, DEBOUT.buste, lev);
+        P.leve = mix(P.leve, surface * ech, lev);
+        r.tete = mix(r.tete, 0, lev);
+      }
       P.w = 1;
       return P;
     }

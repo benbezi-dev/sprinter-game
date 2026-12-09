@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { MascotteFin } from '@/components/MascotteFin';
 import { SprinterApp } from '@/game/engine';
 import '@/game/sauts-mots.js'; // les mots des sauts, hors de la table commune
 import { EST_TEST } from '@/game/canal';
@@ -9,6 +10,7 @@ import {
   type MemoireSaut,
 } from './sauts-commun';
 import { RECORDS, lireHauteur, cm } from '@/game/hauteur.js';
+import { DanseAuSautoir } from './RaceHUD';
 import {
   PLATEAU, nouveauConcours, avancerJusquAuJoueur, aQui, classement, joueurEnLice,
   placeDuJoueur, meilleur, aLaBarre, inscrire, inscrireJoueur, deciderPartage, choisirBarre, arreter,
@@ -115,6 +117,8 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
   const [, rafraichir] = useState(0);
   const [annonce, setAnnonce] = useState<Annonce | null>(null);
   const [live, setLive] = useState<{ phase: string; v: number; horloge: number } | null>(null);
+  // (la danse sur le tapis, 8/12 : le gros plan ne se cache pas sous l'annonce ni sous le tableau ; `live` redessine l'ecran)
+  const danse = temps === 'toi' && !!(SprinterApp.G.player && SprinterApp.G.player.danseFete);
   const [record, setRecord] = useState(false);
   const quitte = useRef(false);
   const memoireRef = useRef(memoire);
@@ -339,7 +343,7 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
               haut a droite, sous l'en-tete, sur un verre transparent a 80 %,
               comme a la longueur : a gauche, il couvrait le sautoir. */}
           {temps !== 'fin' && (
-            <div className="mt-1">
+            <div className={`mt-1 transition-opacity duration-500 ${danse ? 'opacity-0' : ''}`}>
               <Tableau lignes={cl} accent={accent} h={C.h} court />
             </div>
           )}
@@ -503,7 +507,7 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
       )}
 
       <AnimatePresence>
-        {temps === 'toi' && annonce && (
+        {temps === 'toi' && annonce && !danse && (
           <motion.div key={annonce.sorte + annonce.texte} initial={{ opacity: 0, scale: 0.94 }}
             animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}
             className="absolute inset-x-0 top-[30%] flex flex-col items-center gap-1">
@@ -526,6 +530,9 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* DANSER (8/12) : assis sur le tapis apres une barre franchie, la roue des danses de la piste (RaceHUD.tsx). */}
+      {temps === 'toi' && <DanseAuSautoir />}
 
       <AnimatePresence>
         {temps === 'fin' && (
@@ -590,8 +597,12 @@ function Fin({ C, etape, carriere, accent, onRejouer, onSuivant, onCarriere, onQ
   const medaille = podium ? ['saut_or', 'saut_argent', 'saut_bronze'][place - 1] : null;
   const couleur = medaille ? ['rgb(250,204,21)', 'rgb(203,213,225)', 'rgb(217,119,6)'][place - 1] : accent;
   const derniere = etape + 1 >= PLATEAU.length;
+  // LA MASCOTTE REAGIT AU CONCOURS comme a une course (« les danses doivent etre dispo dans jumper », l'auteur,
+  // 08/12/2026) : elle frime si tu gagnes, enrage au milieu, pleure dernier. Canal de test seul (MASCOTTE_OUVERTE).
+  const issue = !moi || moi.meilleur <= 0 ? 'rate' : place === 1 ? 'gagne' : place <= 3 ? 'podium' : place >= cl.length ? 'dernier' : 'milieu';
   return (
     <div className="w-[min(94vw,24rem)] rounded-2xl border border-white/12 bg-black/80 backdrop-blur-md p-4 flex flex-col gap-3">
+      <MascotteFin hauteur={140} heros={issue} />
       <div className="text-center">
         <p className="text-[9px] tracking-widest uppercase text-white/45">{N.t('saut_fini')} · {N.levelName(etape)}</p>
         <p className="mt-1 font-display font-black tracking-tight text-3xl" style={{ color: couleur }}>

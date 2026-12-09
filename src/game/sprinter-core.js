@@ -2794,10 +2794,17 @@
       this.creuxTapis = T < 0.07 ? e * T / 0.07 : e * Math.max(0, 1 - (T - 0.07) / 1.2);
       this.auTapisT = T + dt;
       if (T < 0.35) { this.d = T < 0.07 ? bout + e * T / 0.07 : bout + e - (e + recul) * x * (2 - x); this.v = 0; return; }
+      // LE VAINQUEUR CELEBRE AUSSI EN SALLE (« les danses doivent etre dispo [...] en salle », l'auteur, 08/12/2026) :
+      // une fois releve du tapis, il revient vers la piste le poing serre, comme dehors. `feteAuTapis` : pose par
+      // sprinter-app.js (le canal de test seul pour l'instant).
+      if (this.feteAuTapis && this.place === 1 && T > 0.6) this.fete = Math.min(1, (this.fete || 0) + 2 * dt);
       // (assez loin du tapis pour etre de retour sur les couloirs de l'anneau : la fin du couloir 6 est a 23,9 m de la ligne)
       const arret = this.total + 12;
       this.v = this.d > arret ? 2.8 * Math.min(1, (T - 0.35) / 0.2 + 0.25) : 0;
       this.d = Math.max(arret, this.d - this.v * dt);
+      // LA DANSE AU RETOUR DU TAPIS (course-3d/danse-victoire.ts, 8/12) : demandee pendant le retour, elle commence
+      // a l'arret ; `danseT` compte ses secondes, comme sur une course plate
+      if (this.danseFete && this.v === 0) { this.danseT = (this.danseT || 0) + dt; this.fete = Math.max(0, (this.fete || 0) - 2 * dt); }
       return;
     }
     if (this.freinTapis == null) {

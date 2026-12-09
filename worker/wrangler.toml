@@ -2,6 +2,11 @@ name = "sprinter-leaderboard"
 main = "src/index.js"
 compatibility_date = "2024-09-23"
 
+# Les episodes de la serie de Noel (« Le Feu de l'Hiver ») : servis par /noel-equipes/episode, a qui y a droit
+[[r2_buckets]]
+binding = "EPISODES"
+bucket_name = "sprinter-episodes"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "sprinter-leaderboard"

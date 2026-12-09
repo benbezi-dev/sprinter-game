@@ -281,7 +281,7 @@ export function pieceDuStade(cleDemandee: string): THREE.Object3D | null {
   }
   return pieces3D.get(cleDemandee) || null;
 }
-export function poserLesPieces(T: any, stadeCle: string | null, etape: number) {
+export function poserLesPieces(T: any, stadeCle: string | null, etape: number, G: any = null) {
   const D = (globalThis as any).DecorsStades;
   const plan = stadeCle && D && D.PLAN && D.PLAN[stadeCle];
   if (!plan || !D.lieu) return;
@@ -289,6 +289,10 @@ export function poserLesPieces(T: any, stadeCle: string | null, etape: number) {
     if (etape < (e.des || 0)) continue;
     const L = D.lieu(T, e.l);
     if (!L) continue;
+    // LA ZONE D'UN SAUT (G.zoneReservee, longueur-course.js, hauteur-course.js), comme le decor 2D (decors-stades.js) :
+    // le chariot de haies de la rencontre scolaire se posait en travers de la piste d'elan (l'auteur, 09/12)
+    const Z = G && G.zoneReservee;
+    if (Z && L.X >= Z.x0 && L.X <= Z.x1 && L.Y >= Z.y0 && L.Y <= Z.y1) continue;
     const modele = pieceDuStade(stadeCle + '/' + e.p);
     if (!modele) continue;
     const o = modele.clone();
