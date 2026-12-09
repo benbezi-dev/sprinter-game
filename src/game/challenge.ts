@@ -239,6 +239,31 @@ export async function fetchChallenge(code: string): Promise<Challenge | null> {
   return data.found ? (data as Challenge) : null;
 }
 
+/**
+ * LES DEFIS RELEVES SORTENT DE L'ECRAN TOUT DE SUITE (9/12/2026, l'auteur : « lorsqu'un defi est releve, perdu
+ * comme gagne, il met trop de temps a disparaitre ; pendant ce laps de temps il peut etre rejoue. Il faut qu'il
+ * disparaisse dans la seconde »). Le serveur l'excluait bien de la boite des que la tentative etait enregistree,
+ * mais le jeu gardait sa liste jusqu'au sondage suivant (vingt secondes), et le panneau du code gardait le defi
+ * charge, bouton compris. Des que le resultat part, le defi est marque ici, et chaque ecran qui en propose un
+ * l'ecarte a l'instant (InboxPopup, ChallengePanel). La marque vaut pour la visite : apres, c'est le serveur.
+ */
+const releves = new Set<string>();
+const quandReleve = new Set<(id: string) => void>();
+export function estReleve(id: string | null | undefined): boolean {
+  return !!id && releves.has(normalizeCode(id));
+}
+/** Prevenu a chaque defi releve ; rend de quoi se desabonner. */
+export function surReleve(f: (id: string) => void): () => void {
+  quandReleve.add(f);
+  return () => { quandReleve.delete(f); };
+}
+function marquerReleve(id: string) {
+  const c = normalizeCode(id);
+  if (!c || releves.has(c)) return;
+  releves.add(c);
+  for (const f of quandReleve) { try { f(c); } catch { /* un ecran de moins a jour */ } }
+}
+
 export async function submitAttempt(input: {
   id: string;
   totalMs: number;
@@ -259,6 +284,8 @@ export async function submitAttempt(input: {
   attempts: ChallengeAttempt[];
   duel: DuelIssue | null;
 }> {
+  // releve des que le resultat part, avant la reponse du serveur : c'est cette attente qui laissait rejouer
+  marquerReleve(input.id);
   const corps = JSON.stringify({
       id: normalizeCode(input.id),
       device_id: getDeviceId(),
