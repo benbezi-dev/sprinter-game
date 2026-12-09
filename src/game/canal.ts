@@ -374,9 +374,10 @@ export const HAUTEUR_OUVERTE = EST_TEST;
  * le record du monde. Sur le canal de test d'abord (demande de l'auteur,
  * 08/12/2026) ; ailleurs, le saut reste tel qu'il etait.
  *
- * Pour ouvrir a tout le monde : `true` en dur, et rien d'autre a toucher.
+ * OUVERTS A TOUS le 09/12/2026 (l'auteur : « fais les 2 et 3 », la mascotte
+ * reste pour plus tard).
  */
-export const GESTES_SAUT_OUVERTS = EST_TEST;
+export const GESTES_SAUT_OUVERTS = true;
 
 /**
  * JUMPER EST UN JEU — la ou au moins un saut est ouvert.
