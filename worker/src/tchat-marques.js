@@ -235,12 +235,19 @@ export async function poster(db, { auteurKey, auteurName, texte, pour = null, pr
   if (imiteOfficiel(auteurName) || imiteOfficiel(auteurKey)) {
     return { status: 403, corps: { error: 'nom du jeu' }, sonner: null };
   }
+  const pourKey = pour ? cle(pour) : null;
+  // REPONDRE A QUI VOUS A ECRIT EN PRIVE (9/12) : le mot du vainqueur entre
+  // dans le prive (`deposerMotEnPrive`), et le perdant doit pouvoir y
+  // repondre meme pendant le duel des marques, sans y avoir choisi de camp.
+  // Il repond sans camp, a cette personne seulement.
+  const enReponse = !!(prive && pourKey && duelOuvert && await aEcritA(db, pourKey, auteurKey));
   // Pendant le duel, on ecrit sous les couleurs de son camp ; apres, sans camp.
-  const ins = duelOuvert ? await inscriptionDe(db, auteurKey) : { camp: SANS_CAMP };
+  const ins = duelOuvert
+    ? (await inscriptionDe(db, auteurKey)) || (enReponse ? { camp: SANS_CAMP } : null)
+    : { camp: SANS_CAMP };
   if (!ins) return { status: 409, corps: { error: 'aucun camp choisi' }, sonner: null };
   if (await estBanni(db, auteurKey)) return { status: 403, corps: { error: 'depot refuse' }, sonner: null };
 
-  const pourKey = pour ? cle(pour) : null;
   if (prive && !pourKey) return { status: 400, corps: { error: 'destinataire manquant' }, sonner: null };
   if (pourKey === auteurKey) return { status: 400, corps: { error: 'destinataire invalide' }, sonner: null };
 
@@ -254,7 +261,7 @@ export async function poster(db, { auteurKey, auteurName, texte, pour = null, pr
   if (pourKey) {
     // on ne designe, on n'ecrit en prive, qu'a quelqu'un qui est dans le duel
     // — apres le duel, qu'a un nom reserve
-    if (!(duelOuvert ? await inscriptionDe(db, pourKey) : await nomReserve(db, pourKey))) {
+    if (!(enReponse || (duelOuvert ? await inscriptionDe(db, pourKey) : await nomReserve(db, pourKey)))) {
       return { status: 404, corps: { error: 'pas dans le duel' }, sonner: null };
     }
     pourName = await nomDe(db, pourKey);
@@ -504,6 +511,15 @@ export async function aimer(db, { id, cleLecteur, aime = true, maintenant = Date
   return { status: 200, corps: { ok: true, id: n, aimes: (c && c.n) || 0, aime: !!aime } };
 }
 
+/** `de` a-t-il deja ecrit en prive a `a` (message non retire) ? */
+async function aEcritA(db, de, a) {
+  const r = await db.prepare(
+    `SELECT 1 AS ok FROM marques_tchat
+      WHERE evenement = ? AND prive = 1 AND retire = 0 AND auteur_key = ? AND pour_key = ? LIMIT 1`
+  ).bind(EVENEMENT, de, a).first().catch(() => null);
+  return !!r;
+}
+
 /** Ce nom est-il reserve (une ligne dans `players`) ? */
 async function nomReserve(db, nameKey) {
   const r = await db.prepare(`SELECT 1 AS ok FROM players WHERE name_key = ?`).bind(nameKey).first().catch(() => null);
@@ -634,4 +650,44 @@ export async function signalerMessage(db, { id, cleLecteur, motif }) {
      VALUES (?, ?, ?, ?, ?, ?)`
   ).bind(PREFIXE_SIGNALEMENT + n, m.auteur_key, cleLecteur, motifPropre(motif), m.texte, Date.now()).run();
   return { status: 200, corps: { ok: true } };
+}
+
+/* ---------------------------------------------------------------------------
+   LE MOT DU VAINQUEUR ENTRE DANS LE PRIVE (demande de l'auteur, 9/12/2026)
+   ---------------------------------------------------------------------------
+   « Apres une defaite, quand tu recois un mot ecrit du gagnant, il va
+   directement dans le chat prive pour que le perdant puisse repondre. »
+
+   Le mot ecrit (pas la voix : le tchat ne porte que du texte) devient le
+   premier message d'une conversation privee, du vainqueur au perdant. Le
+   perdant y repond en texte libre, sous les regles du tchat : filtre,
+   cadences, signaler, bloquer. La liste fermee de mot.js (REPONSES) reste
+   pour qui n'a pas de nom reserve — le tchat prive lui est ferme.
+
+   Il faut que le VAINQUEUR ait un nom reserve : le perdant ne pourrait pas
+   repondre a un nom libre (`poster` le refuse). Le perdant, lui, peut ne pas
+   l'avoir encore : le prive l'attend sous son nom, et il le lira des qu'il
+   ouvre le tchat — ce geste reserve son nom (tchat-marques.ts, `appel`). Le
+   texte a deja passe `motPropre` : on ne
+   le refiltre pas, on ne le compte pas dans la cadence de l'auteur — il n'a
+   ecrit qu'une fois, et c'etait le mot. Pas de sonnerie ici : celle du mot
+   (`sonnerEtPush(..., 'mot')`) vient de partir, une seconde ferait doublon.
+--------------------------------------------------------------------------- */
+export async function deposerMotEnPrive(db, { vainqueurKey, vainqueurName, perdantKey, texte, maintenant = Date.now() }) {
+  const t = String(texte || '').trim();
+  if (!t || !vainqueurKey || !perdantKey || vainqueurKey === perdantKey) return { ok: false, raison: 'rien' };
+  await ensureTchatTables(db);
+  if (!(await nomReserve(db, vainqueurKey))) {
+    return { ok: false, raison: 'nom libre' };
+  }
+  // Ce que le perdant a bloque ne lui arrive pas, ici non plus.
+  if ((await listeBloques(db, perdantKey)).includes(vainqueurKey)) return { ok: false, raison: 'bloque' };
+  const auteurName = await nomDe(db, vainqueurKey) || vainqueurName || vainqueurKey;
+  const pourName = await nomDe(db, perdantKey);
+  const r = await db.prepare(
+    `INSERT INTO marques_tchat (evenement, quand, auteur_key, auteur_name, camp, pour_key, pour_name, prive, texte)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`
+  ).bind(EVENEMENT, maintenant, vainqueurKey, auteurName, SANS_CAMP, perdantKey, pourName, t).run();
+  const id = r && r.meta ? r.meta.last_row_id : r && r.lastInsertRowid != null ? Number(r.lastInsertRowid) : null;
+  return { ok: true, id };
 }
