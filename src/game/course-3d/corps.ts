@@ -47,6 +47,13 @@ function chargerPro(cle: string): THREE.Object3D | null | false {
   }
   return premium.get(cle)!;
 }
+/** Les corps charges une fois et reclones a chaque course : leurs textures restent sur le GPU (memoire.ts). */
+export function sourcesEnCache(): THREE.Object3D[] {
+  const l: THREE.Object3D[] = [];
+  for (const c of [premium, maillages]) for (const o of c.values()) if (o) l.push(o);
+  for (const o of [pointesTripo.homme, pointesTripo.femme]) if (o) l.push(o);
+  return l;
+}
 /** Le corps du coureur : null tant qu'il charge, faux si aucun corps pro de son genre ne se charge. */
 function premiumDe(look: any): THREE.Object3D | null | false {
   const ap = athleteDuLook(look);

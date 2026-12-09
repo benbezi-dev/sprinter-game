@@ -253,6 +253,8 @@ export function tenueTripo(copie: THREE.Object3D, m: THREE.MeshStandardMaterial)
     diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uDossard, vec2(devant > 0.5 ? 1.0 - d.x : d.x, d.y)).rgb * clamp(hi / 0.16, 0.8, 1.1), smoothstep(0.35, 0.6, vTronc));
 }`);
   };
+  // (les uniformes branches ici ne sont pas sur le materiau : la liberation de la memoire les y trouve, course-3d/memoire.ts)
+  m.userData.uniforms = U;
   m.customProgramCacheKey = () => 'tenue-tripo';
   m.needsUpdate = true;
   return U;
