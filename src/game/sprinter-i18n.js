@@ -2246,6 +2246,7 @@
     challenge_load:  ['CHARGER', 'LOAD'],
     challenge_loading:['chargement du défi...', 'loading challenge...'],
     challenge_bad:   ['code introuvable', 'code not found'],
+    challenge_releve: ['défi déjà relevé', 'challenge already taken'],
     challenge_net:   ['connexion impossible, réessaie', 'connection failed, try again'],
     challenge_from:  ['défi de {n}', 'challenge from {n}'],
     challenge_beat:  ['à battre : {s} s', 'to beat: {s} s'],
