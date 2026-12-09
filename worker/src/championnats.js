@@ -16,7 +16,7 @@
 import { crediter as crediterPieces, creditDuTitre } from './pieces.js';
 import {
   FORMAT, formatDe, ECHELONS, TITRE_MOIS, REPLI_PAYS_TROP_PETIT, CALENDRIER, MIN_DOFFICE, ENGAGEMENT_REQUIS, COURSES_EXTRA,
-  ANNONCES, EPREUVES, EPREUVE_DEFAUT, epreuveParDefaut, epreuveAutorisee, CLOTURE_JOURS_AVANT, SUIVANTS_GARDES, DECALAGE_PAR_EDITION_MIN,
+  ANNONCES, EPREUVES, EPREUVE_DEFAUT, epreuveParDefaut, epreuveAutorisee, CLOTURE_JOURS_AVANT, CLOTURE_HEURE_PARIS, SUIVANTS_GARDES, DECALAGE_PAR_EDITION_MIN,
   TENANT, lieuDeLEdition, PHASES_A_BULLE, CONFIRMATION_HEURES, LISTE_ATTENTE,
   CALENDRIER_EXPRESS, RANGEMENT_EXPRESS_MIN,
 } from './championnats-config.js';
@@ -1088,8 +1088,21 @@ async function pool(db, echelon, zone, maintenant = Date.now(), epreuve = EPREUV
   };
 }
 
-/** L'heure de cloture d'une edition qui part ce samedi-la. */
-export const clotureDe = (debutSamedi) => debutSamedi - CLOTURE_JOURS_AVANT * JOUR;
+/**
+ * L'heure de cloture d'une edition qui part ce samedi-la : le mercredi
+ * (CLOTURE_JOURS_AVANT jours avant) a CLOTURE_HEURE_PARIS, heure de Paris —
+ * heure d'hiver comme d'ete, le decalage se lit a l'instant meme.
+ */
+export const clotureDe = (debutSamedi) => {
+  const naif = debutSamedi - CLOTURE_JOURS_AVANT * JOUR
+    + (CLOTURE_HEURE_PARIS.h * 60 + CLOTURE_HEURE_PARIS.m) * 60 * 1000;
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Europe/Paris', hourCycle: 'h23', year: 'numeric', month: 'numeric',
+    day: 'numeric', hour: 'numeric', minute: 'numeric',
+  }).formatToParts(new Date(naif)).map(x => [x.type, Number(x.value)]));
+  const vu = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
+  return naif - (vu - naif);
+};
 
 /**
  * ANNONCER UNE EDITION — premier des deux actes.

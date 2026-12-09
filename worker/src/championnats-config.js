@@ -280,7 +280,10 @@ export const REPLI_PAYS_TROP_PETIT = 'attendre';
  * Combien de jours separent la cloture de la selection du premier depart.
  *
  * Trois jours : la selection ferme le mercredi soir, les series partent le
- * samedi matin. Ce delai n'est pas du confort d'exploitation, c'est ce qui
+ * samedi matin. MERCREDI A 23 H 59, HEURE DE PARIS (`CLOTURE_HEURE_PARIS`) —
+ * l'auteur, le 09/12/2026. Jusque-la elle tombait a minuit UTC, soit 1 h du
+ * matin a Paris dans la nuit de mardi a mercredi : « mercredi » se lisait
+ * « mercredi soir », et un joueur perdait une journee sans le savoir. Ce delai n'est pas du confort d'exploitation, c'est ce qui
  * rend la selection juste.
  *
  * Une selection arretee le jour meme semble plus juste — « les trente-deux
@@ -294,6 +297,9 @@ export const REPLI_PAYS_TROP_PETIT = 'attendre';
  * existe avant le coup de pistolet.
  */
 export const CLOTURE_JOURS_AVANT = 3;
+
+/** L'heure de Paris a laquelle la selection ferme, le jour de la cloture. */
+export const CLOTURE_HEURE_PARIS = { h: 23, m: 59 };
 
 /**
  * Deux championnats le meme weekend (duel des epreuves a egalite, 08/11) : la
