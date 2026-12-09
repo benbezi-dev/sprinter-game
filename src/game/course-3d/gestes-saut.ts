@@ -8,6 +8,7 @@
 import type { Geste } from './gestes';
 import { dureeDuGeste } from './gestes';
 import { RAMENE } from '../sauts-ramene.js';
+import { CELEBRATION } from '../sauts-gestes.js';
 
 const SOURCE = 'modeles/mascotte/anime/heros-gestes.glb';
 /** Le pas du clip de marche, ramene a la marche du moteur (1,25 m/s en sortie de fosse). */
@@ -19,7 +20,8 @@ function enveloppe(t: number, d: number, entree = 0.4, sortie = 0.5): number {
   return lisse(t / entree) * (1 - lisse((t - d) / sortie));
 }
 
-export function gestesDuSaut(e: any, r: any): Geste[] | null {
+/** `cel` : la celebration de l'essai, meme avant son debut (saut3D.celebration, longueur-course.js). */
+export function gestesDuSaut(e: any, r: any, cel: string | null = null): Geste[] | null {
   if (!e) return null;
   // (la hauteur, qui a une barre : sa reception est toute dans sa posture, hauteur-rendu.js — couche, assis, releve.
   //  Le 8/12, la marche de sortie de fosse de la longueur s'y posait des 1,75 s : il « marchait » assis sur le tapis.)
@@ -29,10 +31,28 @@ export function gestesDuSaut(e: any, r: any): Geste[] | null {
     const tc = e.reception.t - RAMENE.sequence.sortie;
     if (tc <= 0) return null;                       // assis puis releve : la pose du jeu (le ramene)
     const out: Geste[] = [];
+    // LA CELEBRATION DE MAIN (sauts-gestes.js, 07-09/12) : 'poing' (prise de tete), 'record', 'monde'.
+    // Record et record du monde : il s'arrete et bondit sur place, poings au ciel — c'est la pose du jeu
+    // (criHaut, criBond : sprinter-core.js), aucun clip par-dessus ; la marche reprend une fois les bonds finis.
+    const tcel = e.reception.t - CELEBRATION.debut;
+    let marche = tc;
+    if (cel === 'record' || cel === 'monde') {
+      const repart = (CELEBRATION as any)[cel].duree - 0.3;
+      if (tcel < repart) return null;
+      marche = tcel - repart;
+    }
     const dm = dureeDuGeste(SOURCE, 'demarche') || 1;
-    out.push({ source: SOURCE, nom: 'demarche', t: (tc * CADENCE_MARCHE) % dm, w: lisse(tc / 0.5) });
-    // par-dessus la marche, le haut du corps : le poing d'un record, ou la deception d'un essai nul
-    if (e.celebre) {
+    out.push({ source: SOURCE, nom: 'demarche', t: (marche * CADENCE_MARCHE) % dm, w: lisse(marche / 0.5) });
+    // par-dessus la marche, le haut du corps : le poing de la prise de tete, ou la deception d'un essai nul
+    if (cel === 'poing') {
+      if (tcel > 0) {
+        const d = Math.min(dureeDuGeste(SOURCE, 'numero1') || 2.5, CELEBRATION.poing.duree);
+        out.push({ source: SOURCE, nom: 'numero1', t: tcel, w: enveloppe(tcel, d, 0.25, 0.35), masque: 'haut' });
+      }
+    } else if (cel === 'record' || cel === 'monde') {
+      // (deja celebre : il repart les bras libres)
+    } else if (e.celebre && !cel) {
+      // l'ancien geste du record personnel (gestes du saut fermes)
       const d = dureeDuGeste(SOURCE, 'numero1') || 2.5;
       out.push({ source: SOURCE, nom: 'numero1', t: tc, w: enveloppe(tc, d), masque: 'haut' });
     } else if (res && res.mordu) {

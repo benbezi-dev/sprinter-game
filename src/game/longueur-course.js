@@ -290,6 +290,12 @@ export function armerConcoursSaut(etape, epreuve = 'longueur', adversaires = [])
       etat: () => e,
       // LA DANSE AU SAUTOIR (course-3d/danse-victoire.ts, danseAuSautoir) : ouverte une fois sorti du sable
       danse: () => danseOuverteAuSable(),
+      // la celebration de l'essai (sauts-gestes.js), connue avant son debut : les clips 3D s'effacent devant elle
+      celebration: () => celebrationPrevue(),
+      // LE CADRE DE LA 2D, pour la camera 3D (course-3d/camera.ts) : le point vise dans le repere du sautoir
+      // (viseLeLong : l'avance qui grandit avec la vitesse, le glissement vers le point de chute) et le zoom
+      // pilote par les phases (cadreLeLong, amorti par zoomer, coup de l'appel et de l'impact compris).
+      cadre: () => (e && G.player ? local(() => ({ vise: viseLeLong(G.player), zoom: G.zoomMode || 1 })) : null),
       fosse: FOSSE,
       monde: (x, y) => { const p = vue.monde(x, y); return [p[0], p[1] - C.LANE_W * 0.5]; },
     },
@@ -327,7 +333,13 @@ function danseOuverteAuSable() {
   const c = e && e.reception;
   return !!c && e.phase === 'reception' && !c.mordu && !e.pilote && !c.fini && c.t >= RAMENE.sequence.sortie
     // (il celebre d'abord — prise de tete, record : sauts-gestes.js —, puis la roue s'ouvre)
-    && (!e.celebration || c.t >= finReception() - 0.1);
+    && (!celebrationPrevue() || c.t >= finReception(celebrationPrevue()) - 0.1);
+}
+/** La celebration de cet essai, avant meme qu'elle commence (e.celebration n'est fixee qu'a son debut). */
+function celebrationPrevue() {
+  if (!e) return null;
+  if (e.celebration != null) return e.celebration || null;
+  return GESTES_SAUT_OUVERTS ? celebrationDe(e.resultat, e.celebre) : null;
 }
 
 /** Un athlete neuf sur sa marque : la vitesse, la transition, tout repart. */
@@ -1142,10 +1154,10 @@ function contact() {
 }
 
 /** L'instant ou la reception rend la main : plus tard, le temps de celebrer. */
-function finReception() {
+function finReception(cel = e.celebration) {
   const C = CELEBRATION;
-  if (e.celebration === 'record' || e.celebration === 'monde') return C.debut + C[e.celebration].duree + 0.2;
-  if (e.celebration === 'poing') return C.debut + C.poing.duree + 0.1;
+  if (cel === 'record' || cel === 'monde') return C.debut + C[cel].duree + 0.2;
+  if (cel === 'poing') return C.debut + C.poing.duree + 0.1;
   return 3.2;
 }
 

@@ -170,7 +170,7 @@ export function rendre(App: any, dt: number) {
     if (G.obstacles && G.obstacles.saut3D && G.obstacles.saut3D.etat) {
       const S3 = G.obstacles.saut3D;
       if (r === G.player) danseAuSautoir(G, r, !!(S3.danse && S3.danse()));
-      r.geste3D = r.gesteForce || (r === G.player ? gesteDeDanse(r) || gestesDuSaut(S3.etat(), r) : null);   // (gesteForce : essai a la console)
+      r.geste3D = r.gesteForce || (r === G.player ? gesteDeDanse(r) || gestesDuSaut(S3.etat(), r, S3.celebration ? S3.celebration() : null) : null);   // (gesteForce : essai a la console)
     }
     // la danse apres la course, a la demande du joueur, et les spectateurs qui le regardent (course-3d/danse-victoire.ts)
     else if (!(G.obstacles && (G.obstacles.saut3D || G.obstacles.haies3D))) poserDanse(G, r, T);

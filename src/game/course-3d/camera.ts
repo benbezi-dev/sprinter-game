@@ -50,9 +50,16 @@ const _c3 = new THREE.Vector3(), _d3 = new THREE.Vector3();
 let finActive = false, champNom = 0;
 // LES PLANS DU SAUT (longueur, triple) : le plan courant, une coupe a faire, et leur champ
 let planSaut = '', coupeSaut = false, champSaut = 0;
+// LA CAMERA DU SAUT EN SUIVI CONTINU (09/12, l'auteur : « la version 2D est largement meilleure… le jeu de camera,
+// la fluidite ») : par defaut, la longueur et le triple suivent le cadre de la 2D (saut3D.cadre). Les trois plans
+// coupes du 2/12 restent derriere ?plans=1.
+const PLANS_SAUT = Q.get('plans') === '1';
+/** Le zoom de la 2D sur sa marque (SENSATIONS.camera.repos.zoom) : la distance de reference de la camera. */
+const ZOOM_REF = 2.55;
 let creuxVu = false;   // (le tapis du 60 m, creuserTapis)
 /** La camera de l'image : ou elle se tient, ce qu'elle vise, le soleil qui la suit. Rend le coureur suivi. */
 export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
+  let sautSuivi = false;
   // LA CAMERA, derriere le joueur dans l'axe de son couloir, un peu en hauteur
   // (en meute, un mordu regarde la poursuite : la camera suit sa proie, `G.suivi`, comme le 2D)
   // AU RELAIS, LA CAMERA SUIT LE TEMOIN quand le joueur ne l'a pas (relais.ts, comme le 2D)
@@ -276,6 +283,33 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       const pr = 1 - k / 0.9, Dp = camera.aspect >= 1 ? 4.5 : 6.5;
       voulu.set(c[0] + (p[0] + Dp * ix - c[0]) * pr, -(c[1] + (p[1] + Dp * iy - c[1]) * pr), (camera.aspect >= 1 ? 1.5 : 1.9) - 0.2 * pr);
       vise.set(p[0] + (b[0] - p[0]) * k, -(p[1] + (b[1] - p[1]) * k), 0.9 + 0.5 * pres);
+    } else if (saut3D && !DOS && !PLANS_SAUT && sautoir3D.cadre && sautoir3D.cadre()) {
+      // LE SUIVI DE LA 2D, EN 3D. Ni coupe ni plan fixe : une camera qui roule avec lui, de trois quarts arriere,
+      // cote pelouse, en hauteur — l'angle de la vue de Sprinter. Ce qu'elle vise et a quelle distance, c'est la 2D
+      // qui le dit (longueur-course.js) :
+      //   - le point vise : quelques metres devant lui, plus loin a mesure qu'il accelere ; en l'air, il glisse vers
+      //     le point de chute ; dans le sable, juste devant les talons (viseLeLong) ;
+      //   - le zoom : pres sur la marque, il recule avec la vitesse, se resserre sur la planche, gros plan sec a
+      //     l'appel, s'ouvre pour le vol, coup de zoom a l'impact, plan serre sur le sable (cadreLeLong, zoomer).
+      //     Zoomer deux fois plus, c'est etre deux fois plus pres : la distance est ZOOM_REF / zoom.
+      // La secousse de l'appel et de l'impact (G.shake) est posee plus bas, comme le tremblement du depart.
+      const K = sautoir3D.cadre();
+      const w = (x: number, y: number) => { const [d, h] = sautoir3D.monde(x, y); return ici(T.posDemi(d, 0, h)); };
+      const Y = saut3D.pisteY, portrait = camera.aspect < 1;
+      const o = w(0, Y), u1 = w(1, Y), v1 = w(0, Y - 1);
+      const fx = u1[0] - o[0], fy = u1[1] - o[1];                    // le long de l'elan, vers la fosse
+      const sg = ((v1[0] - o[0]) * ix + (v1[1] - o[1]) * iy) >= 0 ? -1 : 1;
+      const lx = (v1[0] - o[0]) * -sg, ly = (v1[1] - o[1]) * -sg;     // vers la pelouse (le cote camera)
+      const ph = saut3D.phase;
+      const c = w(K.vise[0], Y);
+      const k = Math.max(0.45, Math.min(1.8, ZOOM_REF / Math.max(0.5, K.zoom)));
+      const arriere = (portrait ? 6.4 : 5.2) * k, cote = (portrait ? 4.2 : 3.4) * k, haut = (portrait ? 3.6 : 2.9) * k;
+      voulu.set(c[0] - arriere * fx + cote * lx, -(c[1] - arriere * fy + cote * ly), haut);
+      // les yeux levent avec lui en l'air (la 2D vise plus haut dans le vol), et retombent sur le sable
+      const hv = ph === 'vol' && saut3D.vol && saut3D.vol.hauteur ? Math.max(0, saut3D.vol.hauteur(saut3D.vol.t) - 0.9) : 0;
+      vise.set(c[0], -c[1], 0.7 + 0.6 * hv);
+      champSaut = 0; planSaut = '';
+      sautSuivi = true;
     } else if (saut3D && !DOS) {
       // LA LONGUEUR ET LE TRIPLE EN TROIS PLANS, COMME A LA TELEVISION (« leurs niveaux de graphisme et de
       // details », l'auteur, 2/12, d'apres les videos d'un jeu mobile : references-jeu-mobile-sauts/) :
@@ -519,6 +553,13 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     // pistolet elle tremble un instant, et son champ s'ouvre avec la vitesse.
     if (G.state === 'race' && etatVu !== 'race') secousse = 0.28;
     etatVu = G.state;
+    // LA SECOUSSE DU SAUT (la 2D : G.shake, l'appel et l'impact — longueur-sensations.js ; 1 = neuf pixels) :
+    // la toile 2D tremble seule, la camera 3D tremble avec elle
+    if (sautSuivi && (G.shake || 0) > 0.01) {
+      const f = G.shake * 0.09;
+      camera.position.x += (Math.random() - 0.5) * f; camera.position.y += (Math.random() - 0.5) * f;
+      camera.position.z += (Math.random() - 0.5) * f;
+    }
     if (secousse > 0) {
       secousse = Math.max(0, secousse - (dt || 0.016));
       const f = secousse * 0.22;
@@ -529,7 +570,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     const fo = G.state === 'falseout' ? Math.min(1, (G.falseOutT || 0) / 0.8) : 0;
     if (fo > 0) camera.lookAt(camVise.x, camVise.y, camVise.z + fo * fo * (3 - 2 * fo) * 0.2 * camera.position.distanceTo(camVise));
     else camera.lookAt(camVise);
-    const fov = saut3D && planSaut && champSaut ? champSaut : fixe ? champFixe : plan2D ? CHAMP_2D : rail ? (camera.aspect < 1 ? 40 : 32) : champBase + Math.min(1, Math.max(0, (pl.v || 0) / 11)) * 7;
+    const fov = sautSuivi ? (camera.aspect < 1 ? 50 : 40) : saut3D && planSaut && champSaut ? champSaut : fixe ? champFixe : plan2D ? CHAMP_2D : rail ? (camera.aspect < 1 ? 40 : 32) : champBase + Math.min(1, Math.max(0, (pl.v || 0) / 11)) * 7;
     // (la danse de victoire : le meme champ quel que soit le plan tire — sinon le danseur change de taille d'une course a l'autre)
     const fete = pl === G.player && pl.danseFete && pl.danseT > 0;
     if (finActive && champNom > 0) camera.fov = champNom;
