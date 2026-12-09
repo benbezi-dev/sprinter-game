@@ -37,6 +37,10 @@ import {
   poserMotDeCourse, voixDuMot, poserBulle, moderer, moderation, salleNoireOuverte,
 } from './championnats.js';
 import { tableauDesNations, figerLaSemaine, EPREUVE_NATIONS } from './nations.js';
+import {
+  stadeValide, recordsDeLEpreuve, recordsDuJoueur, titresDeLaCourse, paysDuJoueur,
+  noterRecordStade, recordDuStade, recordsDesStades,
+} from './records-monde.js';
 import { fenetre as fenetreNoel, tableau as tableauNoel, fantome as fantomeNoel,
          noterCourse as noterCourseNoel, lancer as lancerNoel } from './noel.js';
 import * as noelEq from './noel-equipes.js';
@@ -54,7 +58,7 @@ import {
   fantomesRelais, fantomeRelais, annuaireRelais, lancerDefi, defisDe,
 } from './relais.js';
 import {
-  noterRecord, recordDuJoueur, recalculerRecords, ligneDuNom, appareilDe, SANS_PARCOURS_MS,
+  noterRecord, recordDuJoueur, recalculerRecords, ligneDuNom, appareilDe, SANS_PARCOURS_MS, estAnonyme,
 } from './records.js';
 import { noterRefus, refusResume } from './refus.js';
 import {
@@ -340,6 +344,8 @@ const ROUTES_MASQUEES = new Set([
   '/leaderboard', '/duels', '/presence', '/record', '/rank',
   '/objectif/classement', '/duel-epreuves', '/marques', '/noel',
   '/noel-equipes', '/ghost', '/athlete/classement',
+  // les detenteurs des records du monde, des continents, des pays et des stades (records-monde.js)
+  '/records', '/records/tableau',
 ]);
 
 function estRouteDeJeu(request, url) {
@@ -2079,6 +2085,31 @@ async function servir(request, env, ctx, porteur) {
        un ordinateur a un record, pas deux, et c'est celui-la que le jeu
        affiche et que l'objectif calibre.
     ----------------------------------------------------------------- */
+
+    // LES RECORDS DU MONDE, DU CONTINENT, DU PAYS ET DU STADE (records-monde.js).
+    //
+    // `/records?race=100&nom=Lab1&stade=day` : ce qui concerne un joueur sur
+    // une course — le monde, son continent, son pays (selon son drapeau), et
+    // le stade ou il va courir. Le jeu l'affiche au depart et sur le stade.
+    // Sans nom, le monde et le stade seulement.
+    if (url.pathname === '/records' && request.method === 'GET') {
+      const race = url.searchParams.get('race') || '100';
+      if (!ALLOWED_RACES.has(race)) return json({ error: 'race invalide' }, 400);
+      const nameKey = (url.searchParams.get('nom') || '').trim().toLowerCase();
+      const stade = url.searchParams.get('stade');
+      await ensureScoreGhost(env.DB);
+      const r = await recordsDuJoueur(env.DB, race, nameKey || null);
+      return json({ ...r, stade: stadeValide(stade) ? (await recordDuStade(env.DB, stade, race)) || { stade } : null });
+    }
+    // `/records/tableau?race=100` : tous les records d'une epreuve — le monde,
+    // chaque continent, chaque pays, chaque stade. L'onglet RECORDS du Top 500.
+    if (url.pathname === '/records/tableau' && request.method === 'GET') {
+      const race = url.searchParams.get('race') || '100';
+      if (!ALLOWED_RACES.has(race)) return json({ error: 'race invalide' }, 400);
+      await ensureScoreGhost(env.DB);
+      const tout = await recordsDeLEpreuve(env.DB, race);
+      return json({ ...tout, stades: await recordsDesStades(env.DB, race) });
+    }
 
     if (url.pathname === '/record' && request.method === 'GET') {
       const nom = (url.searchParams.get('nom') || '').trim();
@@ -4943,7 +4974,7 @@ async function servir(request, env, ctx, porteur) {
     if (url.pathname === '/race' && request.method === 'POST') {
       let body;
       try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
-      const { device_id, name, race_key, time_ms, mode, level_idx, contexte } = body || {};
+      const { device_id, name, race_key, time_ms, mode, level_idx, contexte, stade } = body || {};
       if (!isValidDeviceId(device_id)) return json({ error: 'device_id invalide' }, 400);
       if (!ALLOWED_RACES.has(race_key)) return json({ error: 'race invalide' }, 400);
       const t = Math.round(Number(time_ms));
@@ -5051,8 +5082,35 @@ async function servir(request, env, ctx, porteur) {
           await regarderClassement(canal, race_key, nom, record.ms, entries);
         })().catch(() => { /* signaler n'est jamais bloquant */ }));
       }
+      // LES RECORDS DU PAYS, DU CONTINENT, DU MONDE — ET DU STADE (records-monde.js).
+      //
+      // Les trois premiers ne se cherchent que sur un record personnel : on ne
+      // bat pas le record de son pays sans battre d'abord le sien. Le record
+      // du stade, lui, se tente a chaque course nommee : un joueur peut le
+      // prendre sur un stade sans battre son meilleur chrono, couru ailleurs.
+      // Rien ici ne peut faire tomber la course, deja ecrite.
+      let titres = null, recordStade = null;
+      if (!nomRefuse && !estAnonyme(nom)) {
+        try {
+          if (record) {
+            const r = await titresDeLaCourse(env.DB, { epreuve: race_key, nameKey: cle, ms: t });
+            if (r.titres.length) titres = r;
+          }
+        } catch (e) { /* les titres manqueront a l'ecran d'arrivee, pas la course */ }
+        try {
+          if (stadeValide(stade)) {
+            const pays = await paysDuJoueur(env.DB, cle);
+            const r = await noterRecordStade(env.DB, {
+              stade, epreuve: race_key, nameKey: cle, nom, pays, ms: t,
+            });
+            if (r.record) recordStade = { stade, ancien: r.ancien };
+          }
+        } catch (e) { /* idem */ }
+      }
+
       // `cle` porte l'identifiant de l'appareil : il ne sort pas d'ici.
-      return json({ ok: true, record: record && { ancien_ms: record.ancien_ms, ms: record.ms }, nom_refuse: nomRefuse, voix });
+      return json({ ok: true, record: record && { ancien_ms: record.ancien_ms, ms: record.ms }, nom_refuse: nomRefuse, voix,
+        titres, record_stade: recordStade });
     }
 
     // Historique : celui du nom quand il est connu — c'est ce qui suit d'un

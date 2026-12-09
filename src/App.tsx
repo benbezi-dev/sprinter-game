@@ -43,6 +43,7 @@ import { TitleScreen } from '@/components/screens/TitleScreen';
 import { CutScreen } from '@/components/screens/CutScreen';
 import { Generique } from '@/components/screens/Generique';
 import { RaceHUD } from '@/components/screens/RaceHUD';
+import { RecordsCourse } from '@/components/screens/RecordsCourse';
 import { RejeuChampionnat } from '@/components/screens/RejeuChampionnat';
 import { ResultScreen } from '@/components/screens/ResultScreen';
 import { OverScreen } from '@/components/screens/OverScreen';
@@ -423,6 +424,8 @@ function MainGame() {
             monte a cote du HUD et non dedans — elle survit a la fin de la
             course, ou le HUD n'a plus rien a dire. */}
         <RejeuChampionnat />
+        {/* Le record du stade, quand le stade est presente (records-monde.ts). */}
+        <RecordsCourse />
         {/* Une serie de championnat courue en direct : la chambre d'appel, le
             rappel apres un faux depart, le spectateur, l'arrivee. */}
         <ChampDirect />
