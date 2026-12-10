@@ -7,6 +7,7 @@ import { SprinterApp } from '@/game/engine';
 import { getSavedName, fetchLeaderboard } from '@/game/leaderboard';
 import { EST_TEST } from '@/game/canal';
 import { DUELS_OUVERTS } from '@/game/duels';
+import { useSourdineMusique } from '@/game/sourdine-musique';
 import { useRetour } from '@/hooks/use-retour';
 import { FondTreve, ImageTreve, TitreTreve, BandeauTreve } from '@/components/screens/FondTreve';
 import {
@@ -1100,6 +1101,8 @@ function Episodes({ fr, cle, auto = false, onAuto, onFin }: { fr: boolean; cle: 
   }, [cle]);
   const fermer = useCallback(() => { setJoue(null); onFin?.(); }, [onFin]);
   useRetour(fermer, joue != null);
+  // pendant un episode, la musique du jeu se tait (sourdine-musique.ts)
+  useSourdineMusique(joue != null);
   if (!eps || !eps.length) return null;
   const date = (ms: number) => new Date(ms).toLocaleString(fr ? 'fr-FR' : 'en-GB', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   const pourquoi = (e: Episode) => ({
