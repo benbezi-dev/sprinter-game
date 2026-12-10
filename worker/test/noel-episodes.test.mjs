@@ -32,8 +32,8 @@ const top60 = async () => [];
 test('avant l heure : rien ; pas membre : rien', async () => {
   const db = await preparer();
   assert.deepEqual(await acces(db, EPISODES[0].ouvre - 1, 'm0'), ['bientot', 'bientot', 'bientot', 'bientot']);
-  assert.deepEqual(await acces(db, EPISODES[0].ouvre, 'inconnu'), ['hors', 'bientot', 'bientot', 'bientot']);
-  assert.deepEqual(await acces(db, EPISODES[0].ouvre, null), ['hors', 'bientot', 'bientot', 'bientot']);
+  assert.deepEqual(await acces(db, EPISODES[0].ouvre, 'inconnu'), ['ouvert', 'bientot', 'bientot', 'bientot']);
+  assert.deepEqual(await acces(db, EPISODES[0].ouvre, null), ['ouvert', 'bientot', 'bientot', 'bientot']);
 });
 
 test('E1 pour tous les membres des la manche 1', async () => {
@@ -121,7 +121,9 @@ test('les routes : la liste, la video, la plage, le refus', async () => {
     r = await appel('/noel-equipes/episode' + q('m2', 3));
     assert.equal(r.status, 403, 'E3 pas encore');
     r = await appel('/noel-equipes/episode' + q('inconnu', 1));
-    assert.equal(r.status, 403, 'pas membre');
+    assert.equal(r.status, 200, 'pas membre : E1 quand meme, il lance l intrigue');
+    r = await appel('/noel-equipes/episode' + q('inconnu', 2));
+    assert.equal(r.status, 403, 'pas membre : pas la suite');
     assert.ok(!lus.includes('noel-equipes/E2-fr.mp4'), 'un refus ne lit jamais la video');
   } finally { Date.now = vraiNow; }
 });

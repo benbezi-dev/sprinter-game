@@ -135,9 +135,21 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
   const [verdict, setVerdict] = useState<VerdictEq | null>(dernierVerdict);
   const [message, setMessage] = useState<string | null>(null);
   const [enRoute, setEnRoute] = useState<string | null>(null);
-  // la legende s'ouvre d'elle-meme a la premiere visite
+  // L'ORDRE DES OUVERTURES (l'auteur, 10/12 : « la premiere video du drama doit se lancer pour lancer l'intrigue »).
+  // Une seule chose s'impose a la fois : d'abord l'episode 1 s'il est ouvert et jamais vu, puis, a sa fermeture,
+  // la legende (premiere visite), puis l'ouverture des quatre champions (une fois par jour).
+  const [ordre, setOrdre] = useState<'attente' | 'film' | 'libre'>(() => (episodeVu(1) ? 'libre' : 'attente'));
+  useEffect(() => {
+    if (ordre !== 'attente') return;
+    // l'episode n'existe pas encore (avant la manche 1) ou le tableau ne repond pas : on n'attend pas
+    if (erreur || (t && (t.phase === 'avant' || t.phase === 'vote'))) { setOrdre('libre'); return; }
+    const id = setTimeout(() => setOrdre(o => (o === 'attente' ? 'libre' : o)), 6000);
+    return () => clearTimeout(id);
+  }, [ordre, t, erreur]);
+  const libre = ordre === 'libre';
+  // la legende s'ouvre d'elle-meme a la premiere visite, une fois la voie libre
   const [legende, setLegende] = useState(() => { try { return !localStorage.getItem('sprinter_legende_treve'); } catch { return false; } });
-  useEffect(() => { try { localStorage.setItem('sprinter_legende_treve', '1'); } catch { /* */ } }, []);
+  useEffect(() => { if (legende && libre) { try { localStorage.setItem('sprinter_legende_treve', '1'); } catch { /* */ } } }, [legende, libre]);
   useEffect(() => { oublierVerdict(); }, []);
   const nom = getSavedName();
 
@@ -167,7 +179,7 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
             <img src={`${BASE}/icons/cross.png`} alt="" className="w-4 h-4 opacity-80" />
           </button>
         </div>
-        <BandeauTreve fr={fr} />
+        <BandeauTreve fr={fr} pause={!libre || legende} />
 
         <LesBannieres t={t} fr={fr} />
         {t && (
@@ -184,8 +196,11 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
           style={{ borderColor: OR + '88', color: OR }}>
           <BookOpen className="w-4 h-4" aria-hidden /> {fr ? 'LA LÉGENDE DE LA TRÊVE' : 'THE LEGEND OF THE TRUCE'}
         </button>
-        <AnimatePresence>{legende && <Legende fr={fr} onClose={() => setLegende(false)} />}</AnimatePresence>
-        {t && t.phase !== 'avant' && t.phase !== 'vote' && <Episodes fr={fr} cle={`${t.phase}-${t.manche ?? ''}-${t.moi ? 1 : 0}`} />}
+        <AnimatePresence>{legende && libre && <Legende fr={fr} onClose={() => setLegende(false)} />}</AnimatePresence>
+        {t && t.phase !== 'avant' && t.phase !== 'vote' && (
+          <Episodes fr={fr} cle={`${t.phase}-${t.manche ?? ''}-${t.moi ? 1 : 0}`} auto={ordre === 'attente'}
+            onAuto={lance => setOrdre(lance ? 'film' : 'libre')} onFin={() => setOrdre('libre')} />
+        )}
 
         {!t && !erreur && <Loader2 className="w-5 h-5 animate-spin text-muted-foreground my-8" aria-hidden />}
         {erreur && !t && (
@@ -981,7 +996,11 @@ function Verdict({ v, fr, onDone }: { v: VerdictEq; fr: boolean; onDone: () => v
   );
 }
 
+/* LE FIL, BORNE (l'auteur, 10/12 : « on va avoir un probleme de scrolling important avec le fil ») : les 5
+   derniers faits, le reste (jusqu'a 15, ce que le serveur envoie) derriere un bouton, dans une boite qui defile. */
+const FIL_COURT = 5;
 function Fil({ fil, equipes, fr }: { fil: FilEq[]; equipes: EquipeNoel[]; fr: boolean }) {
+  const [tout, setTout] = useState(false);
   if (!fil.length) return null;
   const eq = (n: number) => equipes.find(e => e.n === n);
   const phrase = (f: FilEq) => {
@@ -1003,12 +1022,20 @@ function Fil({ fil, equipes, fr }: { fil: FilEq[]; equipes: EquipeNoel[]; fr: bo
   return (
     <div className="w-full flex flex-col gap-1">
       <h3 className="text-[11px] font-black tracking-[0.2em] uppercase text-white/80">{fr ? 'Le fil' : 'Feed'}</h3>
-      {fil.slice(0, 15).map((f, i) => (
-        <div key={i} className="text-xs flex gap-2">
-          <span className="text-muted-foreground tabular-nums shrink-0">{quand(f.quand)}</span>
-          <span style={{ color: eq(f.equipe) ? COULEURS[f.equipe] : undefined }}>{phrase(f)}</span>
-        </div>
-      ))}
+      <div className={tout ? 'flex flex-col gap-1 max-h-56 overflow-y-auto overscroll-contain pr-1' : 'flex flex-col gap-1'}>
+        {fil.slice(0, tout ? 15 : FIL_COURT).map((f, i) => (
+          <div key={i} className="text-xs flex gap-2">
+            <span className="text-muted-foreground tabular-nums shrink-0">{quand(f.quand)}</span>
+            <span style={{ color: eq(f.equipe) ? COULEURS[f.equipe] : undefined }}>{phrase(f)}</span>
+          </div>
+        ))}
+      </div>
+      {fil.length > FIL_COURT && (
+        <button onClick={() => setTout(v => !v)} className="self-start flex items-center gap-1 text-[10px] font-black tracking-widest uppercase text-white/60 hover:text-white/90 py-1">
+          <ChevronRight className={`w-3.5 h-3.5 transition-transform ${tout ? '-rotate-90' : 'rotate-90'}`} aria-hidden />
+          {tout ? (fr ? 'Replier le fil' : 'Fold the feed') : (fr ? `Tout le fil (${Math.min(fil.length, 15)})` : `Whole feed (${Math.min(fil.length, 15)})`)}
+        </button>
+      )}
     </div>
   );
 }
@@ -1045,15 +1072,31 @@ function Calendrier({ t, fr }: { t: TableauEq; fr: boolean }) {
 /* --------------------------------------------------- les episodes de la serie */
 /* « Le Feu de l'Hiver » : un episode par manche (l'auteur, 9/12 : « une video par semaine, uniquement visible pour
    les membres des clans non elimines »). Le serveur decide ; l'ecran dit seulement pourquoi c'est ferme. */
-function Episodes({ fr, cle }: { fr: boolean; cle: string }) {
+function episodeVu(n: number) { try { return !!localStorage.getItem(`sprinter_episode_vu_${n}`); } catch { return false; } }
+function marquerVu(n: number) { try { localStorage.setItem(`sprinter_episode_vu_${n}`, '1'); } catch { /* */ } }
+
+/* `auto` : l'episode 1 se lance de lui-meme s'il est ouvert et jamais vu — c'est lui qui ouvre l'intrigue.
+   `onAuto(lance)` dit a l'ecran s'il passe ; `onFin` quand on le referme (ou qu'il se termine). */
+function Episodes({ fr, cle, auto = false, onAuto, onFin }: { fr: boolean; cle: string; auto?: boolean; onAuto?: (lance: boolean) => void; onFin?: () => void }) {
   const [eps, setEps] = useState<Episode[] | null>(null);
   const [joue, setJoue] = useState<number | null>(null);
   useEffect(() => {
     let vivant = true;
-    fetchEpisodes().then(e => { if (vivant) setEps(e); }).catch(() => {});
+    fetchEpisodes().then(e => {
+      if (!vivant) return;
+      setEps(e);
+      if (auto) {
+        const e1 = e.find(x => x.n === 1);
+        const lance = !!e1 && e1.acces === 'ouvert' && !episodeVu(1);
+        if (lance) { marquerVu(1); setJoue(1); }
+        onAuto?.(lance);
+      }
+    }).catch(() => { if (vivant && auto) onAuto?.(false); });
     return () => { vivant = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cle]);
-  useRetour(() => setJoue(null), joue != null);
+  const fermer = useCallback(() => { setJoue(null); onFin?.(); }, [onFin]);
+  useRetour(fermer, joue != null);
   if (!eps || !eps.length) return null;
   const date = (ms: number) => new Date(ms).toLocaleString(fr ? 'fr-FR' : 'en-GB', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   const pourquoi = (e: Episode) => ({
@@ -1072,7 +1115,7 @@ function Episodes({ fr, cle }: { fr: boolean; cle: string }) {
         {eps.map(e => {
           const ok = e.acces === 'ouvert';
           return (
-            <button key={e.n} disabled={!ok} onClick={() => setJoue(e.n)}
+            <button key={e.n} disabled={!ok} onClick={() => { marquerVu(e.n); setJoue(e.n); }}
               className="rounded-xl border px-3 py-2.5 text-left flex flex-col gap-1 disabled:opacity-55"
               style={{ borderColor: ok ? OR + '99' : 'rgba(255,255,255,0.12)', background: ok ? 'rgba(255,212,38,0.08)' : 'rgba(0,0,0,0.25)' }}>
               <span className="flex items-center gap-1.5 text-xs font-black tracking-wide" style={{ color: ok ? OR : undefined }}>
@@ -1086,8 +1129,8 @@ function Episodes({ fr, cle }: { fr: boolean; cle: string }) {
       </div>
       {joue != null && createPortal(
         <div className="fixed inset-0 z-[80] bg-black flex items-center justify-center">
-          <video src={urlEpisode(joue, fr)} autoPlay controls playsInline className="w-full h-full object-contain" />
-          <button onClick={() => setJoue(null)}
+          <video src={urlEpisode(joue, fr)} autoPlay controls playsInline onEnded={fermer} className="w-full h-full object-contain" />
+          <button onClick={fermer}
             className="absolute top-[max(env(safe-area-inset-top),0.75rem)] right-[max(env(safe-area-inset-right),0.75rem)] rounded-full bg-black/70 border border-white/30 px-3 py-2 text-[11px] font-black tracking-widest uppercase text-white">
             {fr ? 'Fermer' : 'Close'}
           </button>

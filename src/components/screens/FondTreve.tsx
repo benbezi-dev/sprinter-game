@@ -211,21 +211,21 @@ function GrandeOuverture({ fr, onFin }: { fr: boolean; onFin: () => void }) {
 }
 
 /** Les quatre champions : en grand une fois par jour, puis un bandeau fin a quatre visages qui la rejoue. */
-export function BandeauTreve({ fr }: { fr: boolean }) {
+export function BandeauTreve({ fr, pause = false }: { fr: boolean; pause?: boolean }) {
   const reduit = useAnimationsReduites();
+  const cle = `sprinter_treve_ouverture_${new Date().toISOString().slice(0, 10)}`;
   const [grand, setGrand] = useState(() => {
     if (reduit) return false;
-    try {
-      const cle = `sprinter_treve_ouverture_${new Date().toISOString().slice(0, 10)}`;
-      if (localStorage.getItem(cle)) return false;
-      localStorage.setItem(cle, '1');
-      return true;
-    } catch { return false; }
+    try { return !localStorage.getItem(cle); } catch { return false; }
   });
+  // `pause` : un episode du drama passe d'abord (NoelEquipes, l'ordre des ouvertures) ; la journee n'est
+  // comptee comme vue qu'une fois l'ouverture vraiment montree.
+  const montre = grand && !pause;
+  useEffect(() => { if (montre) { try { localStorage.setItem(cle, '1'); } catch { /* */ } } }, [montre, cle]);
   const fin = useCallback(() => setGrand(false), []);
   return (
     <>
-      <AnimatePresence>{grand && <GrandeOuverture key="ouverture" fr={fr} onFin={fin} />}</AnimatePresence>
+      <AnimatePresence>{montre && <GrandeOuverture key="ouverture" fr={fr} onFin={fin} />}</AnimatePresence>
       <motion.button type="button" onClick={() => setGrand(true)}
         className="w-full rounded-2xl border border-white/10 px-2.5 py-2 flex items-center gap-2 text-left"
         style={{ background: `linear-gradient(90deg, ${CLANS[2].couleur}30, ${CLANS[3].couleur}26 30%, ${CLANS[0].couleur}26 70%, ${CLANS[1].couleur}30), rgba(12,21,48,0.85)` }}

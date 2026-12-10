@@ -330,7 +330,7 @@ export async function regler(db, { test, t, top60 }) {
 
    « Le Feu de l'Hiver », quatre episodes, DANS LE JEU seulement (l'auteur, 9/12/2026 : « une video par
    semaine, uniquement visible pour les membres des clans non elimines »). Chacun s'ouvre avec une manche :
-   E1 au debut de la manche 1, E2 apres la premiere elimination, E3 apres la seconde, E4 apres la finale.
+   E1 au debut de la manche 1 (pour tous : il lance l'intrigue), E2 apres la premiere elimination, E3 apres la seconde, E4 apres la finale.
    C'est le CLAN D'ORIGINE qui compte (choix de l'auteur, 9/12) : un joueur dont le clan est elimine continue de
    courir pour celui qui l'accueille, mais ne voit plus la suite. E4 est pour le clan vainqueur seul.
    Un episode ouvert le reste : un clan elimine garde ceux qu'il a vus. */
@@ -356,7 +356,8 @@ export async function episodes(db, { test, t, nameKey }) {
   return EPISODES.map(e => {
     let acces;
     if (t < e.ouvre) acces = 'bientot';
-    else if (!m) acces = 'hors';
+    // E1 ouvre l'intrigue : tout le monde le voit, membre ou pas (l'auteur, 10/12) ; la suite reste aux clans
+    else if (!m) acces = e.n === 1 ? 'ouvert' : 'hors';
     else if (e.n === 4) acces = gagnant === origine ? 'ouvert' : 'vainqueur';
     // E2 : tombe a la manche 1 ? E3 : tombe a la manche 1 ou 2 ?
     else if (e.n > 1 && clan && clan.eliminee != null && clan.eliminee <= e.n - 1) acces = 'elimine';
