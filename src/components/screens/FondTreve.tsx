@@ -56,14 +56,25 @@ function NeigeEtBraises() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     mesurer();
+    // La toile est montee pendant l'animation d'entree de l'ecran, quand elle n'a pas encore sa taille : mesuree
+    // a ce moment-la, son image (69 points de haut pour 812 a l'ecran) etait etiree en hauteur et chaque flocon
+    // devenait une longue bande de lumiere (l'auteur, 10/12). On la remesure des que sa taille change.
+    const suivi = new ResizeObserver(() => {
+      if (cv.clientWidth === W && cv.clientHeight === H) return;
+      const avantH = H;
+      mesurer();
+      // nes dans la petite toile, les flocons seraient tous en haut : on les repartit sur la nouvelle hauteur
+      if (H > avantH * 1.5) for (const p of ps) { p.x = Math.random() * W; p.y = Math.random() * H; }
+    });
+    suivi.observe(cv);
     window.addEventListener('resize', mesurer);
     type P = { x: number; y: number; v: number; r: number; o: number; ph: number; braise: boolean };
     const nouveau = (braise: boolean, partout: boolean): P => ({
       x: Math.random() * W,
       y: partout ? Math.random() * H : braise ? H + 10 : -10,
       v: braise ? 28 + Math.random() * 46 : 18 + Math.random() * 38,
-      r: braise ? 1 + Math.random() * 1.8 : 0.8 + Math.random() * 2.2,
-      o: 0.35 + Math.random() * 0.55, ph: Math.random() * Math.PI * 2, braise,
+      r: braise ? 0.9 + Math.random() * 1.4 : 0.7 + Math.random() * 1.8,
+      o: braise ? 0.3 + Math.random() * 0.4 : 0.22 + Math.random() * 0.38, ph: Math.random() * Math.PI * 2, braise,
     });
     const ps: P[] = [
       ...Array.from({ length: 55 }, () => nouveau(false, true)),
@@ -98,7 +109,7 @@ function NeigeEtBraises() {
     };
     visible();
     document.addEventListener('visibilitychange', visible);
-    return () => { cancelAnimationFrame(id); window.removeEventListener('resize', mesurer); document.removeEventListener('visibilitychange', visible); };
+    return () => { cancelAnimationFrame(id); suivi.disconnect(); window.removeEventListener('resize', mesurer); document.removeEventListener('visibilitychange', visible); };
   }, []);
   return <canvas ref={toile} className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden />;
 }
