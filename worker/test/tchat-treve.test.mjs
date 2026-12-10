@@ -18,11 +18,15 @@ async function preparer() {
 }
 const ecrire = (db, k, salon, texte, maintenant) => poster(db, { ev: EV, auteurKey: k, auteurName: k.toUpperCase(), salon, texte, maintenant });
 
-test('un membre ecrit dans les deux salons ; un non-membre, nulle part', async () => {
+test('un membre ecrit dans les deux salons ; un non-membre, dans le commun seulement', async () => {
   const db = await preparer();
   assert.equal((await ecrire(db, 'a0', 'tous', 'GG les Sapins', 1_000_000)).status, 200);
   assert.equal((await ecrire(db, 'a0', 'clan', 'On est en retard, on court !', 1_010_000)).status, 200);
-  assert.equal((await ecrire(db, 'x', 'tous', 'coucou', 1_020_000)).status, 409);
+  // sans clan : le commun oui, sans couleur ; le salon d'un clan non
+  const x = await ecrire(db, 'x', 'tous', 'coucou', 1_020_000);
+  assert.equal(x.status, 200);
+  assert.equal(x.corps.message.equipe, -1);
+  assert.equal((await ecrire(db, 'x', 'clan', 'coucou', 1_025_000)).status, 409);
   assert.equal((await ecrire(db, 'a0', 'salle', 'x', 1_030_000)).status, 400);
 });
 
@@ -71,4 +75,10 @@ test('chaque salon a son curseur', async () => {
   const r = await lire(db, { ev: EV, cleLecteur: 'a1', depuis: commun.id, depuisClan: 0 });
   assert.deepEqual(r.clan.map(m => m.texte), ['du clan']);
   assert.equal(r.tous.length, 0);
+});
+
+test('280 caracteres, pas un de plus', async () => {
+  const db = await preparer();
+  assert.equal((await ecrire(db, 'a0', 'tous', 'a'.repeat(280), 1_000_000)).status, 200);
+  assert.equal((await ecrire(db, 'a0', 'tous', 'a'.repeat(281), 1_010_000)).status, 422);
 });

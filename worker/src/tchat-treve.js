@@ -6,9 +6,10 @@
    sont en retard. Pour que les gens puissent communiquer et s'exprimer. »
 
    DEUX SALONS :
-   - TOUS LES CLANS ('tous') : le feu de camp commun. Tout le monde le lit ;
-     seuls les membres d'un clan y ecrivent, et chaque message porte la
-     couleur de leur clan. Le jeu y intercale les faits du fil (points,
+   - TOUS LES CLANS ('tous') : le feu de camp commun. Tout le monde le lit
+     et y ecrit, membre d'un clan ou non (l'auteur, 10/12 : « les joueurs
+     doivent pouvoir ecrire ce qu'ils souhaitent ») ; un membre ecrit a la
+     couleur de son clan, les autres sans clan (equipe = -1). Le jeu y intercale les faits du fil (points,
      duels, eliminations) : on reagit a ce qui vient d'arriver.
    - MON CLAN ('clan') : entre membres d'un meme clan seulement — la
      strategie, « on est en retard, tout le monde court ». Un membre deplace
@@ -19,7 +20,7 @@
    - ecrire demande un nom RESERVE sur cet appareil : un banni l'est par son
      nom, et un nom libre se porte par n'importe qui ; lire le salon d'un clan
      aussi, sinon taper le nom d'un membre suffirait a l'ecouter ;
-   - le filtre de la chambre d'appel (`texteRecevable`, 140 caracteres, une
+   - le filtre de la chambre d'appel (`texteRecevable`, 280 caracteres, une
      ligne) : pas de lien, pas de contact, pas d'insulte ;
    - les bannis n'ecrivent plus ; les messages de qui l'on a bloque
      disparaissent a la lecture (moderation.js) ;
@@ -32,7 +33,7 @@
    PAS DE SONNERIE : un feu de camp ou parlent des centaines de joueurs ne
    reveille aucun telephone.
 --------------------------------------------------------------------------- */
-import { texteRecevable, TCHAT_MAX } from './mot.js';
+import { texteRecevable } from './mot.js';
 import { estBanni, listeBloques, motifPropre, ensureModerationTables } from './moderation.js';
 import { imiteOfficiel } from './tchat-marques.js';
 
@@ -42,6 +43,10 @@ export const PAR_MINUTE = 8;
 export const PAR_JOUR = 150;
 /** Ce qu'une lecture rend au plus, par salon. */
 export const LOT = 60;
+/** La longueur d'un message : le double du tchat du jeu, pour s'exprimer. */
+export const FEU_MAX = 280;
+/** Le « clan » de qui ecrit sans en avoir rejoint un. */
+export const SANS_CLAN = -1;
 export const PREFIXE_SIGNALEMENT = 'tchat-treve:';
 
 const pret = new WeakSet();
@@ -100,10 +105,12 @@ export async function poster(db, { ev, auteurKey, auteurName, salon, texte, main
   await ensureTchatTreve(db);
   if (!SALONS.includes(salon)) return { status: 400, corps: { error: 'salon inconnu' } };
   if (imiteOfficiel(auteurName) || imiteOfficiel(auteurKey)) return { status: 403, corps: { error: 'nom du jeu' } };
-  const equipe = await clanDe(db, ev, auteurKey);
-  if (equipe == null) return { status: 409, corps: { error: 'aucun clan' } };
+  const clan = await clanDe(db, ev, auteurKey);
+  // le salon d'un clan est a ses membres ; le commun, a tout le monde
+  if (clan == null && salon === 'clan') return { status: 409, corps: { error: 'aucun clan' } };
+  const equipe = clan ?? SANS_CLAN;
   if (await estBanni(db, auteurKey)) return { status: 403, corps: { error: 'depot refuse' } };
-  const lu = texteRecevable(texte, TCHAT_MAX, false);
+  const lu = texteRecevable(texte, FEU_MAX, false);
   if (!lu.ok) return { status: 422, corps: { error: 'texte refuse', raison: lu.raison } };
   const trop = await cadence(db, ev, auteurKey, maintenant);
   if (trop) return { status: 429, corps: { error: trop } };
