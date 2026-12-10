@@ -22,14 +22,22 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
 const OR = '#ffd426';
 const IMAGE = `${BASE}/noel/treve/quatre-clans.webp`;
 
-/** Les champions dans l'image, de gauche a droite : clan, nom, et ou est le visage (en % de l'image 768×1376). */
-const CHAMPIONS = [
-  { clan: 2, nom: ['ZUKA', 'ZUKA'], x: 16.7, y: 43.5 },
+/** Les quatre de l'image, de gauche a droite : nom, etiquette, et ou est le visage (en % de l'image 768×1376).
+ *  ALIGNES SUR LA SERIE (l'auteur, 10/12) : Zuka court pour Braise (fils de Brune), Kyro pour Frimas ; le Pere
+ *  Noel, Gardien de la Treve, et Lyra, juge au depart, ne sont d'aucun clan. Les tenues de l'image ne suivent pas
+ *  encore (Zuka en or, Pere Noel en rouge) : image a refaire quand les credits ElevenLabs seront recharges. */
+const CHAMPIONS: readonly { nom: readonly [string, string]; x: number; y: number; clan?: number; titre?: readonly [string, string]; sous?: readonly [string, string]; couleur?: string }[] = [
+  { clan: 0, nom: ['ZUKA', 'ZUKA'], x: 16.7, y: 43.5 },
   { clan: 3, nom: ['KYRO', 'KYRO'], x: 39.3, y: 41 },
-  { clan: 0, nom: ['PÈRE NOËL', 'SANTA'], x: 62.9, y: 38 },
-  // elle n'a pas de nom : elle porte le titre du champion des Sapins
-  { clan: 1, nom: ['GARDIENNE', 'WARDEN'], x: 85.7, y: 43 },
-] as const;
+  { nom: ['PÈRE NOËL', 'SANTA'], titre: ['GARDIEN', 'KEEPER'], sous: ['de la Trêve', 'of the Truce'], couleur: '#ffd426', x: 62.9, y: 38 },
+  { nom: ['LYRA', 'LYRA'], titre: ['JUGE', 'STARTER'], sous: ['au départ', 'of the race'], couleur: '#e8eefc', x: 85.7, y: 43 },
+];
+const teinte = (h: (typeof CHAMPIONS)[number]) => (h.clan != null ? CLANS[h.clan].couleur : h.couleur ?? OR);
+/** Le badge (court, il tient sous un personnage) et la petite ligne dessous : le nom du clan dans la serie, ou le role. */
+const etiquette = (h: (typeof CHAMPIONS)[number], fr: boolean): [string, string] =>
+  h.clan != null
+    ? [L(CLANS[h.clan].nom, fr).replace(/^(Les|The) /, '').toUpperCase(), `${fr ? 'dit' : 'aka'} ${CLANS[h.clan].serie}`]
+    : [h.titre![fr ? 0 : 1], h.sous![fr ? 0 : 1]];
 
 const CITATION = { fr: '« Chaque hiver, quatre clans courent pour le Feu. »', en: '"Every winter, four clans race for the Fire."' };
 const CITATION_COURTE = { fr: 'Quatre clans courent pour le Feu', en: 'Four clans race for the Fire' };
@@ -182,15 +190,16 @@ function GrandeOuverture({ fr, onFin }: { fr: boolean; onFin: () => void }) {
             initial={{ scale: 1.22 }} animate={{ scale: 1.02 }} transition={{ duration: 4, ease: 'easeOut' }} />
           <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, #0c1530 0%, rgba(12,21,48,0.35) 12%, transparent 24%, transparent 62%, rgba(12,21,48,0.85) 88%, #0c1530 100%)' }} />
           {CHAMPIONS.map((h, i) => {
-            const k = CLANS[h.clan];
+            const c = teinte(h);
             return (
-              <motion.div key={k.cle} className="absolute -translate-x-1/2 flex flex-col items-center text-center" style={{ left: `${h.x}%`, top: '73%' }}
+              <motion.div key={h.nom[0]} className="absolute -translate-x-1/2 flex flex-col items-center text-center" style={{ left: `${h.x}%`, top: '73%' }}
                 initial={{ opacity: 0, y: 24, scale: 0.6 }} animate={{ opacity: 1, y: 0, scale: 1 }}
                 transition={{ delay: 0.5 + i * 0.22, type: 'spring', stiffness: 360, damping: 16 }}>
                 <span className="font-display font-black italic text-[12px] sm:text-[15px] leading-none text-white whitespace-nowrap" style={{ textShadow: '0 2px 0 rgba(0,0,0,0.6)' }}>{h.nom[fr ? 0 : 1]}</span>
-                <span className="mt-1 px-1.5 py-0.5 rounded-md text-[7px] sm:text-[8px] font-black tracking-[0.14em] text-black whitespace-nowrap" style={{ background: k.couleur, boxShadow: `0 0 12px ${k.couleur}aa` }}>
-                  {L(k.nom, fr).toUpperCase()}
+                <span className="mt-1 px-1.5 py-0.5 rounded-md text-[7px] sm:text-[8px] font-black tracking-[0.14em] text-black whitespace-nowrap" style={{ background: c, boxShadow: `0 0 12px ${c}aa` }}>
+                  {etiquette(h, fr)[0]}
                 </span>
+                <span className="mt-0.5 text-[7px] sm:text-[9px] font-bold italic text-white/85 whitespace-nowrap" style={{ textShadow: '0 1px 0 rgba(0,0,0,0.7)' }}>{etiquette(h, fr)[1]}</span>
               </motion.div>
             );
           })}
@@ -228,13 +237,13 @@ export function BandeauTreve({ fr, pause = false }: { fr: boolean; pause?: boole
       <AnimatePresence>{montre && <GrandeOuverture key="ouverture" fr={fr} onFin={fin} />}</AnimatePresence>
       <motion.button type="button" onClick={() => setGrand(true)}
         className="w-full rounded-2xl border border-white/10 px-2.5 py-2 flex items-center gap-2 text-left"
-        style={{ background: `linear-gradient(90deg, ${CLANS[2].couleur}30, ${CLANS[3].couleur}26 30%, ${CLANS[0].couleur}26 70%, ${CLANS[1].couleur}30), rgba(12,21,48,0.85)` }}
+        style={{ background: `linear-gradient(90deg, ${teinte(CHAMPIONS[0])}30, ${teinte(CHAMPIONS[1])}26 30%, ${teinte(CHAMPIONS[2])}26 70%, ${teinte(CHAMPIONS[3])}30), rgba(12,21,48,0.85)` }}
         initial={reduit ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
         <span className="flex -space-x-2 shrink-0">
           {CHAMPIONS.map((h, i) => {
-            const c = CLANS[h.clan].couleur;
+            const c = teinte(h);
             return (
-              <motion.span key={h.clan} className="w-9 h-9 rounded-full overflow-hidden border-2 bg-[#0c1530]" style={{ borderColor: c, boxShadow: `0 0 10px ${c}88`, zIndex: 4 - i }}
+              <motion.span key={h.nom[0]} className="w-9 h-9 rounded-full overflow-hidden border-2 bg-[#0c1530]" style={{ borderColor: c, boxShadow: `0 0 10px ${c}88`, zIndex: 4 - i }}
                 animate={reduit ? {} : { y: [0, -2, 0] }} transition={reduit ? {} : { duration: 2.4, repeat: Infinity, delay: i * 0.3, ease: 'easeInOut' }}>
                 {/* le visage, recadre dans l'image des quatre */}
                 <span className="block w-full h-full" style={{ backgroundImage: `url(${IMAGE})`, backgroundSize: '520% auto', backgroundPosition: `${(h.x - 10) / 0.8}% ${h.y - 4}%` }} />

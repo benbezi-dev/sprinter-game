@@ -23,6 +23,8 @@ export type Clan = {
   fonce: string;
   embleme: Ligne;
   devise: Ligne;
+  /** Le nom du clan dans la serie « Le Feu de l'Hiver » (SCENARIO-SERIE-v8 : Braise, Sylve, Astre, Frimas). */
+  serie: string;
   /** Le titre de son champion (le chef d'equipe). */
   champion: Ligne;
   /** Ce que le clan apporte a la Treve, en une phrase. */
@@ -36,7 +38,7 @@ export type Clan = {
 };
 
 export const CLANS: readonly Clan[] = [
-  { n: 0, cle: 'braises', nom: ['Les Braises', 'The Embers'], clan: ['Clan des Braises', 'Ember Clan'],
+  { n: 0, cle: 'braises', serie: 'Braise', nom: ['Les Braises', 'The Embers'], clan: ['Clan des Braises', 'Ember Clan'],
     couleur: '#ff5a5a', fonce: '#5a0d12',
     embleme: ['la flamme', 'the flame'],
     devise: ['Le feu ne recule pas.', 'Fire never steps back.'],
@@ -45,7 +47,7 @@ export const CLANS: readonly Clan[] = [
     cri: ['Braises, debout !', 'Embers, rise!'],
     extinction: ['Les Braises éteignent leur torche. Leur feu passe dans les trois autres foyers.', 'The Embers put out their torch. Their fire lives on in the other three hearths.'],
     sacre: ['Les Braises allument l’Étoile. Leur feu réchauffe les quatre clans cette nuit.', 'The Embers light the Star. Their fire warms all four clans tonight.'] },
-  { n: 1, cle: 'sapins', nom: ['Les Sapins', 'The Firs'], clan: ['Clan des Sapins', 'Fir Clan'],
+  { n: 1, cle: 'sapins', serie: 'Sylve', nom: ['Les Sapins', 'The Firs'], clan: ['Clan des Sapins', 'Fir Clan'],
     couleur: '#4ade80', fonce: '#0b3a1f',
     embleme: ['le sapin', 'the fir tree'],
     devise: ['Toujours debout, toujours vert.', 'Ever standing, ever green.'],
@@ -54,7 +56,7 @@ export const CLANS: readonly Clan[] = [
     cri: ['Sapins, tenez !', 'Firs, hold fast!'],
     extinction: ['Les Sapins couchent leur bannière. Leurs racines courent désormais sous les trois autres clans.', 'The Firs lower their banner. Their roots now run beneath the other three clans.'],
     sacre: ['Les Sapins allument l’Étoile. Elle brille au sommet de leur arbre, pour tout le Nord.', 'The Firs light the Star. It shines atop their tree, for the whole North.'] },
-  { n: 2, cle: 'etoiles', nom: ['Les Étoiles', 'The Stars'], clan: ['Clan des Étoiles', 'Star Clan'],
+  { n: 2, cle: 'etoiles', serie: 'Astre', nom: ['Les Étoiles', 'The Stars'], clan: ['Clan des Étoiles', 'Star Clan'],
     couleur: '#ffd426', fonce: '#4a3504',
     embleme: ['l’étoile', 'the star'],
     devise: ['Nous montrons le chemin.', 'We show the way.'],
@@ -63,7 +65,7 @@ export const CLANS: readonly Clan[] = [
     cri: ['Étoiles, en avant !', 'Stars, lead on!'],
     extinction: ['Les Étoiles voilent leur lumière. Elles guideront désormais les trois autres clans.', 'The Stars veil their light. From now on they guide the other three clans.'],
     sacre: ['Les Étoiles allument l’Étoile. Le ciel et la terre brillent ensemble.', 'The Stars light the Star. Sky and earth shine together.'] },
-  { n: 3, cle: 'givres', nom: ['Les Givres', 'The Frosts'], clan: ['Clan des Givres', 'Frost Clan'],
+  { n: 3, cle: 'givres', serie: 'Frimas', nom: ['Les Givres', 'The Frosts'], clan: ['Clan des Givres', 'Frost Clan'],
     couleur: '#bfe6ff', fonce: '#0d2c46',
     embleme: ['le flocon', 'the snowflake'],
     devise: ['Le froid nous rend vifs.', 'The cold makes us quick.'],
@@ -150,11 +152,14 @@ export const MOMENTS: Record<'avant' | 'vote' | 'departage' | 'tirage' | 'manche
  *     montre, nargue quand tu perds, perd son sang-froid quand tu gagnes.
  * Leurs NOMS, Zuka (le heros) et Kyro (le rival), sont ceux des videos (l'auteur, 09/12).
  *
- * Ils sont NEUTRES : aucun des deux n'est d'un clan, pour ne pas favoriser une equipe. Le Pere
+ * Ils sont NEUTRES : aucun n'est d'un clan, pour ne pas favoriser une equipe. Le Pere
  * Noel est le Gardien de la Treve ; Zuka en est le Porte-Voix, Kyro le Chronometreur.
+ * LYRA, la quatrieme (l'auteur, 10/12 : « il manque le 4e perso ») : la juge au depart de la serie
+ * « Le Feu de l'Hiver », celle qui tient le pistolet et voit tout. Ici, Juge de depart de la Treve.
+ * Son portrait vient de l'image des quatre champions (treve/quatre-clans.webp).
  */
 export type Heros = {
-  cle: 'pere-noel' | 'zuka' | 'kyro';
+  cle: 'pere-noel' | 'zuka' | 'kyro' | 'lyra';
   nom: Ligne;
   role: Ligne;
   /** public/noel/heros/<cle>.webp */
@@ -185,6 +190,12 @@ export const HEROS: readonly Heros[] = [
                     'Blue shades on his head, even at midnight. He sizes you up, checks his watch, always has a remark. Nothing impresses him… on the surface.'],
     travers: ['Il perd son sang-froid dès qu’on le bat. Et il garde, dans sa poche, la liste de tous ceux qui l’ont fait. Il les respecte. Il ne le dira jamais.',
               'He loses his cool the moment you beat him. And he keeps, in his pocket, a list of everyone who has. He respects them. He will never say so.'] },
+  { cle: 'lyra', nom: ['Lyra', 'Lyra'], role: ['Juge de départ de la Trêve', 'Starter of the Truce'],
+    portrait: 'noel/heros/lyra.webp', couleur: '#4ade80',
+    portraitTexte: ['Les tresses vertes, le pistolet du départ à la main. Elle ne regarde pas qui gagne : elle regarde qui part. Rien ne lui échappe, pas même un centième.',
+                    'Green braids, the starting pistol in her hand. She doesn’t watch who wins: she watches who leaves. Nothing escapes her, not even a hundredth.'],
+    travers: ['Elle revoit chaque départ au ralenti, image par image, même ceux de l’entraînement. Même ceux des autres.',
+              'She replays every start in slow motion, frame by frame, even in training. Even other people’s.'] },
 ];
 
 /** Comment Zuka et Kyro sont arrives aux cotes du Pere Noel : la Treve, en petit. */
@@ -213,52 +224,61 @@ export const ATTERRISSAGE: { titre: Ligne; lignes: Ligne[] } = {
   ],
 };
 
-/** Ce que disent les trois heros a chaque moment de la Treve : [Pere Noel, Zuka, Kyro]. */
-export const PAROLES: Record<keyof typeof MOMENTS, [Ligne, Ligne, Ligne]> = {
+/** Ce que disent les quatre heros a chaque moment de la Treve : [Pere Noel, Zuka, Kyro, Lyra]. */
+export const PAROLES: Record<keyof typeof MOMENTS, [Ligne, Ligne, Ligne, Ligne]> = {
   avant: [
     ['Ho ho ho ! La neige tombe. Lacez vos pointes, la Trêve approche.', 'Ho ho ho! The snow is falling. Lace up, the Truce is coming.'],
     ['Quatre clans, quatre bannières, un seul feu ! J’en ai des frissons… ou c’est le froid.', 'Four clans, four banners, one fire! I’ve got chills… or it’s the cold.'],
     ['Il reste quelques jours. Je chronomètre déjà votre impatience.', 'A few days left. I’m already timing your impatience.'],
+    ['Je nettoie le pistolet. Le premier qui bouge avant le coup, je le verrai.', 'I’m cleaning the pistol. The first one who moves before the shot, I’ll see it.'],
   ],
   vote: [
     ['Choisissez vos champions avec le cœur. Pas seulement avec le chrono.', 'Choose your champions with your heart. Not just the clock.'],
     ['Votez pour moi ! Ah, je ne suis pas candidat ? C’est une erreur.', 'Vote for me! Oh, I’m not a candidate? That’s a mistake.'],
     ['Huit candidats. J’ai leurs temps. Je ne dis rien. Je regarde.', 'Eight candidates. I have their times. I say nothing. I watch.'],
+    ['Un champion, ça part au coup de feu. Pas avant. Votez pour quelqu’un d’honnête.', 'A champion leaves on the gun. Not before. Vote for someone honest.'],
   ],
   departage: [
     ['Égalité ! Comme au temps du lac. On règle ça proprement : en courant.', 'A tie! Just like the lake. We settle it properly: by running.'],
     ['Un duel au 200 m ? Je ne vais pas survivre à la tension. Quelqu’un me tient la main ?', 'A 200 m duel? I won’t survive the tension. Can someone hold my hand?'],
     ['Deux cents mètres. Pas d’excuse, pas de vent. Juste la montre.', 'Two hundred metres. No excuses, no wind. Just the watch.'],
+    ['Deux couloirs, un seul coup de feu. Je ne cligne pas des yeux.', 'Two lanes, one shot. I won’t blink.'],
   ],
   tirage: [
     ['Choisis avec ton cœur. Une bannière, on ne la quitte pas en cours de route.', 'Choose with your heart. A banner is not something you leave halfway.'],
     ['Les Braises ! Non, les Sapins ! Les Étoiles ? Les Givres… Je les aime tous, ne m’écoute pas.', 'The Embers! No, the Firs! The Stars? The Frosts… I love them all, don’t listen to me.'],
     ['Réfléchis bien. Ce choix-là, je ne le chronomètre pas : il dure jusqu’à Noël.', 'Think it over. This choice I don’t time: it lasts until Christmas.'],
+    ['Ton clan, tu le choisis. Ton départ, c’est moi qui le donne.', 'Your clan is yours to choose. Your start is mine to give.'],
   ],
   manche1: [
     ['Le Feu des Premières Neiges est lancé. Courez pour votre foyer.', 'The Fire of the First Snow is lit. Run for your hearth.'],
     ['Allez, allez, allez ! Ah, il faut aussi que je respire ? Bon.', 'Go, go, go! Oh, I also need to breathe? Fine.'],
     ['Un clan éteindra sa torche dans quelques jours. Je sais déjà lequel. Je plaisante. Peut-être.', 'One clan will put out its torch in a few days. I already know which. Kidding. Maybe.'],
+    ['À vos marques… Prêts… Je vois tout, au départ. Tout.', 'On your marks… Set… I see everything at the start. Everything.'],
   ],
   manche2: [
     ['Une torche s’est éteinte, mais son feu court encore dans les trois autres.', 'A torch went out, but its fire still runs in the other three.'],
     ['J’ai pleuré pour le clan éliminé. Deux fois. Bon, trois.', 'I cried for the clan that went out. Twice. Okay, three times.'],
     ['Trois clans. Les chronos baissent. Enfin quelque chose d’intéressant.', 'Three clans. The times are dropping. Finally, something interesting.'],
+    ['Une torche s’est éteinte. Moi, je repasse les départs. Certains m’intéressent beaucoup.', 'A torch went out. Me, I’m replaying the starts. Some of them interest me a lot.'],
   ],
   pause: [
     ['La nuit la plus longue. On pose les pointes, on se souvient du lac.', 'The longest night. We lay down our spikes and remember the lake.'],
     ['Pas de course ? Je ne sais pas quoi faire de mes bras. Je vais danser.', 'No racing? I don’t know what to do with my arms. I’ll dance.'],
     ['Pause. Même ma montre se repose. Non, je mens : elle tourne toujours.', 'A break. Even my watch is resting. No, I lie: it’s still ticking.'],
+    ['La nuit la plus longue. J’ai revu chaque départ, image par image. J’ai pris des notes.', 'The longest night. I watched every start again, frame by frame. I took notes.'],
   ],
   finale: [
     ['Deux clans, une Étoile. Celui qui l’allumera devra la partager. C’est ça, gagner.', 'Two clans, one Star. Whoever lights it must share it. That’s what winning is.'],
     ['LA FINALE ! Je n’ai pas dormi. Je ne dormirai pas. Personne ne dort !', 'THE FINAL! I haven’t slept. I won’t sleep. Nobody sleeps!'],
     ['Finale. Je retire mes lunettes. C’est dire si c’est sérieux.', 'Final. I’m taking off my shades. That’s how serious it is.'],
+    ['Finale. Un seul coup de feu, et la vérité part avec lui.', 'Final. One shot, and the truth leaves with it.'],
   ],
   fini: [
     ['L’Étoile brille. Quatre bannières, un seul feu. Joyeux Noël, mes champions.', 'The Star shines. Four banners, one fire. Merry Christmas, my champions.'],
     ['On a tous gagné ! Je pleure, c’est de joie. Et rentrer au Grand Nord ? Hors de question. On vient chez toi.', 'We all won! I’m crying, happy tears. Go back to the Far North? No way. We’re coming to you.'],
     ['Bien couru. Tous. … Ne le répétez pas. Au stade, je garderai un œil sur ton chrono.', 'Well run. All of you. … Don’t repeat that. At the track, I’ll keep an eye on your time.'],
+    ['L’Étoile brille, et tous les départs étaient propres. Enfin, presque tous. Joyeux Noël.', 'The Star shines, and every start was clean. Well, almost every one. Merry Christmas.'],
   ],
 };
 
