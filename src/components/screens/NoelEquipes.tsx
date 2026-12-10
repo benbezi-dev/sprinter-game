@@ -148,7 +148,9 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
   }, [ordre, t, erreur]);
   const libre = ordre === 'libre';
   // la legende s'ouvre d'elle-meme a la premiere visite, une fois la voie libre
+  // ...sauf si l'episode 1 vient de passer : la legende attend la visite suivante, pour ne pas enchainer deux recits
   const [legende, setLegende] = useState(() => { try { return !localStorage.getItem('sprinter_legende_treve'); } catch { return false; } });
+  useEffect(() => { if (ordre === 'film') setLegende(false); }, [ordre]);
   useEffect(() => { if (legende && libre) { try { localStorage.setItem('sprinter_legende_treve', '1'); } catch { /* */ } } }, [legende, libre]);
   useEffect(() => { oublierVerdict(); }, []);
   const nom = getSavedName();
@@ -772,6 +774,7 @@ function LesBannieres({ t, fr }: { t: TableauEq | null; fr: boolean }) {
               style={{ filter: out ? 'grayscale(1) brightness(0.6)' : undefined }}
               animate={reduit || out ? {} : { rotate: [0, i % 2 ? 2.5 : -2.5, 0] }}
               transition={reduit || out ? {} : { duration: 3.2, delay: i * 0.4, repeat: Infinity, ease: 'easeInOut' }} />
+            <span className="text-[8px] font-black tracking-[0.15em] uppercase leading-none" style={{ color: k.couleur + 'cc' }}>{fr ? 'dit' : 'aka'} {k.serie}</span>
             <span className="text-[9px] italic leading-tight text-white/70">« {L(k.devise, fr)} »</span>
             {e && <span className="text-[9px] font-black truncate max-w-full" style={{ color: k.couleur }}>{L(k.champion, fr)} : {e.chef}</span>}
           </div>
@@ -804,7 +807,7 @@ function ChoixDuClan({ t, fr, entrer }: { t: TableauEq; fr: boolean; entrer: (n:
               className="rounded-2xl border-2 p-2 flex flex-col items-center text-center gap-1"
               style={{ borderColor: vise === e.n ? c.couleur : c.couleur + '55', background: vise === e.n ? c.couleur + '26' : c.couleur + '0d' }}>
               <img src={urlBanniere(e.n, fr)} alt="" className="w-16 h-24" />
-              <span className="font-black text-sm leading-tight" style={{ color: c.couleur }}>{L(c.nom, fr)}</span>
+              <span className="font-black text-sm leading-tight" style={{ color: c.couleur }}>{L(c.nom, fr)} <span className="text-[10px] opacity-70">· {c.serie}</span></span>
               <span className="text-[10px] italic text-white/75 leading-tight">« {L(c.devise, fr)} »</span>
               <span className="text-[10px] text-white/60 leading-tight">{L(c.vertu, fr)}</span>
               <span className="text-[10px] font-bold text-white/70">{L(c.champion, fr)} : {e.chef} · {e.effectif} {fr ? (e.effectif > 1 ? 'coureurs' : 'coureur') : (e.effectif === 1 ? 'runner' : 'runners')}</span>
@@ -864,7 +867,7 @@ function MonClan({ n, fr }: { n: number; fr: boolean }) {
 
 /** L'epilogue de la Treve : Zuka et Kyro quittent le Grand Nord et atterrissent au bord de la piste. */
 function Atterrissage({ fr }: { fr: boolean }) {
-  const [zuka, kyro] = HEROS.filter(h => h.cle !== 'pere-noel');
+  const [zuka, kyro] = HEROS.filter(h => h.cle === 'zuka' || h.cle === 'kyro');
   return (
     <div className="w-full rounded-2xl border px-4 py-3 flex flex-col gap-2" style={{ borderColor: OR + '66', background: OR + '0f' }}>
       <div className="flex items-center justify-center gap-3">
@@ -882,7 +885,7 @@ function Atterrissage({ fr }: { fr: boolean }) {
   );
 }
 
-/** Le mot des trois heros sur le moment de la Treve : le Pere Noel, Zuka, Kyro. */
+/** Le mot des quatre heros sur le moment de la Treve : le Pere Noel, Zuka, Kyro, Lyra. */
 function MotDesHeros({ moment, fr }: { moment: keyof typeof PAROLES; fr: boolean }) {
   const paroles = PAROLES[moment];
   return (
@@ -922,7 +925,7 @@ function Legende({ fr, onClose }: { fr: boolean; onClose: () => void }) {
         </span>
         <h3 className="font-display font-black text-xl leading-tight" style={{ color: OR }}>
           {pageHeros ? (fr ? 'TOUJOURS AUX CÔTÉS DU PÈRE NOËL' : 'ALWAYS BY SANTA’S SIDE')
-            : pageRencontre ? (fr ? 'SONNY ET FROST' : 'SONNY AND FROST') : L(LEGENDE.titre, fr)}
+            : pageRencontre ? (fr ? 'ZUKA ET KYRO' : 'ZUKA AND KYRO') : L(LEGENDE.titre, fr)}
         </h3>
         {p === 0 && (
           <div className="grid grid-cols-4 gap-2">
@@ -947,7 +950,7 @@ function Legende({ fr, onClose }: { fr: boolean; onClose: () => void }) {
           <div className="flex flex-col gap-1.5">
             {pageRencontre && (
               <div className="flex justify-center gap-3 mb-1">
-                {HEROS.filter(h => h.cle !== 'pere-noel').map(h => (
+                {HEROS.filter(h => h.cle === 'zuka' || h.cle === 'kyro').map(h => (
                   <img key={h.cle} src={`${BASE}/${h.portrait}`} alt={L(h.nom, fr)} className="w-20 h-20 rounded-full object-cover border-2" style={{ borderColor: h.couleur, background: '#0c1229' }} />
                 ))}
               </div>
