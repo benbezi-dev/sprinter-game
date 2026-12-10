@@ -22,15 +22,14 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
 const OR = '#ffd426';
 const IMAGE = `${BASE}/noel/treve/quatre-clans.webp`;
 
-/** Les quatre de l'image, de gauche a droite : nom, etiquette, et ou est le visage (en % de l'image 768×1376).
- *  ALIGNES SUR LA SERIE (l'auteur, 10/12) : Zuka court pour Braise (fils de Brune), Kyro pour Frimas ; le Pere
- *  Noel, Gardien de la Treve, et Lyra, juge au depart, ne sont d'aucun clan. Les tenues de l'image ne suivent pas
- *  encore (Zuka en or, Pere Noel en rouge) : image a refaire quand les credits ElevenLabs seront recharges. */
+/** Les quatre de l'image, de gauche a droite : nom, clan, et ou est le visage (en % de l'image 768×1376).
+ *  Un champion par clan, d'apres leurs tenues (l'auteur, 10/12 : « laisse le Pere Noel chez les rouges et Zuka
+ *  chez les jaunes, plus simple ») : Zuka les Etoiles, Kyro les Givres, le Pere Noel les Braises, Lyra les Sapins. */
 const CHAMPIONS: readonly { nom: readonly [string, string]; x: number; y: number; clan?: number; titre?: readonly [string, string]; sous?: readonly [string, string]; couleur?: string }[] = [
-  { clan: 0, nom: ['ZUKA', 'ZUKA'], x: 16.7, y: 43.5 },
+  { clan: 2, nom: ['ZUKA', 'ZUKA'], x: 16.7, y: 43.5 },
   { clan: 3, nom: ['KYRO', 'KYRO'], x: 39.3, y: 41 },
-  { nom: ['PÈRE NOËL', 'SANTA'], titre: ['GARDIEN', 'KEEPER'], sous: ['de la Trêve', 'of the Truce'], couleur: '#ffd426', x: 62.9, y: 38 },
-  { nom: ['LYRA', 'LYRA'], titre: ['JUGE', 'STARTER'], sous: ['au départ', 'of the race'], couleur: '#e8eefc', x: 85.7, y: 43 },
+  { clan: 0, nom: ['PÈRE NOËL', 'SANTA'], x: 62.9, y: 38 },
+  { clan: 1, nom: ['LYRA', 'LYRA'], x: 85.7, y: 43 },
 ];
 const teinte = (h: (typeof CHAMPIONS)[number]) => (h.clan != null ? CLANS[h.clan].couleur : h.couleur ?? OR);
 /** Le badge (court, il tient sous un personnage) et la petite ligne dessous : le nom du clan dans la serie, ou le role. */
