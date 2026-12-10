@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useDragControls, useMotionValue, animate } from 'motion/react';
-import { Loader2, Send, X, AtSign, Lock, UserPlus, Check, Flag, Ban, Bell, MessageCircle, Search, ChevronDown, BadgeCheck, Heart, Smile } from 'lucide-react';
+import { Loader2, Send, X, AtSign, Lock, UserPlus, Check, Flag, Ban, Bell, MessageCircle, Search, ChevronDown, BadgeCheck, Heart, Smile, Pencil } from 'lucide-react';
 import { FEUILLE, VOILE, RESSORT, useAnimationsReduites } from '@/lib/mouvement';
 import { useRetour } from '@/hooks/use-retour';
 import { surCourrier, reprendreTouchee } from '@/game/boite';
@@ -13,7 +13,7 @@ import { bloquer, MOTIFS, type Motif } from '@/game/moderation';
 import { NOM_CAMP, type Camp } from '@/game/marques';
 import {
   lireTchat, ecrire, signalerMessage, lireInvitables, inviter, poserVu, dernierVu,
-  ecrireOfficiel, aLaCleOfficielle, aimerMessage, marquerLu as marquerLuServeur,
+  ecrireOfficiel, aLaCleOfficielle, aimerMessage, marquerLu as marquerLuServeur, modifierMessage, modifierOfficiel,
   type Message, type Lu, type Participant, type Invitation, type Invitable, type Refus,
 } from '@/game/tchat-marques';
 import { usePresences, parNom, type Present } from '@/game/presence';
@@ -129,11 +129,15 @@ function useTchat(deplie: boolean, replieMs = RELIRE_REPLIE_MS) {
     // Les j'aime arrivent sur des messages deja recus : on les repose a chaque
     // lecture, sauf sur un message qu'on vient de toucher (la reponse arrive).
     const aimes = new Map((r.aimes || []).map(a => [a.id, a]));
+    // Les modifications aussi (09/12) : le texte corrige remplace l'ancien.
+    const modifies = new Map((r.modifies || []).map(x => [x.id, x]));
     setMessages(m => {
       const vus = new Set(m.map(x => x.id));
       const neufs = r.messages.filter(x => !vus.has(x.id));
-      if (!neufs.length && !r.aimes) return m;
-      return [...m, ...neufs].slice(-300).map(x => {
+      if (!neufs.length && !r.aimes && !modifies.size) return m;
+      return [...m, ...neufs].slice(-300).map(x0 => {
+        const md = modifies.get(x0.id);
+        const x = md && (md.modifie || 0) > (x0.modifie || 0) ? { ...x0, texte: md.texte, modifie: md.modifie } : x0;
         if (enVol.current.has(x.id)) return x;
         const a = aimes.get(x.id);
         const n = a ? a.n : 0, moi = a ? a.moi : false;
@@ -180,13 +184,33 @@ function useTchat(deplie: boolean, replieMs = RELIRE_REPLIE_MS) {
   }, [relire, deplie, replieMs]);
 
   const ajouter = (m: Message) => setMessages(x => (x.some(y => y.id === m.id) ? x : [...x, m]));
+  // Un message modifie par soi : son nouveau texte, sans attendre la lecture suivante.
+  const remplacer = (m: Message) => setMessages(x => x.map(y => (y.id === m.id ? { ...y, texte: m.texte, modifie: m.modifie } : y)));
   const oter = (de: string) => setMessages(x => x.filter(m => m.de.toLowerCase() !== de.toLowerCase()));
-  return { messages, participants, invitations, refus, charge, lus, relire, ajouter, oter, aimer, marquerLu };
+  return { messages, participants, invitations, refus, charge, lus, relire, ajouter, remplacer, oter, aimer, marquerLu };
 }
 
 /** Une ligne du tchat. */
-function Ligne({ m, fr, present, onMenu, onAimer }: { m: Message; fr: boolean; present?: Present; onMenu: (m: Message) => void; onAimer: (m: Message) => void }) {
+function Ligne({ m, fr, present, onMenu, onAimer, peutModifier = false, onModifier }: {
+  m: Message; fr: boolean; present?: Present; onMenu: (m: Message) => void; onAimer: (m: Message) => void;
+  /** Son propre message, ou celui de SprinterGame sur le telephone qui porte sa cle (09/12). */
+  peutModifier?: boolean;
+  /** Rend null si le serveur accepte, sinon le refus a afficher. */
+  onModifier?: (m: Message, texte: string) => Promise<string | null>;
+}) {
   const vise = m.pour_moi;
+  const [edition, setEdition] = useState<string | null>(null);
+  const [enreg, setEnreg] = useState(false);
+  const [refusEdition, setRefusEdition] = useState<string | null>(null);
+  const valider = async () => {
+    const x = (edition || '').trim();
+    if (!onModifier || enreg) return;
+    if (!x || x === m.texte) { setEdition(null); setRefusEdition(null); return; }
+    setEnreg(true);
+    const err = await onModifier(m, x);
+    setEnreg(false);
+    if (err) setRefusEdition(err); else { setEdition(null); setRefusEdition(null); }
+  };
   // SprinterGame : on ne lui repond pas, on ne le signale ni ne le bloque —
   // mais on peut l'aimer
   const touchable = !m.a_moi && !m.officiel;
@@ -231,7 +255,16 @@ function Ligne({ m, fr, present, onMenu, onAimer }: { m: Message; fr: boolean; p
             → <span className={vise ? 'text-primary font-bold' : ''}>{m.pour}</span>
           </span>
         )}
-        <span className="ml-auto text-muted-foreground/60 shrink-0">{heure(m.quand, fr)}</span>
+        <span className="ml-auto text-muted-foreground/60 shrink-0">
+          {m.modifie ? (fr ? 'modifié · ' : 'edited · ') : ''}{heure(m.quand, fr)}
+        </span>
+        {peutModifier && edition === null && (
+          <button onClick={() => { setEdition(m.texte); setRefusEdition(null); }}
+                  aria-label={fr ? 'Modifier mon message' : 'Edit my message'}
+                  className="shrink-0 -my-1 p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-white/10">
+            <Pencil className="w-3 h-3" aria-hidden />
+          </button>
+        )}
       </span>
       <AnimatePresence>
         {eclat > 0 && (
@@ -244,6 +277,29 @@ function Ligne({ m, fr, present, onMenu, onAimer }: { m: Message; fr: boolean; p
           </motion.span>
         )}
       </AnimatePresence>
+      {edition !== null ? (
+        <span className="flex flex-col gap-1 mt-0.5" onPointerUp={e => e.stopPropagation()}>
+          <textarea value={edition} autoFocus rows={2}
+                    maxLength={m.officiel ? undefined : MAX}
+                    onChange={e => setEdition(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); valider(); }
+                      if (e.key === 'Escape') { setEdition(null); setRefusEdition(null); }
+                    }}
+                    className="w-full rounded-lg bg-black/40 border border-white/20 px-2 py-1 text-sm resize-none focus:outline-none focus:border-primary" />
+          {refusEdition && <span className="text-[11px] text-red-400">{refusEdition}</span>}
+          <span className="flex justify-end gap-1.5">
+            <button onClick={() => { setEdition(null); setRefusEdition(null); }}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-white/20">
+              {fr ? 'Annuler' : 'Cancel'}
+            </button>
+            <button onClick={valider} disabled={enreg}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-black bg-primary text-background disabled:opacity-50 flex items-center gap-1">
+              {enreg && <Loader2 className="w-3 h-3 animate-spin" aria-hidden />}{fr ? 'Enregistrer' : 'Save'}
+            </button>
+          </span>
+        </span>
+      ) : (
       <span className="flex items-end gap-2">
         <span className="flex-1 min-w-0 break-words whitespace-pre-wrap text-foreground/90">{m.texte}</span>
         {/* Pas de coeur vide (17/10) : il n'apparait, rouge, qu'avec des j'aime.
@@ -261,6 +317,7 @@ function Ligne({ m, fr, present, onMenu, onAimer }: { m: Message; fr: boolean; p
           </button>
         )}
       </span>
+      )}
     </motion.li>
   );
 }
@@ -646,6 +703,17 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
     setPour(null);
   };
 
+  // Modifier un message (09/12) : le sien, ou celui de SprinterGame avec sa cle.
+  const modifier = async (m: Message, x: string): Promise<string | null> => {
+    const r = m.officiel ? await modifierOfficiel(m.id, x) : await modifierMessage(m.id, x);
+    if ('refus' in r) {
+      if (r.refus === 'cle') setCleJeu(false);
+      return texteRefus(r.refus, r.raison, fr);
+    }
+    t.remplacer(r.message);
+    return null;
+  };
+
   // SprinterGame n'ecrit que dans TOUS, et n'a pas besoin d'un camp pour cela
   const enJeu = cleJeu && voixDuJeu && onglet === 'tous';
   const peutEcrire = (moi.inscrit || enJeu) && !t.refus && (onglet === 'tous' || !!avec);
@@ -799,7 +867,8 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
                 </p>
               )}
               <ul className="flex flex-col gap-0.5">
-                {fil.map(m => <Ligne key={m.id} m={m} fr={fr} present={m.officiel ? undefined : presenceDe(m.de)} onMenu={setMenu} onAimer={t.aimer} />)}
+                {fil.map(m => <Ligne key={m.id} m={m} fr={fr} present={m.officiel ? undefined : presenceDe(m.de)} onMenu={setMenu} onAimer={t.aimer}
+                                     peutModifier={m.officiel ? cleJeu : m.a_moi} onModifier={modifier} />)}
               </ul>
               <div ref={fin} />
             </div>

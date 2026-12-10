@@ -14,7 +14,7 @@ import {
   dernierVerdict, oublierVerdict, demanderDuelDirect,
   type TableauEq, type EquipeNoel, type VerdictEq, type FilEq,
 } from '@/game/noel-equipes';
-import { CLANS, clanDe, LEGENDE, MOMENTS, HEROS, PAROLES, RENCONTRE, urlBanniere, type Ligne } from '@/game/noel-clans';
+import { CLANS, clanDe, LEGENDE, MOMENTS, HEROS, PAROLES, RENCONTRE, ATTERRISSAGE, urlBanniere, type Ligne } from '@/game/noel-clans';
 
 /* ---------------------------------------------------------------------------
    NOEL 2026 — LES QUATRE EQUIPES. Une vue par phase du calendrier :
@@ -36,6 +36,7 @@ const L = (l: Ligne, fr: boolean) => (fr ? l[0] : l[1]);
 /** Le moment de l'histoire qui correspond a l'etat du tableau. */
 function momentDe(t: TableauEq): keyof typeof MOMENTS {
   if (t.phase === 'manche') return t.pause ? 'pause' : t.manche === 3 ? 'finale' : t.manche === 2 ? 'manche2' : 'manche1';
+  if (t.serment) return 'tirage';
   return t.phase;
 }
 
@@ -69,7 +70,9 @@ function resume(t: TableauEq, fr: boolean): { titre: string; ligne: string } {
       ligne: fr ? `L’Appel des Champions le ${date(C.vote, fr)}` : `Call of Champions on ${date(C.vote, fr)}` };
     case 'vote': return { titre: L(m.titre, fr),
       ligne: fr ? `Élis les 4 champions · clôture ${date(C.voteFin, fr)}` : `Elect the 4 champions · closes ${date(C.voteFin, fr)}` };
-    case 'departage': return { titre: L(m.titre, fr),
+    case 'departage': if (t.serment) return { titre: L(m.titre, fr),
+      ligne: fr ? `Champions élus · manche 1 le ${date(C.departageFin, fr)}` : `Champions elected · round 1 on ${date(C.departageFin, fr)}` };
+      return { titre: L(m.titre, fr),
       ligne: (t.departage?.egalite || []).map(x => x.name).join(' · ') };
     case 'manche': {
       const tete = [...t.equipes].filter(e => e.eliminee == null).sort((a, b) => b.score - a.score)[0];
@@ -175,7 +178,9 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
             <p className="text-xs text-foreground/80 leading-snug">{L(MOMENTS[momentDe(t)].ligne, fr)}</p>
           </div>
         )}
-        {t && <MotDesHeros moment={!t.moi && t.phase === 'manche' ? 'tirage' : momentDe(t)} fr={fr} />}
+        {/* l'epilogue : Zuka et Kyro atterrissent dans le jeu (noel-clans.ts, ATTERRISSAGE) */}
+        {t && t.phase === 'fini' && <Atterrissage fr={fr} />}
+        {t && <MotDesHeros moment={!t.moi && (t.phase === 'manche' || t.serment) ? 'tirage' : momentDe(t)} fr={fr} />}
         <button onClick={() => setLegende(true)}
           className="flex items-center gap-2 px-3 py-1.5 rounded-xl border text-[11px] font-black tracking-widest"
           style={{ borderColor: OR + '88', color: OR }}>
@@ -198,10 +203,10 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
         )}
         {t && t.phase === 'avant' && <Calendrier t={t} fr={fr} />}
         {t && t.phase === 'vote' && <VueVote t={t} fr={fr} voter={k => agir(voter(k))} />}
-        {t && t.phase === 'departage' && (
+        {t && t.phase === 'departage' && !t.serment && (
           <VueDepartage t={t} fr={fr} moiKey={(nom || '').trim().toLowerCase()} courir={() => partir(courirDepartage)} />
         )}
-        {t && (t.phase === 'manche' || t.phase === 'fini') && (
+        {t && (t.phase === 'manche' || t.phase === 'fini' || t.serment) && (
           <VueManche t={t} fr={fr} nom={nom} enRoute={enRoute}
             courir={ep => partir(() => courir(ep))} attaquer={attaquer} entrer={n => agir(entrer(n))}
             direct={ep => { onClose(); demanderDuelDirect(ep); }} />
@@ -646,6 +651,19 @@ function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer, direct }: {
         {tri.map(e => <CarteEquipe key={e.n} e={e} fr={fr} mienne={mienne?.n === e.n} />)}
       </div>
 
+      {t.serment && (
+        !nom ? <p className="text-xs text-center text-muted-foreground">{fr ? 'Choisis ton nom pour entrer dans la Trêve.' : 'Pick your name to join the Truce.'}</p>
+        : !moi ? <ChoixDuClan t={t} fr={fr} entrer={entrer} />
+        : (
+          <>
+            <MonClan n={moi.equipe} fr={fr} />
+            <p className="text-xs text-center text-foreground/80">
+              {fr ? `Ton serment est prêté. Les courses comptent à partir de la manche 1, le ${date(t.calendrier.departageFin, fr)}.`
+                  : `Your oath is sworn. Races count from round 1, on ${date(t.calendrier.departageFin, fr)}.`}
+            </p>
+          </>
+        )
+      )}
       {t.phase === 'manche' && (
         !nom ? <p className="text-xs text-center text-muted-foreground">{fr ? 'Choisis ton nom pour entrer dans la Trêve.' : 'Pick your name to join the Truce.'}</p>
         : !moi ? (
@@ -719,7 +737,7 @@ function CarteEquipe({ e, fr, mienne }: { e: EquipeNoel; fr: boolean; mienne: bo
         <div className="font-black truncate flex items-center gap-1 text-sm"><Crown className="w-3.5 h-3.5 shrink-0" style={{ color: OR }} aria-hidden />{e.chef}</div>
         <div className="flex items-baseline justify-between">
           <span className="font-display font-black text-2xl tabular-nums">{out ? '—' : e.score}</span>
-          <span className="text-[10px] text-muted-foreground">{e.effectif} {fr ? 'coureurs' : 'runners'}</span>
+          <span className="text-[10px] text-muted-foreground">{e.effectif} {fr ? (e.effectif > 1 ? 'coureurs' : 'coureur') : (e.effectif === 1 ? 'runner' : 'runners')}</span>
         </div>
         {out && <div className="text-[10px] font-black leading-tight" style={{ color: c }}>{fr ? `TORCHE ÉTEINTE (manche ${e.eliminee})` : `TORCH OUT (round ${e.eliminee})`}</div>}
       </div>
@@ -776,7 +794,7 @@ function ChoixDuClan({ t, fr, entrer }: { t: TableauEq; fr: boolean; entrer: (n:
               <span className="font-black text-sm leading-tight" style={{ color: c.couleur }}>{L(c.nom, fr)}</span>
               <span className="text-[10px] italic text-white/75 leading-tight">« {L(c.devise, fr)} »</span>
               <span className="text-[10px] text-white/60 leading-tight">{L(c.vertu, fr)}</span>
-              <span className="text-[10px] font-bold text-white/70">{L(c.champion, fr)} : {e.chef} · {e.effectif} {fr ? 'coureurs' : 'runners'}</span>
+              <span className="text-[10px] font-bold text-white/70">{L(c.champion, fr)} : {e.chef} · {e.effectif} {fr ? (e.effectif > 1 ? 'coureurs' : 'coureur') : (e.effectif === 1 ? 'runner' : 'runners')}</span>
             </motion.button>
           );
         })}
@@ -831,7 +849,27 @@ function MonClan({ n, fr }: { n: number; fr: boolean }) {
   );
 }
 
-/** Le mot des trois heros sur le moment de la Treve : le Pere Noel, Grelot, Tic-Tac. */
+/** L'epilogue de la Treve : Zuka et Kyro quittent le Grand Nord et atterrissent au bord de la piste. */
+function Atterrissage({ fr }: { fr: boolean }) {
+  const [zuka, kyro] = HEROS.filter(h => h.cle !== 'pere-noel');
+  return (
+    <div className="w-full rounded-2xl border px-4 py-3 flex flex-col gap-2" style={{ borderColor: OR + '66', background: OR + '0f' }}>
+      <div className="flex items-center justify-center gap-3">
+        {[zuka, kyro].map(h => (
+          <img key={h.cle} src={`${BASE}/${h.portrait}`} alt={L(h.nom, fr)} className="w-12 h-12 rounded-full object-cover border-2"
+               style={{ borderColor: h.couleur, background: '#0c1229' }} />
+        ))}
+      </div>
+      <div className="font-display font-black text-center tracking-widest uppercase text-sm" style={{ color: OR }}>{L(ATTERRISSAGE.titre, fr)}</div>
+      {ATTERRISSAGE.lignes.map((l, i) => (
+        <motion.p key={i} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 * i }}
+          className="text-[12px] leading-snug text-white/90 text-center">{L(l, fr)}</motion.p>
+      ))}
+    </div>
+  );
+}
+
+/** Le mot des trois heros sur le moment de la Treve : le Pere Noel, Zuka, Kyro. */
 function MotDesHeros({ moment, fr }: { moment: keyof typeof PAROLES; fr: boolean }) {
   const paroles = PAROLES[moment];
   return (
@@ -853,7 +891,7 @@ function MotDesHeros({ moment, fr }: { moment: keyof typeof PAROLES; fr: boolean
   );
 }
 
-/** La legende de la Treve, page a page ; puis les heros, et comment Grelot et Tic-Tac sont devenus amis. */
+/** La legende de la Treve, page a page ; puis les heros, et comment Zuka et Kyro sont devenus amis. */
 function Legende({ fr, onClose }: { fr: boolean; onClose: () => void }) {
   const [p, setP] = useState(0);
   const pages = LEGENDE.pages;
@@ -981,8 +1019,14 @@ function Calendrier({ t, fr }: { t: TableauEq; fr: boolean }) {
   const C = t.calendrier;
   const lignes: [number, string][] = [
     [C.vote, fr ? 'L’Appel des Champions : vote parmi les 8 premiers du 60 m' : 'Call of Champions: vote among the top 8 of the 60 m'],
-    [C.voteFin, fr ? 'Le Duel des Prétendants : 200 m en salle si égalité' : 'Contenders’ Duel: indoor 200 m if tied'],
-    [C.departageFin, fr ? 'Le Serment de la Bannière · le Feu des Premières Neiges (manche 1)' : 'Oath of the Banner · Fire of the First Snow (round 1)'],
+    // Vote clos sans egalite : pas de duel, le Serment s'ouvre a la cloture (worker, sermentOuvert).
+    ...(t.departage && t.departage.egalite.length === 0 ? [
+      [C.voteFin, fr ? 'Le Serment de la Bannière : les champions sont élus, choisis ton clan' : 'Oath of the Banner: the champions are elected, choose your clan'],
+      [C.departageFin, fr ? 'Le Feu des Premières Neiges (manche 1)' : 'Fire of the First Snow (round 1)'],
+    ] as [number, string][] : [
+      [C.voteFin, fr ? 'Le Duel des Prétendants : 200 m en salle si égalité' : 'Contenders’ Duel: indoor 200 m if tied'],
+      [C.departageFin, fr ? 'Le Serment de la Bannière · le Feu des Premières Neiges (manche 1)' : 'Oath of the Banner · Fire of the First Snow (round 1)'],
+    ] as [number, string][]),
     [C.manches[0].fin, fr ? 'Un clan éteint sa torche · la Longue Nuit (manche 2)' : 'A clan puts out its torch · the Long Night (round 2)'],
     [C.pause.debut, fr ? 'La Trêve du Solstice : championnat de France' : 'Solstice Truce: French championship'],
     [C.manches[1].fin, fr ? 'Un second clan s’éteint · la Course de l’Étoile (finale)' : 'A second clan goes out · the Star Race (final)'],
