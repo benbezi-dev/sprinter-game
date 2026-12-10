@@ -399,10 +399,10 @@ export const SAUTS_OUVERTS = LONGUEUR_OUVERTE || TRIPLE_OUVERT || HAUTEUR_OUVERT
  * comme celui des cinematiques sort du build — la forme est celle du reste du
  * fichier, une constante en tete d'un `&&`, et le bundler la suit.
  *
- * Ce qu'il ne ferme PAS, c'est le stade. Le cimetiere municipal est un lieu
- * ouvert pour toujours, comme le Danube, et pour la meme raison ecrite dans
- * game/edition.ts : un stade qui disparait est un chrono qu'on ne peut plus
- * rejouer. C'est la BANNIERE qui est datee, pas le lieu.
+ * DEPUIS LE 10/12/2026, LE STADE SUIT LE MODE : le cimetiere municipal garde son index
+ * dans LEVELS mais il est `reserve` (sprinter-core.js) — plus aucun choix de lieu ne le
+ * propose hors canal de test.
+ * (La banniere, elle, reste datee : game/edition.ts.)
  *
  * A false, le mode ne repart pas de zero pour autant : les nuits deja tenues
  * restent rangees sur l'appareil, et se retrouvent telles quelles a la
