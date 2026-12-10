@@ -3,6 +3,7 @@ import { Flame, Send, Flag, Loader2 } from 'lucide-react';
 import { lireFeu, reserverPourLire, posterFeu, signalerFeu, ecouterFeu, phraseRefus, REACTIONS, type MessageFeu, type Salon } from '@/game/feu-de-camp';
 import { clanDe } from '@/game/noel-clans';
 import type { TableauEq, FilEq } from '@/game/noel-equipes';
+import { getSavedName } from '@/game/leaderboard';
 
 /* ---------------------------------------------------------------------------
    LE FEU DE CAMP — le tchat de la Treve (demande de l'auteur, 10/12/2026) :
@@ -11,11 +12,15 @@ import type { TableauEq, FilEq } from '@/game/noel-equipes';
 
    Deux salons : TOUS LES CLANS (chaque nom a la couleur de son clan, et les
    faits du fil s'y intercalent, pour qu'on reagisse a ce qui vient d'arriver)
-   et MON CLAN (entre membres). Sous la boite, des reactions d'un appui, qui
+   et MON CLAN (entre membres). Le salon commun est ouvert a tout joueur qui a
+   un nom, membre d'un clan ou non (l'auteur, 10/12 : « les joueurs doivent
+   pouvoir ecrire ce qu'ils souhaitent ») ; le filtre du jeu reste. Sous la boite, des reactions d'un appui, qui
    changent selon le salon et la place du clan. Le serveur : tchat-treve.js.
 --------------------------------------------------------------------------- */
 
 const RELIRE_MS = 4000;
+const MAX = 280;              // worker/src/tchat-treve.js, FEU_MAX
+const SANS_CLAN = '#e5e7eb';  // qui ecrit sans avoir rejoint de clan
 const GARDER = 120;
 
 type Ligne = { cle: string; quand: number; m?: MessageFeu; f?: FilEq };
@@ -113,6 +118,9 @@ export function FeuDeCamp({ t, fr, couleurs, phraseFil }: {
 
   const heure = (q: number) => new Date(q).toLocaleTimeString(fr ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
   const maCouleur = moi ? couleurs[moi.equipe] : '#ffd426';
+  const couleur = (n: number) => couleurs[n] ?? SANS_CLAN;
+  const aUnNom = !!(getSavedName() || '').trim() && (getSavedName() || '').trim().toLowerCase() !== 'anonyme';
+  const peutEcrire = salon === 'clan' ? !!moi : aUnNom;
   const nomClan = moi ? (fr ? clanDe(moi.equipe).nom[0] : clanDe(moi.equipe).nom[1]) : '';
 
   return (
@@ -150,10 +158,10 @@ export function FeuDeCamp({ t, fr, couleurs, phraseFil }: {
             {heure(l.quand)} · {phraseFil(l.f)}
           </div>
         ) : l.m && (
-          <div key={l.cle} className={`group flex gap-2 items-start ${l.m.a_moi ? 'flex-row-reverse text-right' : ''}`}>
+          <div key={l.cle} className={`group flex gap-2 items-start ${l.m.a_moi ? 'flex-row-reverse' : ''}`}>
             <div className={`max-w-[85%] rounded-xl px-2.5 py-1.5 ${l.m.a_moi ? 'rounded-tr-sm' : 'rounded-tl-sm'}`}
-              style={{ background: l.m.a_moi ? maCouleur + '26' : 'rgba(255,255,255,0.07)', borderLeft: l.m.a_moi ? undefined : `3px solid ${couleurs[l.m.equipe]}` }}>
-              <div className="text-[10px] font-black flex items-center gap-1.5" style={{ color: couleurs[l.m.equipe] }}>
+              style={{ background: l.m.a_moi ? maCouleur + '26' : 'rgba(255,255,255,0.07)', borderLeft: l.m.a_moi ? undefined : `3px solid ${couleur(l.m.equipe)}` }}>
+              <div className="text-[10px] font-black flex items-center gap-1.5" style={{ color: couleur(l.m.equipe) }}>
                 <span className="truncate">{l.m.a_moi ? (fr ? 'Toi' : 'You') : l.m.name}</span>
                 <span className="text-muted-foreground font-normal tabular-nums">{heure(l.m.quand)}</span>
               </div>
@@ -168,7 +176,7 @@ export function FeuDeCamp({ t, fr, couleurs, phraseFil }: {
         ))}
       </div>
 
-      {moi ? (
+      {peutEcrire ? (
         <>
           <div className="flex gap-1.5 overflow-x-auto pb-0.5 -mx-1 px-1" style={{ scrollbarWidth: 'none' }}>
             {reactions.map(r => (
@@ -180,7 +188,7 @@ export function FeuDeCamp({ t, fr, couleurs, phraseFil }: {
             ))}
           </div>
           <form className="flex gap-1.5" onSubmit={e => { e.preventDefault(); envoyer(texte); }}>
-            <input value={texte} onChange={e => setTexte(e.target.value.slice(0, 140))} maxLength={140} enterKeyHint="send"
+            <input value={texte} onChange={e => setTexte(e.target.value.slice(0, MAX))} maxLength={MAX} enterKeyHint="send"
               placeholder={salon === 'clan' ? (fr ? `Parle à ${nomClan}…` : `Talk to ${nomClan}…`) : (fr ? 'Réagis à chaud…' : 'React live…')}
               className="flex-1 min-w-0 rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-sm text-white placeholder:text-white/40 outline-none focus:border-white/40" />
             <button type="submit" disabled={envoi || !texte.trim()} aria-label={fr ? 'Envoyer' : 'Send'}
@@ -191,7 +199,7 @@ export function FeuDeCamp({ t, fr, couleurs, phraseFil }: {
           {refus && <p className="text-[11px] text-center" style={{ color: '#ff8a8a' }}>{refus}</p>}
         </>
       ) : (
-        <p className="text-[11px] text-center text-muted-foreground">{fr ? 'Prête serment à un clan pour parler au feu de camp.' : 'Join a clan to speak at the campfire.'}</p>
+        <p className="text-[11px] text-center text-muted-foreground">{fr ? 'Choisis ton nom pour parler au feu de camp.' : 'Pick your name to speak at the campfire.'}</p>
       )}
     </section>
   );
