@@ -1,5 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Mic, Square, Play, Send, Loader2, Check, Trash2, Flag, Ban } from 'lucide-react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Mic, Square, Play, Send, Loader2, Check, Trash2, Flag, Ban, MessageCircle } from 'lucide-react';
+import { getSavedName } from '@/game/leaderboard';
+import { lireTchat } from '@/game/tchat-marques';
 import { SprinterApp } from '@/game/engine';
 import {
   Enregistreur, poserMot, blobDeLaVoix, ecouterLaVoix, MAX_TEXTE, MAX_VOIX_MS,
@@ -175,6 +177,10 @@ export function LaisserUnMot({ duel, adversaire, onPose, poser, titre, confirme 
 
 /* ------------------------------------------------------ recevoir le mot */
 
+// Le tiroir du tchat, charge seulement quand le perdant veut repondre.
+const TchatMarques = /* @__PURE__ */ lazy(() => import('./TchatMarques')
+  .then(m => ({ default: m.TchatMarques })));
+
 /**
  * Ce que le vainqueur a laisse, montre au perdant.
  *
@@ -203,6 +209,27 @@ export function LireLeMot({ duel, texte, voix, voixType, auteur, repondre = true
   const [recours, setRecours] = useState<'repos' | 'choix' | 'envoye' | 'bloque'>(
     () => (duel && dejaSignale(duel)) ? 'envoye'
         : estBloque(auteur) ? 'bloque' : 'repos');
+
+  // LE MOT ECRIT EST AUSSI DANS LE PRIVE (9/12) : le serveur l'y depose quand
+  // le vainqueur a un nom reserve (worker/src/tchat-marques.js,
+  // `deposerMotEnPrive`). Le perdant y repond en texte libre, dans le tiroir
+  // du tchat ouvert sur cette conversation. On regarde s'il y est vraiment —
+  // sans reserver le nom dans le dos du joueur — pour retirer la liste de
+  // phrases toutes faites, qui ne sert plus qu'a qui n'a pas ce chemin.
+  const nom = getSavedName() || '';
+  const [tchat, setTchat] = useState(false);
+  const [dansLePrive, setDansLePrive] = useState(false);
+  useEffect(() => {
+    if (!texte || !duel || !nom) return;
+    let vivant = true;
+    const cleAuteur = auteur.trim().toLowerCase();
+    void lireTchat(0, false, false).then(l => {
+      if (!vivant || 'refus' in l) return;
+      setDansLePrive(l.messages.some(m => m.prive && !m.a_moi && m.de.trim().toLowerCase() === cleAuteur));
+    });
+    return () => { vivant = false; };
+  }, [texte, duel, nom, auteur]);
+  const fr = N.getLang() === 'fr';
 
   useEffect(() => {
     if (!voix) { setEnreg(null); return; }
@@ -262,7 +289,31 @@ export function LireLeMot({ duel, texte, voix, voixType, auteur, repondre = true
       {/* LA REPONSE, avant le recours : c'est le geste ordinaire, signaler
           est l'exception. Elle disparait si le mot est signale ou son auteur
           bloque — on ne repond pas poliment a ce qu'on vient de refuser. */}
-      {REPONSE_PERDANT_OUVERTE && repondre && duel && recours === 'repos' && (
+      {texte && duel && nom && recours === 'repos' && (
+        <div className="w-full pt-2 mt-1 border-t border-white/10 flex flex-col items-center gap-1">
+          <button
+            onClick={() => setTchat(true)}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-black
+                       font-black tracking-widest text-[10px] md:text-xs
+                       hover:brightness-110 transition"
+          >
+            <MessageCircle className="w-3.5 h-3.5" /> {N.t('reponse_prive', { n: auteur })}
+          </button>
+          {dansLePrive && (
+            <span className="text-[9px] text-muted-foreground text-center leading-snug">
+              {N.t('reponse_prive_d')}
+            </span>
+          )}
+        </div>
+      )}
+      {tchat && nom && (
+        <Suspense fallback={null}>
+          <TchatMarques fr={fr} duel={false} moi={{ name: nom, inscrit: true }}
+            deplie onDeplier={v => { if (!v) setTchat(false); }}
+            avecQui={auteur} sansBulle />
+        </Suspense>
+      )}
+      {REPONSE_PERDANT_OUVERTE && repondre && duel && recours === 'repos' && !dansLePrive && (
         <RepondreAuMot duel={duel} auteur={auteur} />
       )}
 

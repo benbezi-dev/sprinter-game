@@ -578,13 +578,20 @@ function BulleTchat({ fr, nonLus, bas, onOuvrir }: { fr: boolean; nonLus: number
  * visible au-dessus. On le redescend en tirant sa poignee, par sa fleche, ou
  * par le retour du systeme. Une notification touchee l'ouvre deplie.
  */
-export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', viserLeDernier = false, duel = true }: {
+export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', viserLeDernier = false, duel = true, avecQui = null, sansBulle = false }: {
   fr: boolean; moi: { name: string; inscrit: boolean };
   deplie: boolean; onDeplier: (v: boolean) => void; ouvrirSur?: Onglet;
   /** Arrive par une notification : s'ouvrir sur le dernier message qui vise ce joueur. */
   viserLeDernier?: boolean;
   /** Faux : le tchat du jeu, apres le duel — ni camps ni invitations. */
   duel?: boolean;
+  /**
+   * S'ouvrir sur la conversation privee avec ce joueur (9/12) : le perdant
+   * qui repond au mot du vainqueur, depuis l'ecran de fin.
+   */
+  avecQui?: string | null;
+  /** Replie, ne rien montrer : l'ecran qui l'a ouvert a son propre bouton. */
+  sansBulle?: boolean;
 }) {
   useRetour(() => onDeplier(false), deplie);
   const reduit = useAnimationsReduites();
@@ -595,12 +602,13 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
   const presents = parNom(presences);
   const presenceDe = (nom: string) => presents.get(nom.trim().toLowerCase());
   const onglets: Onglet[] = duel ? ['tous', 'prives', 'inviter'] : ['tous', 'prives'];
-  const [onglet, setOnglet] = useState<Onglet>(ouvrirSur);
-  useEffect(() => { setOnglet(ouvrirSur); }, [ouvrirSur]);
+  const [onglet, setOnglet] = useState<Onglet>(avecQui ? 'prives' : ouvrirSur);
+  useEffect(() => { if (!avecQui) setOnglet(ouvrirSur); }, [ouvrirSur, avecQui]);
   const [texte, setTexte] = useState('');
   const [emojisOuverts, setEmojisOuverts] = useState(false);
   const [pour, setPour] = useState<string | null>(null);       // designe, dans le tchat commun
-  const [avec, setAvec] = useState<string | null>(null);       // la conversation privee ouverte
+  const [avec, setAvec] = useState<string | null>(avecQui);    // la conversation privee ouverte
+  useEffect(() => { if (avecQui) { setOnglet('prives'); setAvec(avecQui); } }, [avecQui]);
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [menu, setMenu] = useState<Message | null>(null);
@@ -735,10 +743,10 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
     <>
       {/* replie : le bouton qui flotte, et sa pastille */}
       <AnimatePresence>
-        {!deplie && !duel && (
+        {!deplie && !duel && !sansBulle && (
           <BulleTchat fr={fr} nonLus={nonLus} bas={carte ? carte + 8 : 0} onOuvrir={() => onDeplier(true)} />
         )}
-        {!deplie && duel && (
+        {!deplie && duel && !sansBulle && (
           <motion.button key="bouton" onClick={() => onDeplier(true)}
             initial={reduit ? false : { scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
             exit={reduit ? { opacity: 0 } : { scale: 0.6, opacity: 0 }} whileTap={{ scale: 0.94 }}
