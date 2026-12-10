@@ -3553,6 +3553,40 @@ async function servir(request, env, ctx, porteur) {
         return json(await noelEq.tableau(db, { test: canal.test, t,
           nameKey: nom && nom !== 'anonyme' ? nom : null, deviceId: isValidDeviceId(dev) ? dev : null }));
       }
+      /* LES EPISODES DE LA SERIE (noel-equipes.js, EPISODES) : la liste, puis la video elle-meme, servie depuis R2
+         seulement a qui y a droit. Le nom doit appartenir a cet appareil : sans ce verrou, il suffirait de taper le
+         nom d'un membre d'un clan en lice. */
+      if ((url.pathname === '/noel-equipes/episodes' || url.pathname === '/noel-equipes/episode') && request.method === 'GET') {
+        const nom = (url.searchParams.get('name') || '').trim().toLowerCase();
+        const dev = url.searchParams.get('device_id') || '';
+        const a_moi = !!nom && nom !== 'anonyme' && isValidDeviceId(dev) && await peutUtiliser(env.DB, nom, dev);
+        const liste = await noelEq.episodes(db, { test: canal.test, t, nameKey: a_moi ? nom : null });
+        if (url.pathname === '/noel-equipes/episodes') return json({ episodes: liste });
+        const n = Number(url.searchParams.get('n'));
+        const ep = liste.find(e => e.n === n);
+        if (!ep) return json({ error: 'episode inconnu' }, 404);
+        if (ep.acces !== 'ouvert') return json({ error: ep.acces }, 403);
+        if (!env.EPISODES) return json({ error: 'videos absentes' }, 503);
+        const langue = url.searchParams.get('lang') === 'en' ? 'en' : 'fr';
+        const obj = await env.EPISODES.get(`noel-equipes/E${n}-${langue}.mp4`, { range: request.headers });
+        if (!obj) return json({ error: 'video absente' }, 404);
+        const h = new Headers({
+          'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600',
+          'Access-Control-Allow-Origin': '*',
+        });
+        if (obj.etag) h.set('ETag', obj.httpEtag || obj.etag);
+        // une plage demandee (le lecteur video avance par morceaux) : 206 et sa position
+        const r = obj.range;
+        if (r && request.headers.has('range')) {
+          const debut = 'suffix' in r ? obj.size - r.suffix : (r.offset ?? 0);
+          const long = 'suffix' in r ? r.suffix : (r.length ?? obj.size - debut);
+          h.set('Content-Range', `bytes ${debut}-${debut + long - 1}/${obj.size}`);
+          h.set('Content-Length', String(long));
+          return new Response(obj.body, { status: 206, headers: h });
+        }
+        h.set('Content-Length', String(obj.size));
+        return new Response(obj.body, { status: 200, headers: h });
+      }
       if (url.pathname === '/noel-equipes/fantome' && request.method === 'GET') {
         const cible = (url.searchParams.get('cible') || '').trim().toLowerCase();
         if (!cible) return json({ error: 'cible manquante' }, 400);
