@@ -728,13 +728,14 @@ function CarteEquipe({ e, fr, mienne }: { e: EquipeNoel; fr: boolean; mienne: bo
     <div className="rounded-2xl border-2 px-2 py-2 flex gap-2" style={{ borderColor: c, opacity: out ? 0.45 : 1, background: mienne ? c + '22' : undefined }}>
       <img src={urlBanniere(e.n, fr)} alt="" className="w-10 h-[3.75rem] shrink-0" style={{ filter: out ? 'grayscale(1)' : undefined }} />
       <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-        <div className="flex items-center gap-1 text-[9px] font-black tracking-widest uppercase truncate" style={{ color: c }}>
-          {L(k.nom, fr)}{mienne && <span className="text-white/80">· {fr ? 'ton clan' : 'your clan'}</span>}
-        </div>
+        {/* « ton clan » sur sa propre ligne : a cote du nom, il etait coupe (10/12) */}
+        <div className="text-[9px] font-black tracking-widest uppercase truncate" style={{ color: c }}>{L(k.nom, fr)}</div>
+        {mienne && <div className="-mt-0.5 text-[9px] font-black tracking-widest uppercase text-white/80">{fr ? 'ton clan' : 'your clan'}</div>}
         <div className="font-black truncate flex items-center gap-1 text-sm"><Crown className="w-3.5 h-3.5 shrink-0" style={{ color: OR }} aria-hidden />{e.chef}</div>
-        <div className="flex items-baseline justify-between">
-          <span className="font-display font-black text-2xl tabular-nums">{out ? '—' : e.score}</span>
-          <span className="text-[10px] text-muted-foreground">{e.effectif} {fr ? (e.effectif > 1 ? 'coureurs' : 'coureur') : (e.effectif === 1 ? 'runner' : 'runners')}</span>
+        {/* le score a 3 chiffres poussait « 2 coureurs » a la ligne, colle au score (10/12) */}
+        <div className="flex items-baseline justify-between flex-wrap gap-x-1">
+          <span className="font-display font-black text-2xl tabular-nums leading-none">{out ? '—' : e.score}</span>
+          <span className="text-[10px] text-muted-foreground whitespace-nowrap">{e.effectif} {fr ? (e.effectif > 1 ? 'coureurs' : 'coureur') : (e.effectif === 1 ? 'runner' : 'runners')}</span>
         </div>
         {out && <div className="text-[10px] font-black leading-tight" style={{ color: c }}>{fr ? `TORCHE ÉTEINTE (manche ${e.eliminee})` : `TORCH OUT (round ${e.eliminee})`}</div>}
       </div>
