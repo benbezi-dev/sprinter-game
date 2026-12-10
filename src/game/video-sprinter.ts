@@ -13,9 +13,20 @@ export const VIDEO_URL = `${BASE}/videos/sprinter.mp4`;
 export const VIDEO_IMAGE = `${BASE}/videos/sprinter.jpg`;
 const CLE_VUE = 'sprinter_video_sprinter_vue';
 
-export const videoVisible = (t = Date.now()) => EST_TEST || (t >= VIDEO_DEBUT && t < VIDEO_FIN);
-export function videoDejaLancee(): boolean { try { return !!localStorage.getItem(CLE_VUE); } catch { return true; } }
-export function marquerVideoLancee() { try { localStorage.setItem(CLE_VUE, String(Date.now())); } catch { /* */ } }
+// LA VERSION DE TEST S'OUVRE SUR LA VIDEO, A CHAQUE OUVERTURE, PENDANT 7 JOURS (l'auteur, 10/12/2026) :
+// jusqu'a la fin de la semaine de la video (VIDEO_FIN, 17/12 21 h). Une fois par chargement de la page,
+// pas a chaque retour a l'accueil : `lanceeIci` ne vit que le temps de la page. Le public garde sa regle :
+// une seule fois, retenue dans le telephone.
+export const videoVisible = (t = Date.now()) => (EST_TEST && t < VIDEO_FIN) || (t >= VIDEO_DEBUT && t < VIDEO_FIN);
+let lanceeIci = false;
+export function videoDejaLancee(): boolean {
+  if (EST_TEST) return lanceeIci;
+  try { return !!localStorage.getItem(CLE_VUE); } catch { return true; }
+}
+export function marquerVideoLancee() {
+  lanceeIci = true;
+  try { localStorage.setItem(CLE_VUE, String(Date.now())); } catch { /* */ }
+}
 
 /** L'adresse publique de la video : celle de la page sur le web, sprinter-game.com dans les applications. */
 function lienPublic(): string {
