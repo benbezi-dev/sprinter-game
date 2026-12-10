@@ -327,8 +327,15 @@ export function TitleScreen() {
   // RETOUR D'UNE COURSE DE LA TREVE (Noel) : la banderole, et l'ecran qu'elle
   // rouvre, ne vivent que sur l'accueil de Sprinter. Apres un 60 m haies, on
   // est dans Hurdlers : on repasse a Sprinter pour retrouver l'evenement.
+  //
+  // SEULEMENT UNE FOIS REVENU A L'ACCUEIL. Le bouton de la Treve annonce ce
+  // retour AVANT de lancer la course, et le 60 m haies bascule le jeu dans
+  // Hurdlers des sa construction ; cet accueil, encore affiche une image de
+  // plus, voyait alors « Hurdlers + retour attendu » et repassait a Sprinter
+  // en pleine course — ce qui reconstruit un 100 m au niveau 0 (l'auteur,
+  // 10/12 : « le 60 m haies renvoie vers un 100 m classique »).
   useEffect(() => {
-    if (NOEL_EQUIPES_OUVERT && autre && retourTreveAttendu()) allerAu('sprinter');
+    if (NOEL_EQUIPES_OUVERT && autre && SprinterApp.G.state === 'title' && retourTreveAttendu()) allerAu('sprinter');
   }, [autre]);
 
   // Le geste qui mene aux trois autres jeux. Le doigt se pose n'importe ou sur

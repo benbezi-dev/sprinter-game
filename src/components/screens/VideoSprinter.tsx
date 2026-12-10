@@ -69,6 +69,22 @@ function Lecteur({ fr, onClose }: { fr: boolean; onClose: () => void }) {
     el.play().catch(() => { el.muted = true; setMuet(true); el.play().catch(() => { /* les controles restent */ }); });
   }, []);
 
+  // LA MUSIQUE DU JEU SE TAIT PENDANT LA VIDEO (l'auteur, 10/12 : « lorsque la video Sprinter se lance, la
+  // musique du jeu tourne toujours »). L'accueil relance son morceau a chaque image : l'arreter ne tiendrait
+  // pas. On baisse donc a zero le volume de la musique (le meme bouton que `retrait`, sprinter-app.js), et
+  // on le remet a la fermeture. Les bruitages ne passent pas par lui : ils restent.
+  useEffect(() => {
+    const A = (SprinterApp as any).Audio_;
+    const g = A && A.ctx && A.gain && A.gain.gain;
+    if (!g) return;
+    const t = A.ctx.currentTime;
+    g.cancelScheduledValues(t); g.setTargetAtTime(0, t, 0.08);
+    return () => {
+      const t1 = A.ctx.currentTime;
+      g.cancelScheduledValues(t1); g.setTargetAtTime(0.34, t1, 0.25);
+    };
+  }, []);
+
   const partager = async () => {
     if (envoi === 'en-cours') return;
     setEnvoi('en-cours');
