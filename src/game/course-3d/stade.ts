@@ -16,7 +16,8 @@ import { pisteMouillee } from '../piste-mouillee';
 import { flotter, toileDeDrapeau } from '../drapeau-3d';
 import { arbresDuLieu, riviera, nuitEtoilee, pelouseAuPinceau, zeroGames } from '../stades-classiques-3d';
 import { DROITE1, DROITE0_100, LANE_W, tourDuChamp, Q, R_CORDE, VIRAGE_SEG, PUBLIC } from './reglages';
-import { ULTRA, palier } from './paliers';
+import { ULTRA, palier, palierProgrammes } from './paliers';
+import { TELEPHONE } from './telephone';
 import { monde, texteCanvas, scene, hemi, soleil, renderer } from './scene';
 import { salleActive, ici, milieu, capIci } from './repere';
 import { chargerLaPlage, uFoule, atlasPlage, atlasPublic, P_SIL, P_GESTES, laFoule } from './public';
@@ -324,6 +325,17 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
   // cosmique, la piste qui flotte dans l'espace », l'auteur, 22/10).
   const espace = !!th.espace;
   oublierLEspace();
+  // LES REFLETS DU DECOR SUR LES STADES DE JOUR (10/12, PC seulement) : la texture du palais (envPalais, une seule
+  // PMREM mise en cache) sert d'environnement a intensite discrete, sans toucher au ciel. Le palais et la salle ont
+  // leur propre lumiere, et la nuit ne doit pas s'eclaircir. ?env=0 : rien, pour comparer. Pose ici, a la
+  // construction, avant laisserCompiler : ca change les programmes, jamais en course. Un environnement pose
+  // ailleurs n'est jamais ecrase ; le notre est retire en changeant vers un stade qui n'en veut pas.
+  const enVeutUnEnvironnement = !TELEPHONE && palierProgrammes >= 2 && Q.get('env') !== '0' && !palais && !nuit && !salleActive;
+  if (envPalais && scene.environment === envPalais) { scene.environment = null; scene.environmentIntensity = 1; }
+  if (enVeutUnEnvironnement && !scene.environment && renderer) {
+    if (!envPalais) envPalais = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envPalais; scene.environmentIntensity = 0.35;
+  }
   if (salleActive) {
     // LA SALLE : sous le toit — ni ciel, ni pelouse, ni gradins du stade ; sa propre lumiere, de jour ou de nuit
     // (le theme `salle` ne suit pas l'heure : on lit le moment du joueur, ?heure= compris)
