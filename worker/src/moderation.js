@@ -308,6 +308,10 @@ export async function trancher(db, { id, verdict, bannir, raison }) {
     // disparait du tchat, la copie reste ici
     await db.prepare(`UPDATE marques_tchat SET retire = 1 WHERE id = ?`)
       .bind(Number(String(s.duel).slice('tchat-marques:'.length))).run();
+  } else if (v === 'retire' && String(s.duel).startsWith('tchat-treve:')) {
+    // un message du feu de camp de la Treve (tchat-treve.js)
+    await db.prepare(`UPDATE noel_eq_tchat SET retire = 1 WHERE id = ?`)
+      .bind(Number(String(s.duel).slice('tchat-treve:'.length))).run().catch(() => {});
   } else if (v === 'retire' && estContenuDeChampionnat(s.duel)) {
     const c = CONTENU_SIGNALE.exec(s.duel);
     if (!c) return { erreur: 'signalement illisible' };

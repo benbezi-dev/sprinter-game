@@ -51,7 +51,7 @@ import { verifierTrace } from './preuve.js';
 import { MESSAGE_PLANCHER, sousLePlancher } from './plancher.js';
 
 export const EVENEMENT = 'noel-equipes-2026';
-const evenementDe = test => test ? `${EVENEMENT}-test` : EVENEMENT;
+export const evenementDe = test => test ? `${EVENEMENT}-test` : EVENEMENT;
 
 const P = s => Date.parse(s + '+01:00'); // heure de Paris, decembre = UTC+1
 export const CALENDRIER = {
