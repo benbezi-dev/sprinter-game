@@ -3,10 +3,10 @@ import { EST_TEST } from './canal';
 /**
  * LA VIDEO « SPRINTER » (l'auteur, 9/12/2026) : elle se lance a l'ouverture du jeu UNE seule fois, on peut la
  * passer, puis un bouton (la pastille « LA VIDEO ») la fait revoir, et on peut la partager. Visible du 10/12 21 h
- * (Paris) pendant QUATRE jours, jusqu'au 14/12 21 h (l'auteur, 10/12). Le canal de test la montre tout de suite.
+ * (Paris) pendant SEPT jours, jusqu'au 17/12 21 h (l'auteur, 10/12). Le canal de test la montre tout de suite.
  */
 export const VIDEO_DEBUT = Date.parse('2026-12-10T21:00:00+01:00');
-export const VIDEO_FIN = VIDEO_DEBUT + 4 * 24 * 3600_000;
+export const VIDEO_FIN = VIDEO_DEBUT + 7 * 24 * 3600_000;
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
 export const VIDEO_URL = `${BASE}/videos/sprinter.mp4`;
