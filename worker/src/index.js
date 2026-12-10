@@ -44,6 +44,7 @@ import {
 import { fenetre as fenetreNoel, tableau as tableauNoel, fantome as fantomeNoel,
          noterCourse as noterCourseNoel, lancer as lancerNoel } from './noel.js';
 import * as noelEq from './noel-equipes.js';
+import * as feuDeCamp from './tchat-treve.js';
 import { fenetre as fenetreMarques, tableau as tableauMarques, choisirCamp,
          noterCourse as noterCourseMarques, changerEpreuve as changerEpreuveMarques,
          fantome as fantomeMarques, EPREUVES as EPREUVES_MARQUES } from './marques.js';
@@ -344,7 +345,7 @@ const PREFIXES_SALLES = ['/live/', '/relay/', '/champ/salle/'];
 const ROUTES_MASQUEES = new Set([
   '/leaderboard', '/duels', '/presence', '/record', '/rank',
   '/objectif/classement', '/duel-epreuves', '/marques', '/noel',
-  '/noel-equipes', '/ghost', '/athlete/classement',
+  '/noel-equipes', '/noel-equipes/tchat', '/ghost', '/athlete/classement',
   // les detenteurs des records du monde, des continents, des pays et des stades (records-monde.js)
   '/records', '/records/tableau',
 ]);
@@ -3623,6 +3624,31 @@ async function servir(request, env, ctx, porteur) {
         if (!cible) return json({ error: 'cible manquante' }, 400);
         const r = await noelEq.fantome(db, { test: canal.test, cibleKey: cible, epreuve: url.searchParams.get('epreuve') || '60' });
         return json(r.corps, r.status);
+      }
+      /* LE FEU DE CAMP (tchat-treve.js) : le tchat de la Treve. Lire le salon commun ne demande rien ; ecrire, signaler,
+         lire le salon de son clan demandent un nom reserve sur cet appareil. */
+      if (url.pathname.startsWith('/noel-equipes/tchat')) {
+        const ev = noelEq.evenementDe(canal.test);
+        let body = {};
+        if (request.method === 'POST') { try { body = await request.json(); } catch { return json({ error: 'json invalide' }, 400); } }
+        const prendre = (k) => (request.method === 'POST' ? body[k] : url.searchParams.get(k));
+        const name = cleanName(prendre('name'));
+        const key = name.trim().toLowerCase();
+        const reserve = key && key !== 'anonyme' && await nomReserveIci(env.DB, key, prendre('device_id'));
+        if (url.pathname === '/noel-equipes/tchat' && request.method === 'GET') {
+          return json(await feuDeCamp.lire(db, { ev, cleLecteur: reserve ? key : null,
+            depuis: url.searchParams.get('depuis'), depuisClan: url.searchParams.get('depuis_clan') ?? url.searchParams.get('depuis') }));
+        }
+        if (!reserve) return json({ error: 'nom non reserve' }, 403);
+        if (url.pathname === '/noel-equipes/tchat' && request.method === 'POST') {
+          const r = await feuDeCamp.poster(db, { ev, auteurKey: key, auteurName: name, salon: body.salon, texte: body.texte });
+          return json(r.corps, r.status);
+        }
+        if (url.pathname === '/noel-equipes/tchat/signaler' && request.method === 'POST') {
+          const r = await feuDeCamp.signaler(db, { ev, id: body.id, cleLecteur: key, motif: body.motif });
+          return json(r.corps, r.status);
+        }
+        return json({ error: 'route inconnue' }, 404);
       }
       if (['/noel-equipes/voter', '/noel-equipes/entrer', '/noel-equipes/course'].includes(url.pathname) && request.method === 'POST') {
         let body;
