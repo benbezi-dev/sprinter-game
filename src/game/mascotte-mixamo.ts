@@ -20,7 +20,7 @@ import type { Options, Personnage, Repos, Vue } from './mascotte-3d';
  * kyro.glb : les ecrans gardent alors les mascottes Tripo (mascotte-3d.ts). A passer a vrai dans le
  * meme commit que les fichiers.
  */
-export const MIXAMO_PRET = false;
+export const MIXAMO_PRET = true;
 
 /** Le fichier de chaque personnage. Les visages (heros-furieux...) prennent le corps de leur mascotte. */
 function fichier(p: Personnage): 'zuka' | 'kyro' {
