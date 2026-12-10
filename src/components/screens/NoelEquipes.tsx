@@ -8,6 +8,7 @@ import { getSavedName, fetchLeaderboard } from '@/game/leaderboard';
 import { EST_TEST } from '@/game/canal';
 import { DUELS_OUVERTS } from '@/game/duels';
 import { useRetour } from '@/hooks/use-retour';
+import { FondTreve, ImageTreve, TitreTreve, BandeauTreve } from '@/components/screens/FondTreve';
 import {
   fetchTableau, ecouterEq, voter, entrer, courir, courirDepartage, defier, secondes, EPREUVES_NOEL, NOM_EPREUVE,
   dernierVerdict, oublierVerdict, demanderDuelDirect, demanderRetourTreve, retourTreveAttendu, retourTreveServi,
@@ -152,22 +153,19 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <motion.div {...MONTEE} className="fixed inset-0 z-50 bg-background/95 backdrop-blur-xl overflow-y-auto">
+    <motion.div {...MONTEE} className="fixed inset-0 z-50 overflow-y-auto" style={{ background: '#0c1530' }}>
+      {/* le decor vivant : bleu nuit, une lueur par clan, neige et braises (FondTreve.tsx) */}
+      <FondTreve />
       {/* (sur le canal de test, le badge « VERSION DE TEST » est fixe en haut : le titre passe dessous) */}
-      <div className={`max-w-xl mx-auto px-4 ${EST_TEST ? 'pt-20' : 'pt-10'} pb-20 flex flex-col items-center gap-4`}>
+      <div className={`relative z-[1] max-w-xl mx-auto px-4 ${EST_TEST ? 'pt-20' : 'pt-10'} pb-20 flex flex-col items-center gap-4`}>
+        <ImageTreve />
         <div className="w-full flex items-start justify-between gap-3">
-          <div className="flex flex-col min-w-0">
-            <h2 className="font-display font-black text-2xl md:text-3xl leading-none" style={{ color: GLACE }}>
-              {fr ? 'LA TRÊVE DES QUATRE CLANS' : 'THE TRUCE OF THE FOUR CLANS'}
-            </h2>
-            <span className="text-[9px] md:text-[10px] text-muted-foreground tracking-wide mt-1">
-              {fr ? 'Épreuves en salle · points FFA · un clan éteint sa torche à chaque manche' : 'Indoor events · FFA points · one clan puts out its torch each round'}
-            </span>
-          </div>
-          <button onClick={onClose} className="p-2 rounded-xl bg-card/80 border border-white/10 hover:bg-white/10 transition-colors shrink-0">
+          <TitreTreve fr={fr} sousTitre={fr ? 'Épreuves en salle · un clan éteint sa torche à chaque manche' : 'Indoor events · one clan puts out its torch each round'} />
+          <button onClick={onClose} className="p-2 rounded-xl bg-black/40 border border-white/20 hover:bg-white/10 transition-colors shrink-0 backdrop-blur-sm">
             <img src={`${BASE}/icons/cross.png`} alt="" className="w-4 h-4 opacity-80" />
           </button>
         </div>
+        <BandeauTreve fr={fr} />
 
         <LesBannieres t={t} fr={fr} />
         {t && (
