@@ -37,6 +37,8 @@ export type RecordsCourse = {
 export type Titres = {
   race: RaceKey;
   ms: number;
+  nom: string;
+  pays: string | null;
   titres: ('monde' | 'continent' | 'pays')[];
   zones: { pays: Zone | null; continent: Zone | null };
   stade: { cle: string; ancien: Detenteur | null } | null;
@@ -171,8 +173,10 @@ export function noterTitres(race: RaceKey, ms: number, nom: string, reponse: any
   const titres = (reponse.titres && reponse.titres.titres) || [];
   const stade = reponse.record_stade || null;
   if (!titres.length && !stade) return;
+  const rc0 = G.recordsCourse as RecordsCourse | undefined;
   G.titresCourse = {
-    race, ms,
+    race, ms, nom,
+    pays: (rc0 && rc0.race === race && rc0.pays && rc0.pays.code) || null,
     titres,
     zones: (reponse.titres && reponse.titres.zones) || { pays: null, continent: null },
     stade: stade ? { cle: stade.stade, ancien: stade.ancien || null } : null,
