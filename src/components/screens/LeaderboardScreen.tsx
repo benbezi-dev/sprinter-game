@@ -17,6 +17,7 @@ const SkinsMesCourses = /* @__PURE__ */ React.lazy(() => import('./DefiVedette')
   .then(m => ({ default: m.SkinsMesCourses })));
 import { lienInstagram } from '@/game/identity';
 import { PanneauNations } from './TableauNations';
+import { PanneauRecords } from './PanneauRecords';
 import { useJeu, epreuvesDuJeu, nomCourt } from '@/game/jeux';
 import { useRetour } from '@/hooks/use-retour';
 
@@ -28,7 +29,8 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
 // elle additionne les medailles par pays. Elle est ici, et pas sur un ecran a
 // elle, parce qu'on vient y chercher une reponse au meme moment que les trois
 // autres, et parce qu'elle se sert du meme selecteur de distance.
-type Cat = 'race' | 'run' | 'mine' | 'nations';
+// La cinquieme : les RECORDS du monde, des continents, des pays et des stades (records-monde.ts).
+type Cat = 'race' | 'run' | 'mine' | 'nations' | 'records';
 
 const PUCE = 'shrink-0 min-w-[3.75rem] flex-1 px-3 py-2 rounded-xl font-bold tracking-wider whitespace-nowrap transition-all flex flex-col items-center justify-center leading-tight';
 const PUCE_ON = 'bg-primary text-background shadow-[0_0_15px_rgb(var(--primaire-rgb)/0.25)]';
@@ -165,11 +167,13 @@ export function LeaderboardScreen({ initialRace, onClose }: { initialRace: RaceK
         {/* Categorie de classement */}
         <div className="flex gap-1 p-1 rounded-2xl bg-black/30 border border-white/10 w-full">
           {([['race', 'cat_race'], ['run', 'cat_run'], ['mine', 'cat_mine'],
-             ['nations', 'cat_nations']] as const).map(([id, key]) => (
+             ['nations', 'cat_nations'], ['records', 'cat_records']] as const).map(([id, key]) => (
             <button
               key={id}
               onClick={() => setCat(id)}
-              className={`flex-auto px-2 py-2 rounded-xl font-bold tracking-wider whitespace-nowrap
+              // cinq onglets depuis les records : sur un telephone de 360-400 px ils ne tiennent plus sur
+              // une ligne chacun, le libelle passe donc a la ligne au lieu de pousser l'ecran de cote
+              className={`flex-1 min-w-0 px-1 py-2 rounded-xl font-bold tracking-wide md:tracking-wider text-center
                           text-[10px] md:text-[11px] leading-tight transition-all
                 ${cat === id
                   ? 'bg-primary text-background shadow-[0_0_15px_rgb(var(--primaire-rgb)/0.25)]'
@@ -192,6 +196,8 @@ export function LeaderboardScreen({ initialRace, onClose }: { initialRace: RaceK
             classement ne peut pas garder. Lu sur l'appareil, sans reseau. */}
         {cat === 'nations' ? (
           <PanneauNations epreuve={toutesDistances ? '' : race} />
+        ) : cat === 'records' ? (
+          <PanneauRecords epreuve={race} />
         ) : cat === 'mine' ? (
           <>
           <IdentityPanel />

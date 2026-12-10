@@ -386,6 +386,9 @@ export function masquerNoms(v) {
   if (!v || typeof v !== 'object') return v;
   const o = {};
   for (const [k, x] of Object.entries(v)) {
+    // `zone` / `zones` : le nom d'un pays ou d'un continent, tire de la table du serveur (nomZone,
+    // championnats.js), jamais d'un joueur. Le masquer changeait « Niger » en « Joueur masqué ».
+    if (k === 'zone' || k === 'zones') { o[k] = x; continue; }
     o[k] = (k === 'name' || k === 'nom' || k === 'owner_name') && typeof x === 'string'
       ? nomAffichable(x) : masquerNoms(x);
   }

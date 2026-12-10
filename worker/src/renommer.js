@@ -101,6 +101,8 @@ export const REGISTRE = [
   { table: 'noel_eq_jour', paires: [['name_key', null]] },
   { table: 'noel_eq_duels', paires: [['chasseur_key', null], ['cible_key', null]] },
   { table: 'noel_eq_points', affiches: ['a_name', 'b_name'] },
+  // le feu de camp de la Treve (tchat-treve.js) : un joueur renomme garde ses messages
+  { table: 'noel_eq_tchat', paires: [['auteur_key', 'auteur_name']] },
   // relais
   { table: 'relay_members', paires: [['name_key', 'name']] },
   { table: 'relay_teams', affiches: ['created_by'], composees: [{ colonne: 'roster_key', sep: '\u0001' }] },
@@ -118,7 +120,7 @@ export const EXEMPTEES = {
   reseaux_file: 'publications deja faites', reseaux_caps: 'seuils',
   reseaux_images: 'images', reseaux_programmes: 'publications programmees',
   champ_annonces: 'textes publies, historiques', noel_eq_etapes: 'horloge',
-  noel_eq_horloge: 'horloge', pseudo_journal: 'journal : garde les deux noms tels quels',
+  noel_eq_horloge: 'horloge', revenus_evenements: 'par appareil, sans nom', pseudo_journal: 'journal : garde les deux noms tels quels',
   pseudo_demandes: 'historique : garde les noms d origine, le jeu y retrouve son nouveau nom',
 };
 
