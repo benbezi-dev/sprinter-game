@@ -16,7 +16,7 @@ import { TELEPHONE } from './telephone';
 // quarts de point, jusqu'au plancher du palier inferieur ; le palier ne descend qu'une fois ce plancher atteint.
 // Dix secondes fluides la remontent d'un quart, jusqu'a celle du palier, avant qu'un palier de plus ne soit
 // tente. Une image plus lente que 20 ms (sous 50 images/s) est lente, meme sur un ecran a 144 Hz. Au palier 3,
-// un PC puissant (gpu.ts) a des ombres de 4096 (tailleDOmbre). Le telephone garde l'algorithme d'avant.
+// un PC a GPU dedie a des ombres de 4096 (tailleDOmbre). Le telephone garde l'algorithme d'avant.
 // v3 (24/10) : les paliers retenus sous l'ancien seuil (45 images/s) repartent de zero
 // v4 (10/11) : ceux retenus sous la regle trop prompte du 10/11 (seuil a 22 ms, presentation
 // jugee, un pixel par point) aussi — « on perd enormement en qualite », l'auteur, video du Flip
@@ -72,12 +72,18 @@ function seuilImageLente(dts: number[]) {
   if (!TELEPHONE) return Math.min(IMAGE_LENTE_MAX, Math.max(1 / 50, base * 1.5));
   return Math.min(IMAGE_LENTE_MAX, Math.max(IMAGE_LENTE_MIN, base * 1.5));
 }
-// LA CARTE D'OMBRE DU SOLEIL (10/12, PC) : 4096 au palier 3 sur un ordinateur puissant (gpuHautDeGamme), sinon
+// LA CARTE D'OMBRE DU SOLEIL (10/12, PC) : 4096 au palier 3 sur un ordinateur a GPU dedie ou Apple (voir plus bas), sinon
 // 2048 au palier 3 comme avant. Changer la taille de la carte ne recompile aucun programme.
 let pcPuissant: boolean | null = null;
 export function tailleDOmbre(p: number): number {
   if (p >= 3) {
-    if (pcPuissant === null) pcPuissant = !TELEPHONE && gpuHautDeGamme(gpuDeLAppareil(), (globalThis.navigator as any)?.deviceMemory);
+    // gpuHautDeGamme ne connait que les puces de telephone (Adreno, Mali...) : un ordinateur se juge a part.
+    // Tout GPU nomme est puissant, sauf les puces integrees Intel et les rendus logiciels. Si le nom est cache
+    // (''), on reste a 2048. Un PC qui ne tient pas 4096 descend de palier, et la carte avec lui.
+    if (pcPuissant === null) {
+      const gpu = TELEPHONE ? '' : gpuDeLAppareil();
+      pcPuissant = gpu !== '' && !/Intel|SwiftShader|llvmpipe|Software|Microsoft Basic|Mali|Adreno|PowerVR/i.test(gpu);
+    }
     return pcPuissant ? 4096 : 2048;
   }
   return p === 2 ? 1024 : 512;
@@ -134,7 +140,10 @@ export function tenirLaCadence(dt: number, enCourse: boolean) {
   // plancher du palier inferieur. Le palier ne baisse qu'une fois ce plancher atteint (sinon, on ne gagnerait rien).
   // Au telephone, on passe directement au palier, comme avant.
   if (!TELEPHONE) {
-    const plancher = palier > PALIER_MIN ? RATIO[palier - 1] : RATIO[palier];
+    // Le plancher se compte depuis la densite reelle du palier (plafonnee par l'ecran), pas depuis RATIO : sur
+    // un ecran a 1 ou 2 points par pixel, RATIO[palier - 1] est deja atteint et l'on sautait le palier tout de suite.
+    // Deux quarts de point au plus, jamais sous 0,75.
+    const plancher = Math.max(0.75, densiteDuPalier() - 0.5);
     const actuelle = renderer.getPixelRatio();
     if (actuelle > plancher) { renderer.setPixelRatio(Math.max(plancher, actuelle - 0.25)); dimensionner(); return; }
   }
