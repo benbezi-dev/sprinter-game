@@ -35,6 +35,8 @@ export const REGISTRE = [
   { table: 'player_pays', paires: [['name_key', null]] },
   { table: 'profils', paires: [['name_key', null]] },
   { table: 'athletes_records', paires: [['name_key', 'nom']] },
+  // le detenteur du record d'un stade (records-monde.js)
+  { table: 'records_stade', paires: [['name_key', 'nom']] },
   { table: 'transferts', paires: [['name_key', null]] },
   { table: 'recuperations', paires: [['name_key', 'nom']] },
   { table: 'refus_nom', paires: [['name_key', null]] },
