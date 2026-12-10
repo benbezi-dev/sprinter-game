@@ -6,7 +6,7 @@ import { RecordChip } from './RecordPerso';
 import { CarteObjectif } from './Revanche';
 import { lireObjectif, lancerObjectif, useObjectif, accueilMontre } from '@/game/objectif';
 import { OneShotPanel, ChallengePanel } from './ModePanels';
-import { DEMANDE_DIRECT_NOEL, demandeDirect } from '@/game/noel-equipes';
+import { DEMANDE_DIRECT_NOEL, demandeDirect, retourTreveAttendu } from '@/game/noel-equipes';
 import { DuelRanking } from './DuelRanking';
 import { DUELS_OUVERTS } from '@/game/duels';
 import { PoulsDuels } from './arene/PoulsDuels';
@@ -323,6 +323,13 @@ export function TitleScreen() {
     accueilMontre();
     if (accueil !== jeu) allerAu(accueil);
   }, [accueil, jeu]);
+
+  // RETOUR D'UNE COURSE DE LA TREVE (Noel) : la banderole, et l'ecran qu'elle
+  // rouvre, ne vivent que sur l'accueil de Sprinter. Apres un 60 m haies, on
+  // est dans Hurdlers : on repasse a Sprinter pour retrouver l'evenement.
+  useEffect(() => {
+    if (NOEL_EQUIPES_OUVERT && autre && retourTreveAttendu()) allerAu('sprinter');
+  }, [autre]);
 
   // Le geste qui mene aux trois autres jeux. Le doigt se pose n'importe ou sur
   // l'accueil, mais c'est la position du MENU, seul a defiler, qui dit si l'on

@@ -10,7 +10,7 @@ import { DUELS_OUVERTS } from '@/game/duels';
 import { useRetour } from '@/hooks/use-retour';
 import {
   fetchTableau, ecouterEq, voter, entrer, courir, courirDepartage, defier, secondes, EPREUVES_NOEL, NOM_EPREUVE,
-  dernierVerdict, oublierVerdict, demanderDuelDirect,
+  dernierVerdict, oublierVerdict, demanderDuelDirect, demanderRetourTreve, retourTreveAttendu, retourTreveServi,
   type TableauEq, type EquipeNoel, type VerdictEq, type FilEq,
 } from '@/game/noel-equipes';
 import { CLANS, clanDe, LEGENDE, MOMENTS, HEROS, PAROLES, RENCONTRE, ATTERRISSAGE, urlBanniere, type Ligne } from '@/game/noel-clans';
@@ -83,15 +83,14 @@ function resume(t: TableauEq, fr: boolean): { titre: string; ligne: string } {
   }
 }
 
-let rouvrirAuRetour = false;
 
 /* ============================================================== la banniere */
 
 export function BanderoleNoelEquipes() {
   const fr = useFr();
   const reduit = useAnimationsReduites();
-  const [ouvert, setOuvert] = useState(rouvrirAuRetour);
-  useEffect(() => { rouvrirAuRetour = false; }, []);
+  const [ouvert, setOuvert] = useState(retourTreveAttendu);
+  useEffect(() => { retourTreveServi(); }, []);
   const { t } = useTableau();
   const r = t ? resume(t, fr) : null;
   return (
@@ -139,13 +138,13 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
   useEffect(() => { oublierVerdict(); }, []);
   const nom = getSavedName();
 
-  const partir = (f: () => void) => { rouvrirAuRetour = true; onClose(); f(); };
+  const partir = (f: () => void) => { demanderRetourTreve(); onClose(); f(); };
   const attaquer = async (cible: string, epreuve: string) => {
     if (enRoute) return;
     setEnRoute(cible);
     const ok = await defier(cible, epreuve);
     setEnRoute(null);
-    if (ok) { rouvrirAuRetour = true; onClose(); } else setMessage(fr ? 'Ce fantôme ne répond pas.' : 'This ghost is not answering.');
+    if (ok) { demanderRetourTreve(); onClose(); } else setMessage(fr ? 'Ce fantôme ne répond pas.' : 'This ghost is not answering.');
   };
   const agir = async (p: Promise<{ ok: boolean; error?: string }>) => {
     const r = await p;

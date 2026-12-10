@@ -123,6 +123,18 @@ export function demanderDuelDirect(epreuve: string) {
   window.dispatchEvent(new CustomEvent(DEMANDE_DIRECT_NOEL, { detail: { epreuve } }));
 }
 
+/* ------------------------------------------------- le retour dans la Treve
+   Une course lancee depuis l'ecran de la Treve y ramene. Le drapeau vit ici et
+   non dans NoelEquipes.tsx (charge a la demande) : l'accueil le lit a chaque
+   retour. Le 60 m haies se court dans Hurdlers, dont l'accueil ne montre pas la
+   banderole de Noel : l'accueil repasse d'abord a Sprinter (signale par
+   l'auteur, 10/12/2026 : « le retour se fait dans le menu des haies »). */
+let retourTreve = false;
+export function demanderRetourTreve() { retourTreve = true; }
+export function retourTreveAttendu() { return retourTreve; }
+/** La banderole l'a servi : l'ecran de la Treve est rouvert. */
+export function retourTreveServi() { retourTreve = false; }
+
 /* ------------------------------------------------- le verdict d'une course */
 export type VerdictEq = {
   ms: number; epreuve?: string; departage?: boolean; meilleur?: number;
