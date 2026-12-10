@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { brancherKTX2 } from '../chargeur-gltf';
 import { Q, OMBRES, MAX_TRONCS } from './reglages';
 import { palier, RATIO } from './paliers';
+import { ANISOTROPIE } from './telephone';
 import { appliquerLeTon } from './rendu-final';
 
 export let renderer: THREE.WebGLRenderer | null = null;
@@ -29,7 +30,7 @@ export function texteCanvas(dessin: (c: CanvasRenderingContext2D, w: number, h: 
   dessin(c.getContext('2d')!, w, h);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 16;
+  t.anisotropy = ANISOTROPIE;   // 4 sur telephone, 16 ailleurs (10/12, telephone.ts)
   return t;
 }
 

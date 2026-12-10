@@ -3,7 +3,7 @@
 // LE HALO EST ACTIF PAR DEFAUT depuis le 2/12/2026 (« active le halo pour tout le monde », l'auteur) ;
 // ?bloom=0 rend le dessin direct d'avant, pour comparer ou mesurer. AgX reste a l'essai.
 //   halo      les LED, projecteurs, ciel de nuit et l'or debordent d'un halo doux. Seulement aux
-//             paliers 2 et 3 (le telephone faible garde le rendu direct). Le tampon intermediaire
+//             palier 3 seulement (10/12 : le palier 2 gardait le rendu direct). Le tampon intermediaire
 //             garde l'anticrenelage (4 echantillons), sinon les lignes de couloir s'escalieraient.
 //   ?ton=agx  rendu des couleurs AgX au lieu d'ACES : les blancs brulent moins, les couleurs vives
 //             tournent moins au jaune. Marche avec ou sans bloom.
@@ -16,7 +16,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Q } from './reglages';
-import { palier } from './paliers';
+import { palierProgrammes } from './paliers';
 
 export const BLOOM_DEMANDE = Q.get('bloom') !== '0';
 export const TON_AGX = Q.get('ton') === 'agx';
@@ -54,9 +54,12 @@ function preparer(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Came
   }
 }
 
+/** Le halo est-il actif pour la scene ? Il suit le palier des programmes (paliers.ts), au palier 3 seulement (10/12). */
+function haloActif() { return BLOOM_DEMANDE && palierProgrammes >= 3 && !refuse; }
+
 /** Dessine l'image de la course : avec halo si demande et si le palier le permet, sinon comme avant. */
 export function dessinerLaCourse(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
-  if (!BLOOM_DEMANDE || palier < 2 || refuse) { r.render(scene, camera); return; }
+  if (!haloActif()) { r.render(scene, camera); return; }
   try {
     preparer(r, scene, camera);
     composeur!.render();
@@ -66,4 +69,12 @@ export function dessinerLaCourse(r: THREE.WebGLRenderer, scene: THREE.Scene, cam
     (globalThis as any).__bloomRefuse = true;
     r.render(scene, camera);
   }
+}
+
+/** Precompile les passes du halo quand il est actif (10/12) : son composeur a ses propres programmes, que
+ *  compileAsync(scene) ne voit pas. Appele une fois le stade pret, jamais en course. Ne rejette pas. */
+export function precompilerLeHalo(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+  if (!haloActif()) return;
+  try { preparer(r, scene, camera); composeur!.render(); }
+  catch { composeur = null; refuse = true; (globalThis as any).__bloomRefuse = true; }
 }

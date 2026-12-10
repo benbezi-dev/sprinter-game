@@ -3,6 +3,7 @@
 import { Q, OMBRES } from './reglages';
 import { gpuDeLAppareil, gpuHautDeGamme } from './gpu';
 import { renderer, soleil, dimensionner, toile } from './scene';
+import { TELEPHONE } from './telephone';
 
 // LES PALIERS DE QUALITE (23/10 : « ca rame beaucoup, ca manque de fluidite sur mon Galaxy
 // Flip »). 3 = l'ULTRA (jusqu'a 3 pixels par point, ombres 2048 adoucies, pieces et boss
@@ -11,9 +12,6 @@ import { renderer, soleil, dimensionner, toile } from './scene';
 // palier 2 ; puis la cadence decide : deux secondes et demie sous 45 images/s et l'on
 // descend d'un palier, et l'appareil s'en souvient pour la fois suivante.
 // ?qualite=ultra force l'ULTRA, ?qualite=plein le palier 2.
-const TELEPHONE = (() => {
-  try { return matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent); } catch { return false; }
-})();
 // v3 (24/10) : les paliers retenus sous l'ancien seuil (45 images/s) repartent de zero
 // v4 (10/11) : ceux retenus sous la regle trop prompte du 10/11 (seuil a 22 ms, presentation
 // jugee, un pixel par point) aussi — « on perd enormement en qualite », l'auteur, video du Flip
@@ -31,6 +29,10 @@ const TELEPHONE_FORT = TELEPHONE && gpuHautDeGamme(gpuDeLAppareil(), (globalThis
 const PALIER_MAX = TELEPHONE && !TELEPHONE_FORT ? 2 : 3, PALIER_MIN = 0;
 export let palier = PALIER_FORCE != null ? Math.max(0, Math.min(3, +PALIER_FORCE | 0))
   : QUALITE === 'ultra' ? 3 : QUALITE === 'plein' ? 2 : Math.max(0, Math.min(PALIER_MAX, palierRetenu ?? (TELEPHONE ? 2 : 3)));
+// LE PALIER DES PROGRAMMES (10/12, fluidite des applis) : ce qui change les shaders (le halo, les ombres
+// du soleil) ne suit le palier qu'au stade suivant, la ou il est precompile (laisserCompiler). Une
+// baisse en pleine course n'entraine donc aucune compilation au milieu de la course.
+export let palierProgrammes = palier;
 // les pieces et les boss se choisissent au chargement : pleins seulement en ULTRA
 export let ULTRA = palier >= 3;
 // LE TELEPHONE NE DESCEND PAS SOUS 1,5 PIXEL PAR POINT (24/10, l'auteur : « je ne veux pas de
@@ -49,13 +51,21 @@ let qualiteApres = 0;
 const IMAGE_LENTE_MIN = 0.034, IMAGE_LENTE_MAX = 0.039;
 /** La mesure de cadence repart de zero (la scene vient d'etre cachee). */
 export function oublierLaMesure() { mesure = 0; intervalles = []; }
-/** Un stade neuf compile ses shaders : une seconde sans juger la cadence. */
-export function laisserCompiler() { qualiteApres = performance.now() + 1000; oublierLaMesure(); }
+/** Un stade neuf compile ses shaders : une seconde sans juger la cadence. C'est aussi ici que le palier
+ *  des programmes (halo, ombres du soleil) prend effet : la precompilation du stade le couvre (10/12). */
+export function laisserCompiler() { appliquerLesProgrammes(); qualiteApres = performance.now() + 1000; oublierLaMesure(); }
+/** Le halo et les ombres du soleil suivent le palier, mais seulement a la presentation d'un stade (10/12). */
+function appliquerLesProgrammes() {
+  palierProgrammes = palier;
+  if (soleil) soleil.castShadow = OMBRES && palierProgrammes > 0;
+}
 function seuilImageLente(dts: number[]) {
   const tries = [...dts].sort((a, b) => a - b);
   const base = tries[Math.floor(tries.length * 0.2)] || 1 / 60;
   return Math.min(IMAGE_LENTE_MAX, Math.max(IMAGE_LENTE_MIN, base * 1.5));
 }
+// Ce qui ne change pas les shaders s'applique tout de suite, en course (10/12) : la densite de pixels et la
+// taille de la carte d'ombre (la carte se refait sans recompiler, les programmes restent).
 function appliquerLePalier() {
   if (!renderer) return;
   renderer.setPixelRatio(Math.min(RATIO[palier], window.devicePixelRatio || 1));
@@ -64,7 +74,6 @@ function appliquerLePalier() {
     soleil.shadow.mapSize.set(t, t);
     if (soleil.shadow.map) { soleil.shadow.map.dispose(); (soleil.shadow as any).map = null; }
   }
-  if (soleil) soleil.castShadow = OMBRES && palier > 0;
   dimensionner();
 }
 /** Une baisse durable sur 2,5 s de course allege le rendu ; une image isolee ne suffit pas. */
