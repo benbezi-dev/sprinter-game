@@ -62,13 +62,29 @@ import { chargerLaBete, poserLaBete } from './course-3d/bete';
 import { initialiserLesEffets, dessinerLesEffets } from './course-3d/effets';
 import { lacherLaCamera, cadrer, vuePOV } from './course-3d/camera';
 import { indicesPOV } from './course-3d/pov-indices';
-import { dessinerLaCourse } from './course-3d/rendu-final';
+import { dessinerLaCourse, precompilerLeHalo } from './course-3d/rendu-final';
 
 let imagePrecedente3D: number | null = null;
 const _camLocale = new THREE.Vector3(), _camCap = new THREE.Vector3();
 let visible = false;
 export let nCouloirs = 8;
 let filanteT = 0;
+// LA PRECOMPILATION DU STADE (10/12, fluidite des applis Capacitor) : une fois le stade construit et les
+// coureurs dans la scene, compileAsync prepare leurs shaders pendant la presentation, pour que le premier
+// dessin de la course n'en compile aucun (sur telephone, c'est le gel du premier appui). Elle n'attend
+// pas : rendre() tourne a chaque image et ne peut pas s'arreter, et le depart ne retarde donc pas. Plafond
+// de 4 s, comme vedette-3d.ts et halloween-molosse-3d.ts.
+let precompilerDepuis: number | null = null;
+function precompiler() {
+  precompilerDepuis = null;
+  if (!renderer) return;
+  const R = renderer;
+  try {
+    Promise.race([R.compileAsync(scene, camera), new Promise<void>(ok => setTimeout(ok, 4000))])
+      .then(() => precompilerLeHalo(R, scene, camera))
+      .catch(() => { /* le premier vrai dessin fera le reste, comme avant */ });
+  } catch { /* pas de compileAsync sur ce moteur : rien a precompiler */ }
+}
 /** LA BULLE DE PAROLE EN 3D (sprinter-app.js, drawBulle) : ou tombe, a l'ecran, le point juste
  *  au-dessus de la tete de `r` — en pixels de la toile du jeu (G.VW x G.VH). */
 export function ecranDe(App: any, r: any, haut = 1.28): { x: number; y: number } | null {
@@ -131,6 +147,7 @@ export function rendre(App: any, dt: number) {
     construireLeStade(nCouloirs, force || (App.theme ? App.theme() : {}), T, C, stadeCle, force ? 9 : G.levelIdx | 0, affluence);
     // Une compilation initiale ne doit pas condamner la qualite de toute la partie.
     laisserCompiler();
+    precompilerDepuis = performance.now();   // la precompilation part une fois les coureurs poses (plus bas)
   }
   if (!toile || toile.style.display === 'none') {
     afficher(true);
@@ -211,6 +228,9 @@ export function rendre(App: any, dt: number) {
       }
     }
   }
+  // les coureurs au maillage charge sont dans la scene a present : on precompile (ou, au plus tard, 4 s apres le stade)
+  if (precompilerDepuis !== null && (performance.now() - precompilerDepuis > 4000
+    || tous.every((r: any) => !r || !(r.look && r.look.maillage) || corps.has(r)))) precompiler();
   troncs.count = n; joints.count = nj;
   troncs.instanceMatrix.needsUpdate = true; joints.instanceMatrix.needsUpdate = true;
   aR.needsUpdate = true;

@@ -2,10 +2,12 @@
 
 import * as THREE from 'three';
 import { EST_TEST } from '../canal';
+import { ANISOTROPIE } from './telephone';
 
 // TOUTE TEXTURE FILTREE AU MIEUX DE L'APPAREIL (24/10, pas de crenelage) : sans cela, celles des
-// modeles charges (coureurs, pieces des stades) scintillaient vues de biais ; three ramene 16 au maximum
-THREE.Texture.DEFAULT_ANISOTROPY = 16;
+// modeles charges (coureurs, pieces des stades) scintillaient vues de biais ; three ramene 16 au maximum.
+// Sur telephone, 4 (10/12, telephone.ts) : le filtrage de 16 coute de la lecture de texture a chaque pixel.
+THREE.Texture.DEFAULT_ANISOTROPY = ANISOTROPIE;
 
 export const Q = (() => { try { return new URLSearchParams(location.search); } catch { return new URLSearchParams(); } })();
 // LA SALLE NOIRE, SECRETE JUSQU'AU 19/12 (l'auteur, 8/11) : ?serie=1 / ?finale=1 ne valent que si le serveur dit
