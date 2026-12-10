@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { brancherKTX2 } from '../chargeur-gltf';
 import { Q, OMBRES, MAX_TRONCS } from './reglages';
-import { palier, RATIO } from './paliers';
+import { palier, RATIO, tailleDOmbre } from './paliers';
 import { ANISOTROPIE } from './telephone';
 import { appliquerLeTon } from './rendu-final';
 
@@ -83,7 +83,8 @@ export function initialiser(nCouloirs: number, toileDuJeu: HTMLCanvasElement | n
   scene.add(hemi);
   soleil = new THREE.DirectionalLight(0xfff4e0, 2.2);
   soleil.castShadow = OMBRES && palier > 0;
-  soleil.shadow.mapSize.set(palier >= 3 ? 2048 : palier === 2 ? 1024 : 512, palier >= 3 ? 2048 : palier === 2 ? 1024 : 512);
+  // 4096 au palier 3 sur un PC puissant (10/12, paliers.ts tailleDOmbre) ; sinon la taille d'avant
+  soleil.shadow.mapSize.set(tailleDOmbre(palier), tailleDOmbre(palier));
   const sc = soleil.shadow.camera as THREE.OrthographicCamera;
   sc.left = -14; sc.right = 14; sc.top = 14; sc.bottom = -14; sc.near = 1; sc.far = 80;
   soleil.shadow.bias = -0.0005;

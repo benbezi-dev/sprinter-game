@@ -8,6 +8,7 @@ import { poser, type Modele } from '../vedette-3d';
 import { zSol } from '../salle-3d';
 import { OMBRES } from './reglages';
 import { ULTRA } from './paliers';
+import { ANISOTROPIE } from './telephone';
 import { monde } from './scene';
 import { salleActive } from './repere';
 import { c3, refaireLeStade } from './stade';
@@ -472,7 +473,7 @@ function maillotTripo(m: THREE.MeshStandardMaterial, femme: boolean) {
   if (!textesTripo[n]) {
     const base = (import.meta as any).env?.BASE_URL || '/';
     const t = new THREE.TextureLoader().load(base + 'modeles/maillots/' + n + '.jpg');
-    t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;   // (les UV du glb : sans retournement)
+    t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = ANISOTROPIE;   // (les UV du glb : sans retournement)
     textesTripo[n] = t;
   }
   m.map = textesTripo[n]; m.color.setRGB(1, 1, 1); m.roughness = 0.82;
@@ -480,7 +481,7 @@ function maillotTripo(m: THREE.MeshStandardMaterial, femme: boolean) {
   // (repere de la pose de repos : z vers la droite du coureur vu de face, y la hauteur)
   const base = (import.meta as any).env?.BASE_URL || '/';
   for (const n of ['vrac-logo.png', 'vrac-ville.png']) if (!textesTripo[n]) {
-    const t = new THREE.TextureLoader().load(base + 'modeles/maillots/' + n); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    const t = new THREE.TextureLoader().load(base + 'modeles/maillots/' + n); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = ANISOTROPIE;
     textesTripo[n] = t;
   }
   const avant = m.onBeforeCompile;
@@ -706,7 +707,7 @@ function maillotDuClub(m: THREE.MeshStandardMaterial, peau = false) {
   if (!logoVRAC) {
     const base = (import.meta as any).env?.BASE_URL || '/';
     logoVRAC = new THREE.TextureLoader().load(base + 'modeles/maillots/vrac-logo.png');
-    logoVRAC.colorSpace = THREE.SRGBColorSpace; logoVRAC.anisotropy = 4;
+    logoVRAC.colorSpace = THREE.SRGBColorSpace; logoVRAC.anisotropy = ANISOTROPIE;
   }
   if (!peau) { m.color.setRGB(1, 1, 1); m.roughness = 0.82; }
   const avant = m.onBeforeCompile;   // (le lisere s'y pose deja)
