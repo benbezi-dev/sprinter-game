@@ -16,6 +16,8 @@ import {
   dernierVerdict, oublierVerdict, demanderDuelDirect,
   type TableauEq, type EquipeNoel, type VerdictEq, type FilEq,
 } from '@/game/noel-equipes';
+import { FeuDeCamp } from '@/components/screens/FeuDeCamp';
+import { posterFeu, REACTIONS } from '@/game/feu-de-camp';
 import { CLANS, clanDe, LEGENDE, MOMENTS, HEROS, PAROLES, RENCONTRE, ATTERRISSAGE, urlBanniere, type Ligne } from '@/game/noel-clans';
 
 /* ---------------------------------------------------------------------------
@@ -735,6 +737,7 @@ function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer, direct }: {
         )
       )}
       <Fil fil={t.fil} equipes={t.equipes} fr={fr} />
+      <FeuDeCamp t={t} fr={fr} couleurs={COULEURS} phraseFil={f => phraseDuFil(f, fr)} />
     </div>
   );
 }
@@ -977,7 +980,16 @@ function Legende({ fr, onClose }: { fr: boolean; onClose: () => void }) {
 /* ---------------------------------------------------------------- verdict, fil, calendrier */
 
 function Verdict({ v, fr, onDone }: { v: VerdictEq; fr: boolean; onDone: () => void }) {
-  useEffect(() => { const id = setTimeout(onDone, 7000); return () => clearTimeout(id); }, [onDone]);
+  // LA REACTION A CHAUD (10/12) : sous le verdict, quatre phrases d'un appui qui partent au feu de camp. Le verdict
+  // reste un peu plus longtemps pour laisser le temps de reagir.
+  const [envoye, setEnvoye] = useState<string | null>(null);
+  useEffect(() => { const id = setTimeout(onDone, envoye ? 1800 : 12000); return () => clearTimeout(id); }, [onDone, envoye]);
+  const gagne = !!(v.duel ? v.duel.compte && v.duel.gagne : v.gain);
+  const reactions = v.error || v.departage ? [] : REACTIONS[gagne ? 'victoire' : 'defaite'][fr ? 'fr' : 'en'];
+  const reagir = async (r: string) => {
+    const res = await posterFeu('tous', r);
+    setEnvoye(res.ok ? (fr ? 'Envoyé au feu de camp 🔥' : 'Sent to the campfire 🔥') : (fr ? 'Pas envoyé' : 'Not sent'));
+  };
   let titre: string, sous = '', couleur = 'white';
   if (v.error) { titre = fr ? `Course non comptée : ${v.error}` : `Run not counted: ${v.error}`; couleur = COULEURS[0]; }
   else if (v.departage) { titre = fr ? `200 m : ${secondes(v.ms)} s` : `200 m: ${secondes(v.ms, false)} s`; sous = fr ? `Ton meilleur : ${secondes(v.meilleur || v.ms)} s` : `Your best: ${secondes(v.meilleur || v.ms, false)} s`; couleur = OR; }
@@ -992,26 +1004,35 @@ function Verdict({ v, fr, onDone }: { v: VerdictEq; fr: boolean; onDone: () => v
     couleur = OR;
   }
   return (
-    <motion.button onClick={onDone} initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-      className="w-full rounded-2xl border-2 px-3 py-2.5 text-center" style={{ borderColor: couleur }}>
-      <div className="font-black text-sm" style={{ color: couleur }}>{titre}</div>
-      {sous && <div className="text-[11px] text-foreground/75">{sous}</div>}
-    </motion.button>
+    <motion.div initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} data-verdict
+      className="w-full rounded-2xl border-2 px-3 py-2.5 text-center flex flex-col gap-2" style={{ borderColor: couleur }}>
+      <button onClick={onDone} className="w-full">
+        <div className="font-black text-sm" style={{ color: couleur }}>{titre}</div>
+        {sous && <div className="text-[11px] text-foreground/75">{sous}</div>}
+      </button>
+      {reactions.length > 0 && (envoye
+        ? <div className="text-[11px] font-bold" style={{ color: couleur }}>{envoye}</div>
+        : (
+          <div className="flex flex-col gap-1">
+            <div className="text-[10px] font-black tracking-[0.2em] uppercase text-white/60">{fr ? 'Réagis à chaud' : 'React live'}</div>
+            <div className="flex flex-wrap justify-center gap-1.5">
+              {reactions.map(r => (
+                <button key={r} onClick={() => reagir(r)} className="rounded-full border px-2.5 py-1 text-[11px] font-bold" style={{ borderColor: couleur + '99', color: couleur }}>{r}</button>
+              ))}
+            </div>
+          </div>
+        ))}
+    </motion.div>
   );
 }
 
 /* LE FIL, BORNE (l'auteur, 10/12 : « on va avoir un probleme de scrolling important avec le fil ») : les 5
    derniers faits, le reste (jusqu'a 15, ce que le serveur envoie) derriere un bouton, dans une boite qui defile. */
 const FIL_COURT = 5;
-function Fil({ fil, equipes, fr }: { fil: FilEq[]; equipes: EquipeNoel[]; fr: boolean }) {
-  const [tout, setTout] = useState(false);
-  if (!fil.length) return null;
-  const eq = (n: number) => equipes.find(e => e.n === n);
-  const phrase = (f: FilEq) => {
-    const ep = f.epreuve && NOM_EPREUVE[f.epreuve] ? ` · ${NOM_EPREUVE[f.epreuve][fr ? 'fr' : 'en']}` : '';
-    return base(f) + (f.genre === 'ffa' || f.genre === 'duel' || f.genre === 'direct' || f.genre === 'defense' ? ep : '');
-  };
-  const base = (f: FilEq) => {
+/** Un fait du fil en une phrase (le fil, et le feu de camp qui les intercale entre les messages). */
+export function phraseDuFil(f: FilEq, fr: boolean): string {
+  const ep = f.epreuve && NOM_EPREUVE[f.epreuve] ? ` · ${NOM_EPREUVE[f.epreuve][fr ? 'fr' : 'en']}` : '';
+  const base = (f: FilEq): string => {
     switch (f.genre) {
       case 'ffa': return fr ? `${f.a} : ${f.b} (+${f.points})` : `${f.a}: ${f.b} (+${f.points})`;
       case 'duel': return fr ? `${f.a} bat le fantôme de ${f.b} (+${f.points})` : `${f.a} beats ${f.b}'s ghost (+${f.points})`;
@@ -1022,6 +1043,14 @@ function Fil({ fil, equipes, fr }: { fil: FilEq[]; equipes: EquipeNoel[]; fr: bo
       default: return '';
     }
   };
+  return base(f) + (f.genre === 'ffa' || f.genre === 'duel' || f.genre === 'direct' || f.genre === 'defense' ? ep : '');
+}
+
+function Fil({ fil, equipes, fr }: { fil: FilEq[]; equipes: EquipeNoel[]; fr: boolean }) {
+  const [tout, setTout] = useState(false);
+  if (!fil.length) return null;
+  const eq = (n: number) => equipes.find(e => e.n === n);
+  const phrase = (f: FilEq) => phraseDuFil(f, fr);
   const quand = (q: number) => new Date(q).toLocaleTimeString(fr ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
   return (
     <div className="w-full flex flex-col gap-1">
