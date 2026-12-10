@@ -4,12 +4,18 @@ import { motion } from 'motion/react';
 import { Footprints, Shuffle, ChevronsUp, Home, Feather, Trophy, Crown, Star, Shirt, FileSearch, Check, type LucideIcon } from 'lucide-react';
 import { SprinterApp } from '@/game/engine';
 import { VOILE, PANNEAU } from '@/lib/mouvement';
-import { succesDu } from '@/game/succes';
+import { succesDu as succesDuProfil } from '@/game/succes';
+import { HALLOWEEN_OUVERT } from '@/game/canal';
 
 const ICONE: Record<string, LucideIcon> = {
   course: Footprints, epreuves: Shuffle, haies: ChevronsUp, salle: Home, saut: Feather,
   carriere: Trophy, legende: Crown, vedette: Star, tenue: Shirt, marchal: FileSearch,
 };
+
+// Le succes des treize pieces (« marchal ») est celui de la nuit du molosse : Halloween ne vit que
+// sur le canal de test (10/12/2026, l'auteur), il n'est donc ni liste ni compte ailleurs.
+const succesDu = (get: (k: string) => string | null) =>
+  succesDuProfil(get).filter(s => HALLOWEEN_OUVERT || s.cle !== 'marchal');
 
 const lire = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 

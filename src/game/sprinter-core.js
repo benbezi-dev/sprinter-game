@@ -523,10 +523,18 @@
     //
     // Les sept noms sont ceux d'un cortege, et ils sont inventes comme partout
     // ailleurs dans le jeu.
+    //
+    // RESERVE AU CANAL DE TEST (« tout ce qui est Halloween ne doit etre disponible que sur
+    // test 3D, plus dans le jeu », l'auteur, 10/12/2026) : `reserve` le retire du choix du lieu
+    // hors canal de test (ModePanels.tsx). Il garde son index dans LEVELS — celui des stades qui
+    // le suivent (Champ-de-Mars, salle...) voyage avec les courses et les classements — mais plus
+    // aucun ecran du jeu ne le propose : ni ses decors ni sa ruelle ne sont demandes en production
+    // ni dans l'application (dist-app les retire, package.json, capacitor:copy:before).
     { cle: 'cimetiere', name: 'Cimetiere municipal', theme: 'halloween',
       pool: 'divers',
       horsSerie: true,
       ouvert: true,
+      reserve: true,
       // Un cimetiere la nuit n'est pas un stade plein. Les gradins sont
       // clairsemes, et ce qui s'y tient n'est pas venu pour applaudir.
       foule: 0.34,
