@@ -24,8 +24,8 @@ const IMAGE = `${BASE}/noel/treve/quatre-clans.webp`;
 
 /** Les quatre de l'image, de gauche a droite : nom, etiquette, et ou est le visage (en % de l'image 768×1376).
  *  ALIGNES SUR LA SERIE (l'auteur, 10/12) : Zuka court pour Braise (fils de Brune), Kyro pour Frimas ; le Pere
- *  Noel, Gardien de la Treve, et Lyra, juge au depart, ne sont d'aucun clan. Les tenues de l'image ne suivent pas
- *  encore (Zuka en or, Pere Noel en rouge) : image a refaire quand les credits ElevenLabs seront recharges. */
+ *  Noel, Gardien de la Treve (en or), et Lyra, juge au depart, ne sont d'aucun clan. Tenues recolorees le 10/12 pour
+ *  suivre la serie (assets-sources/mascotte/quatre-clans-2026-12-10/recolor-serie.py) : Zuka en rouge Braises. */
 const CHAMPIONS: readonly { nom: readonly [string, string]; x: number; y: number; clan?: number; titre?: readonly [string, string]; sous?: readonly [string, string]; couleur?: string }[] = [
   { clan: 0, nom: ['ZUKA', 'ZUKA'], x: 16.7, y: 43.5 },
   { clan: 3, nom: ['KYRO', 'KYRO'], x: 39.3, y: 41 },
