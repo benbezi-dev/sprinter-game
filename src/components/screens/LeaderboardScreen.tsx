@@ -171,7 +171,9 @@ export function LeaderboardScreen({ initialRace, onClose }: { initialRace: RaceK
             <button
               key={id}
               onClick={() => setCat(id)}
-              className={`flex-auto px-2 py-2 rounded-xl font-bold tracking-wider whitespace-nowrap
+              // cinq onglets depuis les records : sur un telephone de 360-400 px ils ne tiennent plus sur
+              // une ligne chacun, le libelle passe donc a la ligne au lieu de pousser l'ecran de cote
+              className={`flex-1 min-w-0 px-1 py-2 rounded-xl font-bold tracking-wide md:tracking-wider text-center
                           text-[10px] md:text-[11px] leading-tight transition-all
                 ${cat === id
                   ? 'bg-primary text-background shadow-[0_0_15px_rgb(var(--primaire-rgb)/0.25)]'
