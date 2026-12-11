@@ -120,10 +120,14 @@ OBJECTIF = "actif"
 # L'application installee les compare a la sienne au lancement :
 #   *_LATEST  derniere version EN LIGNE  -> modale « Mettre a jour / Plus tard »
 #   *_MIN     version minimale jouable   -> modale bloquante
-# LATEST ne monte qu'une fois la version validee et publiee sur CE store.
-# MIN ne depasse jamais la version en relecture chez Apple (le relecteur
-# tomberait sur la modale bloquante). Une valeur mal formee retombe sur le
-# defaut du code. Effet au prochain `wrangler deploy`.
+# LATEST SE MET A JOUR TOUT SEUL : la tache planifiee relit l'App Store et
+# Google Play au plus une fois par heure (table versions_stores), et la route
+# sert la plus haute de cette lecture et de la valeur ci-dessous. Ces deux
+# LATEST ne sont plus qu'un plancher, pour le cas ou un store ne repond pas :
+# inutile de les monter a chaque sortie.
+# MIN reste a la main et ne depasse jamais la version en relecture chez Apple
+# (le relecteur tomberait sur la modale bloquante). Une valeur mal formee
+# retombe sur le defaut du code. Effet au prochain `wrangler deploy`.
 APP_IOS_LATEST = "1.0.33"
 APP_IOS_MIN = "1.0.0"
 APP_ANDROID_LATEST = "1.0.32"
