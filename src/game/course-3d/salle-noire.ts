@@ -1,6 +1,7 @@
 // LA COURSE EN VRAIE 3D — la competition dans le noir (decoupe de course-3d.ts, 11/11/2026).
 
 import * as THREE from 'three';
+import { texturePeinte } from '../texture-stable';
 import { zSol } from '../salle-3d';
 import { presentationCourante } from '../presentation-directe';
 import { LANE_W } from './reglages';
@@ -18,9 +19,7 @@ export let presente = -1, presenteTexte = '', presenteMoi = false;
 const toi = () => { try { return String((globalThis as any).SprinterApp?.N?.t('you') || 'TOI').toUpperCase(); } catch { return 'TOI'; } };
 export const presenteOu = new THREE.Vector3(), finCam = new THREE.Vector3(), finVise = new THREE.Vector3();
 function peinte(w: number, h: number, peindre: (c: CanvasRenderingContext2D, w: number, h: number) => void) {
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  peindre(cv.getContext('2d')!, w, h);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const t = texturePeinte(peindre, w, h); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
 /**

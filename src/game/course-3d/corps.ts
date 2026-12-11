@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { repartirTorsions, animerMeches } from './rig-secondaire';
 import { verrouillerPieds } from './pieds-au-sol';
+import { figerLaToile } from '../texture-stable';
 import { chargeurGLTF } from '../chargeur-gltf';
 import { clone as clonerSquelette } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -1020,13 +1021,14 @@ const hacher = (t: string) => { let h = 7; for (let i = 0; i < t.length; i++) h 
 /** Le dossard : un carton blanc, le numero en noir, la marque du jeu en tete. */
 function dossardDe(n: number): THREE.Texture {
   const c = document.createElement('canvas'); c.width = 256; c.height = 205;
-  const x = c.getContext('2d')!;
+  const x = c.getContext('2d', { willReadFrequently: true })!;
   x.translate(256, 0); x.scale(-1, 1);   // (le maillage est exporte en miroir : on ecrit a l'envers pour qu'il se lise a l'endroit)
   x.fillStyle = '#f4f4f0'; x.fillRect(0, 0, 256, 205);
   x.fillStyle = '#ff7a1a'; x.fillRect(0, 0, 256, 40);
   x.fillStyle = '#fff'; x.font = '700 28px Outfit, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('SPRINTER', 128, 21);
   x.fillStyle = '#111'; x.font = '900 128px Outfit, sans-serif'; x.fillText(String(n), 128, 128);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false;
+  const t = new THREE.Texture(figerLaToile(c)); t.needsUpdate = true;   // (figee : jamais noire, texture-stable.ts)
+  t.colorSpace = THREE.SRGBColorSpace; t.flipY = false;
   return t;
 }
 

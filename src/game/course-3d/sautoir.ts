@@ -6,6 +6,7 @@
 // d'elan, ses lignes, les planches, la fosse et son cadre, et la trace du sauteur dans le sable.
 
 import * as THREE from 'three';
+import { figerLaToile } from '../texture-stable';
 import { monde } from './scene';
 import { ici } from './repere';
 import { MONTANTS, BARRE, TAPIS } from '../hauteur.js';
@@ -55,7 +56,7 @@ function texSable(): THREE.Texture {
     x.fillStyle = l < 0.5 ? `rgba(150,112,62,${0.18 + 0.25 * r()})` : `rgba(255,244,214,${0.2 + 0.3 * r()})`;
     const t = 1 + r() * 1.6; x.fillRect(r() * 256, r() * 256, t, t);
   }
-  const tx = new THREE.CanvasTexture(c);
+  const tx = new THREE.Texture(figerLaToile(c)); tx.needsUpdate = true;
   tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(6, 2); tx.colorSpace = THREE.SRGBColorSpace;
   tx.anisotropy = 4;
   return tx;
@@ -82,7 +83,7 @@ function dessinerPanneau(m: Piece, x0: number, x1: number, ligne: number) {
     g.fillRect(px - (entier ? 3 : 2), 14, entier ? 6 : 4, entier ? 40 : 24);
     if (entier && px > 30 && px < W - 30) { g.save(); g.translate(px, 84); g.scale(-1, 1); g.fillText(String(Math.round(k)), 0, 0); g.restore(); }
   }
-  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+  const tx = new THREE.Texture(figerLaToile(c)); tx.needsUpdate = true; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
   const mats = m.material as THREE.MeshLambertMaterial[];
   if (mats[3].map) mats[3].map.dispose();
   mats[3].map = tx; mats[3].color.setHex(0xffffff); mats[3].needsUpdate = true;
@@ -345,7 +346,7 @@ function rubanTex(mat: THREE.MeshBasicMaterial, maxi: number) {
   d.addColorStop(1, 'rgba(240,60,60,0)');
   g.fillStyle = d; g.fillRect(0, 0, W, 4);
   if (mat.map) mat.map.dispose();
-  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
+  const tx = new THREE.Texture(figerLaToile(c)); tx.needsUpdate = true; tx.colorSpace = THREE.SRGBColorSpace;
   mat.map = tx; mat.needsUpdate = true;
 }
 
@@ -355,7 +356,7 @@ function texteAngle(deg: number, couleur: string): THREE.Texture {
   g.font = '800 44px ui-monospace, monospace'; g.textAlign = 'left'; g.textBaseline = 'middle';
   g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,0.55)'; g.strokeText(`${deg}°`, 6, 34);
   g.fillStyle = couleur; g.fillText(`${deg}°`, 6, 34);
-  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; return tx;
+  const tx = new THREE.Texture(figerLaToile(c)); tx.needsUpdate = true; tx.colorSpace = THREE.SRGBColorSpace; return tx;
 }
 
 function creerEventail(): Eventail {

@@ -26,7 +26,7 @@
 // demi-lune est celui de l'arrivee : x = D1 - DEMI + a, y = n - R.
 
 import * as THREE from 'three';
-import { textureStable, type NomStable } from './texture-stable';
+import { texturePeinte, textureStable, type NomStable } from './texture-stable';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { chargeurGLTF } from './chargeur-gltf';
 
@@ -69,9 +69,7 @@ const HALLE: [number, number][] = [[-202.5, 118.7], [-201.7, 62.7], [-183.1, 54.
 const c3 = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 /** Une texture de sol dessinee, repetee. */
 function toileSol(dessin: (c: CanvasRenderingContext2D, w: number, h: number) => void, w: number, h = w) {
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  dessin(cv.getContext('2d')!, w, h);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  const t = texturePeinte(dessin, w, h); t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16;
   return t;
 }

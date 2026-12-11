@@ -67,3 +67,35 @@ export function textureStable(base: string, nom: NomStable): THREE.Texture {
   t.needsUpdate = true;
   return t;
 }
+
+// LES TEXTURES PEINTES PAR LE JEU NE DEVIENNENT PLUS NOIRES (12/12/2026, « des zones deviennent noires sur la version
+// web », l'auteur, deux captures de la salle : le plateau, les murs blancs et le tapis d'arrivee noirs, la piste et le
+// bois intacts). La meme cause que la piste noire du 02/11 (plus haut), pour toutes les matieres DESSINEES : three
+// relit la toile 2D a chaque renvoi vers la carte graphique (contexte WebGL restaure, texture liberee puis reprise),
+// et un telephone a court de memoire peut l'avoir videe entre-temps. On ne garde donc pas la toile : ses pixels sont
+// copies dans un ImageData, en memoire ordinaire, que le navigateur ne vide jamais ; la toile est rendue aussitot.
+// Reserve aux dessins faits une fois. Une toile redessinee en continu (panneaux LED, ecran geant, chrono) se repare
+// d'elle-meme au dessin suivant et reste une CanvasTexture.
+
+/** Les pixels d'un dessin fait une fois, hors de portee du navigateur. `cv` est rendue : ne plus s'en servir. */
+export function figerLaToile(cv: HTMLCanvasElement): ImageData {
+  const px = cv.getContext('2d')!.getImageData(0, 0, cv.width, cv.height);
+  cv.width = cv.height = 0;
+  return px;
+}
+
+/** Les pixels peints par `dessin`, figes. */
+export function imagePeinte(dessin: (c: CanvasRenderingContext2D, w: number, h: number) => void, w: number, h: number): ImageData {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  // (willReadFrequently : une toile en memoire ordinaire, relue sans attendre la carte graphique)
+  dessin(cv.getContext('2d', { willReadFrequently: true })!, w, h);
+  return figerLaToile(cv);
+}
+
+/** Une texture peinte une fois pour toutes. Pour la repeindre : `t.image = imagePeinte(...)`, aux memes dimensions. */
+export function texturePeinte(dessin: (c: CanvasRenderingContext2D, w: number, h: number) => void, w: number, h: number): THREE.Texture {
+  const t = new THREE.Texture();
+  t.image = imagePeinte(dessin, w, h);
+  t.needsUpdate = true;
+  return t;
+}
