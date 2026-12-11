@@ -37,7 +37,7 @@ export function contexteDeLaCourse(G: any): Contexte {
   if (G.liveOn) return 'direct';
   if (G.etiquette && ETIQUETTES.has(G.etiquette)) return G.etiquette as Contexte;
   if (G.challenge) return 'defi';
-  if (G.revancheId || G.challengeTarget || G.defiSansCible) return 'duel';
+  if (G.revancheId || G.challengeTarget || G.defiSansCible || G.challengeTargets?.length) return 'duel';
   if (G.objectifEnCours) return 'objectif';
   if (G.mode === 'campaign') return 'carriere';
   if (G.ghost || G.ghostSet) return 'fantome';
