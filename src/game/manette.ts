@@ -398,6 +398,10 @@ function image(t: number) {
   // (le bouton qui a fait apparaitre la manette, ou Select, est souvent encore
   // enfonce : l'aide n'ecoute qu'une fois tout relache)
   if (aideOuverte) {
+    // La course reprendra comme une course qui commence : le bouton qui ferme
+    // l'aide, s'il est un bouton de jambe, ne compte qu'une fois relache —
+    // sinon, au decompte, fermer l'aide faisait un faux depart.
+    etaitEnCourse = false;
     if (!aideArmee) aideArmee = !quelquechose;
     else if (etat.some((v, i) => v && !avant[i])) montrerAideManette(false);
     avant = etat;
