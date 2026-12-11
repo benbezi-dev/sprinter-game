@@ -644,8 +644,9 @@ function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer, direct, dema
   // Les fantomes a defier : les joueurs des autres equipes actives qui ont couru l'epreuve choisie.
   const proies = t.phase === 'manche' && moi
     ? actives.filter(e => e.n !== moi.equipe).flatMap(e => e.membres.filter(m => m.fantomes[epreuve] != null)
-        .map(m => ({ ...m, ms: m.fantomes[epreuve], equipe: e.n })))
-        .sort((a, b) => a.ms - b.ms)
+        .map(m => ({ ...m, ms: m.fantomes[epreuve], equipe: e.n, fait: !!moi.affrontes?.[epreuve]?.includes(m.key) })))
+        // deja affrontes aujourd'hui en bas : ils ne rapportent plus rien avant demain
+        .sort((a, b) => Number(a.fait) - Number(b.fait) || a.ms - b.ms)
     : [];
   const fin = t.manche ? t.calendrier.manches.find(m => m.n === t.manche)?.fin : null;
 
@@ -737,10 +738,13 @@ function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer, direct, dema
                 <p className="text-[10px] text-muted-foreground -mt-0.5">{fr ? 'Même absent, ton ombre défend ton clan.' : 'Even when you’re away, your shadow defends your clan.'}</p>
                 {proies.slice(0, 20).map(p => (
                   <button key={p.key} onClick={() => attaquer(p.key, epreuve)} disabled={!!enRoute}
-                    className="w-full rounded-xl border px-3 py-2 flex items-center gap-2 text-left"
+                    className={`w-full rounded-xl border px-3 py-2 flex items-center gap-2 text-left ${p.fait ? 'opacity-45' : ''}`}
                     style={{ borderColor: COULEURS[p.equipe] + '88' }}>
                     <Ghost className="w-4 h-4 shrink-0" style={{ color: COULEURS[p.equipe] }} aria-hidden />
-                    <span className="flex-1 font-bold truncate">{p.name}{p.chef ? ' 👑' : ''}</span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-bold truncate">{p.name}{p.chef ? ' 👑' : ''}</span>
+                      {p.fait && <span className="block text-[10px] text-muted-foreground">{fr ? 'Déjà affronté aujourd’hui · 0 pt jusqu’à demain' : 'Already faced today · 0 pts until tomorrow'}</span>}
+                    </span>
                     <span className="tabular-nums text-sm">{secondes(p.ms, fr)} s</span>
                     {enRoute === p.key ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Swords className="w-4 h-4" aria-hidden />}
                   </button>

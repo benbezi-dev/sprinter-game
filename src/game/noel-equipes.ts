@@ -34,7 +34,8 @@ export type TableauEq = {
   /** Phase 'departage' sans egalite : les equipes sont formees, le Serment est ouvert (worker, sermentOuvert). */
   serment?: boolean;
   equipes: EquipeNoel[];
-  moi?: { equipe: number; fantomes: Record<string, number>; a_couru: boolean; place_chef?: PlaceChef } | null;
+  moi?: { equipe: number; fantomes: Record<string, number>; a_couru: boolean; place_chef?: PlaceChef;
+    /** les fantomes deja affrontes aujourd'hui, par epreuve (un duel compte une fois par jour) */ affrontes?: Record<string, string[]> } | null;
   couronnes?: Couronne[];
   eliminations: { equipe: number; chef: string; points: number }[];
   vainqueur: { equipe: number; chef: string; points: number } | null;

@@ -785,6 +785,16 @@ export async function tableau(db, { test, t, nameKey = null, deviceId = null }) 
   if (nameKey) {
     const m = (mbs || []).find(x => x.name_key === nameKey);
     out.moi = m ? { equipe: m.equipe, fantomes: fantomes.get(nameKey) || {}, a_couru: today.has(nameKey) } : null;
+    // Les fantomes deja affrontes aujourd'hui, par epreuve : un duel ne compte qu'une fois par paire, par jour
+    // et par epreuve (noterCourse). Ils restent defiables par les autres et reviennent demain pour moi.
+    if (m && ph.manche) {
+      const { results: fa } = await db.prepare(`SELECT cible_key, epreuve FROM noel_eq_duels
+        WHERE evenement = ? AND manche = ? AND jour = ? AND chasseur_key = ? AND epreuve NOT LIKE 'direct-%'`)
+        .bind(ev, ph.manche, jourDe(t), nameKey).all();
+      const affrontes = {};
+      for (const r of fa || []) (affrontes[r.epreuve] ||= []).push(r.cible_key);
+      out.moi.affrontes = affrontes;
+    }
     if (m) {
       const s = await situationChef(db, ev, t, { ...m, name_key: nameKey }, eqs);
       out.moi.place_chef = { peut: s.peut, pretendants: s.n,
