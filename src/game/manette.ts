@@ -19,7 +19,12 @@
 
    Partout ailleurs, la manette deplace le focus d'un bouton a l'autre
    (croix ou stick gauche), A valide, B fait Echap (ferme la fenetre ouverte),
-   le stick droit fait defiler. Les gachettes et boutons de tranche y envoient
+   le stick droit fait defiler, Select rouvre l'aide des boutons
+   (AideManette.tsx, ouverte d'elle-meme a l'arrivee de la premiere manette).
+
+   Les sauts (longueur, triple, hauteur) gardent la croix et A pour leurs
+   boutons : les jambes y sont LB/LT/X et RB/RT/B. La ville et le poids
+   prennent la manette eux-memes (prendreLaManette, plus bas). Les gachettes et boutons de tranche y envoient
    les fleches gauche/droite du clavier : les seances d'entrainement, qui
    ecoutent le clavier, se jouent ainsi sans code a part.
 --------------------------------------------------------------------------- */
@@ -172,24 +177,62 @@ function naviguer(dir: Dir) {
   }
 }
 
-function valider() {
+/** Les props React d'un element du DOM (React les y range sous une cle a suffixe). */
+function propsReact(el: Element): Record<string, unknown> | null {
+  for (const k in el) if (k.startsWith('__reactProps$')) return (el as any)[k];
+  return null;
+}
+
+/**
+ * Faire ce que ferait le doigt sur cet element. Beaucoup de boutons du jeu
+ * reagissent a l'appui (`onPointerDown`) et pas au clic, pour repondre sans
+ * attendre que le doigt se leve : un `click()` ne les declenche pas. On remonte
+ * donc au premier element qui ecoute l'un ou l'autre, et on lui donne ce qu'il
+ * attend.
+ */
+function activer(el: HTMLElement | null, profondeur = 1): boolean {
+  for (let n = el, i = 0; n && i < profondeur; n = n.parentElement, i++) {
+    const p = propsReact(n);
+    if (p?.onClick) { n.click(); return true; }
+    if (p?.onPointerDown) {
+      const r = n.getBoundingClientRect();
+      const o: PointerEventInit = { bubbles: true, cancelable: true, pointerId: 91, pointerType: 'mouse',
+        isPrimary: true, button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+      n.dispatchEvent(new PointerEvent('pointerdown', o));
+      n.dispatchEvent(new PointerEvent('pointerup', { ...o, button: 0 }));
+      return true;
+    }
+  }
+  if (el && profondeur === 1) { el.click(); return true; }
+  return false;
+}
+
+/** Un appui au milieu de l'ecran : ce qu'on fait au doigt sur les ecrans sans bouton. */
+function appuiAuCentre() {
+  activer(document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2) as HTMLElement | null, 10);
+}
+
+function focusUtile(): HTMLElement | null {
   const actif = document.activeElement as HTMLElement | null;
-  if (actif && actif !== document.body && candidats().includes(actif)) {
+  return actif && actif !== document.body && candidats().includes(actif) ? actif : null;
+}
+
+function valider(auCentre = false) {
+  const actif = focusUtile();
+  if (actif) {
     if (actif.tagName === 'INPUT' || actif.tagName === 'TEXTAREA') {
       const t = (actif as HTMLInputElement).type;
       if (t !== 'checkbox' && t !== 'radio' && t !== 'button' && t !== 'submit') { actif.focus(); return; }
     }
-    actif.click();
+    activer(actif);
     return;
   }
   const G = SprinterApp.G;
   if (G?.state === 'open') { passerLOuverture(); return; }
   // Les cinematiques se passent d'un appui sur l'ecran (CutScreen.tsx, « deux
-  // appuis pour passer ») : A fait ce meme appui, au milieu de l'ecran.
-  if (G?.state === 'cut') {
-    (document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2) as HTMLElement | null)?.click();
-    return;
-  }
+  // appuis pour passer ») : A fait ce meme appui, au milieu de l'ecran. De
+  // meme entre deux sauts, ou l'ecran entier sert de bouton.
+  if (G?.state === 'cut' || auCentre) { appuiAuCentre(); return; }
   // Rien n'a le focus : le premier A le pose sur le bouton principal.
   const d = parDefaut(candidats());
   if (d) poserFocus(d);
@@ -206,6 +249,54 @@ function defiler(dy: number) {
   const boite = (actif && defilable(actif)) || defilable(racineActive().querySelector(FOCUSABLES))
     || document.scrollingElement;
   boite?.scrollBy({ top: dy });
+}
+
+/* ---------------------------------------------------------------------------
+   Les ecrans qui prennent la manette (la ville, le poids)
+--------------------------------------------------------------------------- */
+
+/** Ce qu'un ecran lit de la manette, a chaque image. */
+export type LectureManette = {
+  /** stick gauche (x a droite, y vers le BAS, comme l'API) et stick droit */
+  ax: number; ay: number; rx: number; ry: number;
+  /** le bouton est-il tenu, vient-il d'etre enfonce (disposition standard) */
+  tenu(i: number): boolean; bas(i: number): boolean;
+};
+/** Ce que l'ecran a garde pour lui : le reste suit la navigation ordinaire. */
+export type PriseManette = (m: LectureManette) => { deplacement?: boolean; a?: boolean } | null | void;
+
+const prises: PriseManette[] = [];
+
+/** Un ecran prend la manette ; la fonction rendue la lui reprend. La derniere prise l'emporte. */
+export function prendreLaManette(f: PriseManette): () => void {
+  prises.push(f);
+  return () => { const i = prises.lastIndexOf(f); if (i >= 0) prises.splice(i, 1); };
+}
+
+export const BOUTON = B;
+
+/* ---------------------------------------------------------------------------
+   L'aide des boutons, a l'arrivee d'une manette (AideManette.tsx)
+--------------------------------------------------------------------------- */
+
+type Ecoute = (ouverte: boolean) => void;
+const ecoutes = new Set<Ecoute>();
+let aideOuverte = false;
+
+export function ecouterAideManette(f: Ecoute): () => void {
+  ecoutes.add(f); f(aideOuverte);
+  return () => { ecoutes.delete(f); };
+}
+let courseSuspendue = false;
+let aideArmee = false;
+export function montrerAideManette(oui: boolean) {
+  if (aideOuverte === oui) return;
+  aideOuverte = oui;
+  aideArmee = false;
+  // Une manette branchee en pleine course : l'aide la suspend, et la rend en se fermant.
+  if (oui && enCourse()) { pauseRace(); courseSuspendue = true; }
+  else if (!oui && courseSuspendue) { courseSuspendue = false; if (SprinterApp.G?.paused) resumeRace(); }
+  ecoutes.forEach(f => f(oui));
 }
 
 /* ---------------------------------------------------------------------------
@@ -231,25 +322,65 @@ function relacherCourse() {
   }
 }
 
+function lacherFleches() {
+  if (fleche.left) { fleche.left = false; touche('keyup', 'ArrowLeft'); }
+  if (fleche.right) { fleche.right = false; touche('keyup', 'ArrowRight'); }
+}
+
 function lireManettes(): Gamepad[] {
   const brutes = navigator.getGamepads ? navigator.getGamepads() : [];
   return Array.from(brutes).filter((p): p is Gamepad => !!p && p.connected);
 }
 
+/** Croix, sinon stick gauche ; la direction se repete si on la garde. */
+function directions(etat: boolean[], ax: number, ay: number, t: number) {
+  let dir: Dir | null = null;
+  if (etat[B.HAUT]) dir = 'haut';
+  else if (etat[B.BAS]) dir = 'bas';
+  else if (etat[B.GAUCHE]) dir = 'gauche';
+  else if (etat[B.DROITE]) dir = 'droite';
+  else if (Math.abs(ax) > SEUIL_STICK || Math.abs(ay) > SEUIL_STICK) {
+    dir = Math.abs(ax) > Math.abs(ay) ? (ax > 0 ? 'droite' : 'gauche') : (ay > 0 ? 'bas' : 'haut');
+  }
+  if (dir && dir !== dirTenue) { naviguer(dir); prochaineRepet = t + REPET_PREMIER; }
+  else if (dir && t >= prochaineRepet) { naviguer(dir); prochaineRepet = t + REPET_SUITE; }
+  dirTenue = dir;
+}
+
+/** Les deux cotes, comme les deux paves : appui, maintien, relache. */
+function cotes(tenu: { left: boolean; right: boolean }) {
+  const G = SprinterApp.G;
+  if (!etaitEnCourse) bloque = { ...tenu };
+  for (const k of ['left', 'right'] as const) {
+    if (bloque[k]) { if (!tenu[k]) bloque[k] = false; continue; }
+    if (tenu[k] && !coteTenu[k]) {
+      coteTenu[k] = true;
+      G.touches[k] = 1;
+      padPress(k);
+    } else if (!tenu[k] && coteTenu[k]) {
+      coteTenu[k] = false;
+      delete G.touches[k];
+      padRelease(k);
+    }
+  }
+  etaitEnCourse = true;
+}
+
 function image(t: number) {
   boucle = 0;
   const pads = lireManettes();
-  if (!pads.length) { relacherCourse(); avant = []; return; }
+  if (!pads.length) { relacherCourse(); lacherFleches(); avant = []; return; }
 
   // Toutes les manettes branchees jouent ensemble : un bouton est appuye s'il
   // l'est sur l'une d'elles. Le stick gauche double la croix.
   const etat: boolean[] = [];
-  let ax = 0, ay = 0, ry = 0;
+  let ax = 0, ay = 0, rx = 0, ry = 0;
   for (const p of pads) {
     p.buttons.forEach((b, i) => { if (appuye(b)) etat[i] = true; });
-    const [x = 0, y = 0, , y2 = 0] = p.axes;
+    const [x = 0, y = 0, x2 = 0, y2 = 0] = p.axes;
     if (Math.abs(x) > Math.abs(ax)) ax = x;
     if (Math.abs(y) > Math.abs(ay)) ay = y;
+    if (Math.abs(x2) > Math.abs(rx)) rx = x2;
     if (Math.abs(y2) > Math.abs(ry)) ry = y2;
   }
   const bas = (i: number) => !!etat[i] && !avant[i];
@@ -263,59 +394,70 @@ function image(t: number) {
     try { SprinterApp.Audio_.init(); } catch { /* le son n'est pas vital */ }
   }
 
-  if (enCourse()) {
-    if (fleche.left) { fleche.left = false; touche('keyup', 'ArrowLeft'); }
-    if (fleche.right) { fleche.right = false; touche('keyup', 'ArrowRight'); }
+  // L'aide des boutons est ouverte : n'importe quel bouton la ferme, et ne fait rien d'autre.
+  // (le bouton qui a fait apparaitre la manette, ou Select, est souvent encore
+  // enfonce : l'aide n'ecoute qu'une fois tout relache)
+  if (aideOuverte) {
+    if (!aideArmee) aideArmee = !quelquechose;
+    else if (etat.some((v, i) => v && !avant[i])) montrerAideManette(false);
+    avant = etat;
+    boucle = requestAnimationFrame(image);
+    return;
+  }
+  // Select : rouvrir l'aide, n'importe ou.
+  if (bas(B.SELECT)) {
+    relacherCourse(); lacherFleches();
+    montrerAideManette(true);
+    avant = etat;
+    boucle = requestAnimationFrame(image);
+    return;
+  }
+
+  // LES SAUTS (longueur, triple, hauteur) : l'etat est 'race' tout le concours,
+  // mais entre deux essais l'ecran porte des boutons (la barre a choisir, la
+  // suite, quitter). Les deux cotes sont donc les seuls boutons de tranche et
+  // X/B ; la croix et le stick restent a la navigation, et A valide.
+  const sauts = !!G && G.state === 'race' && !G.paused && !!(G.appuiSaut || G.relacheSaut);
+
+  if (sauts) {
+    lacherFleches();
+    cotes({
+      left: [B.LB, B.LT, B.X].some(i => etat[i]),
+      right: [B.RB, B.RT, B.B].some(i => etat[i]),
+    });
+    directions(etat, ax, ay, t);
+    if (bas(B.A)) valider(true);
+  } else if (enCourse()) {
+    lacherFleches();
     dirTenue = null;
-    const tenu = {
+    cotes({
       left: COTE_GAUCHE.some(i => etat[i]),
       right: COTE_DROIT.some(i => etat[i]),
-    };
-    if (!etaitEnCourse) bloque = { ...tenu };
-    for (const k of ['left', 'right'] as const) {
-      if (bloque[k]) { if (!tenu[k]) bloque[k] = false; continue; }
-      if (tenu[k] && !coteTenu[k]) {
-        coteTenu[k] = true;
-        G.touches[k] = 1;
-        padPress(k);
-      } else if (!tenu[k] && coteTenu[k]) {
-        coteTenu[k] = false;
-        delete G.touches[k];
-        padRelease(k);
-      }
-    }
+    });
     if (bas(B.A) || bas(B.BAS)) casser();
     if (bas(B.Y) || bas(B.HAUT)) coupDeCoude();
     if (bas(B.L3) || bas(B.R3)) changerCouloir(G.player?.couloir2 ? 1 : 2);
     if (bas(B.START)) pauseRace();
-    etaitEnCourse = true;
   } else {
     etaitEnCourse = false;
     relacherCourse();
     if (G?.paused && bas(B.START)) resumeRace();
 
-    // Direction : croix, sinon stick gauche ; repetee si on la garde.
-    let dir: Dir | null = null;
-    if (etat[B.HAUT]) dir = 'haut';
-    else if (etat[B.BAS]) dir = 'bas';
-    else if (etat[B.GAUCHE]) dir = 'gauche';
-    else if (etat[B.DROITE]) dir = 'droite';
-    else if (Math.abs(ax) > SEUIL_STICK || Math.abs(ay) > SEUIL_STICK) {
-      dir = Math.abs(ax) > Math.abs(ay) ? (ax > 0 ? 'droite' : 'gauche') : (ay > 0 ? 'bas' : 'haut');
+    const prise = prises.length
+      ? prises[prises.length - 1]({ ax, ay, rx, ry, tenu: i => !!etat[i], bas }) || null
+      : null;
+
+    if (prise?.deplacement) { lacherFleches(); dirTenue = null; }
+    else {
+      directions(etat, ax, ay, t);
+      // Gachettes et tranches : les fleches du clavier, pour les ecrans qui les ecoutent.
+      const g = [B.LB, B.LT].some(i => etat[i]), d = [B.RB, B.RT].some(i => etat[i]);
+      if (g !== fleche.left) { fleche.left = g; touche(g ? 'keydown' : 'keyup', 'ArrowLeft'); }
+      if (d !== fleche.right) { fleche.right = d; touche(d ? 'keydown' : 'keyup', 'ArrowRight'); }
+      if (Math.abs(ry) > 0.25) defiler(ry * 18);
     }
-    if (dir && dir !== dirTenue) { naviguer(dir); prochaineRepet = t + REPET_PREMIER; }
-    else if (dir && t >= prochaineRepet) { naviguer(dir); prochaineRepet = t + REPET_SUITE; }
-    dirTenue = dir;
-
-    if (bas(B.A)) valider();
+    if (bas(B.A) && !prise?.a) valider();
     if (bas(B.B)) touche('keydown', 'Escape');
-
-    // Gachettes et tranches : les fleches du clavier, pour les ecrans qui les ecoutent.
-    const g = [B.LB, B.LT].some(i => etat[i]), d = [B.RB, B.RT].some(i => etat[i]);
-    if (g !== fleche.left) { fleche.left = g; touche(g ? 'keydown' : 'keyup', 'ArrowLeft'); }
-    if (d !== fleche.right) { fleche.right = d; touche(d ? 'keydown' : 'keyup', 'ArrowRight'); }
-
-    if (Math.abs(ry) > 0.25) defiler(ry * 18);
   }
 
   avant = etat;
@@ -332,17 +474,25 @@ let branchee = false;
 export function brancherManette() {
   if (branchee || typeof window === 'undefined' || !('getGamepads' in navigator)) return;
   branchee = true;
-  window.addEventListener('gamepadconnected', demarrer);
+  window.addEventListener('gamepadconnected', () => {
+    demarrer();
+    // Une manette arrive : on montre ses boutons, une fois par session.
+    if (!aideMontree) { aideMontree = true; montrerAideManette(true); }
+  });
   // La souris ou le doigt reprennent la main : l'anneau de focus s'efface, et
-  // les consignes reviennent aux paves ou au clavier.
-  const rendre = () => {
+  // les consignes reviennent aux paves ou au clavier. (Les appuis que la
+  // manette simule elle-meme, non « isTrusted », ne comptent pas.)
+  const rendre = (e: Event) => {
+    if (!e.isTrusted) return;
     document.documentElement.classList.remove('manette');
     const G = SprinterApp.G;
     if (G?.aLaManette) G.aLaManette = false;
   };
   window.addEventListener('pointerdown', rendre, { capture: true, passive: true });
-  window.addEventListener('keydown', e => { if (e.isTrusted) rendre(); }, { capture: true });
+  window.addEventListener('keydown', rendre, { capture: true });
   // Une manette deja branchee avant le chargement (selon le navigateur, elle
   // n'apparait qu'au premier appui, qui declenche alors gamepadconnected).
   if (lireManettes().length) demarrer();
 }
+
+let aideMontree = false;

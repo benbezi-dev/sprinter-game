@@ -36,6 +36,7 @@ import { poser, type Modele } from '../vedette-3d';
 import { tenueDeVilleDe } from './garde-robe';
 import { cheminDe, habiller, teindre, origineDe, type Teinte } from './corps-gens';
 import { POSTURES } from './postures';
+import { prendreLaManette, BOUTON, type LectureManette } from '../manette';
 const DEBOUT = POSTURES.debout();
 
 export type Lieu =
@@ -788,6 +789,7 @@ export class Ville {
     window.addEventListener('keydown', this.clavier);
     window.addEventListener('keyup', this.relache);
     window.addEventListener('resize', this.redimensionner);
+    this.rendreManette = prendreLaManette(this.manette);
 
     chargerVille().then((d: Donnees) => {
       if (this.arrete) return;
@@ -804,6 +806,8 @@ export class Ville {
     cancelAnimationFrame(this.id);
     window.removeEventListener('keydown', this.clavier);
     window.removeEventListener('keyup', this.relache);
+    this.rendreManette();
+    if (this.joyManette) { this.joyManette = false; this.joy = null; }
     window.removeEventListener('resize', this.redimensionner);
     this.scene.traverse(o => {
       const m = o as THREE.Mesh;
@@ -1378,6 +1382,38 @@ export class Ville {
     if (this.moi) this.moi.court = e.shiftKey || this.enCourse;
     this.touches.add(e.key); this.lieuVise = null; this.marque.visible = false;
     if (this.moi) this.moi.route = [];
+  };
+  /**
+   * LA MANETTE (manette.ts). Le stick gauche ou la croix font marcher comme le
+   * joystick de l'ecran ; une gachette tenue (LT ou RT) fait courir ; LB et RB
+   * tournent la vue d'un quart de tour ; le stick droit, haut et bas, zoome. A
+   * et B restent aux boutons de l'ecran. La ville figee (un lieu ouvert, une
+   * seance par-dessus) rend la manette aux menus.
+   */
+  private joyManette = false;
+  private rendreManette: () => void = () => {};
+  private manette = (m: LectureManette) => {
+    if (this.enPause || this.arrete || !this.construite) {
+      if (this.joyManette) { this.joyManette = false; this.joystick(0, 0); }
+      return null;
+    }
+    let x = m.ax, y = -m.ay;
+    if (m.tenu(BOUTON.GAUCHE)) x = -1; else if (m.tenu(BOUTON.DROITE)) x = 1;
+    if (m.tenu(BOUTON.HAUT)) y = 1; else if (m.tenu(BOUTON.BAS)) y = -1;
+    const f = Math.hypot(x, y);
+    const court = m.tenu(BOUTON.LT) || m.tenu(BOUTON.RT);
+    if (f < 0.2) {
+      if (this.joyManette) { this.joyManette = false; this.joystick(0, 0); }
+    } else {
+      // pousse a fond (> 0,85), le joystick fait courir : la marche plafonne en dessous
+      const k = (court ? 1 : Math.min(f, 0.8)) / f;
+      this.joystick(x * k, y * k);
+      this.joyManette = true;
+    }
+    if (m.bas(BOUTON.LB)) this.tourner(-1);
+    if (m.bas(BOUTON.RB)) this.tourner(1);
+    if (Math.abs(m.ry) > 0.4) this.zoomer(m.ry > 0 ? 1.015 : 1 / 1.015);
+    return { deplacement: true };
   };
   private relache = (e: KeyboardEvent) => { this.touches.delete(e.key); if (e.key === 'Shift' && this.moi) this.moi.court = this.enCourse; };
 
