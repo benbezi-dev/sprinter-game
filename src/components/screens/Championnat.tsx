@@ -14,6 +14,8 @@ import { entrerEnDirect } from '@/game/champ-direct';
 import { EST_TEST } from '@/game/canal';
 import { getSavedName } from '@/game/leaderboard';
 import { useFilmDeLaCourse, partagerLeFilm } from '@/game/film-course';
+import { CartePhotoFinish } from './PhotoFinish';
+import { EPREUVE } from '@/game/trace-affiche';
 import { ReviewVideo } from './ReviewVideo';
 import { CarteDefiDemie } from './DefiDemie';
 import {
@@ -357,6 +359,7 @@ function BoutonRevoir({ epreuve, arrivees, couloirs, competition, quand, course,
     );
   };
   return (
+    <>
     <button onClick={revoir}
       className="mt-1 self-center flex items-center gap-1.5 px-3 py-1.5 rounded-full
                  border border-primary/40 bg-primary/10 text-primary
@@ -364,6 +367,13 @@ function BoutonRevoir({ epreuve, arrivees, couloirs, competition, quand, course,
       <Play className="w-3 h-3" />
       {SprinterApp.N.t('champ_revoir')}
     </button>
+    <CartePhotoFinish key={course.edition + course.phase + course.numero} fr={SprinterApp.N.getLang() !== 'en'} course={{
+      competition, nomCourse: titre, epreuve: EPREUVE(epreuve), quand,
+      lignes: arrivees.filter(r => !r.motif).map(r => ({
+        nom: r.nom, ms: r.ms, couloir: couloirs.get(r.name_key) ?? null, moi: r.name_key === moi,
+      })),
+    }} />
+    </>
   );
 }
 

@@ -9,7 +9,8 @@ import {
   echauffer, finirEchauffement, peutSEchauffer, resteEchauffement,
   poserMaBulle,
 } from '@/game/champ-direct';
-import { PhotoFinish } from "./PhotoFinish";
+import { EPREUVE } from "@/game/trace-affiche";
+import { CartePhotoFinish } from "./PhotoFinish";
 import type { Arrivee } from '@/game/live';
 import { poserMotDeCourse, BULLES_PRETES, BULLE_MAX, type MotPose } from '@/game/mot';
 import { LaisserUnMot } from './MotDuel';
@@ -635,9 +636,6 @@ function TableauDArrivee({ e }: { e: EtatChampDirect }) {
             {c ? (N.courseNom(c.phase, c.course, c.courses, c.phaseNom)) : ''}
           </div>
         </div>
-        {c && <PhotoFinish fr={N.getLang() !== 'en'} lignes={lignes
-          .filter(l => !l.abandon && !l.motif)
-          .map(l => ({ ...l, couloir: l.couloir ?? null, moi: l.id === e.moi }))} />}
         <div className="flex flex-col gap-1">
           {lignes.map((l, i) => {
             const m = marque(l);
@@ -668,6 +666,12 @@ function TableauDArrivee({ e }: { e: EtatChampDirect }) {
           {e.enregistre ? (e.enregistre.ok ? N.t('champ_officiel')
             : N.t('champ_officiel_ko', { e: e.enregistre.erreur || '?' })) : ''}
         </div>
+        {c && <CartePhotoFinish fr={N.getLang() !== 'en'} course={{
+          competition: c.titre, nomCourse: N.courseNom(c.phase, c.course, c.courses, c.phaseNom),
+          epreuve: EPREUVE(e.salle?.epreuves?.[0]), quand: c.at,
+          lignes: lignes.filter(l => !l.abandon && !l.motif)
+            .map(l => ({ ...l, couloir: l.couloir ?? null, moi: l.id === e.moi })),
+        }} />}
         {e.mot && c ? (
           <MotDuGagnant mot={e.mot}
             course={{ edition: c.edition, phase: c.phase, numero: c.course }} />

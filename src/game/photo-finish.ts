@@ -251,8 +251,10 @@ function arrondi(ctx: CanvasRenderingContext2D, x: number, y: number, w: number,
  * `X, Y, L, H` delimitent l'IMAGE seule ; l'echelle du temps se pose sous elle
  * et deborde donc de `H`.
  */
+type Lecture = { ms: number; loupe: boolean; rival?: number };
+
 export function dessinerReleve(
-  ctx: CanvasRenderingContext2D, X: number, Y: number, L: number, H: number, c: Pick<CoursePhoto, "lignes">, lecture?: { ms: number; loupe: boolean; rival?: number },
+  ctx: CanvasRenderingContext2D, X: number, Y: number, L: number, H: number, c: Pick<CoursePhoto, "lignes">, lecture?: Lecture,
 ) {
   const partants = c.lignes.filter(l => l.ms != null && l.couloir != null);
   if (!partants.length) return;
@@ -443,7 +445,7 @@ export const HAUTEUR = 1350;
  * donc l'en-tete de la competition au-dessus et l'ordre d'arrivee au-dessous —
  * et c'est le tableau, pas l'image, qui donne les noms et les milliemes.
  */
-export function dessinerPhotoFinish(cv: HTMLCanvasElement, c: CoursePhoto, fr = true) {
+export function dessinerPhotoFinish(cv: HTMLCanvasElement, c: CoursePhoto, fr = true, lecture?: Lecture) {
   cv.width = LARGEUR; cv.height = HAUTEUR;
   const ctx = cv.getContext('2d');
   if (!ctx) return;
@@ -473,7 +475,7 @@ export function dessinerPhotoFinish(cv: HTMLCanvasElement, c: CoursePhoto, fr = 
   ecrire(ctx, tailler(ctx, `${t('pf_titre', 'PHOTO-FINISH')} · ${c.competition} · ${c.epreuve}`.toUpperCase(), w,
                       { taille: 22, gras: 700, police: MONO, espace: 22 * 0.24 }),
          MX, y, { taille: 22, gras: 700, police: MONO, couleur: C.rouge, espace: 22 * 0.24 });
-  const ecart = ecartLePlusSerre(c.lignes);
+  const ecart = lecture?.rival != null ? Math.abs(lecture.ms - lecture.rival) : ecartLePlusSerre(c.lignes);
   const [l1, l2] = ecart != null && ecart < 10 ? (fr ? ['Au millième', 'près'] : ['By a', 'thousandth'])
     : ecart != null && ecart < 50 ? (fr ? ['À la', 'poitrine'] : ['On the', 'dip'])
     : (fr ? ['La ligne', 'a parlé'] : ['The line', 'has spoken']);
@@ -486,13 +488,13 @@ export function dessinerPhotoFinish(cv: HTMLCanvasElement, c: CoursePhoto, fr = 
   // --- LE RELEVE, dans un cadre a filet.
   const hR = 330;
   ctx.save(); ctx.strokeStyle = C.bord; ctx.lineWidth = 2; cadre(ctx, MX - 4, y - 4, w + 8, hR + 8, 12); ctx.stroke(); ctx.restore();
-  dessinerReleve(ctx, MX, y, w, hR, c);
+  dessinerReleve(ctx, MX, y, w, hR, c, lecture);
   y += hR + Math.max(30, hR * 0.09);
 
   // --- ce que l'image a departage.
   if (ecart != null) {
     y += 22;
-    const txt = t('pf_ecart', 'ÉCART LE PLUS SERRÉ') + ' : '
+    const txt = (lecture ? (fr ? 'ÉCART MESURÉ' : 'MEASURED GAP') : t('pf_ecart', 'ÉCART LE PLUS SERRÉ')) + ' : '
       + (ecart / 1000).toFixed(3).replace('.', fr ? ',' : '.') + ' s';
     ecrire(ctx, txt, L / 2, y, { taille: 22, gras: 700, police: MONO, couleur: C.texte, espace: 22 * 0.1,
                                  aligne: 'center' as CanvasTextAlign });
@@ -544,13 +546,13 @@ export async function partagerPhotoFinish(c: CoursePhoto, fr: boolean): Promise<
  * puis l'encodage JPEG entre le toucher et `navigator.share` suffisait a
  * perdre ce droit. Voir `Arrivee` dans RejeuChampionnat.
  */
-export async function fabriquerPhotoFinish(c: CoursePhoto, fr: boolean):
+export async function fabriquerPhotoFinish(c: CoursePhoto, fr: boolean, lecture?: Lecture):
     Promise<{ blob: Blob; nom: string } | null> {
   try {
     await policesPretes();
     await policesDeLaCarte();
     const cv = document.createElement('canvas');
-    dessinerPhotoFinish(cv, c, fr);
+    dessinerPhotoFinish(cv, c, fr, lecture);
     const blob = await new Promise<Blob | null>(r => cv.toBlob(b => r(b), 'image/jpeg', 0.92));
     return blob ? { blob, nom: nomDeFichier(c) } : null;
   } catch {

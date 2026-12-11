@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Image as ImageIcon, ScanLine } from 'lucide-react';
+import { Image as ImageIcon } from 'lucide-react';
 import { MONTEE, FONDU } from '@/lib/mouvement';
 import { SprinterApp } from '@/game/engine';
 import { OuvrirDansLeNavigateur } from '@/components/OuvrirDansLeNavigateur';
@@ -12,8 +12,7 @@ import { SignalerChampionnat } from './SignalerChampionnat';
 import { estBloque } from '@/game/moderation';
 import { poserMotDeCourse, voixDuMotDeCourse, urlDeLaVoix } from '@/game/mot';
 import { getSavedName } from '@/game/leaderboard';
-import { PhotoFinish } from "./PhotoFinish";
-import { ecartLePlusSerre, fabriquerPhotoFinish } from '@/game/photo-finish';
+import { CartePhotoFinish } from "./PhotoFinish";
 import { sortir, type Sortie } from '@/game/affiche';
 import type { MotDuVainqueur } from '@/game/champ-rejeu';
 import { RappelEnScene } from './ChampDirect';
@@ -449,41 +448,13 @@ function Arrivee({ titre, sousTitre, lignes: toutes, course, mot, grille, compet
       etiquetteMot: N.t('mot_du_vainqueur'),
     }, N.getLang() !== 'en');
 
-  const avecPhoto = !!course && lignes.some(l => l.ms != null && l.couloir != null);
-  const ecartMs = ecartLePlusSerre(lignes);
-  const [releve, setReleve] = useState<'' | 'en cours' | 'fait' | 'rate'>('');
-  const faireLeReleve = () => fabriquerPhotoFinish({
-    competition: competition || sousTitre,
-    nomCourse: titre,
-    epreuve: EPREUVE(epreuve),
-    quand,
-    lignes,
-  }, N.getLang() !== 'en');
-
-  /**
-   * LES DEUX IMAGES SE FONT AVANT LE TOUCHER, PAS APRES (27/09).
-   *
-   * Sur iPhone, Safari n'ouvre la feuille de partage que dans la foulee
-   * immediate d'un toucher. Les fabriquer au clic — polices, trace, encodage
-   * JPEG — laissait passer ce moment : `navigator.share` etait refuse, et les
-   * deux boutons ne sortaient rien apres la demie 2. On les prepare donc des
-   * que le tableau est pose (apres sa cascade, pour ne pas la saccader) ; le
-   * toucher n'a plus qu'a appeler `sortir`, dont le premier geste est le
-   * partage. Si l'image n'est pas encore prete, on la fait au clic comme avant.
-   */
-  const pretes = useRef<{ image?: Promise<{ blob: Blob; nom: string } | null>;
-                         releve?: Promise<{ blob: Blob; nom: string } | null>;
-                         faites: { image?: { blob: Blob; nom: string } | null;
-                                   releve?: { blob: Blob; nom: string } | null } }>({ faites: {} });
+  const pretes = useRef<{ image?: ReturnType<typeof faireLImage>;
+    faites: { image?: Awaited<ReturnType<typeof faireLImage>> } }>({ faites: {} });
   useEffect(() => {
     const t = setTimeout(() => {
       const p = pretes.current;
       p.image = faireLImage();
       p.image.then(f => { p.faites.image = f; });
-      if (avecPhoto) {
-        p.releve = faireLeReleve();
-        p.releve.then(f => { p.faites.releve = f; });
-      }
     }, lignes.length * CASCADE_MS + 600);
     return () => clearTimeout(t);
     // Une fois par tableau : les lignes ne changent pas pendant qu'il est ouvert.
@@ -501,14 +472,6 @@ function Arrivee({ titre, sousTitre, lignes: toutes, course, mot, grille, compet
     const f = await (pretes.current.image || faireLImage());
     setImage(f ? apres(await sortir(f.blob, f.nom), 'faite', 'ratee') as any : 'ratee');
   };
-  const sortirLeReleve = async () => {
-    const deja = pretes.current.faites.releve;
-    if (deja) { setReleve(apres(await sortir(deja.blob, deja.nom), 'fait', 'rate') as any); return; }
-    setReleve('en cours');
-    const f = await (pretes.current.releve || faireLeReleve());
-    setReleve(f ? apres(await sortir(f.blob, f.nom), 'fait', 'rate') as any : 'rate');
-  };
-
   const moi = (getSavedName() || '').trim().toLowerCase();
   const vainqueur = lignes.find(r => r.place === 1);
   const jaiGagne = !!course && !!moi && !!vainqueur
@@ -538,7 +501,7 @@ function Arrivee({ titre, sousTitre, lignes: toutes, course, mot, grille, compet
           </div>
         </div>
 
-        {course && <PhotoFinish lignes={lignes} fr={N.getLang() !== "en"} />}
+
         <div className="flex flex-col gap-1">
           {toutes.map((r, i) => (r.place == null ? (
             <motion.div key={r.nom + (r.motif || '')}
@@ -616,23 +579,9 @@ function Arrivee({ titre, sousTitre, lignes: toutes, course, mot, grille, compet
           <ReviewVideo etat={film} onPartager={partagerLeFilm} titre={N.t('review_title_rejeu')} />
         )}
 
-        {avecPhoto && (
-          <button onClick={sortirLeReleve} disabled={releve === 'en cours'}
-            className="self-center flex items-center gap-2 px-4 py-2 rounded-full
-                       border border-primary/40 bg-primary/10 text-primary
-                       text-[10px] font-bold tracking-[0.2em]
-                       active:scale-95 transition disabled:opacity-50">
-            <ScanLine className="w-3.5 h-3.5" />
-            {releve === 'fait' ? N.t('champ_image_faite')
-              : releve === 'rate' ? N.t('champ_image_ratee')
-              : N.t('pf_bouton')}
-            {releve === '' && ecartMs != null && (
-              <span className="font-mono opacity-70">
-                {(ecartMs / 1000).toFixed(3).replace('.', SprinterApp.N.getLang() === 'en' ? '.' : ',')} s
-              </span>
-            )}
-          </button>
-        )}
+        {course && <CartePhotoFinish fr={N.getLang() !== 'en'} course={{
+          competition: competition || sousTitre, nomCourse: titre, epreuve: EPREUVE(epreuve), quand, lignes,
+        }} />}
 
         <button onClick={sortirLImage} disabled={image === 'en cours'}
           className="self-center flex items-center gap-2 px-4 py-2 rounded-full
