@@ -19,6 +19,7 @@ import { ouvrirLeTuto as ouvrirLeTutoSprint } from '@/game/sprint-tuto.js';
 import { tutoHaiesVu, marquerTutoHaiesVu } from './TutorialHaies';
 import { ouvrirLeTuto } from '@/game/haies-tuto.js';
 import { NameChip } from './NameChip';
+import { BadgesStores } from '@/components/BadgesStores';
 import { Parametres } from './Parametres';
 import { PieceBB } from '@/components/PieceBB';
 import { rafraichirPieces, usePieces } from '@/game/pieces';
@@ -765,6 +766,8 @@ export function TitleScreen() {
       {sauts && <Suspense fallback={null}><AideSauts /></Suspense>}
       <PiedLiens onTour={() => setTour(true)} haies={tutoDesHaies} sauts={sauts}
                  onTuto={() => (tutoDesHaies ? ouvrirLeTuto() : ouvrirLeTutoSprint())} />
+      {/* sur PC : les badges App Store et Google Play, dans le coin (components/BadgesStores.tsx) */}
+      <BadgesStores />
 
       {/* Les pages legales. Sur le site l'adresse suffit a les atteindre ;
           dans l'application il n'y a pas de barre d'adresse, et Play demande
