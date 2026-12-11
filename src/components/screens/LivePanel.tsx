@@ -336,7 +336,7 @@ export function LivePanel() {
     if (SprinterApp.G.state === 'count' || SprinterApp.G.state === 'race') return;
     SprinterApp.startLive([epreuveDeLaSalle()], {
       levelIdx: NIVEAU_DIRECT, adversaire: salle.current?.adversaire || '',
-      autres: lesAutres(), sansOrdinateur: true, photoFinish: true,
+      autres: lesAutres(), sansOrdinateur: true,
     });
     // Sorti du tournoi : on regarde la manche depuis les tribunes.
     if (salle.current?.elimineMoi) regarderLaManche();
@@ -414,7 +414,6 @@ export function LivePanel() {
     if (SprinterApp.G.state !== 'count' && SprinterApp.G.state !== 'race') {
       SprinterApp.startLive([epreuveDeLaSalle()], {
         levelIdx: NIVEAU_DIRECT, adversaire: adverse, autres, sansOrdinateur: true,
-        photoFinish: true,
       });
       if (tribune) regarderLaManche();
     } else {

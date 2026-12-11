@@ -884,10 +884,6 @@
     regarder_champion:   ['CHAMPION', 'CHAMPION'],
     regarder_rejeu_note: ['Chaque course est rejouée à partir des chronos officiels.',
                           'Each race is replayed from the official times.'],
-    // LE PHOTO-FINISH. Il ne s'affiche que sur une arrivee serree — voir
-    // `arriveeSerree` dans game/photo-finish.ts — et le bouton le dit : sur
-    // une course gagnee d'une demi-seconde, « photo-finish » serait un mot
-    // creux. `pf_ecart` legende l'image partagee.
     pf_bouton:       ['PHOTO-FINISH', 'PHOTO FINISH'],
     pf_titre:        ['PHOTO-FINISH', 'PHOTO FINISH'],
     pf_ecart:        ['ÉCART LE PLUS SERRÉ', 'CLOSEST GAP'],

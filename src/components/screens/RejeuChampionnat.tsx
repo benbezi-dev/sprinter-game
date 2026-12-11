@@ -12,7 +12,8 @@ import { SignalerChampionnat } from './SignalerChampionnat';
 import { estBloque } from '@/game/moderation';
 import { poserMotDeCourse, voixDuMotDeCourse, urlDeLaVoix } from '@/game/mot';
 import { getSavedName } from '@/game/leaderboard';
-import { arriveeSerree, ecartLePlusSerre, fabriquerPhotoFinish } from '@/game/photo-finish';
+import { PhotoFinish } from "./PhotoFinish";
+import { ecartLePlusSerre, fabriquerPhotoFinish } from '@/game/photo-finish';
 import { sortir, type Sortie } from '@/game/affiche';
 import type { MotDuVainqueur } from '@/game/champ-rejeu';
 import { RappelEnScene } from './ChampDirect';
@@ -448,21 +449,7 @@ function Arrivee({ titre, sousTitre, lignes: toutes, course, mot, grille, compet
       etiquetteMot: N.t('mot_du_vainqueur'),
     }, N.getLang() !== 'en');
 
-  /**
-   * LE PHOTO-FINISH, ET POURQUOI IL N'EST PAS TOUJOURS LA.
-   *
-   * Un releve de camera a fente ne sert qu'a departager. Sur une course gagnee
-   * d'un dixieme, il ne dirait que ce que le tableau dit deja, en moins clair —
-   * et un bouton qui promet un photo-finish sur une arrivee etalee devient un
-   * mot creux au bout de deux courses. Il n'apparait donc que si deux places
-   * qui se suivent tiennent dans le meme centieme (voir `arriveeSerree`), ce
-   * qui est exactement le cas ou un juge va voir l'image.
-   *
-   * L'ecart affiche sur le bouton dit POURQUOI il est la. Sans lui, personne ne
-   * sait pourquoi cette course-ci a droit a une image que la precedente n'avait
-   * pas.
-   */
-  const serree = arriveeSerree(lignes);
+  const avecPhoto = !!course && lignes.some(l => l.ms != null && l.couloir != null);
   const ecartMs = ecartLePlusSerre(lignes);
   const [releve, setReleve] = useState<'' | 'en cours' | 'fait' | 'rate'>('');
   const faireLeReleve = () => fabriquerPhotoFinish({
@@ -493,7 +480,7 @@ function Arrivee({ titre, sousTitre, lignes: toutes, course, mot, grille, compet
       const p = pretes.current;
       p.image = faireLImage();
       p.image.then(f => { p.faites.image = f; });
-      if (serree) {
+      if (avecPhoto) {
         p.releve = faireLeReleve();
         p.releve.then(f => { p.faites.releve = f; });
       }
@@ -551,6 +538,7 @@ function Arrivee({ titre, sousTitre, lignes: toutes, course, mot, grille, compet
           </div>
         </div>
 
+        {course && <PhotoFinish lignes={lignes} fr={N.getLang() !== "en"} />}
         <div className="flex flex-col gap-1">
           {toutes.map((r, i) => (r.place == null ? (
             <motion.div key={r.nom + (r.motif || '')}
@@ -628,7 +616,7 @@ function Arrivee({ titre, sousTitre, lignes: toutes, course, mot, grille, compet
           <ReviewVideo etat={film} onPartager={partagerLeFilm} titre={N.t('review_title_rejeu')} />
         )}
 
-        {serree && (
+        {avecPhoto && (
           <button onClick={sortirLeReleve} disabled={releve === 'en cours'}
             className="self-center flex items-center gap-2 px-4 py-2 rounded-full
                        border border-primary/40 bg-primary/10 text-primary

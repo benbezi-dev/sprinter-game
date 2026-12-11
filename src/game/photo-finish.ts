@@ -30,10 +30,6 @@
 // ligne, ce fichier sera remplace sans que rien d'autre ne bouge — c'est le
 // meme pari que `champ-rejeu` fait avec sa course reconstituee.
 //
-// QUAND IL APPARAIT. Jamais tout seul. Une arrivee etalee n'a rien a faire
-// dans un releve : l'image ne dirait que ce que le tableau dit deja, en moins
-// clair. Voir `arriveeSerree`.
-//
 // IL EST DE LA VOIX DES JOURS DE COMPETITION — bleu nuit, degrade orange — et
 // non de la voix ordinaire du jeu. Il l'a d'abord ete, et c'etait un defaut :
 // le releve et l'affiche du resultat (`affiche-champ`) sortent de la MEME
@@ -52,7 +48,7 @@ import { AFFICHE, CHIFFRES, ecrire, largeur, tailler } from './pinceau-film';
 import { C, OSWALD, MONO, WORK, deux, chronoTxt, jourHeure, peindreFond, arrondi as cadre, policesDeLaCarte } from './carte-resultats-jeu';
 import { NUIT, HALO, ENCRE, peindreLeFond, flammeSur } from './voix-competition';
 
-const SprinterCore: any = (globalThis as any).SprinterCore;
+
 
 /**
  * CE QUI REND UNE ARRIVEE « SERREE ».
@@ -145,6 +141,7 @@ type Tenue = {
  * Inventer une palette ici ferait huit inconnus.
  */
 function tenueDe(l: LignePhoto): Tenue {
+  const SprinterCore = (globalThis as any).SprinterCore;
   const pool = SprinterCore?.LEVELS?.[NIVEAU]?.pool;
   const look = l.moi
     ? SprinterCore?.PLAYER_LOOK
@@ -201,7 +198,7 @@ const CAP_PROFIL = (3 * Math.PI) / 4;
  * `x` est l'abscisse du BUSTE, celle que le trait de lecture recoupe ; `ySol`
  * la ligne de son couloir, ou ses pieds se posent.
  */
-function coureur(ctx: CanvasRenderingContext2D, x: number, ySol: number, h: number, t: Tenue) {
+function coureur(ctx: CanvasRenderingContext2D, x: number, ySol: number, h: number, t: Tenue, echelleX = 1.18) {
   const A: any = (globalThis as any).SprinterApp;
   if (!A?.personCapsules || !A?.drawFacetFigure || !A?.niveauDetail || !t.look) return;
   const perso = {
@@ -213,14 +210,26 @@ function coureur(ctx: CanvasRenderingContext2D, x: number, ySol: number, h: numb
   };
   ctx.save();
   ctx.translate(x, ySol);
-  // L'ETIREMENT, ET SA MESURE. Un sprinter a 10 m/s devant une fente de
-  // quelques millimetres sort a peine allonge. On reste donc a 1,18 : au-dela
-  // on ne dessine plus un releve, on dessine un effet de vitesse.
-  ctx.scale(1.18, 1);
+  ctx.scale(echelleX, 1);
   // Le quatrieme argument dit si le coureur est couche (chute), le cinquieme si
   // la piste tourne : ni l'un ni l'autre sur une ligne d'arrivee.
   const caps = A.personCapsules(perso, CAP_PROFIL, 0, false, false, A.niveauDetail(h));
-  A.drawFacetFigure(ctx, caps, 0, 0, h);
+  // Le pivot du modèle est au sol. Mesurer le bord du maillot dans la
+  // projection finale évite de placer le trait au milieu du corps.
+  const masque = document.createElement('canvas');
+  masque.width = Math.ceil(2 * h);
+  masque.height = Math.ceil(3 * h);
+  const lecture = masque.getContext('2d', { willReadFrequently: true });
+  let poitrine = 0;
+  if (lecture) {
+    const torse = caps.filter((segment: any[]) => segment[0] === t.look.jersey);
+    A.drawFacetFigure(lecture, torse, h, masque.height, h);
+    const pixels = lecture.getImageData(0, 0, masque.width, masque.height).data;
+    for (let i = 3; i < pixels.length; i += 4) {
+      if (pixels[i] >= 128) poitrine = Math.max(poitrine, ((i - 3) / 4) % masque.width - h);
+    }
+  }
+  A.drawFacetFigure(ctx, caps, -poitrine, 0, h);
   ctx.restore();
 }
 
@@ -243,7 +252,7 @@ function arrondi(ctx: CanvasRenderingContext2D, x: number, y: number, w: number,
  * et deborde donc de `H`.
  */
 export function dessinerReleve(
-  ctx: CanvasRenderingContext2D, X: number, Y: number, L: number, H: number, c: CoursePhoto,
+  ctx: CanvasRenderingContext2D, X: number, Y: number, L: number, H: number, c: Pick<CoursePhoto, "lignes">, lecture?: { ms: number; loupe: boolean; rival?: number },
 ) {
   const partants = c.lignes.filter(l => l.ms != null && l.couloir != null);
   if (!partants.length) return;
@@ -259,7 +268,10 @@ export function dessinerReleve(
   // se retrouvent groupes au milieu, ce qui EST le sujet.
   const etale = Math.max(tMax - tMin, 45);
   const marge = etale * 0.30;
-  const t0 = tMin - marge, t1 = tMax + marge;
+  const centre = lecture ? (lecture.ms + (lecture.rival ?? lecture.ms)) / 2 : 0;
+  const fenetre = lecture ? Math.max(50, Math.abs(lecture.ms - (lecture.rival ?? lecture.ms)) * 1.8) : 0;
+  const t0 = lecture?.loupe ? centre - fenetre / 2 : tMin - marge;
+  const t1 = lecture?.loupe ? centre + fenetre / 2 : tMax + marge;
   const xDe = (ms: number) => X + ((t1 - ms) / (t1 - t0)) * L;
 
   // Trois etages : le panneau du bord de piste, la piste hors couloirs, les
@@ -299,6 +311,8 @@ export function dessinerReleve(
     ctx.fillRect(X, bord(i), L, i === 0 || i === 8 ? 2.2 : 1.3);
   }
 
+  ctx.save();
+  ctx.beginPath(); ctx.rect(X, Y, L, H); ctx.clip();
   // les coureurs, du fond vers l'avant : les plus proches recouvrent
   const parCouloir = [...partants].sort((a, b) => (a.couloir as number) - (b.couloir as number));
   parCouloir.forEach(l => {
@@ -306,7 +320,11 @@ export function dessinerReleve(
     const t = tenueDe(l);
     // La bande du couloir donne l'echelle ; la taille de l'athlete la module.
     const h = (bord(i + 1) - bord(i)) * (2.25 + t.taille * 0.38);
-    coureur(ctx, xDe(l.ms as number), bord(i + 1), h, t);
+    const largeurRelative = lecture?.loupe ? (tMax - tMin + 2 * marge) / fenetre : 1;
+    ctx.save();
+    if (lecture?.loupe && l.ms !== lecture.ms && l.ms !== lecture.rival) ctx.globalAlpha = 0.18;
+    coureur(ctx, xDe(l.ms as number), bord(i + 1), h, t, 1.18 * largeurRelative);
+    ctx.restore();
   });
 
   // LE GRAIN DE LA FENTE : l'image est faite de colonnes, et cela se voit.
@@ -317,16 +335,23 @@ export function dessinerReleve(
 
   // les traits de lecture, un par coureur, sur le buste
   parCouloir.forEach(l => {
+    if (lecture && l.ms !== lecture.ms && l.ms !== lecture.rival) return;
     const x = xDe(l.ms as number);
-    ctx.strokeStyle = 'rgba(214,31,31,0.9)'; ctx.lineWidth = 1.3;
+    const secondaire = lecture && l.ms !== lecture.ms;
+    ctx.setLineDash(secondaire ? [6, 4] : []);
+    ctx.strokeStyle = secondaire ? '#155ba5' : '#c62336';
+    ctx.lineWidth = lecture ? 2 : 1.3;
     ctx.beginPath(); ctx.moveTo(x, Y); ctx.lineTo(x, Y + H); ctx.stroke();
   });
+
+  ctx.setLineDash([]);
 
   // la place, en cartouche au sommet de son trait. Le nom et le chrono sont
   // dans le tableau : l'image n'a pas a les porter deux fois.
   const places = [...partants].sort((a, b) => (a.ms as number) - (b.ms as number));
   ctx.textAlign = 'center';
   places.forEach((l, i) => {
+    if (lecture) return;
     const x = xDe(l.ms as number), premier = i === 0;
     const w = hPan * 0.62, h = hPan * 0.48, y = Y + hPan - h - hPan * 0.1;
     ctx.fillStyle = premier ? flammeSur(ctx, x - w / 2, y, w, h) : 'rgba(10,12,18,0.88)';
@@ -335,6 +360,8 @@ export function dessinerReleve(
     ctx.font = `900 ${(h * 0.66).toFixed(0)}px Outfit, sans-serif`;
     ctx.fillText(String(i + 1), x, y + h / 2 + 1);
   });
+
+  ctx.restore();
 
   // le numero de couloir, dans la marge gauche
   ctx.textAlign = 'right';
@@ -350,15 +377,17 @@ export function dessinerReleve(
   const yE = Y + H, hE = Math.max(34, H * 0.09);
   ctx.fillStyle = NUIT; ctx.fillRect(X, yE, L, hE);
   ctx.textAlign = 'center';
-  const pas = (t1 - t0) > 400 ? 20 : 10;
-  const fort = (t1 - t0) > 400 ? 100 : 50;
+  const cible = (t1 - t0) / 8;
+  const unite = 10 ** Math.floor(Math.log10(cible));
+  const fort = Math.max(5, ([1, 2, 5, 10].find(n => n * unite >= cible) ?? 10) * unite);
+  const pas = fort / 5;
   for (let ms = Math.ceil(t0 / pas) * pas; ms <= t1; ms += pas) {
     const x = xDe(ms), gros = ms % fort === 0;
     ctx.fillStyle = gros ? ENCRE.vif : ENCRE.etiquette;
     ctx.fillRect(x, yE, 1, gros ? hE * 0.3 : hE * 0.17);
     if (gros) {
       ctx.font = `700 ${(hE * 0.4).toFixed(0)}px "Space Mono", monospace`;
-      ctx.fillText((ms / 1000).toFixed(2), x, yE + hE * 0.74);
+      ctx.fillText((ms / 1000).toFixed(fort < 10 ? 3 : 2), x, yE + hE * 0.74);
     }
   }
   ctx.restore();
