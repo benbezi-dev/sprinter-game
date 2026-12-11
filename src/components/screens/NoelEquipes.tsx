@@ -13,6 +13,7 @@ import { FondTreve, ImageTreve, TitreTreve, BandeauTreve } from '@/components/sc
 import {
   fetchEpisodes, urlEpisode, type Episode,
   fetchTableau, ecouterEq, voter, entrer, courir, courirDepartage, defier, secondes, EPREUVES_NOEL, NOM_EPREUVE,
+  pretendre, courirPourLaPlace, type Couronne,
   dernierVerdict, oublierVerdict, demanderDuelDirect, demanderRetourTreve, retourTreveAttendu, retourTreveServi,
   type TableauEq, type EquipeNoel, type VerdictEq, type FilEq,
 } from '@/game/noel-equipes';
@@ -169,6 +170,14 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
     const r = await p;
     if (!r.ok) setMessage(r.error || 'erreur');
   };
+  // le 200 m pour la place du chef (contre son fantome 200 m, ou seul s'il n'en a pas)
+  const pourLaPlace = async (chef: string, aUnFantome: boolean) => {
+    if (enRoute) return;
+    setEnRoute('place-du-chef');
+    const ok = await courirPourLaPlace(chef, aUnFantome);
+    setEnRoute(null);
+    if (ok) { demanderRetourTreve(); onClose(); } else setMessage(fr ? 'Le fantôme du chef ne répond pas.' : 'The captain’s ghost is not answering.');
+  };
 
   return (
     <motion.div {...MONTEE} className="fixed inset-0 z-50 overflow-y-auto" style={{ background: '#0c1530' }}>
@@ -226,7 +235,8 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
         {t && (t.phase === 'manche' || t.phase === 'fini' || t.serment) && (
           <VueManche t={t} fr={fr} nom={nom} enRoute={enRoute}
             courir={ep => partir(() => courir(ep))} attaquer={attaquer} entrer={n => agir(entrer(n))}
-            direct={ep => { onClose(); demanderDuelDirect(ep); }} />
+            direct={ep => { onClose(); demanderDuelDirect(ep); }}
+            demander={() => agir(pretendre())} pourLaPlace={pourLaPlace} />
         )}
         {t && t.phase !== 'avant' && t.phase !== 'vote' && <Calendrier t={t} fr={fr} />}
       </div>
@@ -620,10 +630,11 @@ function VueDepartage({ t, fr, moiKey, courir }: { t: TableauEq; fr: boolean; mo
 
 /* ---------------------------------------------------------------- manches */
 
-function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer, direct }: {
+function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer, direct, demander, pourLaPlace }: {
   t: TableauEq; fr: boolean; nom: string | null; enRoute: string | null;
   courir: (epreuve: string) => void; attaquer: (k: string, epreuve: string) => void; entrer: (n: number) => void;
   direct: (epreuve: string) => void;
+  demander: () => void; pourLaPlace: (chef: string, aUnFantome: boolean) => void;
 }) {
   const [epreuve, setEpreuve] = useState<string>(EPREUVES_NOEL[0]);
   const moi = t.moi;
@@ -716,6 +727,10 @@ function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer, direct }: {
                     : `LIVE DUEL · ${NOM_EPREUVE[epreuve].en.toUpperCase()} · +${t.regles.direct ?? 2 * t.regles.duel}`}
               </button>
             )}
+            {/* LA PLACE DU CHEF : un duel au 200 m, interne au clan, 6 pretendants a la fois (worker, « la place du chef ») */}
+            {mienne && mienne.eliminee == null && moi.place_chef && (
+              <PlaceDuChef t={t} e={mienne} fr={fr} enRoute={enRoute} demander={demander} pourLaPlace={pourLaPlace} />
+            )}
             {proies.length > 0 && !t.pause && (
               <div className="w-full flex flex-col gap-1">
                 <h3 className="text-[11px] font-black tracking-[0.2em] uppercase text-white/80">{fr ? `Duels de champions · ${NOM_EPREUVE[epreuve].fr}` : `Champions’ duels · ${NOM_EPREUVE[epreuve].en}`}</h3>
@@ -735,8 +750,84 @@ function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer, direct }: {
           </>
         )
       )}
-      <Fil fil={t.fil} equipes={t.equipes} fr={fr} />
+      <Fil fil={t.fil} couronnes={t.couronnes || []} equipes={t.equipes} fr={fr} />
       <FeuDeCamp t={t} fr={fr} couleurs={COULEURS} phraseFil={f => phraseDuFil(f, fr)} />
+    </div>
+  );
+}
+
+/**
+ * LA PLACE DU CHEF (l'auteur, 11/12/2026) : un membre du clan demande un duel au 200 m contre son chef, au plus
+ * 6 pretendants a la fois ; il court UN 200 m contre le fantome 200 m du chef, et le bat pour prendre sa place.
+ * Sans fantome du chef, le chrono attend 24 h que le chef reponde ; sinon, forfait. Regles : worker/src/noel-equipes.js.
+ */
+function PlaceDuChef({ t, e, fr, enRoute, demander, pourLaPlace }: {
+  t: TableauEq; e: EquipeNoel; fr: boolean; enRoute: string | null;
+  demander: () => void; pourLaPlace: (chef: string, aUnFantome: boolean) => void;
+}) {
+  const pc = t.moi!.place_chef!;
+  const k = clanDe(e.n);
+  const c = COULEURS[e.n];
+  const max = t.regles.pretendants ?? 6;
+  const pret = e.pretendants || [];
+  const chefMs = e.membres.find(m => m.key === e.chef_key)?.fantomes['200s'] ?? null;
+  const titre = L(k.champion, fr);
+  const heure = (q: number) => new Date(q).toLocaleString(fr ? 'fr-FR' : 'en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
+  const m = pc.mienne;
+  let action: React.ReactNode = null;
+  if (pc.peut === 'ok') {
+    action = (
+      <button onClick={demander} className="w-full rounded-xl py-2.5 font-black text-black flex items-center justify-center gap-2" style={{ background: c }}>
+        <Crown className="w-4 h-4" aria-hidden />{fr ? `DEMANDER LE DUEL · 200 M` : `CHALLENGE FOR THE SEAT · 200 M`}
+      </button>
+    );
+  } else if (pc.peut === 'deja' && m && m.ms == null) {
+    action = (
+      <button onClick={() => pourLaPlace(e.chef_key, chefMs != null)} disabled={!!enRoute}
+        className="w-full rounded-xl py-2.5 font-black text-black flex items-center justify-center gap-2 disabled:opacity-50" style={{ background: c }}>
+        {enRoute === 'place-du-chef' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Swords className="w-4 h-4" aria-hidden />}
+        {chefMs != null
+          ? (fr ? `COURIR CONTRE ${e.chef.toUpperCase()} · ${secondes(chefMs, fr)} S` : `RACE ${e.chef.toUpperCase()} · ${secondes(chefMs, false)} S`)
+          : (fr ? 'COURIR TON 200 M' : 'RUN YOUR 200 M')}
+      </button>
+    );
+  }
+  const note = pc.peut === 'chef' ? (fr ? `C’est toi, le ${titre}. Pour garder ta place, ton fantôme 200 m doit tenir.` : `You are the ${titre}. To keep your seat, your 200 m ghost must hold.`)
+    : pc.peut === 'deja' && m ? (m.ms == null
+        ? (fr ? `Ta demande court jusqu’à ${heure(m.echeance)}. Un seul essai : le premier 200 m lancé d’ici.` : `Your challenge runs until ${heure(m.echeance)}. One try: the first 200 m started here.`)
+        : (fr ? `Ton 200 m (${secondes(m.ms, fr)} s) attend que ${e.chef} pose le sien, jusqu’à ${heure(m.echeance)}. Sans réponse, la place est à toi.`
+              : `Your 200 m (${secondes(m.ms, false)} s) waits for ${e.chef} to set one, until ${heure(m.echeance)}. No answer, the seat is yours.`))
+    : pc.peut === 'demain' ? (fr ? 'Une demande par jour : reviens demain.' : 'One challenge a day: come back tomorrow.')
+    : pc.peut === 'complet' ? (fr ? `${max} prétendants déjà : attends qu’une place se libère.` : `${max} challengers already: wait for a slot.`)
+    : pc.peut === 'ferme' ? (fr ? 'Pas de duel pour la place pendant la trêve du solstice.' : 'No seat duels during the solstice truce.')
+    : null;
+  return (
+    <div className="w-full rounded-2xl border-2 px-3 py-2.5 flex flex-col gap-2" style={{ borderColor: OR + '99', background: OR + '0d' }}>
+      <div className="flex items-center gap-2">
+        <Crown className="w-5 h-5 shrink-0" style={{ color: OR }} aria-hidden />
+        <div className="flex-1 min-w-0">
+          <div className="text-[11px] font-black tracking-[0.2em] uppercase" style={{ color: OR }}>{fr ? `La place du ${titre}` : `The ${titre}’s seat`}</div>
+          <div className="text-xs text-foreground/80 truncate">
+            {e.chef} · {chefMs != null ? (fr ? `200 m : ${secondes(chefMs, fr)} s` : `200 m: ${secondes(chefMs, false)} s`) : (fr ? 'pas encore de 200 m' : 'no 200 m yet')}
+          </div>
+        </div>
+        <span className="text-[11px] font-black tabular-nums shrink-0" style={{ color: pret.length >= max ? COULEURS[0] : 'white' }}>{pret.length}/{max}</span>
+      </div>
+      <p className="text-[11px] text-foreground/75 leading-snug">
+        {fr ? `Un duel au 200 m, entre membres du clan. Bats le fantôme 200 m de ton chef et prends sa place. ${max} prétendants au plus à la fois, une demande par jour.`
+            : `A 200 m duel, within the clan. Beat your captain’s 200 m ghost and take the seat. ${max} challengers at most at once, one challenge a day.`}
+      </p>
+      {pret.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {pret.map(p => (
+            <span key={p.key} className="text-[10px] font-bold rounded-full border px-2 py-0.5" style={{ borderColor: c + '88' }}>
+              {p.name}{p.couru ? ' ⏱' : ''}
+            </span>
+          ))}
+        </div>
+      )}
+      {action}
+      {note && <p className="text-[10px] text-center text-muted-foreground">{note}</p>}
     </div>
   );
 }
@@ -984,7 +1075,7 @@ function Verdict({ v, fr, onDone }: { v: VerdictEq; fr: boolean; onDone: () => v
   // reste un peu plus longtemps pour laisser le temps de reagir.
   const [envoye, setEnvoye] = useState<string | null>(null);
   useEffect(() => { const id = setTimeout(onDone, envoye ? 1800 : 12000); return () => clearTimeout(id); }, [onDone, envoye]);
-  const gagne = !!(v.duel ? v.duel.compte && v.duel.gagne : v.gain);
+  const gagne = !!(v.chef && (v.chef.etat === 'gagne' || v.chef.etat === 'perdu') ? v.chef.etat === 'gagne' : v.duel ? v.duel.compte && v.duel.gagne : v.gain);
   const reactions = v.error || v.departage ? [] : REACTIONS[gagne ? 'victoire' : 'defaite'][fr ? 'fr' : 'en'];
   const reagir = async (r: string) => {
     const res = await posterFeu('tous', r);
@@ -1002,6 +1093,12 @@ function Verdict({ v, fr, onDone }: { v: VerdictEq; fr: boolean; onDone: () => v
                                        : (fr ? ` · le fantôme de ${d.cible} gagne, son clan prend +${-d.points}` : ` · ${d.cible}'s ghost wins, their clan takes +${-d.points}`);
     else if (d) sous += fr ? ` · duel contre ${d.cible} déjà joué aujourd’hui` : ` · already raced ${d.cible} today`;
     couleur = OR;
+    // le duel pour la place du chef passe en titre : c'est lui que le joueur attendait
+    const ch = v.chef;
+    if (ch && ch.etat === 'gagne') { sous = titre + (sous ? ` · ${sous}` : ''); titre = fr ? `👑 Tu prends la place de ${ch.chef} !` : `👑 You take ${ch.chef}’s seat!`; }
+    else if (ch && ch.etat === 'perdu') { sous = (fr ? `Son fantôme : ${secondes(ch.chef_ms || 0, fr)} s · ` : `Their ghost: ${secondes(ch.chef_ms || 0, false)} s · `) + titre; titre = fr ? `${ch.chef} garde sa place` : `${ch.chef} keeps the seat`; }
+    else if (ch && ch.etat === 'attente') sous += fr ? ` · ton 200 m attend que ${ch.chef} réponde` : ` · your 200 m waits for ${ch.chef} to answer`;
+    else if (ch && ch.etat === 'deja') sous += fr ? ' · ton essai pour la place était déjà couru' : ' · your try for the seat was already run';
   }
   return (
     <motion.div initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} data-verdict
@@ -1046,11 +1143,25 @@ export function phraseDuFil(f: FilEq, fr: boolean): string {
   return base(f) + (f.genre === 'ffa' || f.genre === 'duel' || f.genre === 'direct' || f.genre === 'defense' ? ep : '');
 }
 
-function Fil({ fil, equipes, fr }: { fil: FilEq[]; equipes: EquipeNoel[]; fr: boolean }) {
+/** Un changement de chef en une phrase (a part du fil serveur : voir worker, « la place du chef »). */
+function phraseCouronne(c: Couronne, fr: boolean): string {
+  const titre = L(clanDe(c.equipe).champion, fr);
+  if (c.forfait) return fr ? `👑 ${c.a} devient ${titre} : ${c.b} n’a pas répondu au duel` : `👑 ${c.a} becomes ${titre}: ${c.b} did not answer the duel`;
+  return fr ? `👑 ${c.a} prend la place de ${c.b} au 200 m (${secondes(c.ms || 0, fr)} contre ${secondes(c.chef_ms || 0, fr)})`
+            : `👑 ${c.a} takes ${c.b}’s seat over 200 m (${secondes(c.ms || 0, false)} vs ${secondes(c.chef_ms || 0, false)})`;
+}
+
+function Fil({ fil: filServeur, couronnes, equipes, fr }: { fil: FilEq[]; couronnes: Couronne[]; equipes: EquipeNoel[]; fr: boolean }) {
   const [tout, setTout] = useState(false);
+  // les changements de chef s'intercalent dans le fil, a leur heure
+  type LigneFil = { quand: number; equipe: number; texte: string };
+  const fil: LigneFil[] = [
+    ...filServeur.map(f => ({ quand: f.quand, equipe: f.equipe, texte: phraseDuFil(f, fr) })),
+    ...couronnes.map(c => ({ quand: c.quand, equipe: c.equipe, texte: phraseCouronne(c, fr) })),
+  ].sort((a, b) => b.quand - a.quand);
   if (!fil.length) return null;
   const eq = (n: number) => equipes.find(e => e.n === n);
-  const phrase = (f: FilEq) => phraseDuFil(f, fr);
+  const phrase = (f: LigneFil) => f.texte;
   const quand = (q: number) => new Date(q).toLocaleTimeString(fr ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
   return (
     <div className="w-full flex flex-col gap-1">

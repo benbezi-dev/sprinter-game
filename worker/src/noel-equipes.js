@@ -30,6 +30,15 @@
      Une fois par paire, par jour et par epreuve, comme les fantomes, pour
      que deux amis d'equipes rivales ne s'echangent pas des victoires.
 
+   LA PLACE DU CHEF (l'auteur, 11/12/2026 : « pouvoir prendre la place du chef
+   en demandant un duel sur un 200 m, 6 personnes seulement peuvent pretendre a
+   la place a la fois » ; « le duel est interne a chaque clan »). Pendant une
+   manche, un membre de son clan (pas le chef) demande le duel : il devient
+   PRETENDANT, au plus PRETENDANTS a la fois par clan. Il court UN 200 m en
+   salle contre le fantome 200 m du chef : plus rapide, il prend la place ;
+   sinon le chef la garde. Une demande par jour et par joueur. Voir
+   « la place du chef » plus bas pour l'echeance et le forfait.
+
    LA BATTLE ROYALE. A la fin des manches 1 et 2, l'equipe active la plus
    faible de la manche est eliminee ; ses joueurs sont repartis dans les
    equipes restantes, toujours vers la moins nombreuse. La manche 3 est la
@@ -74,6 +83,9 @@ export const DUEL_POINTS = 5;
 export const DEFENSE_POINTS = 3;
 export const DIRECT_POINTS = 2 * DUEL_POINTS;
 const FIL_N = 30;
+export const PRETENDANTS = 6;
+export const DUREE_PRETENTION = 24 * 3600_000;
+export const EPREUVE_CHEF = '200s';
 
 /* Toutes les epreuves en salle du jeu qui ont une ligne au barème hommes
    (auteur, 23/11 : « toutes les epreuves en salle seront jouables »). Le 60 m
@@ -165,6 +177,13 @@ export async function ensureTables(db) {
       points INTEGER NOT NULL, genre TEXT NOT NULL, a_name TEXT, b_name TEXT, ms INTEGER, quand INTEGER NOT NULL, epreuve TEXT)`),
   ]);
   await db.prepare(`CREATE INDEX IF NOT EXISTS idx_noel_eq_points ON noel_eq_points(evenement, manche, equipe)`).run();
+  // LA PLACE DU CHEF : une ligne par demande de duel. etat : attente, gagne, perdu, forfait (le chef n'a pas
+  // repondu), expire, annule. ms : le 200 m du pretendant ; chef_ms : celui du fantome du chef qu'il affrontait.
+  await db.prepare(`CREATE TABLE IF NOT EXISTS noel_eq_pretendants (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, evenement TEXT NOT NULL, equipe INTEGER NOT NULL, manche INTEGER NOT NULL,
+    name_key TEXT NOT NULL, name TEXT NOT NULL, quand INTEGER NOT NULL, etat TEXT NOT NULL,
+    ms INTEGER, chef_key TEXT, chef_name TEXT, chef_ms INTEGER, fin INTEGER)`).run();
+  await db.prepare(`CREATE INDEX IF NOT EXISTS idx_noel_eq_pretendants ON noel_eq_pretendants(evenement, equipe, etat)`).run();
   // LE CLAN D'ORIGINE (episodes de la serie, voir EPISODES) : une elimination deplace les joueurs, `equipe` change ;
   // `origine` garde le clan ou le joueur est entre. Vide pour les membres d'avant cette colonne : il se remplit
   // avec `equipe` juste avant la premiere elimination (regler), quand les deux sont encore les memes.
@@ -324,6 +343,9 @@ export async function regler(db, { test, t, top60 }) {
     }
     await clore(db, ev, nom, t, { equipe: perdante.n, chef: perdante.chef_name, points: sc.get(perdante.n) || 0 }, effets);
   }
+
+  // 6. Les demandes de duel pour la place du chef (apres les eliminations : un clan eteint annule les siennes).
+  await reglerPretendants(db, ev, t);
 }
 
 /* ------------------------------------------------- les episodes de la serie
@@ -364,6 +386,123 @@ export async function episodes(db, { test, t, nameKey }) {
     else acces = 'ouvert';
     return { n: e.n, ouvre: e.ouvre, acces };
   });
+}
+
+/* ------------------------------------------------------ la place du chef
+
+   LA DEMANDE. Un membre d'un clan actif, pas le chef, pendant une manche hors pause. Au plus PRETENDANTS
+   demandes en attente par clan (« 6 personnes seulement a la fois ») ; une seule a soi ; une par jour (un
+   pretendant battu ne redemande que le lendemain). La demande vit DUREE_PRETENTION, prolongee de la pause du
+   championnat si elle la traverse : pendant la pause, personne ne court.
+
+   LE DUEL, interne au clan. Le premier 200 m en salle couru « pour la place » (course.chef) pendant la
+   demande, et lui seul, contre le fantome 200 m du chef tel qu'il etait avant la course. Strictement plus
+   rapide : le pretendant devient chef, l'ancien chef redevient coureur du clan. Sinon le chef garde la place.
+
+   SANS FANTOME 200 M DU CHEF, le chrono du pretendant est garde et la demande attend le chef. Des que le chef
+   a un fantome 200 m, les chronos en attente sont juges contre lui : le plus rapide de ceux qui le battent
+   prend la place, les autres perdent (ils sont aussi plus lents que le nouveau chef). Si l'echeance tombe
+   avant, le chef perd par FORFAIT au plus ancien pretendant qui a couru ; ceux qui n'ont pas couru expirent.
+
+   Les changements de chef ne passent pas par noel_eq_points (le fil) : les applis deja installees ne
+   connaissent pas ce genre de ligne et l'afficheraient vide. Le tableau les donne a part (`couronnes`).
+*/
+
+/** L'heure ou une demande faite a `quand` tombe (prolongee de la pause si elle la traverse). */
+export function echeance(quand) {
+  const P = CALENDRIER.pause;
+  let e = quand + DUREE_PRETENTION;
+  if (quand < P.fin && e > P.debut) e += P.fin - Math.max(quand, P.debut);
+  return e;
+}
+
+/** Le chef change. Garde par l'ancien chef : deux reglements concurrents ne couronnent qu'une fois. */
+const couronner = (db, ev, n, ancienKey, p) => db.prepare(
+  `UPDATE noel_eq_equipes SET chef_key = ?, chef_name = ? WHERE evenement = ? AND n = ? AND chef_key = ? AND eliminee IS NULL`
+).bind(p.name_key, p.name, ev, n, ancienKey);
+
+const fantomeChef = (db, ev, chefKey) => db.prepare(`SELECT ms FROM noel_eq_fantomes WHERE evenement = ? AND name_key = ? AND epreuve = ?`)
+  .bind(ev, chefKey, EPREUVE_CHEF).first();
+
+/** Juge les chronos qui attendaient le chef, fait tomber les demandes echues ou devenues sans objet. */
+export async function reglerPretendants(db, ev, t) {
+  const { results } = await db.prepare(
+    `SELECT p.*, m.equipe AS equipe_now FROM noel_eq_pretendants p
+     LEFT JOIN noel_eq_membres m ON m.evenement = p.evenement AND m.name_key = p.name_key
+     WHERE p.evenement = ? AND p.etat = 'attente' ORDER BY p.quand, p.id`).bind(ev).all();
+  if (!(results || []).length) return;
+  const ph = phaseA(t);
+  const eqs = await equipes(db, ev);
+  const effets = [];
+  const fermer = (p, etat, e, chefMs = null, fin = t) => effets.push(db.prepare(
+    `UPDATE noel_eq_pretendants SET etat = ?, fin = ?, chef_key = ?, chef_name = ?, chef_ms = ? WHERE id = ? AND etat = 'attente'`
+  ).bind(etat, fin, e ? e.chef_key : p.chef_key, e ? e.chef_name : p.chef_name, chefMs, p.id));
+  const parClan = new Map();
+  for (const p of results) {
+    const e = eqs.find(x => x.n === p.equipe);
+    // fin de l'evenement, clan eteint, joueur reparti ailleurs, ou deja chef : la demande tombe
+    if (ph.phase !== 'manche' || !e || e.eliminee != null || p.equipe_now !== p.equipe || e.chef_key === p.name_key) {
+      fermer(p, 'annule', e); continue;
+    }
+    if (!parClan.has(e.n)) parClan.set(e.n, { e, liste: [] });
+    parClan.get(e.n).liste.push(p);
+  }
+  for (const { e, liste } of parClan.values()) {
+    const f = await fantomeChef(db, ev, e.chef_key);
+    const jugees = new Set();
+    const courus = liste.filter(p => p.ms != null);
+    if (f && courus.length) {
+      const v = courus.filter(p => p.ms < f.ms).sort((a, b) => a.ms - b.ms || a.quand - b.quand)[0] || null;
+      for (const p of courus) { fermer(p, p === v ? 'gagne' : 'perdu', e, f.ms); jugees.add(p.id); }
+      if (v) effets.push(couronner(db, ev, e.n, e.chef_key, v));
+    }
+    const echues = liste.filter(p => !jugees.has(p.id) && echeance(p.quand) <= t);
+    const forfait = f ? null : echues.find(p => p.ms != null) || null; // la liste est dans l'ordre des demandes
+    for (const p of echues) fermer(p, p === forfait ? 'forfait' : 'expire', e, null, echeance(p.quand));
+    if (forfait) effets.push(couronner(db, ev, e.n, e.chef_key, forfait));
+  }
+  if (effets.length) await db.batch(effets);
+}
+
+/** Ou en est ce joueur face a la place de son chef : `peut` vaut ok, chef, deja, demain, complet ou ferme. */
+async function situationChef(db, ev, t, m, eqs) {
+  const ph = phaseA(t);
+  const e = m && eqs.find(x => x.n === m.equipe);
+  const mienne = m ? await db.prepare(`SELECT * FROM noel_eq_pretendants WHERE evenement = ? AND name_key = ? AND etat = 'attente'`).bind(ev, m.name_key).first() : null;
+  const n = e ? ((await db.prepare(`SELECT COUNT(*) AS n FROM noel_eq_pretendants WHERE evenement = ? AND equipe = ? AND etat = 'attente'`).bind(ev, e.n).first()) || {}).n || 0 : 0;
+  let peut = 'ok';
+  if (ph.phase !== 'manche' || ph.pause || !e || e.eliminee != null) peut = 'ferme';
+  else if (e.chef_key === m.name_key) peut = 'chef';
+  else if (mienne) peut = 'deja';
+  else {
+    const der = await db.prepare(`SELECT quand FROM noel_eq_pretendants WHERE evenement = ? AND name_key = ? AND etat != 'annule' ORDER BY quand DESC LIMIT 1`).bind(ev, m.name_key).first();
+    if (der && jourDe(der.quand) === jourDe(t)) peut = 'demain';
+    else if (n >= PRETENDANTS) peut = 'complet';
+  }
+  return { peut, mienne, n, e };
+}
+
+const RAISONS_CHEF = {
+  ferme: 'pas de duel pour la place en ce moment', chef: 'tu es deja le chef', deja: 'ta demande est deja en cours',
+  demain: 'une demande par jour : reviens demain', complet: `${PRETENDANTS} pretendants deja : attends qu une place se libere`,
+};
+
+/** Demander le duel pour la place du chef de son clan. */
+export async function pretendre(db, { test, t, nameKey, name }) {
+  const ev = evenementDe(test);
+  const m = await membre(db, ev, nameKey);
+  if (!m) return { status: 409, corps: { error: 'prete d abord serment a un clan' } };
+  const s = await situationChef(db, ev, t, m, await equipes(db, ev));
+  if (s.peut !== 'ok') return { status: 409, corps: { error: RAISONS_CHEF[s.peut], raison: s.peut } };
+  // le plafond et l'unicite verifies DANS l'insertion : deux demandes simultanees ne font pas un 7e pretendant
+  const r = await db.prepare(
+    `INSERT INTO noel_eq_pretendants (evenement, equipe, manche, name_key, name, quand, etat, chef_key, chef_name)
+     SELECT ?, ?, ?, ?, ?, ?, 'attente', ?, ?
+     WHERE (SELECT COUNT(*) FROM noel_eq_pretendants WHERE evenement = ? AND equipe = ? AND etat = 'attente') < ?
+       AND NOT EXISTS (SELECT 1 FROM noel_eq_pretendants WHERE evenement = ? AND name_key = ? AND etat = 'attente')`
+  ).bind(ev, s.e.n, phaseA(t).manche, nameKey, name, t, s.e.chef_key, s.e.chef_name, ev, s.e.n, PRETENDANTS, ev, nameKey).run();
+  if (!changes(r)) return { status: 409, corps: { error: RAISONS_CHEF.complet, raison: 'complet' } };
+  return { status: 200, corps: { ok: true, chef: s.e.chef_name, echeance: echeance(t), pretendants: s.n + 1 } };
 }
 
 /* ------------------------------------------------------------- le vote */
@@ -442,7 +581,7 @@ export async function entrer(db, { test, t, nameKey, name, choix = null }) {
  *   DANS CETTE EPREUVE, duel eventuel contre le fantome d'un joueur d'une autre
  *   equipe dans la meme epreuve, et la course devient ton fantome de l'epreuve.
  */
-export async function noterCourse(db, { test, t, nameKey, name, epreuve, timeMs, trace, cibleKey = null }) {
+export async function noterCourse(db, { test, t, nameKey, name, epreuve, timeMs, trace, cibleKey = null, defiChef = false }) {
   const ev = evenementDe(test);
   const ph = phaseA(t);
   if (!EPREUVES.includes(epreuve)) return { status: 200, corps: { ok: false, raison: 'autre epreuve' } };
@@ -500,13 +639,34 @@ export async function noterCourse(db, { test, t, nameKey, name, epreuve, timeMs,
     }
   }
 
-  // 3. La course devient ton fantome de l'epreuve (la derniere, pas la meilleure).
+  // 3. Le duel pour la place du chef (« la place du chef », plus haut) : le premier 200 m de la demande.
+  let chef = null;
+  if (defiChef && epreuve === EPREUVE_CHEF) {
+    const p = await db.prepare(`SELECT * FROM noel_eq_pretendants WHERE evenement = ? AND name_key = ? AND equipe = ? AND etat = 'attente'`)
+      .bind(ev, nameKey, moi.equipe).first();
+    const e = p && (await equipes(db, ev)).find(x => x.n === moi.equipe);
+    if (p && e && p.ms == null) {
+      const f = await fantomeChef(db, ev, e.chef_key); // le fantome du chef AVANT cette course
+      if (f) {
+        const gagne = timeMs < f.ms;
+        effets.push(db.prepare(`UPDATE noel_eq_pretendants SET etat = ?, ms = ?, chef_key = ?, chef_name = ?, chef_ms = ?, fin = ? WHERE id = ? AND etat = 'attente'`)
+          .bind(gagne ? 'gagne' : 'perdu', timeMs, e.chef_key, e.chef_name, f.ms, t, p.id));
+        if (gagne) effets.push(couronner(db, ev, e.n, e.chef_key, { name_key: nameKey, name }));
+        chef = { etat: gagne ? 'gagne' : 'perdu', chef: e.chef_name, chef_ms: f.ms, ms: timeMs };
+      } else {
+        effets.push(db.prepare(`UPDATE noel_eq_pretendants SET ms = ? WHERE id = ? AND etat = 'attente' AND ms IS NULL`).bind(timeMs, p.id));
+        chef = { etat: 'attente', chef: e.chef_name, chef_ms: null, ms: timeMs, echeance: echeance(p.quand) };
+      }
+    } else if (p && e) chef = { etat: 'deja', chef: e.chef_name, chef_ms: null, ms: p.ms };
+  }
+
+  // 4. La course devient ton fantome de l'epreuve (la derniere, pas la meilleure).
   effets.push(db.prepare(`INSERT INTO noel_eq_fantomes (evenement, name_key, epreuve, ms, trace, version) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(evenement, name_key, epreuve) DO UPDATE SET ms = excluded.ms, trace = excluded.trace, version = excluded.version`)
     .bind(ev, nameKey, epreuve, timeMs, JSON.stringify(trace), t));
   effets.push(db.prepare(`UPDATE noel_eq_membres SET name = ? WHERE evenement = ? AND name_key = ?`).bind(name, ev, nameKey));
   await db.batch(effets);
-  return { status: 200, corps: { ok: true, epreuve, ms: timeMs, equipe: moi.equipe, niveau: niv.code, ffa: niv.points, gain, duel } };
+  return { status: 200, corps: { ok: true, epreuve, ms: timeMs, equipe: moi.equipe, niveau: niv.code, ffa: niv.points, gain, duel, chef } };
 }
 
 const changes = (r) => {
@@ -583,7 +743,8 @@ export async function tableau(db, { test, t, nameKey = null, deviceId = null }) 
   const ev = evenementDe(test);
   const ph = phaseA(t);
   const out = { evenement: ev, maintenant: t, ...ph, calendrier: CALENDRIER,
-    regles: { candidats: CANDIDATS, chefs: CHEFS, duel: DUEL_POINTS, defense: DEFENSE_POINTS, direct: DIRECT_POINTS, epreuves: EPREUVES } };
+    regles: { candidats: CANDIDATS, chefs: CHEFS, duel: DUEL_POINTS, defense: DEFENSE_POINTS, direct: DIRECT_POINTS, epreuves: EPREUVES,
+              pretendants: PRETENDANTS, duree_pretention: DUREE_PRETENTION, epreuve_chef: EPREUVE_CHEF } };
 
   const { results: cand } = await db.prepare(`SELECT name_key, name, rang, ms FROM noel_eq_candidats WHERE evenement = ? ORDER BY rang`).bind(ev).all();
   const { results: v } = await db.prepare(`SELECT cible_key, COUNT(*) AS n FROM noel_eq_votes WHERE evenement = ? GROUP BY cible_key`).bind(ev).all();
@@ -608,6 +769,7 @@ export async function tableau(db, { test, t, nameKey = null, deviceId = null }) 
   const fantomes = new Map();
   for (const f of fts || []) { if (!fantomes.has(f.name_key)) fantomes.set(f.name_key, {}); fantomes.get(f.name_key)[f.epreuve] = f.ms; }
   const { results: sc } = await db.prepare(`SELECT manche, equipe, SUM(points) AS s FROM noel_eq_points WHERE evenement = ? GROUP BY manche, equipe`).bind(ev).all();
+  const { results: prets } = await db.prepare(`SELECT equipe, name_key, name, quand, ms FROM noel_eq_pretendants WHERE evenement = ? AND etat = 'attente' ORDER BY quand, id`).bind(ev).all();
   const today = ph.manche ? new Set(((await db.prepare(`SELECT name_key FROM noel_eq_jour WHERE evenement = ? AND manche = ? AND jour = ?`)
     .bind(ev, ph.manche, jourDe(t)).all()).results || []).map(r => r.name_key)) : new Set();
   out.equipes = eqs.map(e => {
@@ -616,12 +778,24 @@ export async function tableau(db, { test, t, nameKey = null, deviceId = null }) 
     const membres = (mbs || []).filter(m => m.equipe === e.n)
       .map(m => ({ key: m.name_key, name: m.name, fantomes: fantomes.get(m.name_key) || {}, chef: m.name_key === e.chef_key, a_couru: today.has(m.name_key) }));
     return { n: e.n, chef: e.chef_name, chef_key: e.chef_key, eliminee: e.eliminee, scores,
-             score: ph.manche ? scores[ph.manche] || 0 : 0, effectif: membres.length, membres };
+             score: ph.manche ? scores[ph.manche] || 0 : 0, effectif: membres.length, membres,
+             pretendants: (prets || []).filter(p => p.equipe === e.n)
+               .map(p => ({ key: p.name_key, name: p.name, quand: p.quand, echeance: echeance(p.quand), couru: p.ms != null })) };
   });
   if (nameKey) {
     const m = (mbs || []).find(x => x.name_key === nameKey);
     out.moi = m ? { equipe: m.equipe, fantomes: fantomes.get(nameKey) || {}, a_couru: today.has(nameKey) } : null;
+    if (m) {
+      const s = await situationChef(db, ev, t, { ...m, name_key: nameKey }, eqs);
+      out.moi.place_chef = { peut: s.peut, pretendants: s.n,
+        mienne: s.mienne ? { quand: s.mienne.quand, echeance: echeance(s.mienne.quand), ms: s.mienne.ms } : null };
+    }
   }
+  // les derniers changements de chef (a part du fil : voir « la place du chef »)
+  const { results: cour } = await db.prepare(
+    `SELECT equipe, name, chef_name, ms, chef_ms, fin, etat FROM noel_eq_pretendants WHERE evenement = ? AND etat IN ('gagne', 'forfait') ORDER BY fin DESC LIMIT 10`
+  ).bind(ev).all();
+  out.couronnes = (cour || []).map(c => ({ equipe: c.equipe, a: c.name, b: c.chef_name, ms: c.ms, chef_ms: c.chef_ms, quand: c.fin, forfait: c.etat === 'forfait' }));
   const { results: et } = await db.prepare(`SELECT etape, donnees FROM noel_eq_etapes WHERE evenement = ? AND (etape LIKE 'elimination%' OR etape = 'vainqueur')`).bind(ev).all();
   out.eliminations = (et || []).filter(r => r.etape !== 'vainqueur').map(r => JSON.parse(r.donnees));
   const vq = (et || []).find(r => r.etape === 'vainqueur');

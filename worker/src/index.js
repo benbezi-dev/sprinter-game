@@ -3653,7 +3653,7 @@ async function servir(request, env, ctx, porteur) {
         }
         return json({ error: 'route inconnue' }, 404);
       }
-      if (['/noel-equipes/voter', '/noel-equipes/entrer', '/noel-equipes/course'].includes(url.pathname) && request.method === 'POST') {
+      if (['/noel-equipes/voter', '/noel-equipes/entrer', '/noel-equipes/course', '/noel-equipes/pretendre'].includes(url.pathname) && request.method === 'POST') {
         let body;
         try { body = await request.json(); } catch { return json({ error: 'json invalide' }, 400); }
         const { device_id } = body || {};
@@ -3676,10 +3676,15 @@ async function servir(request, env, ctx, porteur) {
           const r = await noelEq.entrer(db, { test: canal.test, t, nameKey: key, name, choix });
           return json(r.corps, r.status);
         }
+        if (url.pathname === '/noel-equipes/pretendre') {
+          // le duel pour la place du chef de son clan (noel-equipes.js, « la place du chef »)
+          const r = await noelEq.pretendre(db, { test: canal.test, t, nameKey: key, name });
+          return json(r.corps, r.status);
+        }
         const timeMs = Math.round(Number(body.time_ms));
         if (!Number.isFinite(timeMs) || timeMs < MIN_TIME_MS || timeMs > MAX_TIME_MS) return json({ error: 'chrono invalide' }, 400);
         const r = await noelEq.noterCourse(db, { test: canal.test, t, nameKey: key, name,
-          epreuve: String(body.race_key || ''), timeMs, trace: body.trace, cibleKey: cible });
+          epreuve: String(body.race_key || ''), timeMs, trace: body.trace, cibleKey: cible, defiChef: body.chef === true });
         return json(r.corps, r.status);
       }
       return json({ error: 'route inconnue' }, 404);

@@ -271,6 +271,64 @@ titre('sans egalite : le serment s\'ouvre des la cloture du vote');
   ok('en manche 1, le membre est toujours dans son clan', S.moi && S.moi.equipe === 2 && S.serment === false, S.moi);
 }
 
+titre('la place du chef : le duel au 200 m, interne au clan');
+{
+  // suite de la base « sans egalite » : chefs kin (0), barnabe (1), zeze (2), aurel (3) ; tot est dans le clan 2
+  const tm = C.departageFin + 2 * H;
+  const pret = (k, tt = tm) => N.pretendre(db, { test: true, t: tt, nameKey: k, name: nom(k) });
+  const pourLaPlace = (tt, k, ms) => N.noterCourse(db, { test: true, t: tt, nameKey: k, name: nom(k), epreuve: '200s',
+    timeMs: ms, trace: traceDe(ms, 2000), defiChef: true });
+  for (const k of ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']) await N.entrer(db, { test: true, t: tm, nameKey: k, name: nom(k), choix: 2 });
+  let r = await pret('tot');
+  ok('un membre demande le duel', r.status === 200 && r.corps.chef === 'Zeze', r);
+  ok('le chef ne se defie pas lui-meme', (await pret('zeze')).corps.raison === 'chef');
+  ok('une seule demande a la fois', (await pret('tot')).corps.raison === 'deja');
+  ok('sans serment, pas de demande', (await pret('inconnu')).status === 409);
+  for (const k of ['p1', 'p2', 'p3', 'p4', 'p5']) await pret(k);
+  let S = await tab(tm, 'p6');
+  ok('6 pretendants dans le clan 2', S.equipes[2].pretendants.length === 6, S.equipes[2].pretendants.length);
+  ok('le 7e est refuse : complet', (await pret('p6')).corps.raison === 'complet' && S.moi.place_chef.peut === 'complet', S.moi.place_chef);
+  ok('les autres clans ne sont pas touches', S.equipes.filter(e => e.n !== 2).every(e => e.pretendants.length === 0));
+  r = await pourLaPlace(tm, 'p6', 23000);
+  ok('un 200 m sans demande ne joue pas la place', r.status === 200 && r.corps.chef === null, r.corps);
+  r = await pourLaPlace(tm, 'tot', 23000);
+  ok('chef sans fantome 200 m : le chrono attend le chef', r.corps.chef && r.corps.chef.etat === 'attente', r.corps);
+  r = await pourLaPlace(tm, 'tot', 21000);
+  ok('un seul essai par demande', r.corps.chef && r.corps.chef.etat === 'deja' && r.corps.chef.ms === 23000, r.corps);
+  await course(tm, 'zeze', 22500, null, '200s');   // le chef pose son fantome 200 m
+  await regler(tm + 1);
+  S = await tab(tm + 1, 'tot');
+  ok('le chef repond : tot (23,00) perd contre 22,50', S.equipes[2].chef_key === 'zeze' && S.equipes[2].pretendants.length === 5 && S.moi.place_chef.peut === 'demain', S.moi.place_chef);
+  r = await pourLaPlace(tm + 2, 'p1', 22400);
+  ok('p1 bat le fantome du chef → nouveau chef', r.corps.chef && r.corps.chef.etat === 'gagne' && r.corps.chef.chef_ms === 22500, r.corps);
+  S = await tab(tm + 2, 'zeze');
+  ok('le clan 2 a p1 pour chef', S.equipes[2].chef_key === 'p1' && S.equipes[2].chef === 'P1' && S.equipes[2].membres.find(m => m.key === 'p1').chef);
+  ok('l\'ancien chef reste dans son clan, sans couronne', S.moi.equipe === 2 && !S.equipes[2].membres.find(m => m.key === 'zeze').chef);
+  ok('le changement est annonce a part du fil', S.couronnes[0] && S.couronnes[0].a === 'P1' && S.couronnes[0].b === 'Zeze' && !S.fil.some(f => f.genre === 'chef'), S.couronnes);
+  r = await pourLaPlace(tm + 3, 'p2', 22450);
+  ok('p2 (22,45) affronte le nouveau chef (22,40) et perd', r.corps.chef && r.corps.chef.etat === 'perdu' && r.corps.chef.chef === 'P1', r.corps);
+  ok('l\'ancien chef peut a son tour pretendre', (await pret('zeze', tm + 3)).status === 200);
+  ok('le lendemain, tot redemande', (await pret('tot', tm + 24 * H)).status === 200);
+
+  // LE FORFAIT : le chef du clan 3 (aurel) n'a pas de 200 m
+  for (const k of ['q1', 'q2']) await N.entrer(db, { test: true, t: tm, nameKey: k, name: nom(k), choix: 3 });
+  await pret('q1'); await pret('q2');
+  r = await pourLaPlace(tm, 'q1', 26000);
+  ok('q1 court, le chef aurel ne repond pas', r.corps.chef.etat === 'attente');
+  await regler(tm + 23 * H);
+  ok('avant l\'echeance, aurel reste chef', (await tab(tm + 23 * H)).equipes[3].chef_key === 'aurel');
+  await regler(tm + 25 * H);
+  S = await tab(tm + 25 * H);
+  ok('apres 24 h sans 200 m du chef : forfait, q1 chef', S.equipes[3].chef_key === 'q1' && S.couronnes.some(c => c.a === 'Q1' && c.forfait), S.couronnes);
+  ok('q2, qui n\'a pas couru, expire', S.equipes[3].pretendants.length === 0);
+
+  // LA PAUSE
+  ok('la pause prolonge l\'echeance', N.echeance(C.pause.debut - H) === C.pause.debut - H + 24 * H + (C.pause.fin - C.pause.debut));
+  ok('hors pause, 24 h', N.echeance(tm) === tm + 24 * H);
+  ok('pas de demande pendant la pause', (await pret('p6', C.pause.debut + H)).corps.raison === 'ferme');
+  ok('le tableau annonce la regle (6 pretendants)', S.regles.pretendants === 6 && S.regles.epreuve_chef === '200s');
+}
+
 titre('le canal');
 ok('ferme en production avant le 7/12', N.ouvert(false, Date.parse('2026-12-06T23:59:59+01:00')) === false);
 ok('ouvert en production le 7/12 a minuit', N.ouvert(false, Date.parse('2026-12-07T00:00:00+01:00')) === true);
