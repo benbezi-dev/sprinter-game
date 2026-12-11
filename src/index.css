@@ -564,3 +564,11 @@
   pointer-events: none;
   user-select: none;
 }
+
+/* LA MANETTE (src/game/manette.ts) : le bouton vise doit se voir de loin,
+   canape compris. La classe tombe des que la souris ou le doigt reprennent. */
+html.manette :focus {
+  outline: 3px solid rgb(var(--primaire-rgb)) !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px rgb(var(--primaire-rgb) / 0.25), 0 0 24px rgb(var(--primaire-rgb) / 0.35);
+}

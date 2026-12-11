@@ -33,6 +33,11 @@ Le jeu sera disponible sur `https://<votre-utilisateur>.github.io/<nom-du-repo>/
 - **Flèches gauche/droite** (ou zones tactiles) : courir en alternant
 - **L** : changer de langue FR/EN
 - Bouton son : couper/activer la musique
+- **Manette** (USB ou Bluetooth, PC et téléphone) :
+  - en course : LB/LT/X/croix gauche = gauche, RB/RT/B/croix droite = droite ;
+    A ou croix bas = casse ; Y ou croix haut = coup de coude ; clic d'un stick = couloir 2 ; Start = pause
+  - dans les menus : croix ou stick gauche pour se déplacer, A pour valider, B pour fermer,
+    stick droit pour faire défiler
 
 ## Structure
 
