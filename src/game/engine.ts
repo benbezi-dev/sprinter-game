@@ -395,14 +395,28 @@ const { N } = SprinterI18N;
  * tombait dans LIGHT — la foulee de 6 ms vibrait huit fois plus longtemps
  * que sur le site, et un ciseau ne se distinguait plus d'une foulee.
  * `Haptics.vibrate` garde la duree demandee ; `impact` ne reste qu'en repli.
+ *
+ * SAUF SUR IPHONE (11/12/2026, « chaque click j'ai un delai, en tapotant
+ * l'ecran se fige », un joueur sur iPhone 15, appli 1.0.33). Sur iOS,
+ * `Haptics.vibrate` (@capacitor/haptics, Haptics.swift) cree un CHHapticEngine
+ * NEUF a chaque appel et le demarre sur le fil principal — celui qui livre
+ * les touchers a la page —, puis lui pose un resetHandler qui le retient
+ * lui-meme : le moteur n'est jamais libere. Une secousse par foulee, c'etait
+ * des centaines de moteurs haptiques vivants par partie, et des touchers en
+ * retard. iOS repasse donc par `impact` (UIImpactFeedbackGenerator, sans
+ * moteur a creer) ; Android garde `vibrate` et sa duree.
  */
+const IOS_NATIF = (() => {
+  try { return (window as any).Capacitor?.getPlatform?.() === 'ios'; } catch { return false; }
+})();
 export function buzz(ms: number) {
   if (!vibrationActive()) return;
   try {
     const h = (window as any).Capacitor?.Plugins?.Haptics;
     if (h) {
       const repli = () => h.impact({ style: ms > 12 ? 'MEDIUM' : 'LIGHT' }).catch?.(() => { });
-      if (typeof h.vibrate === 'function') h.vibrate({ duration: ms }).catch?.(repli);
+      if (IOS_NATIF) repli();
+      else if (typeof h.vibrate === 'function') h.vibrate({ duration: ms }).catch?.(repli);
       else repli();
       return;
     }
