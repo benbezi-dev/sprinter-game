@@ -124,9 +124,9 @@ OBJECTIF = "actif"
 # MIN ne depasse jamais la version en relecture chez Apple (le relecteur
 # tomberait sur la modale bloquante). Une valeur mal formee retombe sur le
 # defaut du code. Effet au prochain `wrangler deploy`.
-APP_IOS_LATEST = "1.0.18"
+APP_IOS_LATEST = "1.0.33"
 APP_IOS_MIN = "1.0.0"
-APP_ANDROID_LATEST = "1.0.19"
+APP_ANDROID_LATEST = "1.0.32"
 APP_ANDROID_MIN = "1.0.0"
 
 # OU PARTENT LES ALERTES DE RECUPERATION DE COMPTE.
