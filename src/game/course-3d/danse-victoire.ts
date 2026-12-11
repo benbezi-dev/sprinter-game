@@ -78,7 +78,9 @@ function lancer(r: any, nom: string): boolean {
 // de 0,2 s). Les bornes sont des instants du clip (s) ; la boucle repasse autant qu'il faut pour que la scene dure au
 // moins SCENE_MIN, chaque raccord (fin de boucle -> debut, boucle -> climax...) est un fondu de 0,2 s. Une danse sans
 // phases joue comme avant (le clip en boucle). Les phases des danses Meshy du pilote seront posees ici.
-export type Phases = { intro: [number, number]; boucle: [number, number]; climax: [number, number]; fin: [number, number] };
+// (11/12, l'auteur sur Cant sleep : « repeter les derniers mouvements en boucle un peu plus longtemps » — une danse
+// peut finir sur sa boucle, sans climax ni fin, et fixer le nombre de tours de boucle au lieu du minimum SCENE_MIN.)
+export type Phases = { intro: [number, number]; boucle: [number, number]; climax?: [number, number]; fin?: [number, number]; tours?: number };
 // (4/12, mesurees sur meshy-danses.glb : boucle = deux poses distantes de 0,12 rad pour Aie, 0,36 pour Not_Your_Mom ;
 // climax et fin suivent la boucle sans saut. Ces deux clips durent deja plus que SCENE_MIN : la boucle n'y est jouee
 // qu'une fois et la danse garde son ordre ; le seul apport est la pose finale tenue une seconde (le « victory freeze »
@@ -87,6 +89,9 @@ export type Phases = { intro: [number, number]; boucle: [number, number]; climax
 export const PHASES_DANSES: Record<string, Phases> = {
   Aie: { intro: [0, 1.1], boucle: [1.1, 3.1], climax: [3.1, 5.1], fin: [5.1, 7.96] },
   Not_Your_Mom: { intro: [0, 1.57], boucle: [1.57, 3.97], climax: [3.97, 5.97], fin: [5.97, 6.99] },
+  // (11/12 : la video jusqu'a l'accroupi, puis l'accroupi mains balayees cinq fois ; boucle 3,0-4,3 s posee sans raccord
+  // par tools/assets/danse-au-sol-boucle.mjs --fenetre 2.5,4.4 --min 1.3 --garder-debut)
+  Cant_sleep: { intro: [0, 3.0], boucle: [3.0, 4.3], tours: 5 },
 };
 const SCENE_MIN = 6.5, RACCORD = 0.2;
 type Segment = { de: number; a: number; debut: number };
@@ -94,13 +99,14 @@ function phasesDe(nom: string, duree: number): { segments: Segment[]; total: num
   const ph = ((window as any).__phasesDanse?.[nom] as Phases | undefined) || PHASES_DANSES[nom];   // (essai a la console)
   if (!ph) return null;
   const ok = (x: [number, number]) => x[0] >= 0 && x[1] > x[0] && x[1] <= duree + 1e-3;
-  if (![ph.intro, ph.boucle, ph.climax, ph.fin].every(ok)) { console.warn('danse ' + nom + ' : phases hors du clip'); return null; }
+  const suite = [ph.climax, ph.fin].filter((x): x is [number, number] => !!x);
+  if (![ph.intro, ph.boucle, ...suite].every(ok)) { console.warn('danse ' + nom + ' : phases hors du clip'); return null; }
   const d = (x: [number, number]) => x[1] - x[0];
-  const n = Math.max(1, Math.ceil((SCENE_MIN - d(ph.intro) - d(ph.climax) - d(ph.fin)) / d(ph.boucle)));
+  const n = ph.tours ?? Math.max(1, Math.ceil((SCENE_MIN - d(ph.intro) - suite.reduce((s, x) => s + d(x), 0)) / d(ph.boucle)));
   const segments: Segment[] = [];
   let t = 0;
   const pousser = (x: [number, number]) => { segments.push({ de: x[0], a: x[1], debut: t }); t += d(x); };
-  pousser(ph.intro); for (let i = 0; i < n; i++) pousser(ph.boucle); pousser(ph.climax); pousser(ph.fin);
+  pousser(ph.intro); for (let i = 0; i < n; i++) pousser(ph.boucle); suite.forEach(pousser);
   return { segments, total: t + 1.0 };   // (une seconde de pose finale tenue)
 }
 /** Le ou les instants du clip a jouer : le segment en cours, et le precedent pendant le raccord (poids de l'ancien). */

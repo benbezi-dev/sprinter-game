@@ -35,7 +35,12 @@ for (const nom of clips) {
   const a = src.getRoot().listAnimations().find((x) => x.getName() === nom);
   if (!a) { console.error('clip absent de la source : ' + nom); process.exit(1); }
   const final = renommer.get(nom) || nom;
-  for (const vieux of root.listAnimations().filter((x) => x.getName() === final)) vieux.dispose();
+  // (le clip remplace part avec ses courbes : prune les garde sinon, keepLeaves oblige)
+  for (const vieux of root.listAnimations().filter((x) => x.getName() === final)) {
+    const acc = new Set(vieux.listSamplers().flatMap((s) => [s.getInput(), s.getOutput()]));
+    vieux.listChannels().forEach((c) => c.dispose()); vieux.listSamplers().forEach((s) => s.dispose()); vieux.dispose();
+    for (const a of acc) if (a && a.listParents().every((p) => p === root)) a.dispose();
+  }
   const anim = doc.createAnimation(final);
   let canaux = 0, manquants = new Set();
   for (const c of a.listChannels()) {

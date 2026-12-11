@@ -7,6 +7,13 @@
 // en boucle (`danseT % duree`), d'ou un saut a chaque tour.
 //
 //   node tools/assets/danse-au-sol-boucle.mjs <entree.glb> <sortie.glb> --clip Barbie [--min 1.2] [--fondu 0.35]
+//        [--fenetre 2.6,4.4] [--garder-debut] [--sans-boucle]
+//
+// --fenetre a,b : la boucle n'est cherchee qu'entre ces deux instants (s).
+// --garder-debut : le clip n'est pas coupe avant la boucle — il va de 0 a sa fin, et son dernier morceau boucle sans
+//   raccord sur lui-meme ; les phases de danse-victoire.ts (intro puis boucle repetee) le jouent ainsi (l'auteur, 11/12 :
+//   Cant sleep « doit repeter les derniers mouvements en boucle un peu plus longtemps »).
+// --sans-boucle : seulement au sol et sans derive (une danse jouee une fois, en entier).
 //
 // 1. AU SOL : a chaque image, le point le plus bas des pieds (cheville, plante, pointe) est ramene a la hauteur qu'il a
 //    au repos, en deplacant le bassin. Le danseur ne quitte plus le sol (un saut serait aplati : ces danses n'en ont pas).
@@ -28,6 +35,8 @@ const [entree, sortie] = args.filter((a, i) => !a.startsWith('--') && !args[i - 
 const NOM = opt('--clip', '');
 const MIN = Number(opt('--min', '1.2'));
 const FONDU = Number(opt('--fondu', '0.35'));
+const FENETRE = opt('--fenetre', '') ? opt('--fenetre', '').split(',').map(Number) : null;
+const GARDER_DEBUT = args.includes('--garder-debut'), SANS_BOUCLE = args.includes('--sans-boucle');
 if (!entree || !sortie || !NOM) { console.error('usage : danse-au-sol-boucle.mjs <entree.glb> <sortie.glb> --clip Nom [--min 1.2] [--fondu 0.35]'); process.exit(1); }
 
 await MeshoptDecoder.ready; await MeshoptEncoder.ready;
@@ -103,15 +112,18 @@ const ecart = (i, j) => {
   return s / rot.length + 2 * Math.abs(tb.v[i * 3 + 1] - tb.v[j * 3 + 1]);
 };
 const nf = Math.max(1, Math.round(FONDU / dt)), nmin = Math.round(MIN / dt);
+const iA = FENETRE ? Math.max(nf, Math.round(FENETRE[0] / dt)) : nf, iB = FENETRE ? Math.min(K - 1, Math.round(FENETRE[1] / dt)) : K - 1;
 let best = null;
-for (let a = nf; a < K; a++) for (let b = a + nmin; b < K; b++) {
+if (SANS_BOUCLE) best = { a: 0, b: K - 1, e: 0 };
+else for (let a = iA; a <= iB; a++) for (let b = a + nmin; b <= iB; b++) {
   // (la vitesse compte aussi : deux poses proches qui vont en sens contraire feraient un rebond)
   const e = ecart(a, b) + 0.5 * ecart(Math.min(K - 1, a + 2), Math.min(K - 1, b + 2) === b ? b : Math.min(K - 1, b + 2));
   if (!best || e < best.e) best = { a, b, e };
 }
 if (!best) throw new Error(`clip trop court pour une boucle de ${MIN} s avec ${FONDU} s de fondu`);
-const { a, b } = best;
-const brut = ecart(a, b);
+const { a: aBoucle, b } = best;
+const brut = ecart(aBoucle, b);
+const a = GARDER_DEBUT || SANS_BOUCLE ? 0 : aBoucle;    // le debut du clip garde
 
 // fondu : les nf dernieres images (b-nf+1 .. b) glissent vers les images (a-nf+1 .. a) ; l'image b devient l'image a
 const melange = (cv, i, j, u) => {
@@ -122,8 +134,8 @@ const melange = (cv, i, j, u) => {
   return cle(cv, i).map((x, c) => x + (cv.v[j * cv.n + c] - x) * u);
 };
 const doux = (x) => x * x * (3 - 2 * x);
-for (let k = 1; k <= nf; k++) {
-  const i = b - nf + k, j = a - nf + k, u = doux(k / nf);
+if (!SANS_BOUCLE) for (let k = 1; k <= nf; k++) {
+  const i = b - nf + k, j = aBoucle - nf + k, u = doux(k / nf);
   for (const cv of courbes) { const r = melange(cv, i, j, u); for (let c = 0; c < cv.n; c++) cv.v[i * cv.n + c] = r[c]; }
 }
 
@@ -142,8 +154,8 @@ const apres = [];
 for (let i = a; i <= b; i++) apres.push(bas(i) - SOL);
 const hb = (i) => tb.v[i * 3 + 1];
 console.log(JSON.stringify({
-  clip: NOM, duree_avant: +(T0[K - 1] - T0[0]).toFixed(3), boucle_s: [+(a * dt).toFixed(3), +(b * dt).toFixed(3)], duree_apres: +((n - 1) * dt).toFixed(3),
-  ecart_raccord_brut: +brut.toFixed(3), ecart_raccord_apres: +ecart(a, b).toFixed(4),
+  clip: NOM, duree_avant: +(T0[K - 1] - T0[0]).toFixed(3), boucle_s: SANS_BOUCLE ? null : [+(aBoucle * dt).toFixed(3), +(b * dt).toFixed(3)], debut_garde: GARDER_DEBUT, duree_apres: +((n - 1) * dt).toFixed(3),
+  ecart_raccord_brut: +brut.toFixed(3), ecart_raccord_apres: +ecart(aBoucle, b).toFixed(4),
   pieds_au_dessus_du_sol_avant: { min: +Math.min(...avant).toFixed(3), max: +Math.max(...avant).toFixed(3) },
   pieds_au_dessus_du_sol_apres: { min: +Math.min(...apres).toFixed(3), max: +Math.max(...apres).toFixed(3) },
   bassin_y_apres: { min: +Math.min(...Array.from({ length: n }, (_, k) => hb(a + k))).toFixed(3), max: +Math.max(...Array.from({ length: n }, (_, k) => hb(a + k))).toFixed(3) },
