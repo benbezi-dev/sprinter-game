@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, LayoutGroup } from 'motion/react';
 import {
-  Swords, ChevronUp, ChevronDown, Loader2, Radio, Check, ArrowUp, ArrowDown, RotateCcw, Crosshair,
+  Swords, ChevronUp, ChevronDown, Loader2, Radio, Check, ArrowUp, ArrowDown, RotateCcw, Crosshair, X,
 } from 'lucide-react';
 import { SprinterApp, buzz } from '@/game/engine';
 import { sonDefi } from '@/game/ui-son';
 import { RESSORT, COURBE, DUREE, useAnimationsReduites } from '@/lib/mouvement';
 import {
-  fetchDuels, defierDepuisClassement, cleDiscipline, nomDiscipline,
+  fetchDuels, defierDepuisClassement, defierPlusieurs, cleDiscipline, nomDiscipline,
   type DuelBoard, type DuelRow, type MonRang,
 } from '@/game/duels';
 import { getSavedName } from '@/game/leaderboard';
@@ -22,6 +22,7 @@ import { PointPresence } from '../PointPresence';
 import { useBarreSelection, LigneSelection } from '../Selection';
 import { Recruteurs } from '../Recruteurs';
 import { Nations } from '../Nations';
+import { MAX_CIBLES_DEFI } from '../ChoixAdversaires';
 import {
   cle, ecart, tauxVictoire, rivaux, filtrer, signaux, deltasEntre, adversairePropose, pointsAbsolus,
   type Filtre, type Signal,
@@ -213,6 +214,48 @@ export function ArenaDuels({
       setDefiEnCours(null);
     }
   };
+  /**
+   * PLUSIEURS ADVERSAIRES D'UN COUP (11/12/2026, l'auteur : « que j'en
+   * sélectionne 7, je puisse valider »). Une course fantome, pas un direct :
+   * on court une fois, et a l'arrivee le meme chrono part chez chacun. L'epee
+   * d'une ligne coche donc au lieu de lancer, et la barre du bas lance. Pas de
+   * plafond de couloirs : seul celui du serveur (50 destinataires par defi).
+   */
+  const [selection, setSelection] = useState<string[]>([]);
+  const choisi = (nom: string) => selection.some(n => cle(n) === cle(nom));
+  const basculer = (nom: string) => {
+    if (choisi(nom)) { setSelection(s => s.filter(n => cle(n) !== cle(nom))); buzz(8); return; }
+    if (selection.length >= MAX_CIBLES_DEFI) return;
+    sonDefi(); buzz(14);
+    setSelection(s => [...s, nom]);
+  };
+  const toutBasculer = (noms: string[]) => {
+    const tous = noms.every(choisi);
+    if (tous) { setSelection(s => s.filter(n => !noms.some(m => cle(m) === cle(n)))); return; }
+    buzz(14);
+    setSelection(s => {
+      const n = [...s];
+      for (const nom of noms) if (!n.some(x => cle(x) === cle(nom)) && n.length < MAX_CIBLES_DEFI) n.push(nom);
+      return n;
+    });
+  };
+  const defierLaSelection = async () => {
+    if (!selection.length || !choix.length || defiEnCours) return;
+    // Un seul : le chemin habituel, qui retrouve aussi sa ligne au TOP 500.
+    if (selection.length === 1) { await defier(selection[0]); return; }
+    sonDefi(); buzz(22);
+    setDefiEnCours('*'); setClignote('*');
+    await attendreClignotement(reduit);
+    setClignote(null);
+    if (surDefier) { surDefier(selection.join(', '), choix); setDefiEnCours(null); return; }
+    try {
+      await defierPlusieurs(selection, choix);
+      onClose();
+    } catch {
+      setDefiEnCours(null);
+    }
+  };
+
   const inviter = async (nom: string) => {
     if (!surInviter || invitEnCours || convies.includes(nom)) return;
     sonDefi(); buzz(22);
@@ -260,15 +303,20 @@ export function ArenaDuels({
         </button>
       );
     }
+    // L'epee coche : on lance depuis la barre du bas, un ou plusieurs d'un coup.
+    const pris = choisi(nom);
+    const plein = !pris && selection.length >= MAX_CIBLES_DEFI;
     return (
-      <button data-son="propre" onClick={e => { e.stopPropagation(); void defier(nom); }}
-              disabled={!!defiEnCours}
+      <button data-son="propre" onClick={e => { e.stopPropagation(); basculer(nom); }}
+              disabled={!!defiEnCours || plein}
+              aria-pressed={pris}
               title={`${N.t('challenge_them')} — ${nom}`} aria-label={`${N.t('challenge_them')} ${nom}`}
-              className={`shrink-0 ${taille} rounded-md flex items-center justify-center ${clignote === nom ? 'clignote-arcade' : ''}
-                          text-primary/80 border border-primary/30 hover:bg-primary hover:text-background
-                          hover:border-primary transition-[background-color,color,border-color,transform]
-                          duration-150 active:scale-95 disabled:opacity-30`}>
-        {defiEnCours === nom && clignote !== nom ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Swords className="w-4 h-4" />}
+              className={`shrink-0 ${taille} rounded-md flex items-center justify-center border ${clignote === nom ? 'clignote-arcade' : ''}
+                          transition-[background-color,color,border-color,transform] duration-150 active:scale-95 disabled:opacity-30
+                          ${pris ? 'text-background bg-emerald-400 border-emerald-400'
+                                 : 'text-primary/80 border-primary/30 hover:bg-primary/15 hover:text-primary'}`}>
+        {defiEnCours === nom && clignote !== nom ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          : pris ? <Check className="w-4 h-4" /> : <Swords className="w-4 h-4" />}
       </button>
     );
   };
@@ -493,8 +541,25 @@ export function ArenaDuels({
 
                       {horsClassement.length > 0 && filtre !== 'feu' && filtre !== 'autour' && (
                         <div className={`flex flex-col gap-1 ${lignes.length ? 'mt-2 pt-2 border-t border-white/10' : ''}`}>
-                          <span className="px-1 text-[9px] md:text-[10px] font-bold tracking-widest text-emerald-300/90">
-                            {N.t('pres_hors_classement')}
+                          <span className="flex items-center justify-between gap-2 px-1">
+                            <span className="text-[9px] md:text-[10px] font-bold tracking-widest text-emerald-300/90">
+                              {N.t('pres_hors_classement')}
+                            </span>
+                            {/* Tous d'un geste : c'est le cas qui a fait naitre la selection
+                                — six joueurs en ligne a faire entrer sur l'epreuve. */}
+                            {!surInviter && horsClassement.length > 1 && (() => {
+                              const noms = horsClassement.map(p => p.nom);
+                              const tous = noms.every(choisi);
+                              return (
+                                <button onClick={() => toutBasculer(noms)} disabled={!!defiEnCours}
+                                        aria-pressed={tous}
+                                        className={`shrink-0 px-2 py-1 rounded-md border text-[9px] md:text-[10px] font-bold tracking-widest transition-colors
+                                          ${tous ? 'bg-emerald-400/15 border-emerald-400/60 text-emerald-300'
+                                                 : 'border-primary/30 text-primary/80 hover:bg-primary/15'}`}>
+                                  {N.t(tous ? 'arene_aucun' : 'arene_tous_choisir')}
+                                </button>
+                              );
+                            })()}
                           </span>
                           {horsClassement.map(p => (
                             <div key={'enligne-' + cle(p.nom)}
@@ -553,6 +618,44 @@ export function ArenaDuels({
           </motion.div>
         </AnimatePresence>
       </div>
+
+      {/* LA BARRE DE LA SELECTION : collee au bas de l'ecran tant qu'il y a
+          quelqu'un de coche. Sticky et pas fixed : le flou du fond enferme les
+          `fixed` dans ce calque, qui defile. */}
+      {!surInviter && selection.length > 0 && (
+        <div className="sticky bottom-0 z-10 w-full max-w-lg md:max-w-4xl mx-auto mt-auto pt-2
+                        pb-[max(env(safe-area-inset-bottom),0.25rem)] bg-gradient-to-t from-black via-black/95 to-transparent">
+          <div className="flex flex-col gap-1.5 rounded-lg border border-primary/40 bg-card/95 p-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="flex-1 min-w-0 truncate text-[10px] md:text-xs font-bold text-foreground">
+                {selection.join(', ')}
+              </span>
+              <button onClick={() => setSelection([])} disabled={!!defiEnCours}
+                      aria-label={N.t('arene_vider')} title={N.t('arene_vider')}
+                      className="shrink-0 p-1.5 rounded-md border border-white/10 text-muted-foreground hover:bg-white/10">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <button data-son="propre" onClick={() => void defierLaSelection()} disabled={!!defiEnCours}
+                    className={`w-full py-3 rounded-lg font-black font-display text-base md:text-lg tracking-widest ${clignote === '*' ? 'clignote-arcade' : ''}
+                               text-background bg-primary hover:bg-primary/90 transition-all
+                               border-b-4 border-[var(--primaire-fonce)] active:border-b-0 active:translate-y-1
+                               disabled:opacity-60 flex items-center justify-center gap-2 min-w-0`}>
+              {defiEnCours && clignote === null ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <Swords className="w-4 h-4 shrink-0" />}
+              <span className="truncate">
+                {selection.length === 1
+                  ? N.t('arene_defier_nom', { nom: selection[0] })
+                  : N.t('arene_defier_n', { n: String(selection.length) })}
+              </span>
+            </button>
+            <span className="text-center text-[9px] text-muted-foreground/80 leading-snug">
+              {selection.length >= MAX_CIBLES_DEFI
+                ? N.t('defi_max', { n: MAX_CIBLES_DEFI })
+                : N.t('arene_selection_aide')}
+            </span>
+          </div>
+        </div>
+      )}
 
       {voirRecruteurs && <Recruteurs onClose={() => setVoirRecruteurs(false)} />}
       {voirNations && <Nations onClose={() => setVoirNations(false)} />}

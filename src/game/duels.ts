@@ -436,6 +436,29 @@ export async function defierDepuisClassement(
   }
 
   SprinterApp.G.challengeTarget = trouve;
+  SprinterApp.G.challengeTargets = null;
   SprinterApp.startOneShot(epreuves, { levelIdx: niveau });
   return { cible: !!trouve };
+}
+
+/**
+ * DEFIER PLUSIEURS JOUEURS D'UN COUP (11/12/2026).
+ *
+ * Course fantome, pas un direct : on court une fois, et a l'arrivee le meme
+ * chrono part chez chacun. Pas de recherche au TOP 500 ici — le serveur
+ * retrouve chaque nom par ses appareils relies (`target_names`), ce qui couvre
+ * aussi les joueurs en ligne qui n'ont encore aucun chrono sur l'epreuve.
+ * Le serveur plafonne a 50 destinataires (MAX_CIBLES_DEFI).
+ */
+export async function defierPlusieurs(noms: string[], epreuves: string[], niveau = 4): Promise<void> {
+  const { SprinterApp } = await import('./engine');
+  const vus = new Set<string>();
+  const cibles = noms
+    .map(n => n.trim())
+    .filter(n => n && !vus.has(n.toLowerCase()) && (vus.add(n.toLowerCase()), true))
+    .map(name => ({ name }));
+  SprinterApp.G.challengeTarget = null;
+  SprinterApp.G.defiSansCible = null;
+  SprinterApp.G.challengeTargets = cibles;
+  SprinterApp.startOneShot(epreuves, { levelIdx: niveau });
 }

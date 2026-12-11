@@ -1816,6 +1816,13 @@
     arene_ecart_dessous: ['{n} PL derrière toi', '{n} LP behind you'],
     arene_egalite:     ['à égalité de points', 'level on points'],
     arene_defier_nom:  ['DÉFIER {nom}', 'CHALLENGE {nom}'],
+    // Plusieurs adversaires d'un coup (11/12/2026) : une course, le meme fantome chez chacun.
+    arene_defier_n:    ['DÉFIER {n} JOUEURS', 'CHALLENGE {n} PLAYERS'],
+    arene_tous_choisir: ['TOUS', 'ALL'],
+    arene_aucun:       ['AUCUN', 'NONE'],
+    arene_vider:       ['vider la sélection', 'clear selection'],
+    arene_selection_aide: ['une seule course : ton fantôme part chez chacun à l’arrivée',
+                           'one race: your ghost goes to each of them at the finish'],
     arene_en_tete:     ['tu mènes ce classement — chaque duel relevé contre toi le met en jeu',
                         'you lead this ladder — every challenge you take puts it on the line'],
     arene_propose:     ['ADVERSAIRE PROPOSÉ', 'SUGGESTED OPPONENT'],

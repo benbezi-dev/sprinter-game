@@ -323,6 +323,7 @@ export function LeaderboardScreen({ initialRace, onClose }: { initialRace: RaceK
                       <button
                         onClick={() => {
                           SprinterApp.G.challengeTarget = { scoreId: e.id, name: e.name };
+                          SprinterApp.G.challengeTargets = null;
                           onClose();
                           SprinterApp.startOneShot([race], { levelIdx: 4 });
                         }}

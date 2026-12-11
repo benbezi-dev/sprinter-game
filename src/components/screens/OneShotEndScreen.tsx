@@ -106,6 +106,9 @@ export function OneShotEndScreen() {
    * ceux qu'on coche ici. `prevenus` est ce que le serveur a vraiment joint.
    */
   const [cibles, setCibles] = useState<CibleDefi[]>(() => {
+    // plusieurs adversaires choisis d'un coup dans les duels : tous recoivent le fantome
+    const plusieurs = SprinterApp.G.challengeTargets as CibleDefi[] | null;
+    if (plusieurs?.length) return plusieurs.map(c => ({ ...c }));
     const t = SprinterApp.G.challengeTarget as { scoreId: number; name: string } | null;
     if (t) return [{ name: t.name, scoreId: t.scoreId }];
     // venu des duels sans ligne au TOP 500 : le serveur le retrouve par son nom

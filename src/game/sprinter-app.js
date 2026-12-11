@@ -2083,6 +2083,9 @@ import { sponsorDeLaCourse } from './panneaux';
     // Nom vise par un defi lance depuis le classement des duels, quand le
     // TOP 500 ne l'a pas retrouve : le code partira, mais a personne.
     defiSansCible: null,
+    // Plusieurs adversaires choisis d'un coup dans le classement des duels
+    // (11/12/2026) : le meme fantome part chez chacun a l'arrivee.
+    challengeTargets: null,
 
     // Course suspendue. Sans cela, ouvrir la sortie laisserait le chrono
     // tourner : renoncer couterait la course qu'on voulait justement garder.
@@ -2728,6 +2731,7 @@ import { sponsorDeLaCourse } from './panneaux';
     G.photo = null; G.photoFinish = false;
     G.challengeTarget = null;
     G.defiSansCible = null;
+    G.challengeTargets = null;
     G.mode = 'campaign';
     G.ghost = null; G.ghostSet = null; G.ghostSplits = [];
     G.ghostName = ''; G.ghostTime = 0; G.challenge = null;
