@@ -100,8 +100,8 @@ export async function restaurerAchats(): Promise<boolean> {
 // `clip` : le nom du clip dans public/modeles/danses/meshy-danses.glb (course-3d/danse-victoire.ts).
 export const DANSES_A_VENDRE = [
   { id: 'danse_toumouler', clip: 'Toumouler', nom: 'Toumouler' },
-  { id: 'danse_aie', clip: 'Aie', nom: 'Aïe' },
-  { id: 'danse_barbie', clip: 'Barbie', nom: 'Barbie' },
+  { id: 'danse_aie', clip: 'Aie', nom: 'AI' },
+  { id: 'danse_barbie', clip: 'Barbie', nom: 'Toumouler V2' },
 ] as const;
 export type DanseAVendre = typeof DANSES_A_VENDRE[number];
 /** Evenement leve quand les danses possedees ou la danse choisie changent. */
