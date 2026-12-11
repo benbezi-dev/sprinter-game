@@ -1,3 +1,4 @@
+import { prendreLaManette, BOUTON } from '@/game/manette';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { SprinterApp, buzz } from '@/game/engine';
@@ -251,6 +252,15 @@ export function Poids({ etape = 3, onQuitter }: { etape?: number; onQuitter: () 
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [presser, onQuitter]);
+
+  /* --- manette : A (ou X, ou RT) fait ce que fait le doigt ; B quitte, par Echap (manette.ts) --- */
+  useEffect(() => {
+    if (phase === 'fini') return;   // a la fin, les boutons de l'ecran reprennent la main
+    return prendreLaManette(m => {
+      if (m.bas(BOUTON.A) || m.bas(BOUTON.X) || m.bas(BOUTON.RT)) presser();
+      return { a: true };
+    });
+  }, [phase, presser]);
 
   const recommencer = () => {
     setEssais([]); setDernier(null); setVol(null); setPoussee(0); setPhase('poussee');

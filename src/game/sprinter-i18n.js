@@ -84,6 +84,7 @@
     // Le cassé sur la ligne (sprinter-core.js, CASSE) : les deux pouces glissent vers l'extérieur.
     casse_consigne:    ['écarte les deux pouces : casse sur la ligne', 'slide both thumbs out: dip at the line'],
     casse_consigne_kb: ['flèche du bas : casse sur la ligne', 'down arrow: dip at the line'],
+    casse_consigne_pad: ['A ou croix bas : casse sur la ligne', 'A or d-pad down: dip at the line'],
     casse_parfait:     ['CASSÉ PARFAIT', 'PERFECT DIP'],
     casse_bon:         ['BON CASSÉ', 'GOOD DIP'],
     casse_tot:         ['CASSÉ TROP TÔT', 'DIPPED TOO EARLY'],
@@ -93,8 +94,10 @@
     // Le peloton du 400 m en salle (piste-salle.js, PELOTON et COUDE).
     coude_consigne:    ['glisse un pouce vers le haut : coup de coude', 'slide a thumb up: elbow'],
     coude_consigne_kb: ['flèche du haut : coup de coude', 'up arrow: elbow'],
+    coude_consigne_pad: ['Y ou croix haut : coup de coude', 'Y or d-pad up: elbow'],
     enferme_consigne:  ['enfermé : pouce droit vers la droite, couloir 2', 'boxed in: right thumb out, lane 2'],
     enferme_consigne_kb: ['enfermé : touche C, couloir 2', 'boxed in: C key, lane 2'],
+    enferme_consigne_pad: ['enfermé : clic du stick, couloir 2', 'boxed in: click a stick, lane 2'],
     coude_donne:       ['COUP DE COUDE', 'ELBOW'],
     coude_recu:        ['TU PRENDS UN COUP', 'YOU TAKE A HIT'],
     coude_vide:        ['DANS LE VIDE', 'INTO THIN AIR'],

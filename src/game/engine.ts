@@ -759,7 +759,8 @@ export function changerCouloir(vers: 1 | 2) {
 export function consigneDuGeste(clavier: boolean): string | null {
   const p = G.player, T = G.track;
   if (G.state !== 'race' || !p || p.finished || G.rejeu || G.spectateur || G.sautEnCours) return null;
-  const kb = clavier ? '_kb' : '';
+  // a la manette (manette.ts), la consigne nomme ses boutons, pas les touches du clavier
+  const kb = G.aLaManette ? '_pad' : clavier ? '_kb' : '';
   if (T && T.salle && T.salle.rabat) {
     if (p.enferme && !p.couloir2) return 'enferme_consigne' + kb;
     const Z = T.salle.coude;

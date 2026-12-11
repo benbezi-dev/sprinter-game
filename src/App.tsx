@@ -55,6 +55,7 @@ import { useObjectif, ouvrirDepuisNotification, programmeDuDefi } from '@/game/o
 import { surCourrier } from '@/game/boite';
 import { RecordPopup } from '@/components/screens/RecordPopup';
 import { QuitRace } from '@/components/screens/QuitRace';
+import { AideManette } from '@/components/screens/AideManette';
 import { DuelResultPopup } from '@/components/screens/DuelResultPopup';
 import { SceneSelection } from '@/components/screens/Selection';
 import { InboxPopup } from '@/components/screens/InboxPopup';
@@ -499,6 +500,7 @@ function MainGame() {
       <RecordPopup />
       {DUELS_OUVERTS && <CeremonieChampionnat />}
       <QuitRace />
+      <AideManette />
       <InboxPopup />
       <AnnoncePopup />
       <RecuperationRendue />
