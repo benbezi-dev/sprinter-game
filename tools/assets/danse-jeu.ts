@@ -113,7 +113,8 @@ async function jeu(cle: string) {
       bassin.position.copy(p0);
       appliquerGeste(m, { source: SOURCE, nom: (window as any).__clip || nomClip, t, w: 1, bassin: 1, doigts: (window as any).__doigts ?? doigts });   // (__clip : planche de contact a la console)
       m.racine.position.y = y0; m.racine.updateMatrixWorld(true);
-      m.racine.position.y = y0 - (bas() - solRepos); m.racine.updateMatrixWorld(true);
+      // (?sol=0 : la hauteur que donne le clip, comme en course — sans recaler les pieds sur le sol)
+      if (Q.get('sol') !== '0') { m.racine.position.y = y0 - (bas() - solRepos); m.racine.updateMatrixWorld(true); }
       // LE RIG SECONDAIRE ET LES APPUIS (4/12), comme en course (corps.ts poserLeCorps) ; ?rig2=0, ?pieds=0 pour comparer
       repartirTorsions(m);
       const dt = tPrec ? Math.min(0.05, t - tPrec) : 1 / 60; tPrec = t;
