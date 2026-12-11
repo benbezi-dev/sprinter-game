@@ -14,18 +14,28 @@ export type MembreEq = { key: string; name: string; fantomes: Record<string, num
 export type EquipeNoel = {
   n: number; chef: string; chef_key: string; eliminee: number | null;
   scores: Record<string, number>; score: number; effectif: number; membres: MembreEq[];
+  /** La place du chef : les demandes de duel en attente dans ce clan (worker, « la place du chef »). */
+  pretendants?: Pretendant[];
 };
+export type Pretendant = { key: string; name: string; quand: number; echeance: number; couru: boolean };
+/** ok, chef (c'est toi), deja (ta demande court), demain (une par jour), complet (6 deja), ferme (hors manche ou pause). */
+export type PeutPretendre = 'ok' | 'chef' | 'deja' | 'demain' | 'complet' | 'ferme';
+export type PlaceChef = { peut: PeutPretendre; pretendants: number; mienne: { quand: number; echeance: number; ms: number | null } | null };
+/** Un changement de chef : `a` prend la place de `b` (forfait : `b` n'a pas couru de 200 m a temps). */
+export type Couronne = { equipe: number; a: string; b: string; ms: number | null; chef_ms: number | null; quand: number; forfait: boolean };
 export type FilEq = { manche: number; equipe: number; points: number; genre: 'ffa' | 'duel' | 'direct' | 'defense' | 'eliminee' | 'vainqueur'; a: string | null; b: string | null; ms: number | null; quand: number; epreuve: string | null };
 export type TableauEq = {
   maintenant: number; phase: 'avant' | 'vote' | 'departage' | 'manche' | 'fini'; manche: number | null; pause: boolean;
   calendrier: { vote: number; voteFin: number; departageFin: number; manches: { n: number; debut: number; fin: number }[]; pause: { debut: number; fin: number } };
-  regles: { candidats: number; chefs: number; duel: number; defense: number; direct?: number; epreuves: string[] };
+  regles: { candidats: number; chefs: number; duel: number; defense: number; direct?: number; epreuves: string[];
+            pretendants?: number; duree_pretention?: number; epreuve_chef?: string };
   candidats: Candidat[]; mon_vote?: string | null;
   departage?: { places: number; egalite: (Candidat & { ms: number | null })[] };
   /** Phase 'departage' sans egalite : les equipes sont formees, le Serment est ouvert (worker, sermentOuvert). */
   serment?: boolean;
   equipes: EquipeNoel[];
-  moi?: { equipe: number; fantomes: Record<string, number>; a_couru: boolean } | null;
+  moi?: { equipe: number; fantomes: Record<string, number>; a_couru: boolean; place_chef?: PlaceChef } | null;
+  couronnes?: Couronne[];
   eliminations: { equipe: number; chef: string; points: number }[];
   vainqueur: { equipe: number; chef: string; points: number } | null;
   fil: FilEq[];
@@ -82,6 +92,32 @@ async function poster(chemin: string, corps: Record<string, unknown>) {
 export const voter = (cible: string) => poster('voter', { cible });
 /** Entrer dans la Treve : `equipe` est le clan choisi (0..3), DEFINITIF (worker/src/noel-equipes.js, entrer). */
 export const entrer = (equipe?: number) => poster('entrer', Number.isInteger(equipe) ? { equipe } : {});
+
+/** Demander le duel pour la place du chef de son clan (6 pretendants au plus a la fois). */
+export const pretendre = () => poster('pretendre', {});
+
+/**
+ * Courir le 200 m pour la place du chef : contre son fantome 200 m s'il en a un,
+ * seul sinon (le chrono attend alors que le chef pose le sien). Faux si le
+ * fantome existe mais ne vient pas.
+ */
+export async function courirPourLaPlace(chef: string, aUnFantome: boolean): Promise<boolean> {
+  if (!aUnFantome) {
+    (SprinterApp as any).startOneShot(['200s'], { levelIdx: 4, noelEquipes: { cible: null, chef: true } });
+    return true;
+  }
+  try {
+    const r = await fetch(`${API_BASE}/noel-equipes/fantome?cible=${encodeURIComponent(chef)}&epreuve=200s`);
+    if (!r.ok) return false;
+    const f = await r.json();
+    if (!Array.isArray(f.trace) || f.trace.length < 2) return false;
+    (SprinterApp as any).startOneShot(['200s'], {
+      levelIdx: 4, ghosts: [f.trace], ghostSplits: [f.ms / 1000], ghostName: f.name, ghostTime: f.ms / 1000,
+      etiquette: 'fantome', noelEquipes: { cible: null, chef: true },
+    });
+    return true;
+  } catch { return false; }
+}
 
 /** Les epreuves en salle du jeu de Noel, et leur nom a l'ecran. */
 export const EPREUVES_NOEL = ['60', '200s', '400s', '60h'] as const;
@@ -162,6 +198,8 @@ export type VerdictEq = {
   ms: number; epreuve?: string; departage?: boolean; meilleur?: number;
   niveau?: string | null; ffa?: number; gain?: number;
   duel?: null | { cible: string; cible_ms: number; gagne: boolean; compte: boolean; points: number };
+  /** Le duel pour la place du chef : gagne, perdu, attente (le chef n'a pas de 200 m), deja (essai deja couru). */
+  chef?: null | { etat: 'gagne' | 'perdu' | 'attente' | 'deja'; chef: string; chef_ms: number | null; ms: number | null; echeance?: number };
   error?: string;
 };
 /** Le dernier verdict, pour l'ecran qui se rouvre apres la course. */
@@ -169,10 +207,10 @@ export let dernierVerdict: VerdictEq | null = null;
 export function oublierVerdict() { dernierVerdict = null; }
 
 /** Une course de Noel vient de finir (engine.ts). Jamais bloquant. */
-export async function envoyerCourse(race: string, tempsS: number, trace: number[], cible: string | null) {
+export async function envoyerCourse(race: string, tempsS: number, trace: number[], cible: string | null, chef = false) {
   if (!getSavedName() || !trace.length) return;
   const ms = Math.round(tempsS * 1000);
-  const d = await poster('course', { race_key: race, time_ms: ms, trace, ...(cible ? { cible } : {}) });
+  const d = await poster('course', { race_key: race, time_ms: ms, trace, ...(cible ? { cible } : {}), ...(chef ? { chef: true } : {}) });
   dernierVerdict = d.ok ? (d as unknown as VerdictEq) : { ms, error: d.error };
   prevenir();
 }

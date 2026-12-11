@@ -177,7 +177,8 @@ SprinterApp.G.onRaceRecorded = (race: string, t: number, mode: string, level: nu
   if (NOEL_EQUIPES_OUVERT && noelEq && ['60', '200s', '400s', '60h'].includes(race) && t != null && !SprinterApp.G.rejeu) {
     const trace = Array.isArray(SprinterApp.G.recTrace) ? SprinterApp.G.recTrace.slice() : [];
     const cible = noelEq.cible && SprinterApp.G.ghostSet ? String(noelEq.cible) : null;
-    import('./noel-equipes').then(m => m.envoyerCourse(race, t, trace, cible)).catch(() => { /* hors ligne */ });
+    // `chef` : le 200 m couru pour la place du chef de son clan (noel-equipes.ts, courirPourLaPlace)
+    import('./noel-equipes').then(m => m.envoyerCourse(race, t, trace, cible, noelEq.chef === true)).catch(() => { /* hors ligne */ });
   }
   // LE CALENDRIER DE L'AVENT (game/avent.ts) : une course partie d'une case se juge
   // contre son chrono a battre ; la victoire ouvre le chapitre et la case suivante.

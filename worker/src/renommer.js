@@ -101,6 +101,8 @@ export const REGISTRE = [
   { table: 'noel_eq_jour', paires: [['name_key', null]] },
   { table: 'noel_eq_duels', paires: [['chasseur_key', null], ['cible_key', null]] },
   { table: 'noel_eq_points', affiches: ['a_name', 'b_name'] },
+  // la place du chef : le pretendant, et le chef qu'il affrontait
+  { table: 'noel_eq_pretendants', paires: [['name_key', 'name'], ['chef_key', 'chef_name']] },
   // le feu de camp de la Treve (tchat-treve.js) : un joueur renomme garde ses messages
   { table: 'noel_eq_tchat', paires: [['auteur_key', 'auteur_name']] },
   // relais

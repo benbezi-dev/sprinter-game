@@ -139,6 +139,7 @@ Les règles du serveur ne changent pas. Seule la façon de les dire change.
 | Vainqueur | **L'Étoile s'allume** : le clan vainqueur partage la flamme. |
 | Meilleur chrono du jour = points FFA pour l'équipe | **L'offrande** : ton meilleur chrono du jour est offert à ton clan. |
 | Battre le fantôme d'un adversaire / défense | **Les duels de champions** ; même absent, ton ombre défend ton clan. |
+| Défier son chef au 200 m (6 prétendants à la fois) | **La place du champion** : dans son propre clan, on peut ravir la bannière à son champion. |
 
 ---
 
@@ -164,6 +165,35 @@ Dans `NoelEquipes.tsx` :
 - **Le fil** raconte les éliminations (« Les Braises éteignent leur torche… »)
   et la victoire (« Les Sapins allument l'Étoile… »).
 - **Le calendrier** porte les noms de l'histoire.
+
+## La place du champion (11/12/2026)
+
+L'auteur, 11/12 : « pouvoir prendre la place du chef en demandant un duel sur un
+200 m, 6 personnes seulement peuvent prétendre à la place à la fois » ; « le duel
+est interne à chaque clan ». Le code : « la place du chef » dans
+`worker/src/noel-equipes.js`, `PlaceDuChef` dans `NoelEquipes.tsx`.
+
+- **Qui** : un membre du clan, pas le chef, pendant une manche (pas pendant la
+  trêve du solstice). On ne défie que le chef de son propre clan.
+- **Six à la fois** : au plus 6 demandes en attente par clan. Le 7e voit « complet »
+  et attend qu'une place se libère.
+- **Le duel** : un seul 200 m en salle, le premier lancé depuis le bouton du duel,
+  contre le fantôme 200 m du chef (sa dernière course). Strictement plus rapide :
+  le prétendant devient chef ; l'ancien chef reste dans le clan comme coureur.
+  Sinon le chef garde sa place. La course compte aussi, comme toute autre, pour le
+  barème du jour.
+- **Une demande par jour** : battu, on redemande le lendemain.
+- **Chef sans 200 m** : le chrono du prétendant attend. Dès que le chef court un
+  200 m, les chronos en attente sont jugés : le plus rapide de ceux qui le battent
+  prend la place. Si le chef n'a toujours pas de 200 m 24 h après la demande, il
+  perd sa place par forfait au plus ancien prétendant qui a couru.
+- **Échéance** : une demande vit 24 h (prolongées de la pause du championnat si
+  elle la traverse). Non courue, elle expire et libère la place.
+- Un clan éteint annule ses demandes ; un joueur réparti ailleurs perd la sienne.
+- Les changements de chef s'affichent dans le fil (« 👑 X prend la place de Y »),
+  mais le serveur les envoie à part (`couronnes`) : les applis déjà installées ne
+  connaissent pas ce genre de ligne et l'auraient affichée vide. Elles ne voient
+  pas non plus le bouton du duel : il faut une nouvelle version de l'appli.
 
 ## Ce qui n'est pas fait
 
