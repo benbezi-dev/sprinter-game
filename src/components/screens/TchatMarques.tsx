@@ -787,10 +787,12 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
             <span className="font-black font-display text-xs tracking-widest">
               {duel ? (fr ? 'TCHAT DU DUEL' : 'DUEL CHAT') : (fr ? 'TCHAT' : 'CHAT')}
             </span>
-            {!!presences && presences.n > 0 && (
+            {/* (les joueurs nommes, ceux qu'une liste peut montrer : sans pseudo, un joueur compte dans `n` mais n'apparait
+                nulle part — « 2 en ligne », puis personne dans le filtre EN LIGNE ; 11/12/2026) */}
+            {!!presences && presences.joueurs.length > 0 && (
               <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-400 shrink-0">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" aria-hidden />
-                {presences.n} {fr ? 'en ligne' : 'online'}
+                {presences.joueurs.length} {fr ? 'en ligne' : 'online'}
               </span>
             )}
             <button onClick={() => onDeplier(false)} onPointerDown={e => e.stopPropagation()}

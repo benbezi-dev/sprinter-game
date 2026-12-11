@@ -159,11 +159,20 @@ export function ArenaDuels({
   const dispo = rows.filter(r => cle(r.name) !== moiKey && presentDe(r.name)?.quoi === 'menu').length;
 
   /* ----------------------------------------------------------- les filtres */
+  // (avant les comptes : le filtre EN LIGNE les compte aussi)
+  const classes = new Set(rows.map(r => cle(r.name)));
+  const horsClassement = [...presents.values()].filter(p => {
+    const k = cle(p.nom);
+    return k !== '' && k !== moiKey && !classes.has(k);
+  });
   const [filtre, setFiltre] = useState<Filtre>(surInviter ? 'enligne' : 'tous');
   const comptes: Record<Filtre, number> = {
     tous: rows.length,
     autour: moi ? filtrer(rows, 'autour', moiKey, moi.rank, n => !!presentDe(n)).length : 0,
-    enligne: rows.filter(r => cle(r.name) !== moiKey && presentDe(r.name)).length,
+    // LE MEME NOMBRE QUE LE TCHAT (11/12/2026, l'auteur : « le nombre de personnes en ligne est de 2. Lorsque je
+    // clique, il n'y a plus personne en ligne ») : les joueurs en ligne pas classes sur cette epreuve comptent aussi
+    // — le filtre les montre sous la liste. Avant, le bouton restait a 0, grise, et ne s'ouvrait pas.
+    enligne: rows.filter(r => cle(r.name) !== moiKey && presentDe(r.name)).length + horsClassement.length,
     feu: filtrer(rows, 'feu', moiKey, null, () => false).length,
   };
   const filtres: Filtre[] = moi ? ['tous', 'autour', 'enligne', 'feu'] : ['tous', 'enligne', 'feu'];
@@ -172,11 +181,6 @@ export function ArenaDuels({
   const avecPodium = filtre === 'tous' && rows.length >= 3;
   const lignes = avecPodium ? filtrees.filter(r => r.rank > 3) : filtrees;
 
-  const classes = new Set(rows.map(r => cle(r.name)));
-  const horsClassement = [...presents.values()].filter(p => {
-    const k = cle(p.nom);
-    return k !== '' && k !== moiKey && !classes.has(k);
-  });
   const barre = useBarreSelection(rows, discipline);
   const ailleurs = (board?.mes_epreuves || []).filter(r => r.epreuve !== discipline
     && jeuDe(String(r.epreuve).split('+')[0]) === jeuDe(String(discipline).split('+')[0]));

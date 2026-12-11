@@ -147,7 +147,8 @@ export function PoulsDuels({ jeu, presences, onOuvrir }: {
     }
   };
 
-  const enLigne = presences && presences.n > 0 ? presences.n : 0;
+  // (les joueurs nommes, comme le tchat et le filtre EN LIGNE de l'arene : les anonymes n'y apparaissent pas — 11/12/2026)
+  const enLigne = presences ? presences.joueurs.length : 0;
   const part = moi && moi.etage !== 'legende' ? Math.max(0, Math.min(1, moi.lp / lpp)) : moi ? 1 : 0;
 
   /*
