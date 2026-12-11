@@ -124,6 +124,7 @@ export const EXEMPTEES = {
   champ_annonces: 'textes publies, historiques', noel_eq_etapes: 'horloge',
   noel_eq_horloge: 'horloge', revenus_evenements: 'par appareil, sans nom', pseudo_journal: 'journal : garde les deux noms tels quels',
   pseudo_demandes: 'historique : garde les noms d origine, le jeu y retrouve son nouveau nom',
+  versions_stores: 'versions publiees sur les stores, aucun joueur',
 };
 
 const cleDe = (nom) => String(nom || '').trim().toLowerCase().slice(0, 40);

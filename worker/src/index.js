@@ -111,7 +111,7 @@ import {
   listerRecuperations, trancherRecuperation, estUnCode, COMPTE_JEU,
 } from './identite.js';
 import { alerterRecuperation } from './courriel.js';
-import { versionsDesStores } from './app-version.js';
+import { versionsDesStores, versionsLues, rafraichirVersionsStores } from './app-version.js';
 import { empreinteIp, sousLimite, quotaAtteint, noterCodeRate, purgerLimites } from './limites.js';
 import {
   MESSAGE_PLANCHER, sousLePlancher, sousLePlancherTotal, traceIncoherente,
@@ -1335,6 +1335,15 @@ export default {
         .catch(e => console.log('instagram programmees KO', String(e && e.message || e)))
     );
 
+    // La version publiee sur l'App Store et sur Google Play, relue au plus
+    // une fois par heure : /app/version l'annonce sans deploiement. Voir
+    // app-version.js. Sur la base de production seule.
+    ctx.waitUntil(
+      rafraichirVersionsStores(env.DB, fetch, quand, env)
+        .then(b => { if (Object.keys(b.changees || {}).length || Object.keys(b.echecs || {}).length) console.log('versions stores', JSON.stringify(b)); })
+        .catch(e => console.log('versions stores KO', String(e && e.message || e)))
+    );
+
     // Les compteurs anti-abus dont la fenetre est passee : voir limites.js.
     // Sur la base de production seule — le canal de test n'est pas compte.
     ctx.waitUntil(
@@ -2176,8 +2185,10 @@ async function servir(request, env, ctx, porteur) {
 
     // Les versions des stores, que l'application compare a la sienne au
     // lancement (voir app-version.js). Meme reponse pour tous, en cache court.
+    // La base muette ne coupe pas la route : on retombe sur wrangler.toml.
     if (url.pathname === '/app/version' && request.method === 'GET') {
-      const r = json(versionsDesStores(env));
+      const lues = await versionsLues(env.DB).catch(() => ({}));
+      const r = json(versionsDesStores(env, lues));
       r.headers.set('Cache-Control', 'public, max-age=300');
       return r;
     }
