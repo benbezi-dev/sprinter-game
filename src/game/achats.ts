@@ -102,6 +102,9 @@ export const DANSES_A_VENDRE = [
   { id: 'danse_toumouler', clip: 'Toumouler', nom: 'Toumouler' },
   { id: 'danse_aie', clip: 'Aie', nom: 'AI' },
   { id: 'danse_barbie', clip: 'Barbie', nom: 'Toumouler V2' },
+  // deuxieme serie (11/12/2026, videos envoyees par l'auteur, Meshy « Video vers motion »)
+  { id: 'danse_hit_ts', clip: 'Hit_ts', nom: 'Hit ts' },
+  { id: 'danse_cant_sleep', clip: 'Cant_sleep', nom: 'Cant sleep' },
 ] as const;
 export type DanseAVendre = typeof DANSES_A_VENDRE[number];
 /** Evenement leve quand les danses possedees ou la danse choisie changent. */

@@ -75,7 +75,7 @@ async function reference(url: string) {
 
 async function jeu(cle: string) {
   const { r, s, cam } = scene(`Jeu : ${cle}v2 premium${doigts ? ' · doigts' : ''}`);
-  const g = await chargeurGLTF().loadAsync('/modeles/premium/' + (cle.includes('v') ? cle : cle + 'v2') + '.glb')   // (?corps=h1v3 : le corps Meshy converti);
+  const g = await chargeurGLTF().loadAsync('/modeles/premium/' + (cle.includes('v') || cle.startsWith('pro-') ? cle : cle + 'v2') + '.glb')   // (?corps=h1v3 : le corps Meshy converti);
   // LA TENUE, teinte comme en course (corps.ts) : ?maillot=f2b705&bas=1f2430
   // LA PEAU DU JEU (course-3d/peau-volume.ts, comme lisere() dans corps.ts) : ?peau=lbs pour l'avant
   g.scene.traverse((o: any) => { if (o.isSkinnedMesh) for (const m of [].concat(o.material)) peauVolume(m); });
