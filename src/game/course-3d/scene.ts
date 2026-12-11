@@ -1,6 +1,7 @@
 // LA COURSE EN VRAIE 3D — le moteur de rendu, la scene, ses lumieres et les tubes des coureurs (decoupe de course-3d.ts, 11/11/2026).
 
 import * as THREE from 'three';
+import { texturePeinte } from '../texture-stable';
 import { brancherKTX2 } from '../chargeur-gltf';
 import { Q, OMBRES, MAX_TRONCS } from './reglages';
 import { palier, RATIO, tailleDOmbre } from './paliers';
@@ -26,9 +27,7 @@ function materiauTronc() {
 }
 
 export function texteCanvas(dessin: (c: CanvasRenderingContext2D, w: number, h: number) => void, w: number, h: number) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  dessin(c.getContext('2d')!, w, h);
-  const t = new THREE.CanvasTexture(c);
+  const t = texturePeinte(dessin, w, h);   // (figee : jamais noire, texture-stable.ts)
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = ANISOTROPIE;   // 4 sur telephone, 16 ailleurs (10/12, telephone.ts)
   return t;

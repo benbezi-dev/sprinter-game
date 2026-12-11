@@ -16,6 +16,7 @@
 // principale, z en haut ; le centre de l'ovale est en (xc, -R).
 
 import * as THREE from 'three';
+import { texturePeinte } from './texture-stable';
 import { flotter, toileDeDrapeau } from './drapeau-3d';
 
 export type ContexteClassique = {
@@ -29,9 +30,7 @@ const c3 = (v: number[]) => new THREE.Color().setRGB(v[0] / 255, v[1] / 255, v[2
 const rgb = (v: number[], k = 1, a = 1) => `rgba(${Math.min(255, v[0] * k) | 0},${Math.min(255, v[1] * k) | 0},${Math.min(255, v[2] * k) | 0},${a})`;
 
 function toile(dessin: (c: CanvasRenderingContext2D, w: number, h: number) => void, w: number, h: number) {
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  dessin(cv.getContext('2d')!, w, h);
-  const t = new THREE.CanvasTexture(cv);
+  const t = texturePeinte(dessin, w, h);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16;
   return t;
 }

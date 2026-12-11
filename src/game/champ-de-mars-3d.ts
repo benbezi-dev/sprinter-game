@@ -17,6 +17,7 @@
 // l'exterieur (la tribune, puis le parc), z en haut.
 
 import * as THREE from 'three';
+import { texturePeinte } from './texture-stable';
 import MANIFESTE from './champ-de-mars-manifeste.json';
 
 export type ContexteChamp = {
@@ -31,9 +32,7 @@ const c3 = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255
 export const BLEU = [18, 72, 196], BLANC = [236, 238, 246], ROUGE = [222, 34, 48];
 
 function toile(dessin: (c: CanvasRenderingContext2D, w: number, h: number) => void, w: number, h: number) {
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  dessin(cv.getContext('2d')!, w, h);
-  const t = new THREE.CanvasTexture(cv);
+  const t = texturePeinte(dessin, w, h);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16;
   return t;
 }
