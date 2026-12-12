@@ -1336,7 +1336,7 @@ export function updateLogic(dt: number) {
     // celle qui vient de passer. Voir « deux departs, un par canal » dans
     // sprinter-app.js.
     const avant = Math.floor(G.countT);
-    G.countT += dt;
+    SprinterApp.avancerDecompte(dt);
     SprinterApp.annoncerLeDepart(avant);
     SprinterApp.followCam(dt);
     if (G.countT >= 3) {
