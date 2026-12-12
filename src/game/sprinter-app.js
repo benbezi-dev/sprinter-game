@@ -3,6 +3,8 @@
    ----------------------------------------------------------------------- */
 import { sponsorDeLaCourse } from './panneaux';
 import { donnerLesPros } from './athlete/roster-course';
+import { chargerLaVoixDuStarter } from './voix-starter';
+import { auStarter, rythmeDuStarter } from './depart-starter';
 
 (function () {
   'use strict';
@@ -846,80 +848,6 @@ import { donnerLesPros } from './athlete/roster-course';
   const pickLang = a => a[Math.floor(Math.random() * a.length)][N.index()];
 
   // -------------------------------------------------------------------
-  // LA VOIX DU STARTER
-  // -------------------------------------------------------------------
-  /**
-   * « A VOS MARQUES »… « PRET »… ET LE COUP DE PISTOLET.
-   *
-   * Tout ce qui suit ne sert que le canal de test : le jeu publie donne le
-   * meme depart au decompte, mais sans une parole (voir « deux departs, un
-   * par canal »).
-   * Les tampons ne s'y fabriquent donc pas — le code, lui, reste, parce qu'il
-   * n'attend qu'un drapeau pour resservir.
-   *
-   * Ces trois sons sont synthetises, comme tout le reste du jeu — la musique,
-   * les tambours, les bruitages. Ce n'est pas une coquetterie, c'est ce qui
-   * leur permet d'exister partout :
-   *
-   * - un enregistrement, il aurait fallu le faire dans deux langues, le
-   *   livrer avec le jeu et l'attendre au chargement, pour trois secondes de
-   *   son. Le jeu tient aujourd'hui sans un seul fichier audio.
-   * - `speechSynthesis` parle vraiment, mais il ne passe pas par le graphe
-   *   audio du jeu : il ne serait ni dans le replay ni coupe par le bouton
-   *   son, il prendrait la voix systeme de l'appareil — et il arrive quand il
-   *   veut. Un depart se joue au centieme ; on ne le confie pas a un moteur
-   *   qui peut repondre trois cents millisecondes plus tard.
-   *
-   * LE PRINCIPE, LUI, EST CELUI DE LA PAROLE. Une voyelle n'est rien d'autre
-   * que trois bosses dans le spectre — ses formants. On excite trois
-   * resonateurs avec une source (des impulsions glottales pour ce qui est
-   * voise, du bruit pour les consonnes), on fait GLISSER leurs frequences
-   * d'un phoneme au suivant, et l'oreille entend des mots. C'est la glissade
-   * qui fait la voix : trois bourdons poses cote a cote ne s'entendent que
-   * comme trois bourdons.
-   *
-   * Les valeurs sont celles d'une voix d'homme grave, passee au haut-parleur
-   * du stade — c'est ce qu'on attend d'un starter, et cela tombe bien : ce
-   * timbre-la pardonne beaucoup a une synthese.
-   */
-  const FORMANTS = {
-    //          F1    F2    F3   source
-    a:        [ 730, 1150, 2450, 'v'],   // « a », « marques »
-    ah:       [ 700, 1220, 2500, 'v'],   // « marks », anglais
-    o:        [ 400,  760, 2400, 'v'],   // « vos »
-    aw:       [ 570,  900, 2450, 'v'],   // « on », anglais
-    eh:       [ 550, 1770, 2490, 'v'],   // « pret », « set »
-    j:        [ 300, 2200, 3000, 'v'],   // le yod de « your »
-    m:        [ 250, 1100, 2200, 'n'],
-    n:        [ 250, 1700, 2600, 'n'],
-    v:        [ 350, 1300, 2200, 'z'],   // fricative voisee
-    r:        [ 420, 1250, 1900, 'z'],   // le R francais, gratte dans la gorge
-    rr:       [ 320, 1000, 1500, 'v'],   // le r anglais : F3 tres bas
-    s:        [1300, 4800, 7000, 'f'],   // sifflante : tout est dans l'aigu
-    k:        [ 450, 1800, 2400, 'x'],   // occlusive : silence, puis explosion
-    p:        [ 400,  900, 2100, 'x'],
-    t:        [ 400, 1900, 2700, 'x'],
-    _:        [ 400, 1400, 2400, '.'],   // le silence, et le repos des formants
-  };
-
-  /**
-   * Les deux commandes, dans les deux langues.
-   *
-   * Les durees ne sont pas decoratives : ce sont elles qui donnent le debit
-   * d'un starter — pose sur les voyelles, net sur les consonnes. « A vos
-   * marques » s'etire, « pret » se tient.
-   */
-  const COMMANDES = {
-    marques_fr: [['a', 0.26], ['v', 0.07], ['o', 0.23], ['m', 0.09],
-                 ['a', 0.18], ['r', 0.09], ['k', 0.08]],
-    pret_fr:    [['p', 0.07], ['r', 0.07], ['eh', 0.40]],
-    marques_en: [['aw', 0.21], ['n', 0.07], ['j', 0.05], ['o', 0.12],
-                 ['rr', 0.09], ['m', 0.08], ['ah', 0.23], ['rr', 0.08],
-                 ['k', 0.06], ['s', 0.14]],
-    pret_en:    [['s', 0.14], ['eh', 0.28], ['t', 0.07]],
-  };
-
-  // -------------------------------------------------------------------
   // SON
   // -------------------------------------------------------------------
   // Les morceaux de Hurdlers : l'accueil, puis les quatre paliers de course,
@@ -1648,14 +1576,7 @@ import { donnerLesPros } from './athlete/roster-course';
       // secondes de parole rendue echantillon par echantillon — qu'on ne
       // calcule pas au premier son d'une partie qui ne les jouera jamais.
       if (import.meta.env.VITE_CANAL === 'test') {
-        yield;
-        this.buf.marques_fr = this.parole(COMMANDES.marques_fr);
-        yield;
-        this.buf.pret_fr = this.parole(COMMANDES.pret_fr, { f0: 112 });
-        yield;
-        this.buf.marques_en = this.parole(COMMANDES.marques_en);
-        yield;
-        this.buf.pret_en = this.parole(COMMANDES.pret_en, { f0: 112 });
+        chargerLaVoixDuStarter(this);   // (quatre prises enregistrees : voix-starter.ts)
         yield;
         this.buf.coup = this.pistolet();
       }
@@ -1672,164 +1593,6 @@ import { donnerLesPros } from './athlete/roster-course';
       });
       return this.norm(d);
     },
-    /* ---------------------------------------------------- la voix du stade */
-
-    /**
-     * UNE PHRASE, RENDUE ECHANTILLON PAR ECHANTILLON.
-     *
-     * Le detail de la fabrique — voir l'en-tete de FORMANTS pour le principe.
-     *
-     * La source change avec le phoneme : des impulsions glottales pour une
-     * voyelle, du bruit pour une sifflante, les deux pour un « v », un silence
-     * suivi d'une explosion pour un « k ». Les trois resonateurs, eux, ne
-     * s'arretent jamais : leur etat traverse les phonemes, et leurs
-     * frequences GLISSENT vers celles du suivant sur quarante
-     * millisecondes. Sans cette glissade, on entend une suite de sons ; avec,
-     * on entend quelqu'un parler.
-     *
-     * La sortie passe ensuite par un haut-parleur de stade : coupe dans les
-     * graves, un peu saturee, et renvoyee deux fois par les tribunes.
-     */
-    parole(seq, opts) {
-      const sr = this.ctx.sampleRate;
-      const o = opts || {};
-      const f0 = o.f0 || 104;
-      const duree = seq.reduce((s, p) => s + p[1], 0);
-      // La queue laisse la place aux renvois du stade.
-      const d = this.ctx.createBuffer(1, ((duree + 0.5) * sr) | 0, sr);
-      const ch = d.getChannelData(0);
-      const n = ch.length;
-
-      // Etat des trois resonateurs : deux echantillons chacun, plus les deux
-      // derniers echantillons de la source, communs aux trois.
-      const y1 = [0, 0, 0], y2 = [0, 0, 0];
-      let x1 = 0, x2 = 0;
-      // Le poids de chaque formant, une fois la source aplanie (voir la
-      // pre-accentuation plus bas). Le deuxieme formant est celui qui porte la
-      // voyelle : c'est lui qui separe un « a » d'un « o », et il ne doit pas
-      // rester dix decibels sous le premier.
-      const AMP = [1, 0.80, 0.50];
-      const BW = [70, 110, 170];
-      let phase = 0;                       // phase glottale, en periodes
-      let pic = 0;                         // echantillons restants d'une impulsion
-      const PIC = [1, 0.8, 0.35];          // sa forme, sur trois echantillons
-      let seed = 22222;
-      const bruit = () => {
-        seed = (Math.imul(1103515245, seed) + 12345) & 0x7fffffff;
-        return seed / 0x3fffffff - 1;
-      };
-
-      let i0 = 0;
-      let avant = FORMANTS._;
-      for (let k = 0; k < seq.length; k++) {
-        const nom = seq[k][0], dur = seq[k][1];
-        const ici = FORMANTS[nom] || FORMANTS._;
-        const src = ici[3];
-        const len = Math.max(1, (dur * sr) | 0);
-        const gliss = Math.min(len, (0.04 * sr) | 0);
-        // Une occlusive, c'est d'abord une bouche fermee : le silence fait
-        // autant pour l'entendre que l'explosion qui le suit.
-        const fermeture = src === 'x' ? (len * 0.55) | 0 : 0;
-        const att = Math.min((0.012 * sr) | 0, (len / 3) | 0);
-        const rel = Math.min((0.025 * sr) | 0, (len / 3) | 0);
-        // Les nasales sont sourdes : on elargit les bandes, le son s'etouffe.
-        const large = src === 'n' ? 2.4 : 1;
-        for (let i = 0; i < len; i++) {
-          const idx = i0 + i; if (idx >= n) break;
-          const g = gliss > 0 ? Math.min(1, i / gliss) : 1;
-          // L'intonation : la voix du starter descend en fin de commande.
-          const q = (i0 + i) / (duree * sr);
-          const f = f0 * (1.06 - 0.16 * q);
-          // La source.
-          let x = 0;
-          if (i >= fermeture) {
-            const voise = src === 'v' || src === 'n' || src === 'z';
-            if (voise) {
-              // L'EXCITATION EST UNE IMPULSION PAR PERIODE, ET RIEN ENTRE DEUX.
-              //
-              // C'est la source de la synthese a formants depuis Klatt, et
-              // elle a une propriete qu'aucune forme plus douce n'a : son
-              // spectre est PLAT. Toutes les harmoniques sortent au meme
-              // niveau, les trois resonateurs recoivent donc de quoi
-              // travailler jusqu'a trois mille hertz, et ce sont eux — et eux
-              // seuls — qui dessinent la voyelle.
-              //
-              // Une forme arrondie sonnerait plus humaine et ne dirait plus
-              // rien : son energie retombe d'elle-meme avant le deuxieme
-              // formant, celui qui separe justement un « a » d'un « o ». On
-              // garde donc le grain un peu dur d'une voix de haut-parleur,
-              // qui est de toute facon celle qu'on veut ici.
-              phase += f / sr;
-              if (phase >= 1) { phase -= 1; pic = 3; }
-              if (pic > 0) { x += PIC[3 - pic]; pic--; }
-              x *= src === 'n' ? 0.55 : 1;
-            }
-            if (src === 'z') x = x * 0.55 + bruit() * 0.45;
-            if (src === 'f') x = bruit() * 0.9;
-            if (src === 'x') {
-              // L'explosion : tout est dans les dix premieres millisecondes.
-              const e = (i - fermeture) / Math.max(1, len - fermeture);
-              x = bruit() * Math.exp(-9 * e);
-            }
-          }
-          // Les trois resonateurs, en parallele.
-          //
-          // Chacun recoit `x - x2`, c'est-a-dire la source privee de son
-          // continu et de son extreme aigu. C'est ce qui rend le montage en
-          // parallele utilisable : un resonateur ordinaire laisse passer les
-          // graves presque autant qu'il amplifie sa propre frequence, et les
-          // trois cumulaient donc leurs fuites — un ronflement grave qui
-          // couvrait les deux formants du haut, c'est-a-dire tout ce qui
-          // distingue un « a » d'un « o ».
-          const xd = x - x2;
-          let out = 0;
-          for (let b = 0; b < 3; b++) {
-            const F = avant[b] + (ici[b] - avant[b]) * g;
-            const th = TAU * F / sr;
-            const r = Math.exp(-Math.PI * BW[b] * large / sr);
-            const a1 = 2 * r * Math.cos(th), a2 = -r * r;
-            // Chaque branche est ramenee a un gain de UN a sa propre
-            // frequence : sans cela, la formule favorise mecaniquement les
-            // formants graves, et « pret » sort avec la couleur d'un « o ».
-            const c2 = Math.cos(2 * th), s2 = Math.sin(2 * th);
-            const den = Math.sqrt((1 - r * c2) * (1 - r * c2) + r * s2 * r * s2);
-            const gain = (1 - r) * den / Math.max(1e-4, 2 * Math.sin(th));
-            const v = gain * xd + a1 * y1[b] + a2 * y2[b];
-            y2[b] = y1[b]; y1[b] = v;
-            out += v * AMP[b];
-          }
-          x2 = x1; x1 = x;
-          // L'enveloppe du phoneme : pas de clic au raccord.
-          let env = 1;
-          if (i < att) env *= i / att;
-          if (i > len - rel) env *= (len - i) / rel;
-          ch[idx] += out * env * (o.amp || 1);
-        }
-        i0 += len;
-        avant = ici;
-      }
-
-      // Le haut-parleur du stade : rien sous deux cents hertz, rien au-dessus
-      // de quatre mille cinq cents, et une legere saturation. Les trois font
-      // la meme chose — ils enlevent a cette voix ce qu'elle a de trop propre,
-      // et c'est ce qui la rend croyable.
-      let bas = 0, haut = 0;
-      const kb = TAU * 190 / sr, kh = TAU * 4500 / sr;
-      for (let i = 0; i < n; i++) {
-        bas += (ch[i] - bas) * kb;
-        haut += (ch[i] - bas - haut) * kh;
-        ch[i] = Math.tanh(1.5 * haut);
-      }
-      // Et les tribunes renvoient la voix, deux fois. L'ecriture en place fait
-      // d'elle-meme une queue qui s'eteint : chaque renvoi renvoie a son tour.
-      const r1 = (0.085 * sr) | 0, r2 = (0.17 * sr) | 0;
-      for (let i = r1; i < n; i++) {
-        ch[i] += 0.30 * ch[i - r1];
-        if (i >= r2) ch[i] += 0.16 * ch[i - r2];
-      }
-      return this.norm(d);
-    },
-
     /**
      * LE COUP DE PISTOLET.
      *
@@ -2388,7 +2151,9 @@ import { donnerLesPros } from './athlete/roster-course';
     // lointain — le chiffre compte alors depuis plus haut, et les deux
     // commandes tombent toujours sur le 3 et sur le 1. `graine` ne sert plus :
     // il n'y a plus de tenue a tirer au sort.
-    void graine;
+    // AU CHAMPIONNAT DE FRANCE, PAS DE CHIFFRE, et un rythme qui change a chaque depart, tire de `graine`, la date
+    // du coup (depart-starter.ts).
+    if (STARTER && auStarter(G)) return { ...rythmeDuStarter(d, graine), dit: 0, seul: true };
     const duree = Math.min(d, DECOMPTE);
     return { duree, tenue: Math.min(1, duree), dit: 0 };
   }
@@ -2432,7 +2197,8 @@ import { donnerLesPros } from './athlete/roster-course';
     // (un depart DEBOUT — la nuit du molosse, `G.departDebout` — n'a pas de
     // starter : on fuit, on ne s'aligne pas ; le decompte seul, en bips)
     const dit = STARTER && !G.departDebout ? starterParle() : 0;
-    if (!dit && Math.floor(G.countT) !== avant && G.countT < DECOMPTE) Audio_.sfx('beep');
+    // (au starter seul, aucun bip : le silence entre « prets » et le coup fait la pression)
+    if (!dit && !(G.depart && G.depart.seul) && Math.floor(G.countT) !== avant && G.countT < DECOMPTE) Audio_.sfx('beep');
     return dit;
   }
 

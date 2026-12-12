@@ -66,6 +66,8 @@ import { poserLeRelais } from './course-3d/relais';
 import { chargerLaBete, poserLaBete } from './course-3d/bete';
 import { initialiserLesEffets, dessinerLesEffets } from './course-3d/effets';
 import { lacherLaCamera, cadrer, vuePOV } from './course-3d/camera';
+import { poserLeStarter } from './course-3d/starter';
+import { EST_TEST } from './canal';
 import { indicesPOV } from './course-3d/pov-indices';
 import { dessinerLaCourse } from './course-3d/rendu-final';
 
@@ -257,6 +259,7 @@ export function rendre(App: any, dt: number) {
   if (troncs.instanceColor) troncs.instanceColor.needsUpdate = true;
   if (joints.instanceColor) joints.instanceColor.needsUpdate = true;
 
+  if (EST_TEST) poserLeStarter(G, T);   // (le starter du Championnat de France : course-3d/starter.ts)
   const pl = cadrer(G, T, dt, nuitDuMolosse);
   indicesPOV(G, pov, dt);
   // la foule : ou est la camera (dans le repere du monde), ou est le joueur, l'arrivee passee

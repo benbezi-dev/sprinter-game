@@ -210,7 +210,7 @@ export function fermerRejeu() {
   annulerLeRappel();
   if (musique) { arreterLaMusique(); musique = false; }
   const G = SprinterApp?.G;
-  if (G) { G.rejeu = false; G.rejeuFini = false; G.presente = null; G.presBulle = null; G.rejeuBandeau = null; G.champNoir = null; }
+  if (G) { G.rejeu = false; G.rejeuFini = false; G.presente = null; G.presBulle = null; G.rejeuBandeau = null; G.champNoir = null; G.champFrance = false; }
   poser(VIDE);
   SprinterApp?.goHome();
 }
@@ -348,6 +348,7 @@ export function rejouerCourse(
   // LA SALLE NOIRE AUSSI EN REJEU (05/12) : « Regarder » et « Revoir la course » montaient la salle allumee.
   // Meme regle que la course en direct (champ-direct.ts) : la serie s'eteint, demies et finale dans le noir.
   const phaseR = intitule.course?.phase;
+  G.champFrance = !!intitule.fr;   // (le starter donne le depart, sans 3, 2, 1 : depart-starter.ts)
   G.champNoir = intitule.fr && phaseR && EPREUVES_EN_SALLE.includes(epreuve as any)
     ? (phaseR === 'series' ? 'serie' : 'noir') : null;
   app.startLive([epreuve], { levelIdx: niveau, adversaire: '', autres: [] });

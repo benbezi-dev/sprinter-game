@@ -15,6 +15,10 @@ import { EST_TEST } from '../canal';
 import { tailleDuDanseur } from './danse-victoire';
 import { planDeDanse, etroitesse } from './plans-danse';
 import { couperLeHalo } from './rendu-final';
+import { planDuStarter } from './starter';
+
+// le champ du plan sur le starter (course-3d/starter.ts) ; 0 hors de ce plan
+let champStarter = 0;
 
 // LA VUE DU COUREUR (l'auteur, 8/12 : « les joueurs voient en POV, premiere personne [...] ils voient quand on les
 // depasse, ils voient quand ils sont devant, ils voient personne. Vraiment sensation course » ; les spectateurs, eux,
@@ -75,6 +79,8 @@ const CHAMP_2D = 28;
 // une entree de boss a eu lieu dans ce decompte : pas de survol (voir rendre)
 let entreeVue = false;
 const camPos = new THREE.Vector3(), camVise = new THREE.Vector3();
+const _starterPos = new THREE.Vector3(), _starterVise = new THREE.Vector3();
+let retourStarter = false;
 const BORD_CADRE = 0.82, _joueur = new THREE.Vector3(), _viseCadre = new THREE.Vector3(), _ndc = new THREE.Vector3();
 const _rayon = new THREE.Ray(), _touche = new THREE.Vector3();
 let corrCadre = 0;
@@ -569,6 +575,11 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     if (!avant && G.state !== 'race' && G.state !== 'falseout') { volLance = false; volPlonge = -1; }
     if (avant && !volLance) { volLance = true; volT = 0; volPlonge = -1; }
     let survol = false;
+    // LE STARTER DIT « A VOS MARQUES » : un plan sur lui, en coupe franche, puis retour sec au plan de course
+    const champS = EST_TEST ? planDuStarter(G, T, _starterPos, _starterVise, camera.aspect < 1) : 0;
+    if (champS) { volLance = true; volPlonge = -2; }
+    else if (champStarter) { camPret = false; retourStarter = true; }
+    champStarter = champS;
     // volPlonge : -1 avant la plongee, son instant pendant, -2 une fois finie
     if (volLance && !SURVOL && volPlonge !== -2) {
       volT += dt || 0.016;
@@ -609,7 +620,8 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     // (globalThis.__tournage.camera(camPos, camVise, vise, G, dt, p) ; reperes du monde, y retourne ; p : le joueur, repere 2D). Rien sans lui.
     const tournage = (globalThis as any).__tournage;
     // (la finale : ce cadrage passe avant la cinematique de presentation)
-    if (finActive) { camPos.copy(finCam); camVise.copy(finVise); }
+    if (champStarter) { camPos.copy(_starterPos); camVise.copy(_starterVise); }
+    else if (finActive) { camPos.copy(finCam); camVise.copy(finVise); }
     // LA DANSE A LA DEMANDE (danse-victoire.ts, 3/12 : « la camera en gros plan … les perdants en arriere-plan ») :
     // la camera glisse en une seconde a hauteur de buste du danseur, puis s'approche doucement pendant la danse.
     // Elle se place du cote ou il regarde (`face` : 1 vers l'avant de la piste, -1 retourne vers ceux qui sont devant),
@@ -690,7 +702,9 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     // (la danse de victoire : le meme champ quel que soit le plan tire — sinon le danseur change de taille d'une course a l'autre)
     const fete = pl === G.player && pl.danseFete && pl.danseT > 0;
     couperLeHalo(!!fete && !!planDeDanse(pl.danseFete, pl.danseT));
-    if (finActive && champNom > 0) camera.fov = champNom;
+    if (champStarter) camera.fov = champStarter;
+    else if (retourStarter) { camera.fov = fov; retourStarter = false; }
+    else if (finActive && champNom > 0) camera.fov = champNom;
     else if (spectacle && specCoupe) { camera.fov = fov; specCoupe = false; }   // une coupe franche : le champ aussi
     else if (fete) {
       const plan = planDeDanse(pl.danseFete, pl.danseT), e = Math.min(1, pl.danseT), m = e * e * (3 - 2 * e);
