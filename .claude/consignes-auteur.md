@@ -58,3 +58,15 @@ sans se justifier, sans s'excuser longuement — puis enchaîner sur le correcti
   (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`), **CLI seulement** — l'app Desktop
   ne les lance pas. Coéquipiers en Sonnet par défaut
   (`CLAUDE_CODE_SUBAGENT_MODEL=sonnet`).
+
+## Travail en cours et limite de tokens (consigne du 12 décembre 2026)
+« Applique à tous les travaux en cours lorsque j'ai utilisé 97 % de mes tokens. »
+La consommation n'est pas lisible en cours de tour : on tient donc la reprise
+prête EN PERMANENCE, pour toute tâche en cours.
+- `A-REPRENDRE.md` à la racine de la branche de travail : mis à jour dès qu'une
+  demande arrive et après chaque étape — ce qui est fait (vérifié ou non), ce qui
+  reste, les pistes et fichiers. Supprimé quand tout est fini.
+- Le hook `sauvegarde-auto.sh` (Stop, StopFailure) commit et pousse la branche
+  `claude/*` à chaque fin de tour ; ne pas compter sur lui pour la note.
+- Au démarrage, `consignes-web.sh` verse les `A-REPRENDRE.md` de toutes les
+  branches `claude/*` : les reprendre avant toute autre chose.

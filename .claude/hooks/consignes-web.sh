@@ -4,8 +4,15 @@
 # deja : on ne les repete pas (un CLAUDE.md a la racine serait lu deux fois).
 [ "${CLAUDE_CODE_REMOTE:-}" = "true" ] || exit 0
 cat "$CLAUDE_PROJECT_DIR/.claude/consignes-auteur.md"
-# Travail laisse en plan par une session precedente (A-REPRENDRE.md a la racine).
-if [ -f "$CLAUDE_PROJECT_DIR/A-REPRENDRE.md" ]; then
-  printf '\n\n# TRAVAIL A REPRENDRE (A-REPRENDRE.md) — commencer par la\n\n'
-  cat "$CLAUDE_PROJECT_DIR/A-REPRENDRE.md"
-fi
+# TRAVAIL LAISSE EN PLAN par une session precedente, sur n'importe quelle branche
+# claude/* : chaque A-REPRENDRE.md est verse dans le contexte, avec sa branche.
+# La session demarre souvent sur main ; c'est ici qu'elle apprend ou reprendre.
+cd "$CLAUDE_PROJECT_DIR" || exit 0
+timeout 20 git fetch -q origin '+refs/heads/claude/*:refs/remotes/origin/claude/*' 2>/dev/null
+for ref in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin/claude/ 2>/dev/null); do
+  if git cat-file -e "$ref:A-REPRENDRE.md" 2>/dev/null; then
+    printf '\n\n# TRAVAIL A REPRENDRE — branche %s (A-REPRENDRE.md)\n' "${ref#origin/}"
+    printf 'Avant toute autre chose : `git checkout %s`, lire la note, reprendre.\n\n' "${ref#origin/}"
+    git show "$ref:A-REPRENDRE.md"
+  fi
+done
