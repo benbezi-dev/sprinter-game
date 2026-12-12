@@ -96,7 +96,12 @@ export type Lecture = {
   lus?: Lu[];
   /** Les derniers messages modifies, deja recus ou non. */
   modifies?: Modifie[];
+  /** Le message epingle par SprinterGame (12/12), ou null. */
+  epingle?: Epingle | null;
+  /** Les cles des coachs (12/12) : leurs messages portent un badge. */
+  coachs?: string[];
 };
+export type Epingle = { id: number; quand: number; texte: string; modifie: number | null };
 
 /**
  * Lire la suite du tchat. `tout` : avec les inscrits et ses invitations.
@@ -174,6 +179,40 @@ export async function modifierOfficiel(id: number, texte: string): Promise<{ mes
   if (r.status === 403 && d?.error === 'refuse') return { refus: cle ? 'cle' : 'nom' };
   if (r.status !== 200) return { refus: refusDe(r.status, d), raison: d?.raison };
   return { message: d.message };
+}
+
+/**
+ * Les gestes du compte SprinterGame sur le tchat (12/12) : epingler un de ses
+ * messages (ou desepingler, `id` nul), nommer ou retirer un coach. La meme
+ * porte que pour ecrire en son nom : la cle de ce telephone, ou le compte de
+ * l'auteur par son nom reserve.
+ */
+async function gesteOfficiel(chemin: string, corps: Record<string, unknown>): Promise<{ ok: true; d: any } | { refus: Refus }> {
+  const cle = cleOfficielle();
+  const name = getSavedName() || '';
+  if (!cle && !estAuteurOfficiel(name)) return { refus: 'cle' };
+  let r: Response;
+  try {
+    r = await fetch(`${API_BASE}${chemin}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(cle ? { 'X-Sprinter-Tchat': cle } : {}) },
+      body: JSON.stringify({ ...corps, name, device_id: getDeviceId() }),
+    });
+  } catch { return { refus: 'reseau' }; }
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 403 && d?.error === 'refuse') return { refus: cle ? 'cle' : 'nom' };
+  if (r.status !== 200) return { refus: refusDe(r.status, d) };
+  return { ok: true, d };
+}
+
+export async function epinglerMessage(id: number | null): Promise<{ epingle: Epingle | null } | { refus: Refus }> {
+  const r = await gesteOfficiel('/marques/tchat/officiel/epingler', { id });
+  return 'refus' in r ? r : { epingle: r.d.epingle ?? null };
+}
+
+export async function nommerCoach(nom: string, coach: boolean): Promise<{ coachs: string[] } | { refus: Refus }> {
+  const r = await gesteOfficiel('/marques/tchat/officiel/coach', { cible: nom, coach });
+  return 'refus' in r ? r : { coachs: r.d.coachs || [] };
 }
 
 export async function signalerMessage(id: number, motif: string): Promise<boolean> {

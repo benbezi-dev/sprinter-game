@@ -84,6 +84,14 @@
    gardee ; la colonne `image` porte sa cle dans le seau. IMAGES_PAR_JOUR par
    auteur, en plus des cadences des messages. Elle se sert par son message,
    aux memes personnes qui peuvent le lire (`imageDuMessage`).
+   L'EPINGLE ET LES COACHS (demande de l'auteur, 12/12/2026) : « beaucoup de
+   nouveaux joueurs demandent comment jouer, surtout bien partir et la
+   transition ». Les bases viennent du jeu, les astuces des joueurs :
+   - SprinterGame epingle UN de ses messages du tchat commun ; tout le monde
+     le voit en haut du fil et peut le replier (`epingler`, `epingle`) ;
+   - l'auteur, et lui seul, nomme des COACHS : des joueurs qui aident, dont
+     les messages portent un badge (`nommerCoach`, `coachs`). On ne le
+     gagne pas, on ne le demande pas : il se donne et se retire a la main.
 --------------------------------------------------------------------------- */
 import { EVENEMENT, inscriptionDe, ensureMarquesTables } from './marques.js';
 import { texteRecevable, nettoyer, TCHAT_MAX } from './mot.js';
@@ -170,6 +178,17 @@ export async function ensureTchatTables(db) {
       name_key TEXT NOT NULL,
       quand INTEGER NOT NULL,
       PRIMARY KEY (message_id, name_key)
+    )`),
+    // Le message epingle par SprinterGame (12/12) : un seul a la fois.
+    db.prepare(`CREATE TABLE IF NOT EXISTS marques_tchat_epingle (
+      evenement TEXT PRIMARY KEY,
+      message_id INTEGER NOT NULL,
+      quand INTEGER NOT NULL
+    )`),
+    // Les coachs nommes par l'auteur (12/12).
+    db.prepare(`CREATE TABLE IF NOT EXISTS marques_tchat_coachs (
+      name_key TEXT PRIMARY KEY,
+      quand INTEGER NOT NULL
     )`),
     // Le dernier prive recu de `avec_key` que `name_key` a vu.
     db.prepare(`CREATE TABLE IF NOT EXISTS marques_tchat_lus (
@@ -412,7 +431,73 @@ export async function lire(db, { cleLecteur, depuis = 0 }) {
   const lus = cleLecteur ? await mesLus(db, cleLecteur) : [];
   const modifies = (await modifiesRecents(db, cleLecteur)).filter(m => !bloques.has(m.auteur_key))
     .map(m => ({ id: m.id, texte: m.texte, modifie: m.modifie }));
-  return { messages, dernier: messages.length ? messages[messages.length - 1].id : d, aimes, lus, modifies };
+  return {
+    messages, dernier: messages.length ? messages[messages.length - 1].id : d, aimes, lus, modifies,
+    epingle: await epingle(db), coachs: await coachs(db),
+  };
+}
+
+/** Le message epingle, tel que le jeu l'affiche, ou null. Retire ou disparu : plus rien. */
+export async function epingle(db) {
+  await ensureTchatTables(db);
+  const m = await db.prepare(
+    `SELECT t.id, t.quand, t.texte, t.modifie FROM marques_tchat_epingle e
+       JOIN marques_tchat t ON t.id = e.message_id
+      WHERE e.evenement = ? AND t.retire = 0 AND t.prive = 0 AND t.camp = ?`
+  ).bind(EVENEMENT, OFFICIEL.camp).first();
+  return m ? { id: m.id, quand: m.quand, texte: m.texte, modifie: m.modifie || null } : null;
+}
+
+/**
+ * Epingler un message de SprinterGame du tchat commun, ou desepingler
+ * (`id` nul). L'appelant a deja verifie la cle. Un seul message epingle :
+ * le nouveau remplace l'ancien.
+ */
+export async function epingler(db, { id, maintenant = Date.now() }) {
+  await ensureTchatTables(db);
+  if (id == null || id === 0) {
+    await db.prepare(`DELETE FROM marques_tchat_epingle WHERE evenement = ?`).bind(EVENEMENT).run();
+    return { status: 200, corps: { ok: true, epingle: null } };
+  }
+  const n = Number(id);
+  if (!Number.isInteger(n) || n <= 0) return { status: 400, corps: { error: 'message invalide' } };
+  const m = await db.prepare(
+    `SELECT id, camp, prive, retire FROM marques_tchat WHERE evenement = ? AND id = ?`).bind(EVENEMENT, n).first();
+  if (!m || m.retire) return { status: 404, corps: { error: 'message introuvable' } };
+  if (m.camp !== OFFICIEL.camp || m.prive) return { status: 403, corps: { error: 'pas un message du jeu' } };
+  await db.prepare(
+    `INSERT INTO marques_tchat_epingle (evenement, message_id, quand) VALUES (?, ?, ?)
+     ON CONFLICT(evenement) DO UPDATE SET message_id = excluded.message_id, quand = excluded.quand`
+  ).bind(EVENEMENT, n, maintenant).run();
+  return { status: 200, corps: { ok: true, epingle: await epingle(db) } };
+}
+
+/** Les cles des coachs, bannis exclus. */
+export async function coachs(db) {
+  await ensureTchatTables(db);
+  await ensureModerationTables(db);
+  const { results } = await db.prepare(
+    `SELECT name_key FROM marques_tchat_coachs WHERE name_key NOT IN (SELECT cle FROM bannis) ORDER BY quand`
+  ).all();
+  return (results || []).map(r => r.name_key);
+}
+
+/**
+ * Nommer un coach, ou lui retirer le badge (`coach` faux). L'appelant a deja
+ * verifie la cle. Seul un nom reserve peut l'etre : un nom libre se porte
+ * par n'importe qui, et le badge passerait avec.
+ */
+export async function nommerCoach(db, { cible, coach = true, maintenant = Date.now() }) {
+  await ensureTchatTables(db);
+  const k = cle(cible);
+  if (!k || imiteOfficiel(k)) return { status: 400, corps: { error: 'cible invalide' } };
+  if (coach) {
+    if (!(await nomReserve(db, k))) return { status: 404, corps: { error: 'nom non reserve' } };
+    await db.prepare(`INSERT OR IGNORE INTO marques_tchat_coachs (name_key, quand) VALUES (?, ?)`).bind(k, maintenant).run();
+  } else {
+    await db.prepare(`DELETE FROM marques_tchat_coachs WHERE name_key = ?`).bind(k).run();
+  }
+  return { status: 200, corps: { ok: true, coachs: await coachs(db) } };
 }
 
 /** Les messages modifies parmi les derniers (meme fenetre que les j'aime), que le lecteur peut lire. */
