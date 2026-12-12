@@ -57,9 +57,12 @@ let specCoupe = false, specPlan = '', specVariante: 'rail' | 'face' = 'rail', sp
 // LES PLANS DES VIDEOS DE JESSE OWENS (17/11, deux videos d'un 60 m de nuit) : au 60 m de la salle seulement,
 // `bord` (au bord de la piste, a hauteur d'homme, qui pivote avec eux) et `tribune` (en haut, derriere l'arrivee,
 // face a la course). ?plan=bord ou ?plan=tribune les impose.
-const PLANS = ['3d', '2d', 'rail', 'bord', 'tribune'] as const;
+// `bord` N'EST PLUS QUE SUR LE CANAL DE TEST (l'auteur, 12/12 : « retire ce plan camera du jeu, garde-le uniquement
+// pour test3d ») : au depart, les coureurs y sont minuscules. Ni tire au sort ni impose par l'adresse en public.
+type Plan = '3d' | '2d' | 'rail' | 'bord' | 'tribune';
+const PLANS: readonly Plan[] = EST_TEST ? ['3d', '2d', 'rail', 'bord', 'tribune'] : ['3d', '2d', 'rail', 'tribune'];
 const PLANS_SALLE: readonly string[] = ['bord', 'tribune'];
-export let planCam: typeof PLANS[number] = (['3d', '2d', 'rail'] as const)[Math.floor(Math.random() * 3)], planPour: unknown = null;
+export let planCam: Plan = (['3d', '2d', 'rail'] as const)[Math.floor(Math.random() * 3)], planPour: unknown = null;
 // le rail : ou il centre le peloton (metres devant le joueur) et de combien il recule
 let railPret = false, railC = 0, railD = 10;
 // le champ des plans des videos de Jesse Owens (bord, tribune)
