@@ -1359,6 +1359,14 @@
     monde_thrower_sous: ['un cercle, un engin, et tout le corps',
                          'a circle, an implement, and the whole body'],
     monde_bientot:   ['BIENTÔT', 'SOON'],
+    // Le selecteur des autres jeux, sur l'accueil (SelecteurJeux.tsx)
+    jeux_autres:     ['LES AUTRES JEUX', 'MORE GAMES'],
+    jeux_geste:      ['touche ou glisse', 'tap or swipe'],
+    jeux_gauche:     ['à gauche', 'to the left'],
+    jeux_bas:        ['en bas', 'below'],
+    jeux_droite:     ['à droite', 'to the right'],
+    jeux_retour_haut:   ['ou glisse vers le haut', 'or swipe up'],
+    jeux_retour_droite: ['ou glisse vers la droite', 'or swipe right'],
     monde_jouer:     ['JOUER', 'PLAY'],
     // Le lancer du poids.
     //

@@ -341,6 +341,21 @@
   .clignote-arcade { animation: none; }
 }
 
+/* LES FLECHES DU SELECTEUR DES JEUX (12/12) : elles poussent vers ou se trouve le jeu
+   (gauche, bas, droite) ou vers le retour (haut). Coupees avec « reduire les animations ».
+   Voir screens/SelecteurJeux.tsx. */
+@keyframes jeux-pousse-g { 0%, 60%, 100% { transform: translateX(0); } 30% { transform: translateX(-3px); } }
+@keyframes jeux-pousse-d { 0%, 60%, 100% { transform: translateX(0); } 30% { transform: translateX(3px); } }
+@keyframes jeux-pousse-b { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(3px); } }
+@keyframes jeux-pousse-h { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-3px); } }
+.jeux-pousse-g { animation: jeux-pousse-g 1.8s ease-in-out infinite; }
+.jeux-pousse-d { animation: jeux-pousse-d 1.8s ease-in-out infinite; }
+.jeux-pousse-b { animation: jeux-pousse-b 1.8s ease-in-out infinite; }
+.jeux-pousse-h { animation: jeux-pousse-h 1.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .jeux-pousse-g, .jeux-pousse-d, .jeux-pousse-b, .jeux-pousse-h { animation: none; }
+}
+
 @theme inline {
   /* Arrondis plus francs dans tout le jeu (07/11 : « les bords sont trop arrondis, on dirait un autre jeu ») */
   --radius-lg: 5px;

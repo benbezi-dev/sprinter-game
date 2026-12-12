@@ -81,6 +81,7 @@ import { GameTour, tourVu, marquerTourVu } from './GameTour';
 import { premierLancement, phasePremiersPas, premiereCourseLancee, apresLaPremiereArrivee, premiersPasFaits, nomDejaDemande } from '@/game/premiers-pas';
 import { TutoPropose } from './TutoPropose';
 import { allerAu, mondeVers, MONDES_OUVERTS } from '@/game/mondes';
+import { SelecteurJeux, RetourSprinter } from './SelecteurJeux';
 import { useJeu, epreuvesDuJeu, nomCourt, estUneCourseDeHaies, epreuvesDuLieu } from '@/game/jeux';
 import { useMenuSansDefiler } from '@/hooks/use-menu-sans-defiler';
 import { InterrupteurLieu, LigneEpreuves, equivalente, estEnSalle, type Lieu } from './ChoixEpreuves';
@@ -101,7 +102,6 @@ import { usePassage } from '@/game/passage';
 import { gererConsentement } from '@/game/pub';
 import { accueilPose } from '@/game/scene-accueil';
 import type { Direction } from '@/game/mondes';
-import { ChevronDown, ChevronUp, ChevronLeft as FlecheG, ChevronRight as FlecheD } from 'lucide-react';
 import { usePartieSaut, ouvrirAideSaut } from '@/game/sauts-partie';
 import { venuPourLeDefi } from '@/game/defi-demie';
 import { usePresences } from '@/game/presence';
@@ -575,43 +575,9 @@ export function TitleScreen() {
                 trois reperes sont la pour etre remarques une fois, et oublies
                 ensuite — c'est pourquoi ils sont discrets et ne prennent pas
                 de place. */}
-            {MONDES_OUVERTS && haies && (
-              <div className="flex items-center justify-center gap-2 px-1 pt-1 pb-0.5">
-                <button onClick={() => allerAu('sprinter')}
-                        className="flex items-center gap-1 text-[9px] tracking-widest
-                                   text-white/40 hover:text-white/80 transition-colors">
-                  <ChevronUp className="w-3 h-3" /> SPRINTER
-                </button>
-              </div>
-            )}
-            {MONDES_OUVERTS && sauts && (
-              <div className="flex items-center justify-start gap-2 px-1 pt-1 pb-0.5">
-                <button onClick={() => allerAu('sprinter')}
-                        className="flex items-center gap-1 text-[9px] tracking-widest
-                                   text-white/40 hover:text-white/80 transition-colors">
-                  <FlecheG className="w-3 h-3" /> SPRINTER
-                </button>
-              </div>
-            )}
-            {MONDES_OUVERTS && !autre && (
-              <div className="flex items-center justify-between gap-2 px-1 pt-1 pb-0.5">
-                <button onClick={() => allerAu('thrower')}
-                        className="flex items-center gap-1 text-[9px] tracking-widest
-                                   text-white/40 hover:text-white/80 transition-colors">
-                  <FlecheG className="w-3 h-3" /> THROWER
-                </button>
-                <button onClick={() => allerAu('hurdlers')}
-                        className="flex items-center gap-1 text-[9px] tracking-widest
-                                   text-white/40 hover:text-white/80 transition-colors">
-                  HURDLERS <ChevronDown className="w-3 h-3" />
-                </button>
-                <button onClick={() => allerAu('jumper')}
-                        className="flex items-center gap-1 text-[9px] tracking-widest
-                                   text-white/40 hover:text-white/80 transition-colors">
-                  JUMPER <FlecheD className="w-3 h-3" />
-                </button>
-              </div>
-            )}
+            {MONDES_OUVERTS && haies && <RetourSprinter depuis="hurdlers" />}
+            {MONDES_OUVERTS && sauts && <RetourSprinter depuis="jumper" />}
+            {MONDES_OUVERTS && !autre && <SelecteurJeux />}
 
             {tab === 'oneshot' && (sauts ? <Suspense fallback={null}><OneShotSauts /></Suspense> : <OneShotPanel />)}
             {tab === 'versus' && (sauts ? <Suspense fallback={null}><DefiSauts /></Suspense> : <ChallengePanel />)}
