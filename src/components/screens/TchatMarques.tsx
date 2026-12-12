@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useDragControls, useMotionValue, animate } from 'motion/react';
 import { Loader2, Send, X, AtSign, Lock, UserPlus, Check, Flag, Ban, Bell, MessageCircle, Search, ChevronDown, BadgeCheck, Heart, Smile, Pencil, ImagePlus } from 'lucide-react';
@@ -208,8 +208,10 @@ function useTchat(deplie: boolean, replieMs = RELIRE_REPLIE_MS) {
 }
 
 /** Une ligne du tchat. */
-function Ligne({ m, fr, present, onMenu, onAimer, peutModifier = false, onModifier }: {
+function Ligne({ m, fr, present, onMenu, onAimer, peutModifier = false, onModifier, onImageChargee }: {
   m: Message; fr: boolean; present?: Present; onMenu: (m: Message) => void; onAimer: (m: Message) => void;
+  /** Une image a fini de charger : le fil grandit, il doit rester en bas s'il y etait. */
+  onImageChargee?: () => void;
   /** Son propre message, ou celui de SprinterGame sur le telephone qui porte sa cle (09/12). */
   peutModifier?: boolean;
   /** Rend null si le serveur accepte, sinon le refus a afficher. */
@@ -238,16 +240,31 @@ function Ligne({ m, fr, present, onMenu, onAimer, peutModifier = false, onModifi
   const derniere = useRef(0);
   const [eclat, setEclat] = useState(0);
   const [agrandie, setAgrandie] = useState(false);
+  // L'IMAGE AUSSI S'AIME (12/12, l'auteur : « je ne peux pas mettre de like sur
+  // les messages avec images ») : elle etait un bouton, que le double tap
+  // ignore, et sa premiere touche l'agrandissait. Une touche l'agrandit
+  // maintenant APRES le delai du double tap ; une seconde touche avant l'aime.
+  const ouvrirImage = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (ouvrirImage.current) clearTimeout(ouvrirImage.current); }, []);
   const taper = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('button')) return;
+    const cible = e.target as HTMLElement;
+    if (cible.closest('button')) return;
+    const surImage = !!cible.closest('[data-image-tchat]');
     const t = e.timeStamp;
     if (t - derniere.current < 320) {
       derniere.current = 0;
+      if (ouvrirImage.current) { clearTimeout(ouvrirImage.current); ouvrirImage.current = null; }
       window.getSelection()?.removeAllRanges();
       if (m.a_moi) return;
       setEclat(x => x + 1);
       if (!m.aime) onAimer(m);
-    } else derniere.current = t;
+    } else {
+      derniere.current = t;
+      if (surImage) {
+        if (ouvrirImage.current) clearTimeout(ouvrirImage.current);
+        ouvrirImage.current = setTimeout(() => { ouvrirImage.current = null; setAgrandie(true); }, 330);
+      }
+    }
   };
   return (
     <motion.li initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }}
@@ -320,12 +337,14 @@ function Ligne({ m, fr, present, onMenu, onAimer, peutModifier = false, onModifi
       ) : (
       <>
       {m.image && (
-        <button type="button" onClick={() => setAgrandie(true)}
+        <div data-image-tchat role="button" tabIndex={0}
                 aria-label={fr ? 'Agrandir l’image' : 'Enlarge the image'}
-                className="self-start mt-1 max-w-64 rounded-lg overflow-hidden border border-white/10 bg-black/30">
-          <img src={urlImage(m.id)} alt={m.texte || (fr ? 'Image' : 'Image')} loading="lazy" decoding="async"
-               className="block w-auto h-auto max-w-full max-h-64" />
-        </button>
+                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setAgrandie(true); } }}
+                className="self-start mt-1 max-w-64 rounded-lg overflow-hidden border border-white/10 bg-black/30 cursor-zoom-in select-none">
+          <img src={urlImage(m.id)} alt={m.texte || (fr ? 'Image' : 'Image')} loading="lazy" decoding="async" draggable={false}
+               onLoad={onImageChargee}
+               className="block w-auto h-auto max-w-full max-h-64 pointer-events-none" />
+        </div>
       )}
       <span className="flex items-end gap-2">
         <span className="flex-1 min-w-0 break-words whitespace-pre-wrap text-foreground/90">{m.texte}</span>
@@ -350,6 +369,16 @@ function Ligne({ m, fr, present, onMenu, onAimer, peutModifier = false, onModifi
         <div onClick={() => setAgrandie(false)} role="dialog" aria-label={fr ? 'Image' : 'Image'}
              className="fixed inset-0 z-[80] bg-black/90 flex items-center justify-center p-4">
           <img src={urlImage(m.id)} alt={m.texte || ''} className="max-w-full max-h-full object-contain rounded-lg" />
+          {/* aimer l'image d'ici aussi, ou retirer son j'aime */}
+          {!m.a_moi && (
+            <button onClick={e => { e.stopPropagation(); onAimer(m); }}
+                    aria-pressed={!!m.aime} aria-label={m.aime ? (fr ? 'Je n’aime plus' : 'Unlike') : (fr ? 'J’aime' : 'Like')}
+                    className={`absolute bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 flex items-center gap-1.5
+                                px-4 py-2 rounded-full bg-white/15 font-bold text-sm ${m.aime ? 'text-[#FF4D6D]' : 'text-white'}`}>
+              <Heart className="w-5 h-5" fill={m.aime ? 'currentColor' : 'none'} aria-hidden />
+              {n > 0 && <span>{n}</span>}
+            </button>
+          )}
           <button onClick={() => setAgrandie(false)} aria-label={fr ? 'Fermer' : 'Close'}
                   className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 p-2 rounded-full bg-white/15 text-white">
             <X className="w-5 h-5" />
@@ -668,7 +697,6 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
   // Ce telephone porte la cle SprinterGame ; `voixDuJeu` : il ecrit en son nom
   const [cleJeu, setCleJeu] = useState(() => aLaCleOfficielle());
   const [voixDuJeu, setVoixDuJeu] = useState(true);
-  const fin = useRef<HTMLDivElement>(null);
   const saisie = useRef<HTMLTextAreaElement>(null);
   const insererEmoji = (emoji: string) => {
     const el = saisie.current;
@@ -736,7 +764,44 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
     poserVu(id); setVuJusqua(id);
   }, [t.messages, deplie]);
   const nonLus = t.messages.filter(m => m.id > vuJusqua && !m.a_moi).length;
-  useEffect(() => { fin.current?.scrollIntoView({ block: 'end', behavior: reduit ? 'auto' : 'smooth' }); }, [fil.length, onglet, avec, reduit]);
+  // S'OUVRIR SUR LE DERNIER MESSAGE (12/12, l'auteur). Le fil defilait vers
+  // `fin` quand le NOMBRE de messages changeait, en douceur : a l'ouverture,
+  // les messages etaient deja lus (le tchat se relit replie), rien ne
+  // changeait, et le tiroir s'ouvrait en haut du fil — mesure : 2 578 px
+  // au-dessus du dernier. Les images, chargees apres coup, l'eloignaient encore.
+  // Maintenant : tout en bas, sans animation, a chaque ouverture, onglet ou
+  // conversation ; un message qui arrive suit si l'on etait en bas (ou si
+  // c'est le sien) ; une image chargee garde le fil en bas s'il y etait.
+  const filRef = useRef<HTMLDivElement>(null);
+  const collant = useRef(true);
+  const hauteur = useRef(0);
+  const enBas = useCallback(() => {
+    const c = filRef.current;
+    if (c) { c.scrollTop = c.scrollHeight; hauteur.current = c.scrollHeight; }
+    collant.current = true;
+  }, []);
+  // Un defilement venu d'un fil qui GRANDIT (une image chargee : le
+  // navigateur recale la vue, « scroll anchoring ») n'est pas un geste du
+  // joueur : s'il etait en bas, il y reste.
+  const surDefilement = (c: HTMLDivElement) => {
+    if (c.scrollHeight !== hauteur.current) {
+      hauteur.current = c.scrollHeight;
+      if (collant.current) { enBas(); return; }
+    }
+    collant.current = c.scrollHeight - c.scrollTop - c.clientHeight < 80;
+  };
+  useLayoutEffect(() => {
+    if (!deplie || !t.charge) return;
+    enBas();
+    const image = requestAnimationFrame(enBas);
+    const tard = setTimeout(() => { if (collant.current) enBas(); }, 400);
+    return () => { cancelAnimationFrame(image); clearTimeout(tard); };
+  }, [deplie, t.charge, onglet, avec, enBas]);
+  const dernierDuFil = fil.length ? fil[fil.length - 1] : null;
+  useEffect(() => {
+    if (deplie && dernierDuFil && (collant.current || dernierDuFil.a_moi)) enBas();
+  }, [deplie, dernierDuFil?.id, enBas]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const imageChargee = useCallback(() => { if (collant.current) enBas(); }, [enBas]);
 
   const envoyer = async () => {
     const x = texte.trim();
@@ -909,7 +974,9 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
               </div>
             )}
 
-            <div className="flex-1 min-h-0 overflow-y-auto rounded-2xl bg-card/40 border border-white/5 p-1.5">
+            <div ref={filRef}
+                 onScroll={e => surDefilement(e.currentTarget)}
+                 className="flex-1 min-h-0 overflow-y-auto rounded-2xl bg-card/40 border border-white/5 p-1.5">
               {!t.charge && <Loader2 className="w-4 h-4 animate-spin mx-auto my-8 text-muted-foreground" />}
               {t.charge && t.refus && (
                 <p className="text-sm text-muted-foreground text-center py-8 px-4">{texteRefus(t.refus, undefined, fr)}</p>
@@ -925,9 +992,8 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
               )}
               <ul className="flex flex-col gap-0.5">
                 {fil.map(m => <Ligne key={m.id} m={m} fr={fr} present={m.officiel ? undefined : presenceDe(m.de)} onMenu={setMenu} onAimer={t.aimer}
-                                     peutModifier={m.officiel ? cleJeu : m.a_moi} onModifier={modifier} />)}
+                                     peutModifier={m.officiel ? cleJeu : m.a_moi} onModifier={modifier} onImageChargee={imageChargee} />)}
               </ul>
-              <div ref={fin} />
             </div>
 
             {erreur && <p className="text-xs text-red-400 text-center">{erreur}</p>}
