@@ -118,7 +118,10 @@ function useMaSelection() {
  * que je peux encore faire un duel ce soir » et qu'une réponse à la journée
  * près n'y répond plus.
  *
- * Jamais de secondes. Un compte à rebours qui défile attire l'oeil sur
+ * Sert à la barre du classement. La banderole de l'accueil et la feuille des
+ * qualifiables portent un vrai compte à rebours (`Rebours`, 12/12/2026).
+ *
+ * Ici, jamais de secondes. Un compte à rebours qui défile attire l'oeil sur
  * lui-même, et dans la dernière minute il n'y a de toute façon plus rien à
  * faire — sauf regarder tourner un chiffre, ce qui n'est pas le but.
  */
@@ -272,12 +275,41 @@ function aBientot(at: number | null): string {
 /* -------------------------------------------------------------- le décompte */
 
 /**
+ * LE COMPTE À REBOURS, À LA SECONDE (demande de l'auteur, 12/12/2026 : « à la
+ * place des jours restants, mets un compte à rebours »). Les jours s'il en
+ * reste, puis 06:12:45. Il bat tout seul : la banderole qui le porte, elle, ne
+ * se redessine que toutes les trente secondes. L'heure se relit à l'horloge,
+ * un compteur qu'on décrémente dériverait en arrière-plan.
+ *
+ * `empile` : les jours au-dessus, l'horloge dessous — la pastille de l'accueil
+ * garde ainsi sa largeur, et le titre à sa gauche la sienne.
+ */
+function Rebours({ echeance, empile = false }: { echeance: number | null; empile?: boolean }) {
+  const [, battre] = useState(0);
+  useEffect(() => {
+    if (echeance == null) return;
+    const id = window.setInterval(() => battre(n => n + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [echeance]);
+  const { N } = SprinterApp;
+  const r = restant(echeance) || { jours: 0, heures: 0, minutes: 0, secondes: 0 };
+  const deux = (n: number) => String(n).padStart(2, '0');
+  const jours = r.jours > 0 ? N.t('sel_j', { n: r.jours }) : '';
+  return (
+    <span role="timer" className={empile ? 'flex flex-col items-center' : undefined}>
+      {jours && <span>{jours}{empile ? '' : ' '}</span>}
+      <span>{deux(r.heures)}:{deux(r.minutes)}:{deux(r.secondes)}</span>
+    </span>
+  );
+}
+
+/**
  * La pastille du temps restant. Sa couleur vient du palier de la carte qui la
  * porte ; elle ne se tend (légère pulsation) que dans les dernières vingt-
  * quatre heures. Avant, une pastille qui bat n'est plus un signal, c'est un
  * décor — et le jour où elle voudra dire quelque chose personne ne la verra.
  */
-function Decompte({ reste, palier }: { reste: string; palier: Palier }) {
+function Decompte({ echeance, palier }: { echeance: number | null; palier: Palier }) {
   const { N } = SprinterApp;
   const clos = palier === 'clos';
   return (
@@ -287,7 +319,7 @@ function Decompte({ reste, palier }: { reste: string; palier: Palier }) {
         {clos ? N.t('selq_p_q') : N.t('sel_reste')}
       </span>
       <span className="font-mono font-black tabular-nums leading-tight whitespace-nowrap text-[13px] md:text-sm">
-        {clos ? N.t('sel_clos') : reste}
+        {clos ? N.t('sel_clos') : <Rebours echeance={echeance} empile />}
       </span>
     </span>
   );
@@ -484,7 +516,6 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
   const pays = s.pays;
   const vue = echeanceVue(s);
   const gele = vue.gele;
-  const reste = decompte(vue.cloture);
   const nom = N.titreEdition(s) || N.t('sel_titre');
 
   // Trois situations, trois phrases. Elles se lisent de haut en bas dans
@@ -528,7 +559,7 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
     : s.phase === 'officielle' ? 'clos'
     : c.presse ? palierDe(dureeSimulee() != null ? Date.now() + (dureeSimulee() as number) : finConf, false)
     : 'calme';
-  const resteVu = c && s.phase === 'confirmation' ? decompte(finConf) : reste;
+  const finPastille = c && s.phase === 'confirmation' ? finConf : vue.cloture;
   const puce = c ? c.puce : (gele ? null : N.t('selc_puce_qualif'));
   const balaye = palier === 'ligne' || palier === 'urgence' || palier === 'critique';
   const ouvrir = () => { if (ouvrable) setListe(true); };
@@ -670,7 +701,7 @@ export function BanderoleSelection({ onVoir }: { onVoir?: () => void }) {
           )}
         </div>
 
-        {(resteVu || palier === 'clos') && <Decompte reste={resteVu || ''} palier={palier} />}
+        {(restant(finPastille) || palier === 'clos') && <Decompte echeance={finPastille} palier={palier} />}
         {ouvrable && <ChevronRight className="bc-fleche relative w-4 h-4 shrink-0 -ml-1" aria-hidden />}
       </div>
     </motion.div>
@@ -792,7 +823,6 @@ function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir, deman
   const finVue = dureeSimulee() != null && conf ? Date.now() + (dureeSimulee() as number) : finConf;
   const palier: Palier = conf ? (c && !c.presse ? 'calme' : palierDe(finVue, false))
     : off ? 'clos' : palierDe(vue.cloture, gele);
-  const reste = conf ? decompte(finVue) : decompte(vue.cloture);
   // La liste officielle ne montre que les sélectionnés : le reste n'est plus
   // une information, c'est du bruit.
   const lignesVues = off && avecStatuts ? lignes.filter(l => l.retenu) : lignes;
@@ -883,7 +913,7 @@ function FeuilleQualifiables({ ouvert, fermer, edition, selection, onVoir, deman
                   {conf ? N.t('selc_fin') : gele ? N.t('selq_close') : N.t('selq_cloture')}
                 </span>
                 <span className="bc-accent font-mono font-black text-[13px] whitespace-nowrap">
-                  {conf ? reste : gele ? N.t('sel_clos') : reste}
+                  {!conf && gele ? N.t('sel_clos') : <Rebours echeance={conf ? finVue : vue.cloture} />}
                 </span>
               </div>
               {/* Où en sont les réponses : ce qui fait bouger la liste d'attente. */}
