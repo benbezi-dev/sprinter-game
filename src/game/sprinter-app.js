@@ -2358,6 +2358,7 @@ import { sponsorDeLaCourse } from './panneaux';
    */
   function poserLeDepart(secondes, graine) {
     G.depart = dessinerLeDepart(secondes, graine);
+    G.pistoletA = null;      // seule une salle en donne la date (liveDepart)
     G.countT = 3 - Math.max(0, Number(secondes) || 0);
     return G.depart;
   }
@@ -3221,7 +3222,28 @@ import { sponsorDeLaCourse } from './panneaux';
   function liveDepart(dansMs, departA) {
     if (!G.liveOn) return;
     poserLeDepart(Math.max(0, dansMs) / 1000, departA == null ? null : departA);
+    // LE PISTOLET DE LA SALLE EST UNE DATE : on la retient, et c'est elle que
+    // le decompte suit (avancerDecompte). Sans date — un rejeu, un defi qui
+    // emprunte ce chemin —, le decompte se compte en images, comme partout.
+    if (departA != null) G.pistoletA = performance.now() + Math.max(0, dansMs);
     G.state = 'count';
+  }
+
+  /**
+   * Fait avancer le decompte d'une image.
+   *
+   * EN DIRECT, A LA MONTRE, PAS AUX IMAGES (12/12/2026, l'auteur : « on se
+   * voit devant le concurrent alors qu'il est devant nous sur le chrono »).
+   * Le pas d'une image est plafonne (GameCanvas.tsx) : un stade qui se charge
+   * pendant le compte, et chaque a-coup retardait le coup de pistolet de CE
+   * telephone, pas de l'autre. Les deux chronometres partaient decales, parfois
+   * d'une seconde, et chacun voyait l'autre en retard d'autant. La date de la
+   * salle, elle, ne bouge pas : apres un a-coup, le compte la rattrape.
+   */
+  function avancerDecompte(dt) {
+    if (G.liveOn && G.pistoletA != null) {
+      G.countT = Math.max(G.countT, 3 - (G.pistoletA - performance.now()) / 1000);
+    } else G.countT += dt;
   }
 
   function nextShotRace() {
@@ -3586,15 +3608,66 @@ import { sponsorDeLaCourse } from './panneaux';
   function noterPoint(g, t, d, fenetre) {
     const h = g.hist || (g.hist = []);
     h.push([t, d]);
-    // Deux secondes et demie de trace : de quoi relire ou il etait quand
-    // notre instant est en retard sur le sien (voir viseLive).
-    if (h.length > 24) h.shift();
+    // Six secondes de trace : de quoi relire ou il etait quand notre instant
+    // est en retard sur le sien (voir viseLive).
+    if (h.length > 60) h.shift();
     const n = h.length;
     if (n < 2) return;
     let k = n - 2;
     while (k > 0 && (t - h[k][0] < 0.06 || t - h[k - 1][0] <= fenetre)) k--;
     const base = t - h[k][0];
     if (base > 0) g.vEst = Math.max(0, Math.min(15, (d - h[k][1]) / base));
+    // L'ALLURE, SUR UNE BASE LONGUE : sa vitesse des quatre derniers dixiemes,
+    // comparee a celle des quatre d'avant. Elle sert a le reporter loin devant
+    // son dernier point (porteLive), ou le tremblement d'un paquet deviendrait
+    // des metres. Un freinage, lui, ne se prolonge pas.
+    const avantDe = (borne, i) => { while (i > 0 && h[i][0] > borne) i--; return i; };
+    const k1 = avantDe(t - 0.399, n - 1), k0 = avantDe(h[k1][0] - 0.399, k1);
+    const b1 = t - h[k1][0], b0 = h[k1][0] - h[k0][0];
+    if (b1 > 0.2 && b0 > 0.2) {
+      const v1 = (d - h[k1][1]) / b1, v0 = (h[k1][1] - h[k0][1]) / b0;
+      g.aEst = Math.max(0, Math.min(8, (v1 - v0) / ((b1 + b0) / 2)));
+      g.vLong = v1 + g.aEst * b1 / 2;
+    } else { g.aEst = 0; g.vLong = null; }
+  }
+
+  /**
+   * Ce qu'un adversaire parcourt en `s` secondes apres son dernier point, et
+   * la vitesse ou il en est alors.
+   *
+   * Sur un ou deux dixiemes — le cas ordinaire —, sa vitesse du moment suffit.
+   * Plus loin, on prend son allure sur une base longue, plus ce que son
+   * acceleration lui ajoute encore en s'eteignant : un sprinteur tend vers sa
+   * pointe, il n'accelere pas sans fin. Entre les deux, on passe de l'un a
+   * l'autre sans saut.
+   */
+  const ELAN_LIVE_S = 1.25;
+  function porteLive(g, s) {
+    const vmax = G.race.maxSpeed * 1.15;
+    const court = Math.min(g.vEst, vmax);
+    const loin = g.vLong == null ? 0 : Math.max(0, Math.min(1, (s - 0.15) / 0.25));
+    const v = court + (Math.min(g.vLong || 0, vmax) - court) * loin;
+    const gain = Math.min((g.aEst || 0) * ELAN_LIVE_S, vmax - v) * loin;
+    const reste = Math.exp(-s / ELAN_LIVE_S);
+    return { d: v * s + gain * (s - ELAN_LIVE_S * (1 - reste)), v: v + gain * (1 - reste) };
+  }
+
+  /**
+   * De combien porter son dernier point horodate pour le montrer a `T`.
+   *
+   * DEUX RETARDS, A NE PAS CONFONDRE (12/12/2026). L'ecart entre nos deux
+   * chronometres — son pistolet parti plus tard, des images qu'il a perdues —
+   * est un fait : il se reporte EN ENTIER, meme s'il vaut deux secondes,
+   * puisque le verdict compare les chronos et non les instants. Le silence
+   * depuis son dernier paquet, lui, est une ignorance : au-dela d'une
+   * demi-seconde, on ne sait plus. Le plafond portait sur la somme des deux,
+   * et un adversaire dont le chronometre avait une seconde de retard se
+   * dessinait six metres derriere nous en nous battant de deux dixiemes
+   * (tools/direct-arrivee-test.mjs).
+   */
+  function ageLive(g, T) {
+    const horloges = Math.min(5, g.depuis - g.c);
+    return Math.max(0, horloges + Math.min(0.5, Math.max(0, T - g.depuis)));
   }
 
   /**
@@ -3669,7 +3742,7 @@ import { sponsorDeLaCourse } from './panneaux';
    * l'instant d'arrivee, comme avant.
    *
    * L'extrapolation ne va pas au-dela de ce qu'un coureur peut faire, ni au
-   * dela de quelques dixiemes : quand un paquet tarde, mieux vaut un
+   * dela de quelques dixiemes de silence (voir ageLive) : quand un paquet tarde, mieux vaut un
    * adversaire legerement en retard qu'un adversaire qui file a vingt metres
    * par seconde puis s'arrete net au paquet suivant.
    *
@@ -3699,7 +3772,7 @@ import { sponsorDeLaCourse } from './panneaux';
         }
       }
     } else if (g.c != null) {
-      vise = g.cible + v * Math.min(0.5, T - g.c);
+      vise = g.cible + porteLive(g, ageLive(g, T)).d;
     } else {
       vise = g.cible + v * Math.min(0.4, Math.max(0, T - g.depuis));
     }
@@ -3771,7 +3844,8 @@ import { sponsorDeLaCourse } from './panneaux';
     // butait dix fois par seconde. Elle ne depasse jamais la vitesse estimee :
     // le seul saut de la cible — quand son chrono le fait passer la ligne —
     // se rattrape par la glissade, pas en filant a la vitesse maximale.
-    const pente = Math.max(0, Math.min(g.vEst, vmax,
+    const vVue = g.c != null && T >= g.c ? porteLive(g, ageLive(g, T)).v : g.vEst;
+    const pente = Math.max(0, Math.min(vVue, vmax,
       (viseLive(g, T + 0.001) - vise) / 0.001));
     // Deja arrive selon son propre chrono, et encore dessine avant la ligne :
     // l'image a du retard sur ce que l'on sait. On le rattrape en quelques
@@ -9795,7 +9869,7 @@ import { sponsorDeLaCourse } from './panneaux';
     // le peloton du 400 m en salle : la place de chacun, les coups de coude, le couloir 2 (engine.ts)
     placerPeloton, coupDeCoude, changerCouloir, annoncerGeste,
     armLive, liveDist, armLives, majLives, liveDistDe, liveFiniDe, photoPourHud,
-    startLive, liveDepart,
+    startLive, liveDepart, avancerDecompte,
     rappelChamp, stepRappel, finRappelChamp, suivreCoureurChamp,
     armRelayeurs, porteurDuTemoin, armerEquipesAdverses, temoinAdverse,
     // Le rejeu d'une course de championnat repeint les huit couloirs avec les
