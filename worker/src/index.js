@@ -5,7 +5,7 @@ import {
   mesDisciplines, disciplineValide, DISCIPLINES_SIMPLES,
 } from './duels.js';
 import {
-  poserMot, poserReponse, MAX_TEXTE, idDeDuel, DUEL_DIRECT, purgerVoixDuDirect,
+  poserMot, poserReponse, cleDuPerdant, MAX_TEXTE, idDeDuel, DUEL_DIRECT, purgerVoixDuDirect,
 } from './mot.js';
 import { nettoyerInsta } from './insta.js';
 export { SalleDirecte } from './salle.js';
@@ -291,6 +291,22 @@ function json(data, status = 200) {
     status,
     headers: { 'Content-Type': 'application/json' },
   }));
+}
+
+/**
+ * L'appareil d'un releveur d'un defi : sa tentative, par son nom. Un defi a
+ * plusieurs releveurs (12/12) — le plus rapide d'entre eux n'est pas forcement
+ * celui qu'on cherche. Repli sur l'ancienne lecture si le nom ne se retrouve pas.
+ */
+async function appareilDuReleveur(db, code, cleReleveur) {
+  const k = String(cleReleveur || '').trim().toLowerCase();
+  const a = k ? await db.prepare(
+    `SELECT device_id FROM challenge_attempts
+      WHERE id = ? AND LOWER(TRIM(name)) = ? ORDER BY created_at DESC LIMIT 1`).bind(code, k).first() : null;
+  if (a) return a.device_id;
+  const b = await db.prepare(
+    `SELECT device_id FROM challenge_attempts WHERE id = ? ORDER BY total_ms ASC LIMIT 1`).bind(code).first();
+  return b ? b.device_id : null;
 }
 
 function cleanName(raw) {
@@ -4023,7 +4039,12 @@ async function servir(request, env, ctx, porteur) {
       await ensureDuelTables(env.DB);
       const r = await poserMot(env.DB, {
         id: code, cle, texte, voix, voixType: voix_type,
+        contre: typeof body.contre === 'string' ? body.contre : null,
       });
+      // La ligne ou le mot est pose : un defi peut en avoir plusieurs, une
+      // par releveur (mot.js, 12/12). Elle ne part pas dans la reponse.
+      const rencontre = r.rencontre || null;
+      delete r.rencontre;
 
       // LE MOT ECRIT OUVRE UNE CONVERSATION PRIVEE (9/12) : il y entre comme
       // premier message du vainqueur au perdant, qui peut y repondre en texte
@@ -4031,11 +4052,7 @@ async function servir(request, env, ctx, porteur) {
       // retire rien au mot : il reste pose et lu comme avant.
       if (!r.erreur && r.texte) {
         try {
-          const d = await env.DB.prepare(
-            `SELECT outcome, challenger_key, opponent_key FROM duel_results WHERE challenge_id = ?`
-          ).bind(code).first();
-          const perdantCle = !d ? null : d.outcome === 'opponent' ? d.challenger_key
-                           : d.outcome === 'challenger' ? d.opponent_key : null;
+          const perdantCle = rencontre ? cleDuPerdant(rencontre) : null;
           if (perdantCle) {
             const p = await deposerMotEnPrive(env.DB, {
               vainqueurKey: cle, vainqueurName: cleanName(name),
@@ -4060,9 +4077,10 @@ async function servir(request, env, ctx, porteur) {
         ctx.waitUntil((async () => {
           try {
             if (!env.SALLES) return;
+            if (!rencontre) return;
             const d = await env.DB.prepare(
               `SELECT outcome, challenger_key, opponent_key, mot, voix, voix_type
-                 FROM duel_results WHERE challenge_id = ?`).bind(code).first();
+                 FROM duel_results WHERE challenge_id = ? AND opponent_key = ?`).bind(code, rencontre.opponent_key).first();
             if (!d) return;
             const pour = d.outcome === 'opponent' ? d.challenger_key
                        : d.outcome === 'challenger' ? d.opponent_key : null;
@@ -4101,22 +4119,18 @@ async function servir(request, env, ctx, porteur) {
       // Son appareil n'est pas dans la rencontre — elle ne garde que des noms.
       // On le retrouve du cote ou il se trouve : celui qui a lance le defi est
       // inscrit sur le defi, celui qui l'a releve sur sa tentative.
-      if (!r.erreur && !direct) ctx.waitUntil((async () => {
+      if (!r.erreur && !direct && rencontre) ctx.waitUntil((async () => {
         try {
-          const d = await env.DB.prepare(
-            `SELECT r.outcome, c.owner_device FROM duel_results r
-               JOIN challenges c ON c.id = r.challenge_id
-              WHERE r.challenge_id = ?`).bind(code).first();
-          if (!d || d.outcome === 'draw') return;
-          if (d.outcome === 'opponent') {
+          if (rencontre.outcome === 'draw') return;
+          if (rencontre.outcome === 'opponent') {
             // Le releveur l'emporte : le perdant est celui qui a lance.
-            await sonnerEtPush(env, d.owner_device, 'mot', canal.test);
+            const d = await env.DB.prepare(`SELECT owner_device FROM challenges WHERE id = ?`).bind(code).first();
+            if (d && d.owner_device) await sonnerEtPush(env, d.owner_device, 'mot', canal.test);
             return;
           }
-          const rep = await env.DB.prepare(
-            `SELECT device_id FROM challenge_attempts
-              WHERE id = ? ORDER BY total_ms ASC LIMIT 1`).bind(code).first();
-          if (rep) await sonnerEtPush(env, rep.device_id, 'mot', canal.test);
+          // Le lanceur l'emporte : le perdant est CE releveur-la, pas le plus rapide du defi.
+          const appareil = await appareilDuReleveur(env.DB, code, rencontre.opponent_key);
+          if (appareil) await sonnerEtPush(env, appareil, 'mot', canal.test);
         } catch (e) { /* le sondage reste derriere */ }
       })());
       return r.erreur ? json({ error: r.erreur, ...r }, r.deja ? 409 : 403) : json(r);
@@ -4143,7 +4157,7 @@ async function servir(request, env, ctx, porteur) {
       await ensureDuelTables(env.DB);
       const d = await env.DB.prepare(
         `SELECT outcome, challenger_key, opponent_key, opponent_name, mot, voix, voix_type
-           FROM duel_results WHERE challenge_id = ?`).bind(code).first();
+           FROM duel_results WHERE challenge_id = ? AND (opponent_key = ? OR challenger_key = ?)`).bind(code, cle, cle).first();
       if (!d || (!d.mot && !d.voix)) return json({ mot: null });
       const perdantCle = d.outcome === 'opponent' ? d.challenger_key
                        : d.outcome === 'challenger' ? d.opponent_key : null;
@@ -4198,10 +4212,8 @@ async function servir(request, env, ctx, porteur) {
             if (d && d.owner_device) await sonnerEtPush(env, d.owner_device, 'reponse', canal.test);
             return;
           }
-          const rep = await env.DB.prepare(
-            `SELECT device_id FROM challenge_attempts
-              WHERE id = ? ORDER BY total_ms ASC LIMIT 1`).bind(code).first();
-          if (rep) await sonnerEtPush(env, rep.device_id, 'reponse', canal.test);
+          const appareil = await appareilDuReleveur(env.DB, code, g.cle);
+          if (appareil) await sonnerEtPush(env, appareil, 'reponse', canal.test);
         } catch (e) { /* le sondage reste derriere */ }
       })());
       return json({ ok: true, reponse: r.reponse });
