@@ -12,6 +12,7 @@ import { tenueTripo, reglerTenueTripo } from '../../src/game/athlete/corps-gens'
 import { peauVolume } from '../../src/game/course-3d/peau-volume';
 import { repartirTorsions, animerMeches } from '../../src/game/course-3d/rig-secondaire';
 import { verrouillerPieds, etatDesPieds } from '../../src/game/course-3d/pieds-au-sol';
+import { planDeDanse, reglagesDuClip, etroitesse } from '../../src/game/course-3d/plans-danse';
 
 const Q = new URLSearchParams(location.search);
 const nomClip = Q.get('clip') || 'Toumouler';
@@ -111,15 +112,23 @@ async function jeu(cle: string) {
     r, s, cam, maj: (t) => {
       for (const o of m.ordre) o.quaternion.copy(m.reposLocal.get(o)!);
       bassin.position.copy(p0);
-      appliquerGeste(m, { source: SOURCE, nom: (window as any).__clip || nomClip, t, w: 1, bassin: 1, doigts: (window as any).__doigts ?? doigts });   // (__clip : planche de contact a la console)
+      appliquerGeste(m, { source: SOURCE, nom: (window as any).__clip || nomClip, t, w: 1, bassin: 1, doigts: (window as any).__doigts ?? doigts, ...(reglagesDuClip((window as any).__clip || nomClip) || {}) });   // (__clip : planche de contact a la console)
       m.racine.position.y = y0; m.racine.updateMatrixWorld(true);
       // (?sol=0 : la hauteur que donne le clip, comme en course — sans recaler les pieds sur le sol)
       if (Q.get('sol') !== '0') { m.racine.position.y = y0 - (bas() - solRepos); m.racine.updateMatrixWorld(true); }
       // LE RIG SECONDAIRE ET LES APPUIS (4/12), comme en course (corps.ts poserLeCorps) ; ?rig2=0, ?pieds=0 pour comparer
       repartirTorsions(m);
       const dt = tPrec ? Math.min(0.05, t - tPrec) : 1 / 60; tPrec = t;
-      verrouillerPieds(m, { geste3D: true, v: 0 }, dt > 0 ? dt : 1 / 60);
+      verrouillerPieds(m, { geste3D: true, v: 0, danseFete: nomClip, danseT: t }, dt > 0 ? dt : 1 / 60);
       animerMeches(m, dt > 0 ? dt : 1 / 60, HAUT_Y);
+      // LES PLANS DE LA VIDEO, comme en course (camera.ts) ; la reference est tournee vers +z, sa gauche est a +x
+      const plan = Q.get('plans') === '0' ? null : planDeDanse(nomClip, t);
+      if (plan) {
+        // (le jeu dessine ses corps en miroir, pas cette page : la vue est retournee a l'ecran, canvas.style ; retourner aussi la capture)
+        const x = plan.x * 1.75 * etroitesse(cam.aspect); r.domElement.style.transform = 'scaleX(-1)';
+        cam.position.set(x, plan.haut * 1.75, plan.dist * 1.75); cam.lookAt(x, (plan.haut + plan.pente * plan.dist) * 1.75, 0);
+        if (cam.fov !== plan.champ) { cam.fov = plan.champ; cam.updateProjectionMatrix(); }
+      }
     },
   });
 }

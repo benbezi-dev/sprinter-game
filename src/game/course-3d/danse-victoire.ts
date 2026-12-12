@@ -13,7 +13,8 @@
 // En direct (salon, relais, championnat), rien : les autres joueurs ne la verraient pas sans message reseau.
 import { Q } from './reglages';
 import { sourceDe, dureeDuGeste } from './gestes';
-import { corps } from './corps';
+import { corps, HAUTEUR_REF } from './corps';
+import { reglagesDuClip } from './plans-danse';
 import { EST_TEST } from '../canal';
 import { ouCourt, capIci, virageApres } from './repere';
 
@@ -93,6 +94,12 @@ export const PHASES_DANSES: Record<string, Phases> = {
   // par tools/assets/danse-au-sol-boucle.mjs --fenetre 2.5,4.4 --min 1.3 --garder-debut)
   Cant_sleep: { intro: [0, 3.0], boucle: [3.0, 4.3], tours: 5 },
 };
+/** La taille debout du danseur, en metres de la piste (c'est l'unite des plans). */
+export function tailleDuDanseur(r: any): number {
+  const c = corps.get(r); if (!c) return 1.7;
+  const e = c.m.racine.matrix.elements;
+  return Math.hypot(e[0], e[1], e[2]) / (c.echelle || 1) * HAUTEUR_REF;
+}
 const SCENE_MIN = 6.5, RACCORD = 0.2;
 type Segment = { de: number; a: number; debut: number };
 function phasesDe(nom: string, duree: number): { segments: Segment[]; total: number } | null {
@@ -150,7 +157,7 @@ export function danseAuSautoir(G: any, r: any, ouverte: boolean): void {
 export function gesteDeDanse(r: any): any {
   if (!r.danseFete || !(r.danseT > 0)) return null;
   const doigts = corps.get(r)?.meshy ? true : 'repos' as const, entree = doux(r.danseT / 0.5), it = instantsDeDanse(r);
-  const geste = { source: DANSES, nom: r.danseFete, t: it.t, w: entree, bassin: 1, doigts };
+  const geste = { source: DANSES, nom: r.danseFete, t: it.t, w: entree, bassin: 1, doigts, ...reglagesDuClip(r.danseFete) };
   return it.ancien ? [{ ...geste, t: it.ancien.t }, { ...geste, w: entree * doux(1 - it.ancien.w) }] : geste;
 }
 

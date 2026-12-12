@@ -6,6 +6,7 @@
 // sortie 0,15 s. En course, rien : la foulee du jeu (sprinter-core.js) pose ses appuis elle-meme. ?pieds=0 coupe tout.
 import * as THREE from 'three';
 import { Q } from './reglages';
+import { reglagesDuClip } from './plans-danse';
 
 const ACTIF = Q.get('pieds') !== '0';
 const MARGE_SOL = 0.05;      // m du modele au-dessus du plus bas qu'il ait touche : encore au sol (pour se poser)
@@ -53,7 +54,9 @@ export function verrouillerPieds(m: any, r: any, dt: number) {
   if (!ACTIF) return;
   const e = etatDe(m);
   if (!e) return;
-  const actif = !!r.geste3D && (r.v || 0) < 0.3;
+  // (une danse recalee sur sa video a deja ses appuis, poses au calcul : la clouer donnait un a-coup a chaque pas — jusqu'a
+  // 114 m/s2 a la cheville contre 15 sans clou, mesure le 12/12, l'auteur : « les gestes manquent de fluidite »)
+  const actif = !!r.geste3D && (r.v || 0) < 0.3 && !reglagesDuClip(r.danseFete);
   const h = Math.min(0.05, Math.max(1 / 240, dt || 1 / 60));
   m.racine.updateMatrixWorld(true);
   const modele: THREE.Object3D = m.racine.children[0];

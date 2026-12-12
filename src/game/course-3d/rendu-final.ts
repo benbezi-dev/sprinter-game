@@ -33,6 +33,11 @@ export function appliquerLeTon(r: THREE.WebGLRenderer) {
   if (TON_AGX && r.toneMapping !== THREE.NoToneMapping) r.toneMapping = THREE.AgXToneMapping;
 }
 
+// (une danse filmee de pres : le maillot jaune debordait sur les mains et les gestes ne se lisaient plus, 12/12)
+let sansHalo = false;
+/** Coupe le halo le temps d'un plan rapproche (camera.ts le dit a chaque image). */
+export function couperLeHalo(oui: boolean) { sansHalo = oui; }
+
 function preparer(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
   r.getSize(taille);
   const pr = r.getPixelRatio();
@@ -48,6 +53,7 @@ function preparer(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Came
   }
   passeRendu!.scene = scene;
   passeRendu!.camera = camera;
+  passeHalo!.enabled = !sansHalo;
   if (taille.x !== largeur || taille.y !== hauteur || pr !== ratio) {
     largeur = taille.x; hauteur = taille.y; ratio = pr;
     composeur.setPixelRatio(pr);

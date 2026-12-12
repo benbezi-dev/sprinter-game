@@ -20,8 +20,10 @@ import type { Modele } from '../vedette-3d';
 /** Ce que l'athlete joue : `nom` du clip, `t` en secondes dans le clip, `w` son poids (0..1).
  * `bassin` : la part de la hauteur du bassin prise au clip (s'asseoir, se relever) ; 0 par defaut.
  * `doigts` : les doigts suivent le clip (une danse, une celebration) ; 'repos' : la main ouverte, doigts au repos du corps ;
- * sinon le jeu garde ses poings. */
-export type Geste = { source: string; nom: string; t: number; w: number; bassin?: number; masque?: 'haut' | 'bas'; doigts?: boolean | 'repos' };
+ * sinon le jeu garde ses poings.
+ * `lateral` : le bassin suit aussi le clip de cote et d'avant en arriere (le balancement d'une danse ; sans lui, le bassin
+ * reste a l'aplomb du point de danse et ce sont les pieds qui glissent). */
+export type Geste = { source: string; nom: string; t: number; w: number; bassin?: number; masque?: 'haut' | 'bas'; doigts?: boolean | 'repos'; lateral?: boolean };
 
 /** Le haut du corps (masque 'haut') : un geste des bras par-dessus la marche que pose un autre clip ou le jeu.
  * (masque 'bas', 6/12 : l'inverse — les jambes d'un clip sous les bras de la posture : le crabe de Kouassi.) */
@@ -199,7 +201,7 @@ function echantillonneurs(s: Source, nom: string): Map<string, THREE.Interpolant
 }
 
 /** Les rotations et la hauteur du bassin, une fois pour un couple (source, corps du jeu). */
-type Lien = { G: THREE.Quaternion; K: Map<string, THREE.Quaternion>; hanche: number; haut: THREE.Vector3 };
+type Lien = { G: THREE.Quaternion; K: Map<string, THREE.Quaternion>; hanche: number; haut: THREE.Vector3; bassin: THREE.Vector3 };
 const liens = new WeakMap<Modele, Map<Source, Lien>>();
 
 /** La position de chaque os au repos du corps du jeu, lue sur sa peau (bind) : la pose courante n'y entre pas. */
@@ -262,7 +264,7 @@ function lienDe(m: Modele, s: Source): Lien | null {
     // K = (A · G · R_clip)⁻¹ · R_jeu
     K.set(n, a.clone().multiply(G).multiply(Rs).invert().multiply(m.repos.get(b)!));
   }
-  const lien: Lien = { G, K, hanche: Math.max(0.05, Pj.get('pelvis')!.distanceTo(Pj.get('foot_l')!)), haut: hautJ.normalize() };
+  const lien: Lien = { G, K, hanche: Math.max(0.05, Pj.get('pelvis')!.distanceTo(Pj.get('foot_l')!)), haut: hautJ.normalize(), bassin: Pj.get('pelvis')!.clone() };
   parSource.set(s, lien);
   return lien;
 }
@@ -334,6 +336,16 @@ export function appliquerGeste(m: Modele, g: Geste): boolean {
     }
     const haut = _v2.set(0, 1, 0).applyQuaternion(s.qHaut);   // (le haut de la scene du clip)
     const dh = (_v.dot(haut) - Ps.dot(haut)) / s.hanche * lien.hanche * kb;
+    // LE BASSIN EN ENTIER (12/12, danses recalees sur leur video) : hauteur et balancement partent du corps debout au repos,
+    // pas de la pose du jeu — celle-ci flechit les genoux, la danse s'enfoncait de 10 cm dans la piste, pieds coupes.
+    if (bassin && bassin.parent && g.lateral) {
+      const ech = lien.hanche / s.hanche;
+      const cible = _v.clone().sub(Ps).applyQuaternion(lien.G).multiplyScalar(ech).add(lien.bassin);
+      const racine = m.racine.children[0];
+      racine.updateMatrixWorld(true);
+      bassin.position.lerp(cible.applyMatrix4(_M.copy(bassin.parent.matrixWorld).invert().multiply(racine.matrixWorld)), kb);
+      return true;
+    }
     if (bassin && bassin.parent && Math.abs(dh) > 1e-4) {
       // de dh le long du haut du jeu (repere du modele), exprime dans le repere du parent du bassin
       const racine = m.racine.children[0];

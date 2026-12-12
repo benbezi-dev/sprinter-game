@@ -12,6 +12,9 @@ import { nCouloirs } from '../course-3d';
 import { suiviDuRelais } from './relais';
 import { monumentDuStade } from '../legende-3d';
 import { EST_TEST } from '../canal';
+import { tailleDuDanseur } from './danse-victoire';
+import { planDeDanse, etroitesse } from './plans-danse';
+import { couperLeHalo } from './rendu-final';
 
 // LA VUE DU COUREUR (l'auteur, 8/12 : « les joueurs voient en POV, premiere personne [...] ils voient quand on les
 // depasse, ils voient quand ils sont devant, ils voient personne. Vraiment sensation course » ; les spectateurs, eux,
@@ -620,7 +623,16 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       const sol = pl.danseSol || 0;
       _c3.set(p[0] + sens * dist * ax + 0.7 * ix, -(p[1] + sens * dist * ay + 0.7 * iy), 1.2 + sol);
       _d3.set(p[0], -p[1], 0.85 + sol);
-      camPos.lerp(_c3, m); camVise.lerp(_d3, m);
+      // (les plans d'une danse filmee : la camera se place comme celle de la video, coupe franche d'un plan au suivant ;
+      // le danseur regarde l'objectif, sa gauche est a droite de l'image)
+      const plan = planDeDanse(pl.danseFete, pl.danseT);
+      if (plan) {
+        const h = tailleDuDanseur(pl), dp = plan.dist * h, x = -plan.x * h * etroitesse(camera.aspect);
+        _c3.set(p[0] + sens * (dp * ax + x * ix), -(p[1] + sens * (dp * ay + x * iy)), plan.haut * h + sol);
+        _d3.set(p[0] + sens * x * ix, -(p[1] + sens * x * iy), (plan.haut + plan.pente * plan.dist) * h + sol);
+      }
+      // (le premier plan aussi se prend en coupe franche : glisser une seconde depuis l'arrivee mangeait le debut de la danse)
+      camPos.lerp(_c3, plan ? 1 : m); camVise.lerp(_d3, plan ? 1 : m);
     }
     // LE PLAN D'OUVERTURE D'UNE ETAPE DE LA LEGENDE (06/12/2026) : tant que le boss attend son
     // entree (`attente`, legende.ts), la camera part de la ligne d'arrivee, cote pelouse, et monte
@@ -677,9 +689,13 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     const fov = sautSuivi ? (camera.aspect < 1 ? 50 : 40) : saut3D && planSaut && champSaut ? champSaut : spectacle ? champSpec : pov ? (camera.aspect < 1 ? 74 : 62) + Math.min(1, Math.max(0, (pl.v || 0) / 11)) * 8 : fixe ? champFixe : plan2D ? CHAMP_2D : rail ? (camera.aspect < 1 ? 40 : 32) : champBase + Math.min(1, Math.max(0, (pl.v || 0) / 11)) * 7;
     // (la danse de victoire : le meme champ quel que soit le plan tire — sinon le danseur change de taille d'une course a l'autre)
     const fete = pl === G.player && pl.danseFete && pl.danseT > 0;
+    couperLeHalo(!!fete && !!planDeDanse(pl.danseFete, pl.danseT));
     if (finActive && champNom > 0) camera.fov = champNom;
     else if (spectacle && specCoupe) { camera.fov = fov; specCoupe = false; }   // une coupe franche : le champ aussi
-    else if (fete) { const e = Math.min(1, pl.danseT), m = e * e * (3 - 2 * e); camera.fov += (32 - camera.fov) * Math.max(m, Math.min(1, (dt || 0.016) * 3)); }
+    else if (fete) {
+      const plan = planDeDanse(pl.danseFete, pl.danseT), e = Math.min(1, pl.danseT), m = e * e * (3 - 2 * e);
+      camera.fov = plan ? plan.champ : camera.fov + (32 - camera.fov) * Math.max(m, Math.min(1, (dt || 0.016) * 3));
+    }
     else if (Math.abs(camera.fov - fov) > 0.05) camera.fov += (fov - camera.fov) * Math.min(1, (dt || 0.016) * 3);
     // LE PIXEL DU 2D N'EST PAS CARRE (vue.py) : un metre en largeur y vaut cos.racine2/racine(2 sin2+1)
     // fois un metre en hauteur — 1,07 au sprint, 1,38 a la nuit du molosse a 7°. Le plan 2D etire
