@@ -52,8 +52,9 @@ import { poster as posterTchat, lire as lireTchat, participants as participantsT
          invitables as invitablesTchat, inviter as inviterTchat, mesInvitations,
          signalerMessage as signalerTchat, aimer as aimerTchat, marquerLu as marquerLuTchat,
          posterOfficiel, imiteOfficiel, modifier as modifierTchat, modifierOfficiel as modifierOfficielTchat,
-         deposerMotEnPrive,
+         deposerMotEnPrive, imageDuMessage,
          AUTEURS_OFFICIELS } from './tchat-marques.js';
+import { lireImage as lireImageTchat, preparerImage, servirImage } from './tchat-images.js';
 import {
   ensureRelayTables, creerEquipe, repondre, ordonner, mesEquipes,
   classementRelais, enregistrerRelais, equipe as equipeRelais,
@@ -3726,6 +3727,13 @@ async function servir(request, env, ctx, porteur) {
         const r = await modifierOfficielTchat(env.DB, { id: body.id, texte: body.texte });
         return json(r.corps, r.status);
       }
+      // L'image d'un message (12/12), revue par la moderation : la cle
+      // d'administration ouvre aussi un message retire ou prive.
+      if (url.pathname === '/marques/tchat/image' && request.method === 'GET' && estAdmin(request, env)) {
+        const r = await imageDuMessage(env.DB, { id: url.searchParams.get('id'), admin: true });
+        const rep = r.status === 200 ? await servirImage(env, r.cle) : null;
+        return rep || json({ error: 'image introuvable' }, r.status === 200 ? 404 : r.status);
+      }
       if (url.pathname.startsWith('/marques/tchat')
           || (f.ouvert && url.pathname.startsWith('/marques/invit'))) {
         let body = {};
@@ -3754,11 +3762,24 @@ async function servir(request, env, ctx, porteur) {
           }
           return json(r);
         }
+        // L'image d'un message (12/12) : a qui peut lire ce message.
+        if (url.pathname === '/marques/tchat/image' && request.method === 'GET') {
+          const r = await imageDuMessage(env.DB, { id: url.searchParams.get('id'), cleLecteur: key });
+          const rep = r.status === 200 ? await servirImage(env, r.cle) : null;
+          return rep || json({ error: 'image introuvable' }, r.status === 200 ? 404 : r.status);
+        }
         if (url.pathname === '/marques/tchat' && request.method === 'POST') {
+          // Une image (12/12) : lue ici, filtree et gardee par `poster` en dernier.
+          let image = null;
+          if (body.image != null) {
+            const im = lireImageTchat(body.image);
+            if (!im.ok) return json({ error: 'image refusee', raison: im.raison }, 422);
+            image = preparerImage(env, im);
+          }
           const r = await posterTchat(env.DB, {
             auteurKey: key, auteurName: name, texte: body.texte,
             pour: typeof body.pour === 'string' ? body.pour : null, prive: body.prive === true,
-            duelOuvert: f.ouvert,
+            duelOuvert: f.ouvert, image,
           });
           if (r.sonner) vibrer(r.sonner, 'marques_tchat');
           return json(r.corps, r.status);

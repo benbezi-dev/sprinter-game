@@ -272,11 +272,17 @@
 	     et elle dit qu'entre les deux le micro est rendu, ce que le code de
 	     `voix.ts` prend soin de faire vraiment.
 
-	     Aucune cle camera : le jeu filme son propre canvas pour la video de
-	     course, jamais l'objectif. Demander un acces dont on ne se sert pas
-	     est au mieux inutile, au pire suspect a l'examen d'Apple. -->
+	     La video de course filme le canvas du jeu, jamais l'objectif. -->
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Sprinter uses the microphone for live voice during a duel, and to record the six-second message the winner leaves behind. The microphone is released as soon as you stop speaking.</string>
+
+	<!-- LA CAMERA (12/12/2026) : les images du tchat. Le bouton image ouvre le
+	     selecteur d'iOS, qui propose « Prendre une photo » ; sans cette cle,
+	     toucher ce choix fait QUITTER l'application. Elle ne sert qu'a ce geste,
+	     decide par le joueur. La phototheque, elle, passe par le selecteur
+	     d'Apple et ne demande aucune cle. -->
+	<key>NSCameraUsageDescription</key>
+	<string>Sprinter uses the camera only when you choose to take a photo to send in the chat.</string>
 
 	<!-- Chiffrement : le jeu n'en embarque aucun qui lui soit propre. Il parle
 	     en HTTPS a son serveur et en DTLS-SRTP a son adversaire, deux

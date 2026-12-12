@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useDragControls, useMotionValue, animate } from 'motion/react';
-import { Loader2, Send, X, AtSign, Lock, UserPlus, Check, Flag, Ban, Bell, MessageCircle, Search, ChevronDown, BadgeCheck, Heart, Smile, Pencil } from 'lucide-react';
+import { Loader2, Send, X, AtSign, Lock, UserPlus, Check, Flag, Ban, Bell, MessageCircle, Search, ChevronDown, BadgeCheck, Heart, Smile, Pencil, ImagePlus } from 'lucide-react';
 import { FEUILLE, VOILE, RESSORT, useAnimationsReduites } from '@/lib/mouvement';
 import { useRetour } from '@/hooks/use-retour';
 import { surCourrier, reprendreTouchee } from '@/game/boite';
@@ -13,11 +13,12 @@ import { bloquer, MOTIFS, type Motif } from '@/game/moderation';
 import { NOM_CAMP, type Camp } from '@/game/marques';
 import {
   lireTchat, ecrire, signalerMessage, lireInvitables, inviter, poserVu, dernierVu,
-  ecrireOfficiel, aLaCleOfficielle, aimerMessage, marquerLu as marquerLuServeur, modifierMessage, modifierOfficiel,
+  ecrireOfficiel, aLaCleOfficielle, aimerMessage, marquerLu as marquerLuServeur, modifierMessage, modifierOfficiel, urlImage,
   type Message, type Lu, type Participant, type Invitation, type Invitable, type Refus,
 } from '@/game/tchat-marques';
 import { usePresences, parNom, type Present } from '@/game/presence';
 import { PointPresence } from './PointPresence';
+import { preparerImageTchat, type ImagePrete } from '@/game/tchat-image';
 
 /* ---------------------------------------------------------------------------
    LE TCHAT DU DUEL DES MARQUES (13/10/2026) — voir game/tchat-marques.ts et
@@ -48,6 +49,11 @@ import { PointPresence } from './PointPresence';
    APRES LE DUEL (16/10), le tchat reste : il devient le TCHAT du jeu, ouvert
    a tout nom reserve, depuis l'accueil (`TchatDuJeu`, plus bas). Plus de
    camps ni d'invitations ; les messages du duel restent dans le fil.
+
+   Les IMAGES (12/12) : le bouton image a cote des emojis, dans TOUS comme
+   en prive. L'image est reduite et reencodee ici (game/tchat-image.ts), puis
+   le serveur la fait regarder par son filtre avant de la garder : refusee,
+   elle n'est publiee nulle part. Toucher une image l'agrandit.
 --------------------------------------------------------------------------- */
 
 const TEINTE: Record<Camp | 'sprinter' | 'joueur', string> = { adidas: '#FFFFFF', nike: '#FFD426', sprinter: '#5CC8FF', joueur: '#C8CDD6' };
@@ -74,12 +80,23 @@ function texteRefus(r: Refus, raison: string | undefined, fr: boolean): string {
     const x = t[raison || ''] || t.grossier;
     return fr ? x[0] : x[1];
   }
+  if (r === 'image') {
+    const t: Record<string, [string, string]> = {
+      image: ['Image refusée : pas d’image sexuelle, insultante ou dégradante.', 'Image refused: no sexual, insulting or degrading images.'],
+      filtre: ['L’image n’a pas pu être vérifiée. Réessaie dans un instant.', 'The image could not be checked. Try again in a moment.'],
+      format: ['Ce fichier n’est pas une image que le tchat accepte.', 'This file is not an image the chat accepts.'],
+      lourde: ['Image trop lourde.', 'Image too large.'],
+    };
+    const x = t[raison || ''] || t.image;
+    return fr ? x[0] : x[1];
+  }
   const t: Record<Refus, [string, string]> = {
     nom: ['Ce nom appartient à un autre appareil : récupère-le avec ton code pour écrire.', 'This name belongs to another device: recover it with your code to write.'],
     imite: ['Ce nom est celui du jeu : choisis-en un autre pour écrire.', 'This is the game’s name: pick another one to write.'],
     cle: ['La clé SprinterGame est refusée : elle a été oubliée sur ce téléphone.', 'The SprinterGame key was refused and has been removed from this phone.'],
     camp: ['Choisis ton camp pour écrire dans le tchat.', 'Pick your side to write in the chat.'],
     filtre: ['', ''],
+    image: ['', ''],
     vite: ['Doucement : quelques secondes entre deux messages.', 'Easy: a few seconds between two messages.'],
     jour: ['Tu as atteint la limite du jour.', 'You reached today’s limit.'],
     absent: ['Cette personne n’est pas dans le duel.', 'This person is not in the duel.'],
@@ -205,7 +222,7 @@ function Ligne({ m, fr, present, onMenu, onAimer, peutModifier = false, onModifi
   const valider = async () => {
     const x = (edition || '').trim();
     if (!onModifier || enreg) return;
-    if (!x || x === m.texte) { setEdition(null); setRefusEdition(null); return; }
+    if ((!x && !m.image) || x === m.texte) { setEdition(null); setRefusEdition(null); return; }
     setEnreg(true);
     const err = await onModifier(m, x);
     setEnreg(false);
@@ -220,6 +237,7 @@ function Ligne({ m, fr, present, onMenu, onAimer, peutModifier = false, onModifi
   // telephones. Il aime seulement, comme ailleurs : le coeur, lui, retire.
   const derniere = useRef(0);
   const [eclat, setEclat] = useState(0);
+  const [agrandie, setAgrandie] = useState(false);
   const taper = (e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest('button')) return;
     const t = e.timeStamp;
@@ -300,6 +318,15 @@ function Ligne({ m, fr, present, onMenu, onAimer, peutModifier = false, onModifi
           </span>
         </span>
       ) : (
+      <>
+      {m.image && (
+        <button type="button" onClick={() => setAgrandie(true)}
+                aria-label={fr ? 'Agrandir l’image' : 'Enlarge the image'}
+                className="self-start mt-1 max-w-64 rounded-lg overflow-hidden border border-white/10 bg-black/30">
+          <img src={urlImage(m.id)} alt={m.texte || (fr ? 'Image' : 'Image')} loading="lazy" decoding="async"
+               className="block w-auto h-auto max-w-full max-h-64" />
+        </button>
+      )}
       <span className="flex items-end gap-2">
         <span className="flex-1 min-w-0 break-words whitespace-pre-wrap text-foreground/90">{m.texte}</span>
         {/* Pas de coeur vide (17/10) : il n'apparait, rouge, qu'avec des j'aime.
@@ -317,6 +344,18 @@ function Ligne({ m, fr, present, onMenu, onAimer, peutModifier = false, onModifi
           </button>
         )}
       </span>
+      </>
+      )}
+      {agrandie && m.image && createPortal(
+        <div onClick={() => setAgrandie(false)} role="dialog" aria-label={fr ? 'Image' : 'Image'}
+             className="fixed inset-0 z-[80] bg-black/90 flex items-center justify-center p-4">
+          <img src={urlImage(m.id)} alt={m.texte || ''} className="max-w-full max-h-full object-contain rounded-lg" />
+          <button onClick={() => setAgrandie(false)} aria-label={fr ? 'Fermer' : 'Close'}
+                  className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 p-2 rounded-full bg-white/15 text-white">
+            <X className="w-5 h-5" />
+          </button>
+        </div>,
+        document.body,
       )}
     </motion.li>
   );
@@ -612,6 +651,18 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
   useEffect(() => { if (avecQui) { setOnglet('prives'); setAvec(avecQui); } }, [avecQui]);
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
+  // L'image choisie (12/12), deja reduite, en attente d'envoi
+  const [image, setImage] = useState<ImagePrete | null>(null);
+  const [prepa, setPrepa] = useState(false);
+  const choixImage = useRef<HTMLInputElement>(null);
+  const choisirImage = async (f: File | undefined) => {
+    if (!f) return;
+    setPrepa(true); setErreur(null);
+    const im = await preparerImageTchat(f);
+    setPrepa(false);
+    if (!im) { setErreur(texteRefus('image', 'format', fr)); return; }
+    setImage(im);
+  };
   const [menu, setMenu] = useState<Message | null>(null);
   const [choix, setChoix] = useState<'designer' | 'prive' | null>(null);
   // Ce telephone porte la cle SprinterGame ; `voixDuJeu` : il ecrit en son nom
@@ -689,11 +740,13 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
 
   const envoyer = async () => {
     const x = texte.trim();
-    if (!x || envoi) return;
+    // SprinterGame n'envoie pas d'image : sa voix n'a pas de filtre
+    const im = enJeu ? null : image;
+    if ((!x && !im) || envoi || prepa) return;
     const prive = onglet === 'prives';
     if (prive && !avec) return;
     setEnvoi(true); setErreur(null);
-    const r = enJeu ? await ecrireOfficiel(x, pour) : await ecrire(x, prive ? avec : pour, prive);
+    const r = enJeu ? await ecrireOfficiel(x, pour) : await ecrire(x, prive ? avec : pour, prive, im ? im.donnee : null);
     setEnvoi(false);
     if ('refus' in r) {
       if (r.refus === 'cle') setCleJeu(false);
@@ -702,6 +755,7 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
     t.ajouter(r.message);
     setTexte('');
     setPour(null);
+    if (im) setImage(null);
   };
 
   // Modifier un message (09/12) : le sien, ou celui de SprinterGame avec sa cle.
@@ -898,6 +952,23 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
                     <button onClick={() => setPour(null)} className="p-0.5 rounded-full hover:bg-white/10"><X className="w-3 h-3" /></button>
                   </span>
                 )}
+                {image && !enJeu && (
+                  <span className="self-start relative">
+                    <img src={image.apercu} alt={fr ? 'Image à envoyer' : 'Image to send'}
+                         className="block h-20 max-w-[10rem] object-cover rounded-lg border border-white/15" />
+                    {envoi && (
+                      <span className="absolute inset-0 rounded-lg bg-black/55 flex flex-col items-center justify-center gap-1 text-[10px] font-bold">
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden />{fr ? 'Vérification…' : 'Checking…'}
+                      </span>
+                    )}
+                    {!envoi && (
+                      <button onClick={() => setImage(null)} aria-label={fr ? 'Retirer l’image' : 'Remove the image'}
+                              className="absolute -top-2 -right-2 p-1 rounded-full bg-card border border-white/20 hover:bg-white/10">
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </span>
+                )}
                 {emojisOuverts && (
                   <div className="flex flex-wrap gap-1 rounded-xl bg-card border border-white/10 p-2" aria-label={fr ? 'Choisir un émoji' : 'Choose an emoji'}>
                     {EMOJIS.map(emoji => (
@@ -920,6 +991,17 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
                           className="p-2.5 rounded-xl bg-card/80 border border-white/10 hover:bg-white/10 shrink-0">
                     <Smile className="w-4 h-4" />
                   </button>
+                  {!enJeu && (
+                    <>
+                      <button type="button" onClick={() => choixImage.current?.click()} disabled={prepa || envoi}
+                              aria-label={fr ? 'Envoyer une image' : 'Send an image'} title={fr ? 'Envoyer une image' : 'Send an image'}
+                              className="p-2.5 rounded-xl bg-card/80 border border-white/10 hover:bg-white/10 shrink-0 disabled:opacity-40">
+                        {prepa ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
+                      </button>
+                      <input ref={choixImage} type="file" accept="image/*" className="hidden"
+                             onChange={e => { choisirImage(e.target.files?.[0]); e.target.value = ''; }} />
+                    </>
+                  )}
                   <div className="flex-1 relative">
                     {/* SprinterGame ecrit sans limite de longueur (17/10) */}
                     {/* Entree envoie au clavier physique ; au doigt, elle va a la ligne (5/11) */}
@@ -935,14 +1017,14 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
                               className="w-full resize-none px-3 py-2.5 pr-12 rounded-xl bg-background/70 border border-white/10 outline-none text-sm focus:border-primary/60" />
                     {!enJeu && <span className="absolute right-2.5 bottom-2.5 text-[10px] text-muted-foreground/70">{MAX - texte.length}</span>}
                   </div>
-                  <button onClick={envoyer} disabled={envoi || !texte.trim()}
+                  <button onClick={envoyer} disabled={envoi || prepa || (!texte.trim() && !(image && !enJeu))}
                           className="p-2.5 rounded-xl bg-primary text-black shrink-0 disabled:opacity-40">
                     {envoi ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                   </button>
                 </div>
                 <p className="text-[9px] text-muted-foreground/60 text-center leading-snug">
-                  {fr ? 'Pas de lien, pas de contact, pas d’insulte. Touche un nom pour répondre, écrire en privé, signaler ou bloquer. Double tap pour aimer.'
-                      : 'No links, no contacts, no insults. Tap a name to reply, write privately, report or block. Double-tap to like.'}
+                  {fr ? 'Pas de lien, pas de contact, pas d’insulte, pas d’image sexuelle ou dégradante. Touche un nom pour répondre, écrire en privé, signaler ou bloquer. Double tap pour aimer.'
+                      : 'No links, no contacts, no insults, no sexual or degrading images. Tap a name to reply, write privately, report or block. Double-tap to like.'}
                 </p>
               </div>
             )}
