@@ -21,7 +21,7 @@
 import * as THREE from 'three';
 import { chargeurGLTF } from './chargeur-gltf';
 import { SALLE, DROITE, profil, RAMPE, lisse, rabattement } from './piste-salle.js';
-import { textureStable, type NomStable } from './texture-stable';
+import { figerLaToile, texturePeinte, textureStable, type NomStable } from './texture-stable';
 
 export const RS = SALLE.rayon;                       // la demi-largeur interieure (17,20 m)
 const S = DROITE;                                     // la ligne droite de l'anneau (35 m)
@@ -151,9 +151,7 @@ export const SURVOL_SALLE = { cx: -S / 2, cy: -RS, rx: 36, ry: 21, z: 9.2, bosse
 
 /** Une toile en texture repetee. */
 function toile(w: number, h: number, peindre: (c: CanvasRenderingContext2D, w: number, h: number) => void, srgb = true) {
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  peindre(cv.getContext('2d')!, w, h);
-  const t = new THREE.CanvasTexture(cv);
+  const t = texturePeinte(peindre, w, h);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 16;
@@ -196,6 +194,7 @@ function logoEnNeon(base: string) {
     c.shadowColor = 'rgba(70,130,255,1)'; c.shadowBlur = 44; c.drawImage(tube(40, 90, 255), 0, 0); c.drawImage(tube(40, 90, 255), 0, 0);
     c.shadowColor = 'rgba(170,205,255,1)'; c.shadowBlur = 14; c.drawImage(tube(140, 185, 255), 0, 0);
     c.shadowBlur = 0; c.drawImage(tube(255, 255, 255), 0, 0);
+    t.image = figerLaToile(cv);
     t.needsUpdate = true;
   };
   img.src = base + 'pubs/benbezi-logo-3d.webp';

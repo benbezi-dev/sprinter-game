@@ -17,7 +17,8 @@ import { flotter, toileDeDrapeau } from '../drapeau-3d';
 import { arbresDuLieu, riviera, nuitEtoilee, pelouseAuPinceau, zeroGames } from '../stades-classiques-3d';
 import { DROITE1, DROITE0_100, LANE_W, tourDuChamp, Q, R_CORDE, VIRAGE_SEG, PUBLIC } from './reglages';
 import { ULTRA, palier, palierProgrammes } from './paliers';
-import { TELEPHONE } from './telephone';
+import { ANISOTROPIE, TELEPHONE } from './telephone';
+import { imagePeinte } from '../texture-stable';
 import { monde, texteCanvas, scene, hemi, soleil, renderer } from './scene';
 import { salleActive, ici, milieu, capIci } from './repere';
 import { chargerLaPlage, uFoule, atlasPlage, atlasPublic, P_SIL, P_GESTES, laFoule } from './public';
@@ -1170,7 +1171,11 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
     c.fillStyle = '#ffd23a'; c.font = `700 ${h * 0.7}px ui-monospace, monospace`;
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s, w / 2, h / 2);
   };
-  const chrono = texteCanvas((c, w, h) => ecrireChrono(c, w, h, '0.00'), 256, 96);
+  // (une toile vivante : le chrono la repeint a chaque centieme)
+  const toileChrono = document.createElement('canvas'); toileChrono.width = 256; toileChrono.height = 96;
+  const cChrono = toileChrono.getContext('2d')!;
+  ecrireChrono(cChrono, 256, 96, '0.00');
+  const chrono = new THREE.CanvasTexture(toileChrono); chrono.colorSpace = THREE.SRGBColorSpace; chrono.anisotropy = ANISOTROPIE;
   let chronoVu = '0.00';
   pubAnim.push(() => {
     const G = (globalThis as any).SprinterApp?.G;
@@ -1180,8 +1185,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
     const s = (vainqueur < Infinity ? vainqueur : G.state === 'race' ? (G.elapsed || 0) : 0).toFixed(2);
     if (s === chronoVu) return;
     chronoVu = s;
-    const cv = chrono.image as HTMLCanvasElement;
-    ecrireChrono(cv.getContext('2d')!, cv.width, cv.height, s);
+    ecrireChrono(cChrono, 256, 96, s);
     chrono.needsUpdate = true;
   });
   const ch = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.9), new THREE.MeshBasicMaterial({ map: chrono }));
@@ -1216,8 +1220,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
     const sig = r ? `${r.ms}|${r.nom}|${r.pays}` : '';
     if (sig === recordVu) return;
     recordVu = sig;
-    const cv = recordStade.image as HTMLCanvasElement;
-    ecrireRecord(cv.getContext('2d')!, cv.width, cv.height, r);
+    recordStade.image = imagePeinte((c, w, h) => ecrireRecord(c, w, h, r), 320, 150);
     recordStade.needsUpdate = true;
   });
   // (sous la poutre du portique, a 3,1 m : plus haut, elle mangeait la ligne du titre)

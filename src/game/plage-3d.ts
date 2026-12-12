@@ -16,6 +16,7 @@
 // autour de (D0, -R) et (D1, -R).
 
 import * as THREE from 'three';
+import { texturePeinte } from './texture-stable';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export type ContextePlage = {
@@ -37,9 +38,7 @@ export const SOLEIL = new THREE.Vector2(0.38, 0.91).normalize();
 const c3 = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 
 function toile(dessin: (c: CanvasRenderingContext2D, w: number, h: number) => void, w: number, h: number, srgb = true) {
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  dessin(cv.getContext('2d')!, w, h);
-  const t = new THREE.CanvasTexture(cv);
+  const t = texturePeinte(dessin, w, h);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 16;
   return t;

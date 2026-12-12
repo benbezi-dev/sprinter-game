@@ -21,6 +21,7 @@
 // la lumiere est peint (halos, flaques de lumiere sur les paves).
 
 import * as THREE from 'three';
+import { texturePeinte } from './texture-stable';
 
 // LES PIECES ULTRA SONT QUANTIFIEES (10/11, tools/assets/optimiser-glb.mjs --quantifier) : leurs
 // sommets sont des entiers normalises entre -1 et 1, et la mise a l'echelle est dans la matrice du
@@ -61,9 +62,7 @@ export type Ruelle = {
 const c3 = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 
 function toile(dessin: (c: CanvasRenderingContext2D, w: number, h: number) => void, w: number, h: number) {
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  dessin(cv.getContext('2d')!, w, h);
-  const t = new THREE.CanvasTexture(cv);
+  const t = texturePeinte(dessin, w, h);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 16;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;

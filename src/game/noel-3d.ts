@@ -19,6 +19,7 @@
 // sur la ligne droite d'arrivee.
 
 import * as THREE from 'three';
+import { figerLaToile } from './texture-stable';
 
 export type ContexteNoel = {
   stade: THREE.Group;
@@ -31,11 +32,11 @@ const c3 = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255
 /** Un halo rond, pour les ampoules, les flocons et l'etoile. */
 function halo(couleur: string, taille = 64) {
   const cv = document.createElement('canvas'); cv.width = cv.height = taille;
-  const c = cv.getContext('2d')!;
+  const c = cv.getContext('2d', { willReadFrequently: true })!;
   const g = c.createRadialGradient(taille / 2, taille / 2, 0, taille / 2, taille / 2, taille / 2);
   g.addColorStop(0, couleur); g.addColorStop(0.35, couleur.replace(/[\d.]+\)$/, '0.55)')); g.addColorStop(1, 'rgba(0,0,0,0)');
   c.fillStyle = g; c.fillRect(0, 0, taille, taille);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  const t = new THREE.Texture(figerLaToile(cv)); t.needsUpdate = true; t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 
@@ -89,9 +90,9 @@ function etoileGeo(r1: number, r0: number, ep: number) {
  * LE SOL ENNEIGE, a la place de la pelouse tondue en bandes : des congeres a peine
  * marquees et des cristaux qui accrochent la lumiere. Une toile carree qui se repete.
  */
-export function toileDeNeige(base: number[], hasard: () => number): HTMLCanvasElement {
+export function toileDeNeige(base: number[], hasard: () => number): ImageData {
   const cv = document.createElement('canvas'); cv.width = cv.height = 512;
-  const c = cv.getContext('2d')!;
+  const c = cv.getContext('2d', { willReadFrequently: true })!;
   c.fillStyle = `rgb(${base[0]},${base[1]},${base[2]})`; c.fillRect(0, 0, 512, 512);
   // les congeres : de grandes taches douces, plus claires ou plus bleues
   for (let i = 0; i < 70; i++) {
@@ -107,7 +108,7 @@ export function toileDeNeige(base: number[], hasard: () => number): HTMLCanvasEl
     c.fillStyle = `rgba(255,255,255,${0.25 + hasard() * 0.6})`;
     c.fillRect(hasard() * 512, hasard() * 512, 1, 1);
   }
-  return cv;
+  return figerLaToile(cv);
 }
 
 export function construireNoel(o: ContexteNoel): (t: number, camX: number, camY: number, cap: number) => void {
@@ -287,11 +288,11 @@ export function construireNoel(o: ContexteNoel): (t: number, camX: number, camY:
   {
     const rayures = (() => {
       const cv = document.createElement('canvas'); cv.width = 64; cv.height = 256;
-      const c = cv.getContext('2d')!;
+      const c = cv.getContext('2d', { willReadFrequently: true })!;
       c.fillStyle = '#f8f8fa'; c.fillRect(0, 0, 64, 256);
       c.fillStyle = '#d4202c';
       for (let i = -4; i < 16; i++) { c.beginPath(); c.moveTo(0, i * 24); c.lineTo(64, i * 24 + 36); c.lineTo(64, i * 24 + 48); c.lineTo(0, i * 24 + 12); c.fill(); }
-      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 3);
+      const t = new THREE.Texture(figerLaToile(cv)); t.needsUpdate = true; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 3);
       return t;
     })();
     const mat = new THREE.MeshStandardMaterial({ map: rayures, roughness: 0.35 });
@@ -373,13 +374,13 @@ export function construireNoel(o: ContexteNoel): (t: number, camX: number, camY:
   // --- LE PANNEAU « JOYEUX NOEL », face a la ligne droite --------------------------------
   {
     const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256;
-    const c = cv.getContext('2d')!;
+    const c = cv.getContext('2d', { willReadFrequently: true })!;
     c.clearRect(0, 0, 1024, 256);
     c.font = 'bold 150px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.shadowColor = 'rgba(255,200,110,1)'; c.shadowBlur = 40;
     c.fillStyle = '#ffe2a0'; c.fillText('Joyeux Noël', 512, 132);
     c.shadowBlur = 0; c.fillStyle = '#fff6dc'; c.fillText('Joyeux Noël', 512, 132);
-    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+    const t = new THREE.Texture(figerLaToile(cv)); t.needsUpdate = true; t.colorSpace = THREE.SRGBColorSpace;
     const enseigne = ajoute(new THREE.Mesh(new THREE.PlaneGeometry(22, 5.5), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false })));
     // debout dans l'aire interieure, tournee vers la ligne droite d'arrivee, derriere le sapin
     enseigne.rotation.x = Math.PI / 2;
