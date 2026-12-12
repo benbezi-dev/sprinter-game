@@ -1385,12 +1385,15 @@ export function updateLogic(dt: number) {
     // sprinter-app.js.
     const avant = Math.floor(G.countT);
     SprinterApp.avancerDecompte(dt);
-    SprinterApp.annoncerLeDepart(avant);
+    const ordre = SprinterApp.annoncerLeDepart(avant);
+    // (sans le son : les deux ordres du starter se sentent aussi dans la main — un coup bref, puis un plus long)
+    if (ordre && G.depart && G.depart.seul && !G.rejeu) buzz(ordre === 2 ? 45 : 20);
     SprinterApp.followCam(dt);
     if (G.countT >= 3) {
       SprinterApp.coupDePistolet();
       // le coup de pistolet se sent dans la main, en championnat (l'auteur, 9/11)
-      if (G.champDirect || G.champNoir) buzz(60);
+      if (G.depart && G.depart.seul && !G.rejeu) buzz(120);
+      else if (G.champDirect || G.champNoir) buzz(60);
       courseLancee(G.levelIdx);
       G.state = 'race'; G.elapsed = 0;
       G.immobileDepuis = null;

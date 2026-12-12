@@ -159,6 +159,8 @@ export function eclairerLesCorps(env: THREE.Texture | null) {
   envCorps = env;
   for (const c of corps.values()) c.m.racine.traverse((o: any) => { if (o.isMesh) for (const m of [].concat(o.material)) eclairerCorps(m); });
 }
+/** La lumiere d'environnement des corps en ce moment (texture, intensite). */
+export const envDesCorps = () => ({ env: envCorps, force: 0.5 });
 // LES VETEMENTS RESTENT SUR LE CORPS (« les vetements sur les assets ne restent pas », l'auteur, 08/11 soir : ils
 // se decollaient, disparaissaient par moments, des taches noires). Les nouveaux corps Tripo (tripo_coureur.py) portent
 // la tenue en coques a 3-10 mm de la peau, menees par des os de tissu un peu libres, sur un corps plus galbe que

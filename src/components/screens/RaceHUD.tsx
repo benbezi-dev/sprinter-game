@@ -11,6 +11,7 @@ import { lireRejeu } from '@/game/champ-rejeu';
 import { useChampDirect } from '@/game/champ-direct';
 import { lireLeBandeau, quandDeLaCourse } from '@/game/bandeau-rejeu';
 import { HaiesHUD } from './HaiesHUD';
+import FeuDeDepart from './FeuDeDepart';
 import { HalloweenHUD, reboursDeLaNuit, couleurDuRebours, texteDuRebours } from './HalloweenHUD';
 import { HALLOWEEN_OUVERT, NOEL_OUVERT } from '@/game/canal';
 // Le chrono a battre d'une case du calendrier de l'Avent (Avent.tsx), charge a la demande.
@@ -467,6 +468,11 @@ export function RaceHUD() {
         </div>
       )}
 
+      {/* Au starter seul (Championnat de France), le depart se voit autant qu'il s'entend : FeuDeDepart.tsx */}
+      {DEPART_STARTER && SprinterApp.G.depart?.seul && (isCount ? starter >= 1 : isRace && elapsed < 0.9) && (
+        <FeuDeDepart phase={isRace ? 'coup' : pret ? 'prets' : 'marques'} depuis={isRace ? elapsed : 0} />
+      )}
+
       {/* Le depart : le decompte, et le starter.
 
           SANS VOILE, ET PLUS AU MILIEU. Tout le stade passait sous un noir a
@@ -510,10 +516,11 @@ export function RaceHUD() {
           )}
           {/* LE DECOMPTE. Le cercle enfle a mesure que la seconde s'use : le
               depart se voit venir du coin de l'oeil, sur un ecran ou le regard
-              est deja pris par la piste. Le chiffre tombe a la derniere seconde
+              est deja pris par la piste. Absent quand le starter donne seul le
+              depart (Championnat de France, depart-starter.ts). Le chiffre tombe a la derniere seconde
               plutot que d'ecrire « partez » — le signal, lui, s'entend, et la
               course a deja commence. */}
-          <div
+          {!SprinterApp.G.depart?.seul && <div
             className="w-24 h-24 sm:w-32 sm:h-32 md:w-40 md:h-40 [@media(max-height:500px)]:w-16 [@media(max-height:500px)]:h-16
                        rounded-full border-4 border-primary bg-card/60 flex items-center justify-center shadow-[0_0_50px_rgb(var(--primaire-rgb)/0.3)]"
             style={{ transform: `scale(${1 + 0.1 * (1 - frac)})` }}
@@ -521,7 +528,7 @@ export function RaceHUD() {
             <span className="text-4xl sm:text-6xl md:text-7xl [@media(max-height:500px)]:text-3xl font-black font-display tracking-tighter text-white drop-shadow-md">
               {n > 0 ? n : ''}
             </span>
-          </div>
+          </div>}
           {mode === 'oneshot' && shotRaces.length > 1 && (
             <div className="mt-3 md:mt-5 text-[10px] sm:text-xs md:text-sm font-bold tracking-widest text-primary/80 uppercase">
               {N.t('event_n', { n: shotIdx + 1, t: shotRaces.length })}

@@ -329,6 +329,8 @@ export function entrerEnDirect(ed: string, phase: string, course: number,
   else arreterLaMusique();
   // LA COMPETITION DANS LE NOIR (l'auteur, 8/11) : au Championnat de France en salle, la serie s'eteint
   // apres l'entree des athletes, les demies et la finale se courent deja dans le noir (course-3d.ts, tourDuChamp).
+  // le starter seul y donne le depart, sans 3, 2, 1 (depart-starter.ts)
+  SprinterApp.G.champFrance = opts.echelon === 'national' && opts.zone === 'FR';
   SprinterApp.G.champNoir = opts.echelon === 'national' && opts.zone === 'FR' && EPREUVES_EN_SALLE.includes(epreuve as any)
     ? (phase === 'series' ? 'serie' : 'noir') : null;
   entree = { ed, phase, course };
@@ -535,7 +537,7 @@ export function quitterDirect(accueil = true) {
   entree = null;
   relacherLEcran();
   lien = null;
-  if (SprinterApp.G) { SprinterApp.G.echauffementChamp = false; SprinterApp.G.champNoir = null; }
+  if (SprinterApp.G) { SprinterApp.G.echauffementChamp = false; SprinterApp.G.champNoir = null; SprinterApp.G.champFrance = false; }
   if (salle) {
     const s = salle; salle = null;
     s.ecouter({});
