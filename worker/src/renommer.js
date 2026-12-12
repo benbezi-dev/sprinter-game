@@ -86,6 +86,8 @@ export const REGISTRE = [
   { table: 'marques_tchat', paires: [['auteur_key', 'auteur_name'], ['pour_key', 'pour_name']] },
   { table: 'marques_tchat_aimes', paires: [['name_key', null]] },
   { table: 'marques_tchat_lus', paires: [['name_key', null], ['avec_key', null]] },
+  // le badge coach suit le joueur qui change de nom (12/12)
+  { table: 'marques_tchat_coachs', paires: [['name_key', null]] },
   // noel
   { table: 'noel_joueurs', paires: [['name_key', 'name']] },
   { table: 'noel_battus', paires: [['chasseur_key', null], ['cible_key', null]] },
@@ -114,6 +116,7 @@ export const REGISTRE = [
 /** Les tables qui ne portent AUCUN nom de joueur, et pourquoi. */
 export const EXEMPTEES = {
   acces_test: 'codes du canal de test ; `nom` est le libelle du testeur',
+  marques_tchat_epingle: 'un message du jeu, par son id',
   annonces: 'textes du jeu', arrivees: 'compteurs anonymes', visits: 'par appareil',
   reprises: 'par appareil', tunnel: 'par appareil', tunnel_appareil: 'par appareil',
   panneaux_affichages: 'compteurs', push_subscriptions: 'par appareil', push_jetons: 'par appareil',

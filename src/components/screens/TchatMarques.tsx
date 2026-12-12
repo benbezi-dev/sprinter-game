@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useDragControls, useMotionValue, animate } from 'motion/react';
-import { Loader2, Send, X, AtSign, Lock, UserPlus, Check, Flag, Ban, Bell, MessageCircle, Search, ChevronDown, BadgeCheck, Heart, Smile, Pencil, ImagePlus } from 'lucide-react';
+import { Loader2, Send, X, AtSign, Lock, UserPlus, Check, Flag, Ban, Bell, MessageCircle, Search, ChevronDown, BadgeCheck, Heart, Smile, Pencil, ImagePlus, Pin, PinOff, GraduationCap, BookOpen } from 'lucide-react';
 import { FEUILLE, VOILE, RESSORT, useAnimationsReduites } from '@/lib/mouvement';
 import { useRetour } from '@/hooks/use-retour';
 import { surCourrier, reprendreTouchee } from '@/game/boite';
@@ -14,11 +14,13 @@ import { NOM_CAMP, type Camp } from '@/game/marques';
 import {
   lireTchat, ecrire, signalerMessage, lireInvitables, inviter, poserVu, dernierVu,
   ecrireOfficiel, aLaCleOfficielle, aimerMessage, marquerLu as marquerLuServeur, modifierMessage, modifierOfficiel, urlImage,
+  epinglerMessage, nommerCoach, type Epingle,
   type Message, type Lu, type Participant, type Invitation, type Invitable, type Refus,
 } from '@/game/tchat-marques';
 import { usePresences, parNom, type Present } from '@/game/presence';
 import { PointPresence } from './PointPresence';
 import { preparerImageTchat, type ImagePrete } from '@/game/tchat-image';
+import { ouvrirLeTuto as ouvrirLeTutoSprint } from '@/game/sprint-tuto.js';
 
 /* ---------------------------------------------------------------------------
    LE TCHAT DU DUEL DES MARQUES (13/10/2026) — voir game/tchat-marques.ts et
@@ -54,6 +56,14 @@ import { preparerImageTchat, type ImagePrete } from '@/game/tchat-image';
    en prive. L'image est reduite et reencodee ici (game/tchat-image.ts), puis
    le serveur la fait regarder par son filtre avant de la garder : refusee,
    elle n'est publiee nulle part. Toucher une image l'agrandit.
+
+   L'EPINGLE ET LES COACHS (12/12) : les nouveaux demandent comment bien
+   partir et faire la transition. SprinterGame epingle un de ses messages en
+   haut de TOUS, avec le bouton du tutoriel ; chacun le replie d'un geste, et
+   il revient quand un autre message est epingle. L'auteur nomme des COACHS,
+   des joueurs qui aident : leurs messages portent un badge. Les deux gestes
+   sont au telephone qui porte la voix du jeu (punaise sur ses messages,
+   « Nommer coach » sur un nom).
 --------------------------------------------------------------------------- */
 
 const TEINTE: Record<Camp | 'sprinter' | 'joueur', string> = { adidas: '#FFFFFF', nike: '#FFD426', sprinter: '#5CC8FF', joueur: '#C8CDD6' };
@@ -125,6 +135,8 @@ function useTchat(deplie: boolean, replieMs = RELIRE_REPLIE_MS) {
   const [charge, setCharge] = useState(false);
   // les conversations privees lues : cle de l'autre -> dernier message vu
   const [lus, setLus] = useState<Map<string, number>>(() => new Map());
+  const [epingle, setEpingle] = useState<Epingle | null>(null);
+  const [coachs, setCoachs] = useState<Set<string>>(() => new Set());
   const dernier = useRef(0);
   const enCours = useRef(false);
   const enVol = useRef(new Set<number>());   // les coeurs touches, en route
@@ -142,6 +154,8 @@ function useTchat(deplie: boolean, replieMs = RELIRE_REPLIE_MS) {
     if (r.participants) setParticipants(r.participants);
     if (r.invitations) setInvitations(r.invitations);
     if (r.lus) poserLus(r.lus);
+    if (r.epingle !== undefined) setEpingle(e => (e?.id === r.epingle?.id && e?.modifie === r.epingle?.modifie ? e : r.epingle ?? null));
+    if (r.coachs) setCoachs(c => (c.size === r.coachs!.length && r.coachs!.every(k => c.has(k)) ? c : new Set(r.coachs)));
     if (r.messages.length) dernier.current = Math.max(dernier.current, r.dernier);
     // Les j'aime arrivent sur des messages deja recus : on les repose a chaque
     // lecture, sauf sur un message qu'on vient de toucher (la reponse arrive).
@@ -204,12 +218,17 @@ function useTchat(deplie: boolean, replieMs = RELIRE_REPLIE_MS) {
   // Un message modifie par soi : son nouveau texte, sans attendre la lecture suivante.
   const remplacer = (m: Message) => setMessages(x => x.map(y => (y.id === m.id ? { ...y, texte: m.texte, modifie: m.modifie } : y)));
   const oter = (de: string) => setMessages(x => x.filter(m => m.de.toLowerCase() !== de.toLowerCase()));
-  return { messages, participants, invitations, refus, charge, lus, relire, ajouter, remplacer, oter, aimer, marquerLu };
+  return { messages, participants, invitations, refus, charge, lus, relire, ajouter, remplacer, oter, aimer, marquerLu,
+           epingle, setEpingle, coachs, setCoachs };
 }
 
 /** Une ligne du tchat. */
-function Ligne({ m, fr, present, onMenu, onAimer, peutModifier = false, onModifier, onImageChargee }: {
+function Ligne({ m, fr, present, onMenu, onAimer, peutModifier = false, onModifier, onImageChargee, coach = false, epingle, onEpingler }: {
   m: Message; fr: boolean; present?: Present; onMenu: (m: Message) => void; onAimer: (m: Message) => void;
+  /** L'auteur est un coach nomme (12/12) : un badge a cote du nom. */
+  coach?: boolean;
+  /** Pour un message de SprinterGame, sur le telephone qui porte sa voix : est-il epingle, et le geste. */
+  epingle?: boolean; onEpingler?: (m: Message) => void;
   /** Une image a fini de charger : le fil grandit, il doit rester en bas s'il y etait. */
   onImageChargee?: () => void;
   /** Son propre message, ou celui de SprinterGame sur le telephone qui porte sa cle (09/12). */
@@ -279,6 +298,12 @@ function Ligne({ m, fr, present, onMenu, onAimer, peutModifier = false, onModifi
           {m.de}
         </button>
         <PointPresence p={present} />
+        {coach && !m.officiel && (
+          <span className="self-center flex items-center gap-0.5 px-1.5 py-px rounded-full bg-emerald-400 text-black text-[9px] font-black tracking-wider shrink-0"
+                title={fr ? 'Coach : un joueur qui aide les nouveaux' : 'Coach: a player who helps newcomers'}>
+            <GraduationCap className="w-2.5 h-2.5" aria-hidden />COACH
+          </span>
+        )}
         {m.officiel && (
           <span className="self-center flex items-center gap-0.5 px-1.5 py-px rounded-full bg-[#5CC8FF] text-black text-[9px] font-black tracking-wider shrink-0">
             <BadgeCheck className="w-2.5 h-2.5" aria-hidden />{fr ? 'OFFICIEL' : 'OFFICIAL'}
@@ -293,6 +318,13 @@ function Ligne({ m, fr, present, onMenu, onAimer, peutModifier = false, onModifi
         <span className="ml-auto text-muted-foreground/60 shrink-0">
           {m.modifie ? (fr ? 'modifié · ' : 'edited · ') : ''}{heure(m.quand, fr)}
         </span>
+        {onEpingler && m.officiel && !m.prive && edition === null && (
+          <button onClick={() => onEpingler(m)} aria-pressed={!!epingle}
+                  aria-label={epingle ? (fr ? 'Désépingler' : 'Unpin') : (fr ? 'Épingler en haut du tchat' : 'Pin to the top of the chat')}
+                  className={`shrink-0 -my-1 p-1 rounded-md hover:bg-white/10 ${epingle ? 'text-[#5CC8FF]' : 'text-muted-foreground hover:text-foreground'}`}>
+            {epingle ? <PinOff className="w-3 h-3" aria-hidden /> : <Pin className="w-3 h-3" aria-hidden />}
+          </button>
+        )}
         {peutModifier && edition === null && (
           <button onClick={() => { setEdition(m.texte); setRefusEdition(null); }}
                   aria-label={fr ? 'Modifier mon message' : 'Edit my message'}
@@ -439,10 +471,71 @@ function ChoixPersonne({ participants, moi, fr, titre, presenceDe, onChoix, onCl
 }
 
 /** Ce qu'on peut faire d'un message d'un autre : designer, ecrire, signaler, bloquer. */
-function MenuMessage({ m, fr, onDesigner, onPrive, onClose, onBloque }: {
+const CLE_EPINGLE_REPLIE = 'sprinter_tchat_epingle_replie';
+/** L'epingle replie sur ce telephone : son id. Un autre message epingle revient deplie. */
+function lireReplie(): number {
+  try { return Number(localStorage.getItem(CLE_EPINGLE_REPLIE) || 0) || 0; } catch { return 0; }
+}
+
+/**
+ * Le message epingle de SprinterGame, en haut de TOUS (12/12). Replie d'un
+ * geste, il laisse une pastille pour le rouvrir. Le bouton du tutoriel y est
+ * toujours : c'est la reponse aux nouveaux qui demandent comment bien partir.
+ */
+function BandeauEpingle({ e, fr, peutDesepingler, onDesepingler, onTuto }: {
+  e: Epingle; fr: boolean; peutDesepingler: boolean; onDesepingler: () => void; onTuto: () => void;
+}) {
+  const [replie, setReplie] = useState(() => lireReplie() === e.id);
+  const [ouvert, setOuvert] = useState(false);
+  useEffect(() => { setReplie(lireReplie() === e.id); }, [e.id]);
+  const poser = (v: boolean) => {
+    setReplie(v);
+    try { if (v) localStorage.setItem(CLE_EPINGLE_REPLIE, String(e.id)); else localStorage.removeItem(CLE_EPINGLE_REPLIE); } catch { /* stockage refuse */ }
+  };
+  if (replie) {
+    return (
+      <button onClick={() => poser(false)}
+              className="self-start flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border border-[#5CC8FF]/40 text-[#5CC8FF]">
+        <Pin className="w-3 h-3" aria-hidden />{fr ? 'Message épinglé' : 'Pinned message'}
+      </button>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-1.5 px-3 py-2 rounded-xl bg-[#5CC8FF]/10 border border-[#5CC8FF]/35">
+      <span className="flex items-center gap-1.5 text-[10px] font-black tracking-wider text-[#5CC8FF]">
+        <Pin className="w-3 h-3" aria-hidden />SPRINTERGAME · {fr ? 'ÉPINGLÉ' : 'PINNED'}
+        <button onClick={() => poser(true)} aria-label={fr ? 'Replier le message épinglé' : 'Collapse the pinned message'}
+                className="ml-auto -my-1 p-1 rounded-md text-foreground/60 hover:bg-white/10">
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </span>
+      <button onClick={() => setOuvert(o => !o)} aria-expanded={ouvert}
+              className={`text-left text-sm leading-snug whitespace-pre-wrap break-words text-foreground/90 ${ouvert ? '' : 'line-clamp-3'}`}>
+        {e.texte}
+      </button>
+      <span className="flex items-center gap-1.5">
+        <button onClick={onTuto}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#5CC8FF] text-black text-[11px] font-black">
+          <BookOpen className="w-3.5 h-3.5" aria-hidden />{fr ? 'COMMENT JOUER' : 'HOW TO PLAY'}
+        </button>
+        {peutDesepingler && (
+          <button onClick={onDesepingler}
+                  className="ml-auto flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border border-white/15 text-foreground/70">
+            <PinOff className="w-3 h-3" aria-hidden />{fr ? 'Désépingler' : 'Unpin'}
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}
+
+function MenuMessage({ m, fr, onDesigner, onPrive, onClose, onBloque, coach, onCoach }: {
   m: Message; fr: boolean;
   onDesigner: () => void; onPrive: () => void; onClose: () => void; onBloque: () => void;
+  /** Le telephone qui porte la voix du jeu nomme ou retire les coachs (12/12). */
+  coach?: boolean; onCoach?: (oui: boolean) => Promise<string | null>;
 }) {
+  const [refusCoach, setRefusCoach] = useState<string | null>(null);
   const [etape, setEtape] = useState<'menu' | 'motif' | 'fait'>('menu');
   const signaler = async (motif: Motif) => {
     await signalerMessage(m.id, motif);
@@ -470,6 +563,13 @@ function MenuMessage({ m, fr, onDesigner, onPrive, onClose, onBloque }: {
             <Bouton icone={<AtSign className="w-4 h-4" />} texte={fr ? `Répondre à ${m.de} (dans le tchat)` : `Reply to ${m.de} (in the chat)`} onClick={onDesigner} />
             <Bouton icone={<Lock className="w-4 h-4" />} texte={fr ? `Message privé à ${m.de}` : `Private message to ${m.de}`} onClick={onPrive} />
             <Bouton icone={<Flag className="w-4 h-4" />} texte={fr ? 'Signaler ce message' : 'Report this message'} onClick={() => setEtape('motif')} danger />
+            {onCoach && (
+              <Bouton icone={<GraduationCap className="w-4 h-4 text-emerald-400" />}
+                      texte={coach ? (fr ? `Retirer le badge coach de ${m.de}` : `Remove ${m.de}'s coach badge`)
+                                   : (fr ? `Nommer ${m.de} coach` : `Make ${m.de} a coach`)}
+                      onClick={async () => { const err = await onCoach(!coach); if (err) setRefusCoach(err); else onClose(); }} />
+            )}
+            {refusCoach && <p className="px-3 text-xs text-red-400">{refusCoach}</p>}
             <Bouton icone={<Ban className="w-4 h-4" />} texte={fr ? `Bloquer ${m.de}` : `Block ${m.de}`}
                     onClick={async () => { await bloquer(m.de); onBloque(); }} danger />
           </>
@@ -823,6 +923,17 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
     if (im) setImage(null);
   };
 
+  // Epingler un message de SprinterGame, ou desepingler (12/12).
+  const epingler = async (id: number | null) => {
+    setErreur(null);
+    const r = await epinglerMessage(id);
+    if ('refus' in r) {
+      if (r.refus === 'cle') setCleJeu(false);
+      setErreur(texteRefus(r.refus, undefined, fr)); return;
+    }
+    t.setEpingle(r.epingle);
+  };
+
   // Modifier un message (09/12) : le sien, ou celui de SprinterGame avec sa cle.
   const modifier = async (m: Message, x: string): Promise<string | null> => {
     const r = m.officiel ? await modifierOfficiel(m.id, x) : await modifierMessage(m.id, x);
@@ -940,6 +1051,12 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
 
         <CarteNotifications fr={fr} />
 
+        {onglet === 'tous' && t.epingle && (
+          <BandeauEpingle e={t.epingle} fr={fr} peutDesepingler={cleJeu}
+            onDesepingler={() => epingler(null)}
+            onTuto={() => { onDeplier(false); ouvrirLeTutoSprint(); }} />
+        )}
+
         {duel && t.invitations.length > 0 && !moi.inscrit && (
           <p className="text-xs px-3 py-2 rounded-xl bg-primary/15 border border-primary/40">
             {fr ? 'On t’invite : ' : 'Invited by: '}
@@ -992,7 +1109,9 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
               )}
               <ul className="flex flex-col gap-0.5">
                 {fil.map(m => <Ligne key={m.id} m={m} fr={fr} present={m.officiel ? undefined : presenceDe(m.de)} onMenu={setMenu} onAimer={t.aimer}
-                                     peutModifier={m.officiel ? cleJeu : m.a_moi} onModifier={modifier} onImageChargee={imageChargee} />)}
+                                     peutModifier={m.officiel ? cleJeu : m.a_moi} onModifier={modifier} onImageChargee={imageChargee}
+                                     coach={t.coachs.has(cleDe(m.de))}
+                                     epingle={t.epingle?.id === m.id} onEpingler={cleJeu ? (x => epingler(t.epingle?.id === x.id ? null : x.id)) : undefined} />)}
               </ul>
             </div>
 
@@ -1106,7 +1225,14 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
           <MenuMessage m={menu} fr={fr} onClose={() => setMenu(null)}
             onDesigner={() => { setPour(menu.de); setOnglet('tous'); setMenu(null); }}
             onPrive={() => { setAvec(menu.de); setOnglet('prives'); setMenu(null); }}
-            onBloque={() => { t.oter(menu.de); setMenu(null); }} />
+            onBloque={() => { t.oter(menu.de); setMenu(null); }}
+            coach={t.coachs.has(cleDe(menu.de))}
+            onCoach={cleJeu ? async (oui) => {
+              const r = await nommerCoach(menu.de, oui);
+              if ('refus' in r) { if (r.refus === 'cle') setCleJeu(false); return texteRefus(r.refus, undefined, fr); }
+              t.setCoachs(new Set(r.coachs));
+              return null;
+            } : undefined} />
         )}
         {choix && (
           <ChoixPersonne participants={t.participants} moi={cleMoi} fr={fr} presenceDe={presenceDe}

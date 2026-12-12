@@ -52,7 +52,7 @@ import { poster as posterTchat, lire as lireTchat, participants as participantsT
          invitables as invitablesTchat, inviter as inviterTchat, mesInvitations,
          signalerMessage as signalerTchat, aimer as aimerTchat, marquerLu as marquerLuTchat,
          posterOfficiel, imiteOfficiel, modifier as modifierTchat, modifierOfficiel as modifierOfficielTchat,
-         deposerMotEnPrive, imageDuMessage,
+         deposerMotEnPrive, imageDuMessage, epingler as epinglerTchat, nommerCoach,
          AUTEURS_OFFICIELS } from './tchat-marques.js';
 import { lireImage as lireImageTchat, preparerImage, servirImage } from './tchat-images.js';
 import {
@@ -3730,6 +3730,21 @@ async function servir(request, env, ctx, porteur) {
         if (r.sonner) ctx.waitUntil((async () => {
           for (const appareil of await appareilsDe(env.DB, [r.sonner])) await sonnerEtPush(env, appareil, 'marques_tchat', canal.test);
         })());
+        return json(r.corps, r.status);
+      }
+      // Epingler un message de SprinterGame, nommer ou retirer un coach (12/12) :
+      // la meme porte que pour ecrire en SprinterGame.
+      if ((url.pathname === '/marques/tchat/officiel/epingler' || url.pathname === '/marques/tchat/officiel/coach')
+          && request.method === 'POST') {
+        let body = {};
+        try { body = await request.json(); } catch { return json({ error: 'json invalide' }, 400); }
+        const cleAuteur = cleanName(body.name).trim().toLowerCase();
+        const parSonCompte = AUTEURS_OFFICIELS.has(cleAuteur)
+          && await nomReserveIci(env.DB, cleAuteur, body.device_id);
+        if (!parSonCompte && !estTchatOfficiel(request, env)) return json({ error: 'refuse' }, 403);
+        const r = url.pathname.endsWith('/epingler')
+          ? await epinglerTchat(env.DB, { id: body.id ?? null })
+          : await nommerCoach(env.DB, { cible: body.cible, coach: body.coach !== false });
         return json(r.corps, r.status);
       }
       // Modifier un message de SprinterGame (09/12) : la meme porte que pour l'ecrire.
