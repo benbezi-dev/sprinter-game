@@ -169,8 +169,14 @@ r = await poster(db, { auteurKey: 'alice', auteurName: 'Alice', texte: 'tu es la
 ok('apres : designer un nom inconnu, refuse', r.status === 404);
 r = await poster(db, { auteurKey: 'sprinter game', auteurName: 'Sprinter Game', texte: 'coucou', duelOuvert: false, maintenant: pas() });
 ok('apres : l imitation reste refusee', r.status === 403);
-const apres = await participants(db, { duelOuvert: false, maintenant: t });
-ok('apres : participants = qui a ecrit (dont Dan), sans SprinterGame', apres.some(p => p.name === 'Dan') && !apres.some(p => p.name === 'SprinterGame') && apres.every(p => p.camp === 'joueur'), apres);
+base.exec(`INSERT INTO players VALUES ('muet','Muet','x',0),('sprintergame','SprinterGame','x',0),('vilain','Vilain','x',0)`);
+base.exec(`INSERT INTO bannis (cle, raison, cree_le) VALUES ('vilain', 'test', 0)`);
+const apres = await participants(db, { duelOuvert: false });
+const noms = apres.map(p => p.name);
+ok('apres : tous les noms reserves, meme qui n a jamais ecrit', ['Alice', 'Bob', 'Carla', 'Dan', 'Muet'].every(n => noms.includes(n)), noms);
+ok('apres : ni SprinterGame ni un banni, et personne n a de camp', !noms.includes('SprinterGame') && !noms.includes('Vilain') && apres.every(p => p.camp === 'joueur'), noms);
+r = await poster(db, { auteurKey: 'alice', auteurName: 'Alice', texte: 'salut Muet', pour: 'Muet', prive: true, duelOuvert: false, maintenant: pas() });
+ok('apres : on ecrit en prive a qui n a jamais ecrit', r.status === 200 && r.corps.message.pour === 'Muet', r.corps);
 a = await lu('bob');
 ok('les messages du duel restent lisibles apres', a.messages.some(m => m.camp === 'nike') && a.messages.some(m => m.camp === 'joueur'));
 

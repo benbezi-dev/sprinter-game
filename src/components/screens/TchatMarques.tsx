@@ -322,7 +322,7 @@ function Ligne({ m, fr, present, onMenu, onAimer, peutModifier = false, onModifi
   );
 }
 
-/** La liste des inscrits, pour designer quelqu'un ou lui ecrire. */
+/** La liste des inscrits — hors du duel, de tous les joueurs —, pour designer quelqu'un ou lui ecrire. */
 function ChoixPersonne({ participants, moi, fr, titre, presenceDe, onChoix, onClose }: {
   participants: Participant[]; moi: string; fr: boolean; titre: string;
   presenceDe: (nom: string) => Present | undefined;
@@ -332,7 +332,8 @@ function ChoixPersonne({ participants, moi, fr, titre, presenceDe, onChoix, onCl
   const liste = participants
     .filter(p => p.name.toLowerCase() !== moi)
     .filter(p => !q || p.name.toLowerCase().includes(q.trim().toLowerCase()))
-    .slice(0, 200);
+    // hors du duel, l'annuaire porte tous les noms reserves (834 le 12/12)
+    .slice(0, 2000);
   return (
     <motion.div {...VOILE} className="fixed inset-0 z-[70] bg-black/60 flex items-end md:items-center justify-center" onClick={onClose}>
       <motion.div {...FEUILLE} onClick={e => e.stopPropagation()}

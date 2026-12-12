@@ -526,24 +526,30 @@ async function nomReserve(db, nameKey) {
   return !!r;
 }
 
+/** Les joueurs rendus au plus dans l'annuaire (834 noms reserves le 12/12). */
+export const ANNUAIRE_MAX = 5000;
+
 /**
  * Ceux qu'on peut designer ou a qui l'on peut ecrire : les inscrits pendant
- * le duel ; apres, ceux qui ont ecrit dans le tchat ces trente derniers jours.
+ * le duel ; apres, TOUT NOM RESERVE, qu'il ait deja ecrit ou non.
+ *
+ * (12/12/2026, l'auteur : « tous les joueurs avec pseudo dans le jeu ne sont
+ * pas disponibles dans le chat ». La liste ne portait que ceux qui avaient
+ * ecrit dans les trente jours — 21 noms sur 834 —, alors que `poster` accepte
+ * n'importe quel nom reserve. Les bannis n'y sont pas, ni le nom du jeu.)
  */
-export async function participants(db, { duelOuvert = true, maintenant = Date.now() } = {}) {
+export async function participants(db, { duelOuvert = true } = {}) {
   await ensureTchatTables(db);
   if (!duelOuvert) {
+    await ensureModerationTables(db);
     const { results } = await db.prepare(
-      `SELECT t.auteur_key, MAX(t.id) AS dernier,
-              COALESCE(p.name, t.auteur_name) AS name
-         FROM marques_tchat t
-         JOIN players p ON p.name_key = t.auteur_key
-        WHERE t.evenement = ? AND t.quand > ? AND t.camp != ?
-        GROUP BY t.auteur_key
+      `SELECT name_key, name FROM players
+        WHERE name_key NOT IN (SELECT cle FROM bannis)
         ORDER BY name COLLATE NOCASE
-        LIMIT 500`
-    ).bind(EVENEMENT, maintenant - 30 * 86_400_000, OFFICIEL.camp).all();
-    return (results || []).map(r => ({ name: r.name, camp: SANS_CAMP, epreuve: null }));
+        LIMIT ${ANNUAIRE_MAX}`
+    ).all();
+    return (results || []).filter(r => !imiteOfficiel(r.name_key))
+      .map(r => ({ name: r.name, camp: SANS_CAMP, epreuve: null }));
   }
   const { results } = await db.prepare(
     `SELECT c.name_key, c.camp, c.epreuve,
