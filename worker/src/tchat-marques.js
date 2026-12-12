@@ -78,10 +78,17 @@
    compte SprinterGame modifie les siens avec sa cle (`modifierOfficiel`).
    Comme les j'aime, les modifications arrivent sur des messages deja recus :
    la lecture rend celles des derniers messages (`modifies`) a chaque fois.
+   LES IMAGES (demande de l'auteur, 12/12/2026) : un message peut porter une
+   image, commun ou prive, avec ou sans texte. Elle passe le filtre d'images
+   (tchat-images.js) apres toutes les autres verifications et avant d'etre
+   gardee ; la colonne `image` porte sa cle dans le seau. IMAGES_PAR_JOUR par
+   auteur, en plus des cadences des messages. Elle se sert par son message,
+   aux memes personnes qui peuvent le lire (`imageDuMessage`).
 --------------------------------------------------------------------------- */
 import { EVENEMENT, inscriptionDe, ensureMarquesTables } from './marques.js';
 import { texteRecevable, nettoyer, TCHAT_MAX } from './mot.js';
 import { estBanni, listeBloques, motifPropre, ensureModerationTables } from './moderation.js';
+import { IMAGES_PAR_JOUR } from './tchat-images.js';
 
 export const ECART_MS = 2000;
 export const PAR_MINUTE = 8;
@@ -175,6 +182,9 @@ export async function ensureTchatTables(db) {
   // La modification (09/12) : colonne ajoutee a une table deja en production.
   try { await db.prepare(`ALTER TABLE marques_tchat ADD COLUMN modifie INTEGER`).run(); }
   catch (e) { if (!/duplicate column/i.test(String(e && e.message || e))) throw e; }
+  // Les images (12/12) : la cle de l'image dans le seau, ou null.
+  try { await db.prepare(`ALTER TABLE marques_tchat ADD COLUMN image TEXT`).run(); }
+  catch (e) { if (!/duplicate column/i.test(String(e && e.message || e))) throw e; }
   pret.add(db);
 }
 
@@ -212,6 +222,21 @@ async function cadence(db, auteurKey, maintenant) {
   return null;
 }
 
+/** Une image de plus aujourd'hui ? Rend null, ou la raison du refus. */
+async function cadenceImages(db, auteurKey, maintenant) {
+  const r = await db.prepare(
+    `SELECT COUNT(*) AS n FROM marques_tchat
+      WHERE evenement = ? AND auteur_key = ? AND quand > ? AND image IS NOT NULL`
+  ).bind(EVENEMENT, auteurKey, maintenant - 86_400_000).first();
+  return r && r.n >= IMAGES_PAR_JOUR ? 'assez pour aujourd hui' : null;
+}
+
+/** Le texte d'un message : vide permis s'il porte une image. */
+function texteDuMessage(texte, avecImage) {
+  if (avecImage && !String(texte ?? '').trim()) return { ok: true, texte: '' };
+  return texteRecevable(texte, TCHAT_MAX, true);
+}
+
 /** Le nom affiche d'un inscrit : celui qu'il a reserve, a defaut celui de ses courses. */
 async function nomDe(db, nameKey) {
   const r = await db.prepare(
@@ -228,8 +253,11 @@ async function nomDe(db, nameKey) {
  * `pour` : la cle d'un inscrit a designer (commun) ou a qui ecrire (prive).
  * Rend `{ status, corps, sonner }` ; `sonner` est la cle a faire vibrer, ou
  * null — c'est l'appelant qui connait les appareils et les transports.
+ *
+ * `image` : une fonction (tchat-images.js, `preparerImage`) qui filtre et
+ * garde l'image, appelee en dernier ; elle rend `{ cle }` ou `{ refus }`.
  */
-export async function poster(db, { auteurKey, auteurName, texte, pour = null, prive = false, duelOuvert = true, maintenant = Date.now() }) {
+export async function poster(db, { auteurKey, auteurName, texte, pour = null, prive = false, duelOuvert = true, image = null, maintenant = Date.now() }) {
   await ensureTchatTables(db);
   // Le nom du jeu ne s'emprunte pas, meme reserve avant que le compte existe.
   if (imiteOfficiel(auteurName) || imiteOfficiel(auteurKey)) {
@@ -251,10 +279,10 @@ export async function poster(db, { auteurKey, auteurName, texte, pour = null, pr
   if (prive && !pourKey) return { status: 400, corps: { error: 'destinataire manquant' }, sonner: null };
   if (pourKey === auteurKey) return { status: 400, corps: { error: 'destinataire invalide' }, sonner: null };
 
-  const lu = texteRecevable(texte, TCHAT_MAX, true);
+  const lu = texteDuMessage(texte, !!image);
   if (!lu.ok) return { status: 422, corps: { error: 'texte refuse', raison: lu.raison }, sonner: null };
 
-  const trop = await cadence(db, auteurKey, maintenant);
+  const trop = await cadence(db, auteurKey, maintenant) || (image && await cadenceImages(db, auteurKey, maintenant));
   if (trop) return { status: 429, corps: { error: trop }, sonner: null };
 
   let pourName = null;
@@ -267,10 +295,20 @@ export async function poster(db, { auteurKey, auteurName, texte, pour = null, pr
     pourName = await nomDe(db, pourKey);
   }
 
+  // L'image en dernier : le filtre coute, inutile de le payer pour un message refuse.
+  let cleImage = null;
+  if (image) {
+    const im = await image();
+    if (!im || im.refus || !im.cle) {
+      return { status: 422, corps: { error: 'image refusee', raison: (im && im.refus) || 'filtre' }, sonner: null };
+    }
+    cleImage = im.cle;
+  }
+
   const r = await db.prepare(
-    `INSERT INTO marques_tchat (evenement, quand, auteur_key, auteur_name, camp, pour_key, pour_name, prive, texte)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).bind(EVENEMENT, maintenant, auteurKey, auteurName, ins.camp, pourKey, pourName, prive ? 1 : 0, lu.texte).run();
+    `INSERT INTO marques_tchat (evenement, quand, auteur_key, auteur_name, camp, pour_key, pour_name, prive, texte, image)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(EVENEMENT, maintenant, auteurKey, auteurName, ins.camp, pourKey, pourName, prive ? 1 : 0, lu.texte, cleImage).run();
   const id = r && r.meta ? r.meta.last_row_id : r && r.lastInsertRowid != null ? Number(r.lastInsertRowid) : null;
 
   // Pas de sonnerie chez qui a bloque l'auteur — ni chez qui l'a deja recue
@@ -285,7 +323,7 @@ export async function poster(db, { auteurKey, auteurName, texte, pour = null, pr
   return {
     status: 200,
     corps: { ok: true, message: enLigne({ id, quand: maintenant, auteur_key: auteurKey, auteur_name: auteurName,
-      camp: ins.camp, pour_key: pourKey, pour_name: pourName, prive: prive ? 1 : 0, texte: lu.texte }, auteurKey) },
+      camp: ins.camp, pour_key: pourKey, pour_name: pourName, prive: prive ? 1 : 0, texte: lu.texte, image: cleImage }, auteurKey) },
     sonner,
   };
 }
@@ -327,6 +365,8 @@ function enLigne(m, moi) {
     id: m.id, quand: m.quand, de: m.auteur_name, camp: m.camp,
     pour: m.pour_name || null, prive: !!m.prive,
     texte: m.texte,
+    // la cle de l'image reste au serveur : le jeu la demande par l'id du message
+    image: !!m.image,
     modifie: m.modifie || null,
     aimes: 0, aime: false,
     officiel: m.camp === OFFICIEL.camp,
@@ -403,7 +443,7 @@ export async function modifier(db, { id, auteurKey, texte, maintenant = Date.now
   if (!m) return { status: 404, corps: { error: 'message introuvable' } };
   if (m.auteur_key !== auteurKey) return { status: 403, corps: { error: 'pas ton message' } };
   if (await estBanni(db, auteurKey)) return { status: 403, corps: { error: 'depot refuse' } };
-  const lu = texteRecevable(texte, TCHAT_MAX, true);
+  const lu = texteDuMessage(texte, !!m.image);
   if (!lu.ok) return { status: 422, corps: { error: 'texte refuse', raison: lu.raison } };
   await db.prepare(`UPDATE marques_tchat SET texte = ?, modifie = ? WHERE id = ?`).bind(lu.texte, maintenant, n).run();
   return { status: 200, corps: { ok: true, message: enLigne({ ...m, texte: lu.texte, modifie: maintenant }, auteurKey) } };
@@ -646,7 +686,7 @@ export async function signalerMessage(db, { id, cleLecteur, motif }) {
   const n = Number(id);
   if (!Number.isInteger(n) || n <= 0) return { status: 400, corps: { error: 'message invalide' } };
   const m = await db.prepare(
-    `SELECT id, auteur_key, pour_key, prive, texte FROM marques_tchat WHERE evenement = ? AND id = ?`
+    `SELECT id, auteur_key, pour_key, prive, texte, image FROM marques_tchat WHERE evenement = ? AND id = ?`
   ).bind(EVENEMENT, n).first();
   if (!m) return { status: 404, corps: { error: 'message introuvable' } };
   if (m.prive && m.pour_key !== cleLecteur) return { status: 403, corps: { error: 'ce message ne vous etait pas adresse' } };
@@ -654,8 +694,27 @@ export async function signalerMessage(db, { id, cleLecteur, motif }) {
   await db.prepare(
     `INSERT OR IGNORE INTO signalements (duel, auteur_cle, signale_par, motif, mot, cree_le)
      VALUES (?, ?, ?, ?, ?, ?)`
-  ).bind(PREFIXE_SIGNALEMENT + n, m.auteur_key, cleLecteur, motifPropre(motif), m.texte, Date.now()).run();
+  ).bind(PREFIXE_SIGNALEMENT + n, m.auteur_key, cleLecteur, motifPropre(motif),
+    // une image se revoit sur /marques/tchat/image?id=<n>, avec la cle d'administration
+    m.image ? `[image #${n}] ${m.texte || ''}`.trim() : m.texte, Date.now()).run();
   return { status: 200, corps: { ok: true } };
+}
+
+/**
+ * La cle de l'image d'un message, pour qui peut le lire : le commun, ou un
+ * prive dont on est l'une des deux personnes. `admin` : la moderation, qui
+ * revoit aussi un message retire. Rend `{ status, cle }`.
+ */
+export async function imageDuMessage(db, { id, cleLecteur, admin = false }) {
+  await ensureTchatTables(db);
+  const n = Number(id);
+  if (!Number.isInteger(n) || n <= 0) return { status: 400 };
+  const m = await db.prepare(
+    `SELECT auteur_key, pour_key, prive, retire, image FROM marques_tchat WHERE evenement = ? AND id = ?`
+  ).bind(EVENEMENT, n).first();
+  if (!m || !m.image || (m.retire && !admin)) return { status: 404 };
+  if (!admin && m.prive && m.auteur_key !== cleLecteur && m.pour_key !== cleLecteur) return { status: 403 };
+  return { status: 200, cle: m.image };
 }
 
 /* ---------------------------------------------------------------------------

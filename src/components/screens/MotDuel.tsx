@@ -71,7 +71,7 @@ export function LaisserUnMot({ duel, adversaire, onPose, poser, titre, confirme 
     setEnvoi(true); setErreur('');
     const r = poser
       ? await poser({ texte: t || undefined, voix: v })
-      : await poserMot(duel, { texte: t || undefined, voix: v });
+      : await poserMot(duel, { texte: t || undefined, voix: v }, adversaire);
     setEnvoi(false);
     if (r.error) { setErreur(r.error); return; }
     setPose(true);

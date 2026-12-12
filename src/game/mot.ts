@@ -26,9 +26,12 @@ export type MotPose = {
 /** Depose le mot. Seul le vainqueur y est autorise, et une seule fois. */
 export async function poserMot(
   id: string, m: { texte?: string; voix?: Blob | null },
+  /** Le nom de l'adversaire : un defi a une rencontre par releveur (12/12). */
+  contre?: string,
 ): Promise<MotPose> {
   try {
     const corps: any = { id, name: getSavedName() || '', device_id: getDeviceId() };
+    if (contre) corps.contre = contre;
     if (m.texte) corps.texte = m.texte.slice(0, MAX_TEXTE);
     if (m.voix) {
       corps.voix = await enBase64(m.voix);

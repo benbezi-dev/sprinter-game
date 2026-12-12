@@ -332,21 +332,54 @@ export async function purgerVoixDuDirect(db, quand) {
   ).bind(quand - VOIX_DIRECT_MS).run();
 }
 
+/** La cle du perdant d'une rencontre, ou null pour un nul. */
+export function cleDuPerdant(rencontre) {
+  if (rencontre.outcome === 'opponent') return rencontre.challenger_key;
+  if (rencontre.outcome === 'challenger') return rencontre.opponent_key;
+  return null;
+}
+
+/*
+ * UN DEFI, PLUSIEURS RENCONTRES (12/12/2026). Un defi differe se releve par
+ * plusieurs joueurs : duel_results en garde une ligne par releveur (cle
+ * primaire : challenge_id, opponent_key). Le mot et la reponse lisaient la
+ * PREMIERE ligne du code — celle d'un autre releveur, souvent. L'auteur,
+ * vainqueur du defi DPGXNV de Simi, s'est vu repondre « seul le vainqueur
+ * laisse un mot » : la ligne lue etait celle d'un joueur que Simi avait
+ * battu. On cherche maintenant la rencontre de CELUI QUI ECRIT, et l'on
+ * n'ecrit que sur elle.
+ */
+
 /**
  * Depose le mot du vainqueur sur une rencontre.
  *
+ * `contre` : le nom de l'adversaire, quand l'ecran le connait. Il departage le
+ * lanceur d'un defi qui a battu plusieurs releveurs ; sans lui, on prend la
+ * plus recente de ses victoires qui n'a pas encore de mot.
+ *
  * Renvoie `{ erreur }` plutot que de lever : l'appelant est une route HTTP, et
- * chacune de ces erreurs correspond a une reponse differente.
+ * chacune de ces erreurs correspond a une reponse differente. En cas de
+ * succes, `rencontre` dit sur quelle ligne le mot est pose.
  */
-export async function poserMot(db, { id, cle, texte, voix, voixType }) {
-  const r = await db.prepare(
-    `SELECT challenge_id, opponent_key, challenger_key, outcome, mot, voix
-       FROM duel_results WHERE challenge_id = ?`).bind(id).first();
-  if (!r) return { erreur: 'duel introuvable' };
+export async function poserMot(db, { id, cle, texte, voix, voixType, contre = null }) {
+  const { results } = await db.prepare(
+    `SELECT challenge_id, opponent_key, challenger_key, outcome, mot, voix, created_at
+       FROM duel_results WHERE challenge_id = ?`).bind(id).all();
+  const lignes = results || [];
+  if (!lignes.length) return { erreur: 'duel introuvable' };
 
-  const vainqueur = cleDuVainqueur(r);
-  if (!vainqueur) return { erreur: 'un nul ne se chambre pas' };
-  if (vainqueur !== cle) return { erreur: 'seul le vainqueur laisse un mot' };
+  const miennes = lignes.filter(l => l.opponent_key === cle || l.challenger_key === cle);
+  const gagnees = miennes.filter(l => cleDuVainqueur(l) === cle);
+  if (!gagnees.length) {
+    if (miennes.length && miennes.every(l => !cleDuVainqueur(l))) return { erreur: 'un nul ne se chambre pas' };
+    return { erreur: 'seul le vainqueur laisse un mot' };
+  }
+  const cleContre = String(contre || '').trim().toLowerCase();
+  const visees = (cleContre && gagnees.some(l => cleDuPerdant(l) === cleContre))
+    ? gagnees.filter(l => cleDuPerdant(l) === cleContre) : gagnees;
+  // Sans mot d'abord, la plus recente ensuite.
+  const r = [...visees].sort((a, b) =>
+    (Number(!!(a.mot || a.voix)) - Number(!!(b.mot || b.voix))) || ((b.created_at || 0) - (a.created_at || 0)))[0];
   // Une seule fois : le mot accompagne un resultat, il ne s'edite pas apres
   // coup et surtout pas apres que l'autre l'a lu.
   if (r.mot || r.voix) return { erreur: 'le mot est deja pose', deja: true };
@@ -357,10 +390,13 @@ export async function poserMot(db, { id, cle, texte, voix, voixType }) {
 
   await db.prepare(
     `UPDATE duel_results SET mot = ?, voix = ?, voix_type = ?
-      WHERE challenge_id = ?`
-  ).bind(t || null, v ? v.b64 : null, v ? v.type : null, id).run();
+      WHERE challenge_id = ? AND opponent_key = ?`
+  ).bind(t || null, v ? v.b64 : null, v ? v.type : null, id, r.opponent_key).run();
 
-  return { ok: true, texte: t || null, voix: !!v };
+  return {
+    ok: true, texte: t || null, voix: !!v,
+    rencontre: { outcome: r.outcome, challenger_key: r.challenger_key, opponent_key: r.opponent_key },
+  };
 }
 
 /* ---------------------------------------------------------------------------
@@ -410,24 +446,34 @@ export function reponseRecevable(q) {
  */
 export async function poserReponse(db, { id, cle, deviceId, reponse }) {
   if (!reponseRecevable(reponse)) return { erreur: 'reponse inconnue' };
-  const r = await db.prepare(
+  const { results } = await db.prepare(
     `SELECT r.challenge_id, r.opponent_key, r.challenger_key, r.outcome,
-            r.mot, r.voix, r.mot_vu, r.reponse, c.owner_device
+            r.mot, r.voix, r.mot_vu, r.reponse, r.created_at, c.owner_device
        FROM duel_results r
        JOIN challenges c ON c.id = r.challenge_id
-      WHERE r.challenge_id = ?`).bind(id).first();
-  if (!r) return { erreur: 'duel introuvable' };
+      WHERE r.challenge_id = ?`).bind(id).all();
+  const lignes = results || [];
+  if (!lignes.length) return { erreur: 'duel introuvable' };
 
-  const vainqueur = cleDuVainqueur(r);
-  if (!vainqueur) return { erreur: 'un nul ne se chambre pas' };
-  const perdantRole = r.outcome === 'opponent' ? 'challenger' : 'opponent';
-  const perdantCle = perdantRole === 'challenger' ? r.challenger_key : r.opponent_key;
-
+  // Les rencontres de ce defi que l'appelant a perdues (un defi, plusieurs
+  // releveurs : voir plus haut).
   const moi = String(cle || '').trim().toLowerCase();
-  const parNom = !!moi && moi === String(perdantCle || '').trim().toLowerCase();
-  const parAppareil = perdantRole === 'challenger' && !!deviceId &&
-    !!r.owner_device && String(deviceId) === String(r.owner_device);
-  if (!parNom && !parAppareil) return { erreur: 'seul le perdant repond' };
+  const perdues = lignes.filter(l => {
+    if (!cleDuVainqueur(l)) return false;
+    const perdantRole = l.outcome === 'opponent' ? 'challenger' : 'opponent';
+    const parNom = !!moi && moi === String(cleDuPerdant(l) || '').trim().toLowerCase();
+    const parAppareil = perdantRole === 'challenger' && !!deviceId &&
+      !!l.owner_device && String(deviceId) === String(l.owner_device);
+    return parNom || parAppareil;
+  });
+  if (!perdues.length) {
+    return { erreur: lignes.every(l => !cleDuVainqueur(l)) ? 'un nul ne se chambre pas' : 'seul le perdant repond' };
+  }
+  // Celle qui attend une reponse a un mot, la plus recente d'abord.
+  const attend = (l) => (l.mot || l.voix || l.mot_vu) && !l.reponse ? 1 : 0;
+  const r = [...perdues].sort((a, b) => (attend(b) - attend(a)) || ((b.created_at || 0) - (a.created_at || 0)))[0];
+  const vainqueur = cleDuVainqueur(r);
+  const perdantCle = cleDuPerdant(r);
 
   // Un mot a existe : il est encore la, ou il a ete lu — la voix s'efface a la
   // lecture, et `mot_vu` ne passe a 1 que s'il y avait quelque chose a lire.
@@ -438,7 +484,7 @@ export async function poserReponse(db, { id, cle, deviceId, reponse }) {
   // simultanes ne posent pas deux reponses.
   const ecrit = await db.prepare(
     `UPDATE duel_results SET reponse = ?
-      WHERE challenge_id = ? AND reponse IS NULL`).bind(reponse, id).run();
+      WHERE challenge_id = ? AND opponent_key = ? AND reponse IS NULL`).bind(reponse, id, r.opponent_key).run();
   if (!(ecrit && ecrit.meta && ecrit.meta.changes)) return { erreur: 'deja repondu', deja: true };
 
   return {

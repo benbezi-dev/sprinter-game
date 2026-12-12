@@ -31,6 +31,8 @@ export type Message = {
   aimes?: number; aime?: boolean;
   /** L'heure de la derniere modification (09/12), ou null. */
   modifie?: number | null;
+  /** Le message porte une image (12/12) : elle se lit par `urlImage(id)`. */
+  image?: boolean;
 };
 /** Un message modifie, rendu a chaque lecture : il arrive sur un message deja recu. */
 export type Modifie = { id: number; texte: string; modifie: number };
@@ -43,8 +45,9 @@ export type Invitation = { de: string; camp: Camp | null; quand: number };
 export type Invitable = { name: string; invite: boolean };
 
 /** Ce que le serveur refuse, dit au joueur. */
-export type Refus = 'nom' | 'imite' | 'camp' | 'filtre' | 'vite' | 'jour' | 'absent' | 'banni' | 'top' | 'cle' | 'reseau';
-/** Le filtre dit pourquoi : 'lien', 'contact', 'grossier', 'long', 'vide'. */
+export type Refus = 'nom' | 'imite' | 'camp' | 'filtre' | 'image' | 'vite' | 'jour' | 'absent' | 'banni' | 'top' | 'cle' | 'reseau';
+/** Le filtre dit pourquoi : 'lien', 'contact', 'grossier', 'long', 'vide' ;
+ *  pour une image (12/12) : 'image' (refusee), 'filtre' (pas pu juger), 'format', 'lourde'. */
 export type RaisonFiltre = string;
 
 function refusDe(status: number, d: any): Refus {
@@ -52,6 +55,7 @@ function refusDe(status: number, d: any): Refus {
   if (status === 403 && d?.error === 'nom du jeu') return 'imite';
   if (status === 403) return 'banni';
   if (status === 409 && d?.error === 'aucun camp choisi') return 'camp';
+  if (status === 422 && d?.error === 'image refusee') return 'image';
   if (status === 422) return 'filtre';
   if (status === 429) return d?.error === 'trop vite' ? 'vite' : 'jour';
   if (status === 404 && d?.error === 'hors du top 500') return 'top';
@@ -106,11 +110,19 @@ export async function lireTchat(depuis: number, tout = false, reserver = true): 
   return d as Lecture;
 }
 
-/** Ecrire. `pour` : designer (commun) ou ecrire a (prive). */
-export async function ecrire(texte: string, pour: string | null, prive: boolean): Promise<{ message: Message } | { refus: Refus; raison?: RaisonFiltre }> {
-  const { status, d } = await appel('/marques/tchat', { texte, ...(pour ? { pour } : {}), prive });
+/** Ecrire. `pour` : designer (commun) ou ecrire a (prive). `image` : une data URL (tchat-image.ts). */
+export async function ecrire(texte: string, pour: string | null, prive: boolean, image: string | null = null): Promise<{ message: Message } | { refus: Refus; raison?: RaisonFiltre }> {
+  const { status, d } = await appel('/marques/tchat', { texte, ...(pour ? { pour } : {}), prive, ...(image ? { image } : {}) });
   if (status !== 200) return { refus: refusDe(status, d), raison: d?.raison };
   return { message: d.message };
+}
+
+/**
+ * L'adresse de l'image d'un message (12/12). Le serveur la sert a qui peut
+ * lire le message : elle porte donc le nom et l'appareil, comme une lecture.
+ */
+export function urlImage(id: number): string {
+  return `${API_BASE}/marques/tchat/image?${new URLSearchParams({ id: String(id), name: getSavedName() || '', device_id: getDeviceId() })}`;
 }
 
 /* ------------------------------------------------ le compte SprinterGame
