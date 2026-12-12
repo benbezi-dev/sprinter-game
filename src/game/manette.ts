@@ -478,11 +478,17 @@ let branchee = false;
 export function brancherManette() {
   if (branchee || typeof window === 'undefined' || !('getGamepads' in navigator)) return;
   branchee = true;
-  window.addEventListener('gamepadconnected', () => {
+  const arrivee = () => {
     demarrer();
     // Une manette arrive : on montre ses boutons, une fois par session.
     if (!aideMontree) { aideMontree = true; montrerAideManette(true); }
-  });
+  };
+  window.addEventListener('gamepadconnected', arrivee);
+  // L'evenement ne suffit pas : une manette deja branchee (et deja utilisee)
+  // avant l'ouverture de la page n'en declenche aucun dans certains
+  // navigateurs, et le jeu restait sourd. Tant que la boucle dort, on regarde
+  // donc une fois par seconde si une manette est la.
+  setInterval(() => { if (!boucle && lireManettes().length) arrivee(); }, 1000);
   // La souris ou le doigt reprennent la main : l'anneau de focus s'efface, et
   // les consignes reviennent aux paves ou au clavier. (Les appuis que la
   // manette simule elle-meme, non « isTrusted », ne comptent pas.)
@@ -494,9 +500,7 @@ export function brancherManette() {
   };
   window.addEventListener('pointerdown', rendre, { capture: true, passive: true });
   window.addEventListener('keydown', rendre, { capture: true });
-  // Une manette deja branchee avant le chargement (selon le navigateur, elle
-  // n'apparait qu'au premier appui, qui declenche alors gamepadconnected).
-  if (lireManettes().length) demarrer();
+
 }
 
 let aideMontree = false;
