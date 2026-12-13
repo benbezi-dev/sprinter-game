@@ -55,6 +55,13 @@ const OUVERTURE_AVANT_MS = 15 * 60 * 1000;
 const PRESENTATION_PAR_JOUEUR_MS = 3000;
 const AVANT_PRESENTATION_MS = 1500;
 const AVANT_DEPART_MS = 4000;
+/**
+ * L'ENTREE DU STARTER (13/12/2026, l'auteur) : au Championnat de France, sur le canal de test, le starter monte sur son
+ * estrade, degaine et fait tourner son pistolet avant « a vos marques ». Il y faut neuf secondes de plus que les quatre
+ * du decompte. Au premier depart seulement : apres un rappel, il est deja en haut. L'appel reste a la meme heure, c'est
+ * le pistolet qui recule (voir `appel`). En production, rien ne change.
+ */
+const AVANT_DEPART_STARTER_MS = 13000;
 const APPEL_AVANT_MS = 8 * PRESENTATION_PAR_JOUEUR_MS + AVANT_DEPART_MS + AVANT_PRESENTATION_MS;
 /**
  * Une salle qui s'eveille en retard — personne n'y etait a l'appel, et le
@@ -167,6 +174,11 @@ export class SalleChampionnat {
     clearTimeout(this.minuteurRappel); this.minuteurRappel = null;
     clearTimeout(this.minuteurAppel); this.minuteurAppel = null;
     this.appelPrevuA = null;
+  }
+
+  /** Le depart est donne par le starter en 3D : le Championnat de France, canal de test (src/game/depart-starter.ts). */
+  auStarter() {
+    return this.test && !!this.ctx && this.ctx.echelon === 'national' && this.ctx.zone === 'FR';
   }
 
   engages() {
@@ -325,7 +337,7 @@ export class SalleChampionnat {
       .map(c => ({ id: c.cle, nom: c.nom, couloir: c.couloir, bulle: c.bulle || null }));
     const seul = this.ordre.length < 2;
     const presentation = seul ? 0 : this.ordre.length * PRESENTATION_PAR_JOUEUR_MS;
-    const attente = avantDepart(this.test, AVANT_DEPART_MS);
+    const attente = this.auStarter() ? AVANT_DEPART_STARTER_MS : avantDepart(this.test, AVANT_DEPART_MS);
     // Le pistolet reste a l'heure si on a le temps de tout montrer ; sinon il
     // recule d'autant, jamais il n'avance.
     const auPlusTot = maintenant + (seul ? 0 : AVANT_PRESENTATION_MS) + presentation + attente;
