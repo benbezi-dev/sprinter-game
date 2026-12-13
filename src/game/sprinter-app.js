@@ -2153,7 +2153,7 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     // il n'y a plus de tenue a tirer au sort.
     // AU CHAMPIONNAT DE FRANCE, PAS DE CHIFFRE, et un rythme qui change a chaque depart, tire de `graine`, la date
     // du coup (depart-starter.ts).
-    if (STARTER && auStarter(G)) return { ...rythmeDuStarter(d, graine), dit: 0, seul: true };
+    if (STARTER && auStarter(G)) return { ...rythmeDuStarter(d, graine, G.tempsMusique), dit: 0, seul: true };
     const duree = Math.min(d, DECOMPTE);
     return { duree, tenue: Math.min(1, duree), dit: 0 };
   }

@@ -32,8 +32,9 @@
 import { tousLesBloques } from './moderation';
 import { programmerLeFilm, arreterLeFilm } from './film-course';
 import { EPREUVES_EN_SALLE } from './jeux';
-import { entrerDansLeTour, presentationAnnoncee, pistoletAnnonce, rappelSiffle, arreterLaMusique } from './musique-championnat';
+import { entrerDansLeTour, presentationAnnoncee, pistoletAnnonce, rappelSiffle, arreterLaMusique, tempsDuTour } from './musique-championnat';
 import { chargerFiches, type SourceFiches } from './fiches-champ';
+import { auStarter } from './depart-starter';
 
 const SprinterApp: any = (globalThis as any).SprinterApp;
 const SprinterCore: any = (globalThis as any).SprinterCore;
@@ -210,7 +211,7 @@ export function fermerRejeu() {
   annulerLeRappel();
   if (musique) { arreterLaMusique(); musique = false; }
   const G = SprinterApp?.G;
-  if (G) { G.rejeu = false; G.rejeuFini = false; G.presente = null; G.presBulle = null; G.rejeuBandeau = null; G.champNoir = null; G.champFrance = false; }
+  if (G) { G.rejeu = false; G.rejeuFini = false; G.presente = null; G.presBulle = null; G.rejeuBandeau = null; G.champNoir = null; G.champFrance = false; G.tempsMusique = null; }
   poser(VIDE);
   SprinterApp?.goHome();
 }
@@ -349,9 +350,12 @@ export function rejouerCourse(
   // Meme regle que la course en direct (champ-direct.ts) : la serie s'eteint, demies et finale dans le noir.
   const phaseR = intitule.course?.phase;
   G.champFrance = !!intitule.fr;   // (le starter donne le depart, sans 3, 2, 1 : depart-starter.ts)
+  G.tempsMusique = intitule.fr && phaseR ? tempsDuTour(phaseR, EPREUVES_EN_SALLE.includes(epreuve as any)) : null;
   G.champNoir = intitule.fr && phaseR && EPREUVES_EN_SALLE.includes(epreuve as any)
     ? (phaseR === 'series' ? 'serie' : 'noir') : null;
   app.startLive([epreuve], { levelIdx: niveau, adversaire: '', autres: [] });
+  // Au starter, les memes quatre secondes que la salle : a 3,5 s, « a vos marques » etait deja du, et tombait a cote.
+  if (auStarter(G)) dansMs = Math.max(dansMs, 4000);
 
   // LA MUSIQUE DU CHAMPIONNAT, AUSSI EN REJEU (26/09). Le lien « Regarder »
   // et « Revoir la course » passent par ici, et jouaient la musique ordinaire
@@ -609,6 +613,18 @@ const RAPPEL_MS = 6500;
 const minuteursRappel: ReturnType<typeof setTimeout>[] = [];
 /** Le rejeu en cours joue-t-il la musique du championnat ? */
 let musique = false;
+/** Les ordres du depart que le moteur vient de poser, si c'est le starter qui le donne. */
+const ordresPoses = () => { const d = SprinterApp.G.depart; return d && d.seul ? { duree: d.duree, tenue: d.tenue } : null; };
+
+/**
+ * La musique part avec le depart que le moteur vient de poser, et le decompte la suit A LA MONTRE, comme en salle
+ * (avancerDecompte) : compte en images, il prenait du retard au moindre a-coup, et les ordres quittaient leurs frappes.
+ */
+function departEnMusique(dansMs: number) {
+  if (!musique) return;
+  pistoletAnnonce(dansMs, ordresPoses());
+  SprinterApp.G.pistoletA = performance.now() + dansMs;
+}
 
 /**
  * La presentation du rejeu commence : le generique dure `avantMs`, puis `n`
@@ -634,7 +650,7 @@ export function lancerLeDepartDuRejeu() {
   departProgramme = null;
   poser({ ...etat, phase: 'course' });
   SprinterApp.liveDepart(d.dansMs, null);
-  if (musique) pistoletAnnonce(d.dansMs);
+  departEnMusique(d.dansMs);
   if (d.filmer) programmerLeFilm('direct', d.dansMs);
   if (!d.fautifs.length) return;
   minuteursRappel.push(setTimeout(() => {
@@ -651,7 +667,7 @@ export function lancerLeDepartDuRejeu() {
       SprinterApp.finRappelChamp(d.dansMs, null, () => {
         for (const [r, s] of d.allures) r.setPace(s);
       });
-      if (musique) pistoletAnnonce(d.dansMs);
+      departEnMusique(d.dansMs);
       poser({ ...etat, rappel: null });
     }, RAPPEL_MS));
   }, d.dansMs + RAPPEL_APRES_COUP_MS));

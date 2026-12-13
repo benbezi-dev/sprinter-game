@@ -22,6 +22,13 @@ export function auStarter(G: any): boolean {
 const AU_PLUS_TOT = 4;
 /** L'ordre dit (1,2 s) et les coureurs descendus, au moins ce temps avant « prets ». */
 const AVANT_PRETS = 1.35;
+/** La tenue de « prets » jusqu'au coup. */
+const TENUE_MIN = 0.9, TENUE_MAX = 2.6;
+/**
+ * Cale sur la musique, l'ordre le plus tot garde 0,2 s d'avance sur ce que laisse la salle : l'annonce met un instant a
+ * arriver, et un ordre deja du au moment ou le telephone l'apprend tomberait a cote du temps, sa frappe amputee.
+ */
+const AU_PLUS_TOT_CALE = AU_PLUS_TOT - 0.2, TENUE_MAX_CALEE = 2.4;
 
 /** Deux nombres entre 0 et 1, tires d'une date : les memes sur tous les telephones de la salle. */
 function tirage(date: number): [number, number] {
@@ -42,11 +49,28 @@ function tirage(date: number): [number, number] {
  * En direct, elles se tirent de la DATE DU COUP, la meme pour toute la salle : les huit couloirs entendent les memes
  * ordres au meme instant, et un faux depart rejoue un autre rythme. Sans date (rejeu, essai), au hasard.
  * `secondes` : le temps qui reste jusqu'au coup. Un telephone arrive en retard garde la meme tenue tant qu'elle y tient.
+ *
+ * CALE SUR LA MUSIQUE (13/12, l'auteur). `temps` est la duree d'un temps du morceau de la course (tempsDuTour,
+ * musique-championnat.ts). Les deux ordres tombent alors sur ses demi-temps, comptes a rebours depuis le coup, qui ouvre
+ * la boucle : la course part dans la pulsation que les ordres ont posee. Le tirage reste entier — huit tenues
+ * possibles par tour —, seule la grille change. Sans morceau (`temps` absent), l'ancien tirage continu.
  */
-export function rythmeDuStarter(secondes: number, departA: number | null | undefined): { duree: number; tenue: number } {
+export function rythmeDuStarter(secondes: number, departA: number | null | undefined, temps?: number | null): { duree: number; tenue: number } {
   const date = departA == null ? NaN : Number(departA);
   const [a, b] = Number.isFinite(date) ? tirage(date) : [Math.random(), Math.random()];
-  const tenue = 0.9 + 1.7 * a;
-  const duree = Math.min(secondes, Math.max(AU_PLUS_TOT - 0.6 * b, Math.min(AU_PLUS_TOT, tenue + AVANT_PRETS)));
+  let tenue = TENUE_MIN + (TENUE_MAX - TENUE_MIN) * a;
+  let duree = Math.max(AU_PLUS_TOT - 0.6 * b, Math.min(AU_PLUS_TOT, tenue + AVANT_PRETS));
+  if (temps && temps > 0) {
+    const pas = temps / 2;
+    tenue = surLaGrille(TENUE_MIN, TENUE_MAX_CALEE, pas, a);
+    duree = surLaGrille(Math.max(AU_PLUS_TOT - 0.6, tenue + AVANT_PRETS), AU_PLUS_TOT_CALE, pas, b);
+  }
+  duree = Math.min(secondes, duree);
   return { duree, tenue: Math.max(0, Math.min(tenue, duree - Math.min(0.5, duree / 2))) };
+}
+
+/** Un multiple de `pas` entre `min` et `max`, choisi par `x` (0 a 1) ; `max` s'il n'y en a aucun. */
+function surLaGrille(min: number, max: number, pas: number, x: number): number {
+  const de = Math.ceil(min / pas - 1e-6), a = Math.floor(max / pas + 1e-6);
+  return a < de ? max : pas * (de + Math.min(a - de, Math.floor(x * (a - de + 1))));
 }
