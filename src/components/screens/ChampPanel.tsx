@@ -59,8 +59,7 @@ function LancerAccelere({ relire, encore = false }: { relire: () => void; encore
     setEtat('envoi');
     const r = await lancerChampionnatAccelere(nom);
     if ('error' in r) { setEtat('Refus : ' + r.error); return; }
-    const h = new Date(r.debut).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-    setEtat('Ouvert ! Première série vers ' + h + '. La tienne t’attend : elle part une minute après ton entrée.');
+    setEtat('Ouvert ! Ta série t’attend : elle part peu après ton entrée, et les tours s’enchaînent.');
     setTimeout(relire, 1500);
   };
   return (
@@ -69,7 +68,7 @@ function LancerAccelere({ relire, encore = false }: { relire: () => void; encore
       <button onClick={lancer} disabled={etat === 'envoi'}
         className="px-4 py-2 rounded-full border text-[11px] font-black tracking-widest active:scale-95 transition disabled:opacity-50"
         style={{ borderColor: 'rgba(248,205,74,0.7)', backgroundColor: 'rgba(248,205,74,0.18)', color: '#f8cd4a' }}>
-        {etat === 'envoi' ? 'OUVERTURE…' : sur ? 'CONFIRMER' : encore ? 'RECOMMENCER LE CHAMPIONNAT' : 'LANCER UN CHAMPIONNAT ACCÉLÉRÉ (65 MIN)'}
+        {etat === 'envoi' ? 'OUVERTURE…' : sur ? 'CONFIRMER' : encore ? 'RECOMMENCER LE CHAMPIONNAT' : 'LANCER UN CHAMPIONNAT ACCÉLÉRÉ'}
       </button>
       <span className="text-[10px] text-foreground/60">
         {etat && etat !== 'envoi' ? etat : 'Championnat de France 60 m en salle : séries, demies, finale. Tes courses t’attendent, et tu vas jusqu’en finale même battu.'}

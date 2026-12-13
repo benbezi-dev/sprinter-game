@@ -116,6 +116,8 @@ export type Edition = {
    * un ecran n'a jamais a se demander de quoi on est champion.
    */
   epreuve: string;
+  /** Championnat accelere (canal de test) : celui qui repete. Ses courses l'attendent. */
+  expressJoueur?: string | null;
   /** « Championnat de France », deja accorde. */
   titre: string;
   /**

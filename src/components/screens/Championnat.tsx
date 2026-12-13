@@ -1299,6 +1299,12 @@ export function Championnat({ edition, onQuitter }: {
   }
 
   const rv = prochain(e.calendrier, maintenant);
+  // Championnat accelere (canal de test) : ma course n'a pas d'heure, elle part quand j'entre.
+  const moi = (getSavedName() || '').trim().toLowerCase();
+  const maCourse = moi && e.expressJoueur === moi
+    ? e.partants.find(p => p.name_key === moi && p.phase === e.phase)?.course : undefined;
+  const elleMattend = maCourse != null
+    && !e.resultats.some(r => r.phase === e.phase && r.course === maCourse);
 
   return (
     <>
@@ -1366,12 +1372,13 @@ export function Championnat({ edition, onQuitter }: {
                           bg-black/30 border border-white/8">
             <span className="flex items-center gap-2 text-[10px] tracking-widest text-muted-foreground">
               <Timer className="w-3.5 h-3.5" />
-              {rv.reveal ? N.t('champ_rv_reveal')
+              {elleMattend ? 'TA COURSE'
+                : rv.reveal ? N.t('champ_rv_reveal')
                 : rv.ceremonie ? N.t('champ_rv_sacre')
                 : N.t('champ_rv_course')}
             </span>
             <span className="font-mono text-sm font-bold tabular-nums" style={{ color: OR }}>
-              {delai(rv.at - maintenant)}
+              {elleMattend ? 'T’ATTEND : ENTRE' : delai(rv.at - maintenant)}
             </span>
           </div>
         )}
