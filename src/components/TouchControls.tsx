@@ -1,3 +1,4 @@
+import { entreeDuStarter } from '@/game/entree-starter';
 import React, { useCallback, useEffect, useRef } from 'react';
 import { useInputHandlers } from '@/hooks/use-inputs';
 import { useGameStore, SprinterApp, setStepCue, HAS_VIBRATION, casser, coupDeCoude, changerCouloir, consigneDuGeste } from '@/game/engine';
@@ -116,7 +117,7 @@ export function TouchControls() {
   const { handleLeftTouch, handleRightTouch, handleTouchEnd } = useInputHandlers();
   const state = useGameStore(s => s.state);
   // (le decompte suspendu, seulement : countT bouge a chaque image du decompte)
-  const presentation = useGameStore(s => s.state === 'count' && s.countT <= -90);
+  const presentation = useGameStore(s => s.state === 'count' && (s.countT <= -90 || entreeDuStarter()));
   const champ = useChampDirect();
   // La ligne passee, le joueur d'une serie en direct ne court plus : il regarde
   // les autres finir. Voir plus bas.

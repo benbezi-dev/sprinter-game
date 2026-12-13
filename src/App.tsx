@@ -17,6 +17,7 @@ import { useBackGuard } from '@/hooks/use-back-guard';
 import { useGesteRetour } from '@/hooks/use-geste-retour';
 import { GameCanvas } from '@/components/GameCanvas';
 import { TouchControls } from '@/components/TouchControls';
+import { entreeDuStarter } from '@/game/entree-starter';
 import { CoachPremiereCourse } from '@/components/screens/CoachPremiereCourse';
 import { EST_TEST, EST_ENVELOPPE, RELAIS_OUVERT, TCHAT_RAPIDE_OUVERT } from '@/game/canal';
 import { preparerLaPub } from '@/game/pub';
@@ -212,7 +213,7 @@ function MainGame() {
   const state = useGameStore(s => s.state);
   const mode = useGameStore(s => s.mode);
   /** Le decompte suspendu, c'est la presentation des athletes. */
-  const enPresentation = useGameStore(s => s.state === 'count' && s.countT <= -90);
+  const enPresentation = useGameStore(s => s.state === 'count' && (s.countT <= -90 || entreeDuStarter()));
   const cut = useGameStore(s => s.cut);
   // MAINGAME NE SE REDESSINE PLUS A CHAQUE IMAGE (voir useGameStore), et ses
   // ecrans avec lui. Ce qu'il lit du moteur passe donc par un selecteur, et
