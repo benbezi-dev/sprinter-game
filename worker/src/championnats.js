@@ -3019,18 +3019,23 @@ export async function courirSansPersonne(db, maintenant = Date.now()) {
       if ((e.resultats || []).some(r => r.phase === e.phase && r.course === rv.course)) continue;
       // (sa course attend celui qui repete : tenirLesExpress)
       if (rv.course === courseAttendue(e, maintenant)) continue;
-      const c = await contexteCourse(db, id, e.phase, rv.course);
-      if (c.erreur || c.deja) continue;
-      const chronos = c.grille.map(g => !g.fictif
-        ? { cle: g.cle, ms: null, motif: 'forfait' }
-        : g.faux_ms != null
-          ? { cle: g.cle, ms: null, motif: 'faux_depart', motif_ms: g.faux_ms }
-          : { cle: g.cle, ms: g.ms });
-      const r = await enregistrerCourse(db, { edition: id, phase: e.phase, course: rv.course, chronos });
-      rangees.push({ edition: id, phase: e.phase, course: rv.course, ok: !r.erreur, erreur: r.erreur || null });
+      const r = await rangerCourse(db, id, e.phase, rv.course);
+      if (r) rangees.push({ edition: id, phase: e.phase, course: rv.course, ok: !r.erreur, erreur: r.erreur || null });
     }
   }
   return rangees;
+}
+
+/** Range une course que personne n'est venu courir. Null si elle n'a pas de grille, ou qu'elle est deja courue. */
+async function rangerCourse(db, edition, phase, course) {
+  const c = await contexteCourse(db, edition, phase, course);
+  if (c.erreur || c.deja) return null;
+  const chronos = c.grille.map(g => !g.fictif
+    ? { cle: g.cle, ms: null, motif: 'forfait' }
+    : g.faux_ms != null
+      ? { cle: g.cle, ms: null, motif: 'faux_depart', motif_ms: g.faux_ms }
+      : { cle: g.cle, ms: g.ms });
+  return enregistrerCourse(db, { edition, phase, course, chronos });
 }
 
 /* ---------------------------------------------------------------------------
@@ -3073,7 +3078,10 @@ export async function tenirLesExpress(db, maintenant = Date.now()) {
   for (const { id } of results || []) {
     const e = await etatEdition(db, id);
     const course = e && courseAttendue(e, maintenant);
-    if (!course || (e.expressLance && maintenant - e.expressLance < EXPRESS_EN_COURSE_MS)) continue;
+    if (e && e.expressLance && maintenant - e.expressLance < EXPRESS_EN_COURSE_MS) continue;
+    // (sa course est courue, et la salle n'a pas fait suivre le championnat : on le fait ici)
+    if (e && !course) { await avancerExpress(db, id, e.phase, maintenant); continue; }
+    if (!course) continue;
     const rv = (e.calendrier || []).find(r => r.phase === e.phase && r.course === course);
     if (!rv || rv.at >= maintenant + 8 * 60 * 1000) continue;
     // (la salle ouvre un quart d'heure avant : a quatorze minutes, on y entre toujours)
@@ -3086,6 +3094,27 @@ export async function tenirLesExpress(db, maintenant = Date.now()) {
 export async function lancerExpress(db, edition, course, at, maintenant = Date.now()) {
   const e = await etatEdition(db, edition);
   return !!e && courseAttendue(e, maintenant) === course && calerExpress(db, e, course, at, maintenant);
+}
+
+/**
+ * PAS D'ATTENTE ENTRE LES TOURS (13/12, l'auteur). Celui qui repete est le seul vrai partant : sa course finie, les
+ * autres courses du tour se rangent, la phase se clot, et sa course suivante l'attend. Sans effet si sa course de
+ * `phase` n'est pas courue, si la phase est deja close, ou s'il n'y courait pas.
+ */
+export async function avancerExpress(db, edition, phase, maintenant = Date.now()) {
+  const e = await etatEdition(db, edition);
+  if (!e || !e.expressJoueur || e.etat !== 'ouverte' || e.phase !== phase) return null;
+  const faites = (e.resultats || []).filter(r => r.phase === phase);
+  if (!faites.some(r => r.name_key === e.expressJoueur)) return null;
+  for (const rv of (e.calendrier || []).filter(r => r.phase === phase && r.course)) {
+    if (!faites.some(r => r.course === rv.course)) await rangerCourse(db, edition, phase, rv.course);
+  }
+  const r = await cloturerPhase(db, edition, { test: true });
+  if (r.erreur || r.finale) return r;
+  const suite = await etatEdition(db, edition);
+  const course = courseAttendue(suite, maintenant);
+  if (course) await calerExpress(db, suite, course, maintenant + 14 * 60 * 1000);
+  return r;
 }
 
 /**

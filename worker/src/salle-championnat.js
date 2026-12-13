@@ -37,7 +37,7 @@
 --------------------------------------------------------------------------- */
 
 import { avantDepart } from './depart.js';
-import { contexteCourse, enregistrerCourse, bullesDe, lancerExpress } from './championnats.js';
+import { contexteCourse, enregistrerCourse, bullesDe, lancerExpress, avancerExpress } from './championnats.js';
 import { jugerSignalement, jugerPosition, classerLaCourse } from './faux-depart.js';
 import { rapideRecevable, DebitRapide } from './tchat-rapide.js';
 import { PHASES_A_BULLE } from './championnats-config.js';
@@ -62,8 +62,12 @@ const AVANT_DEPART_MS = 4000;
  * le pistolet qui recule (voir `appel`). En production, rien ne change.
  */
 const AVANT_DEPART_STARTER_MS = 13000;
-/** Championnat accelere (base de test) : le pistolet tombe une minute apres l'entree du joueur attendu. */
-const ENTREE_EXPRESS_MS = 60 * 1000;
+/** Championnat accelere (base de test) : le tour se clot des que le joueur quitte la salle (le temps que son ecran
+    revienne et voie la revelation), et une minute apres l'arrivee s'il y reste. */
+const SUITE_EXPRESS_SORTIE_MS = 6 * 1000;
+const SUITE_EXPRESS_MS = 60 * 1000;
+/** Championnat accelere (base de test) : la course est a vingt-cinq secondes de l'entree du joueur attendu. */
+const ENTREE_EXPRESS_MS = 25 * 1000;
 const APPEL_AVANT_MS = 8 * PRESENTATION_PAR_JOUEUR_MS + AVANT_DEPART_MS + AVANT_PRESENTATION_MS;
 /**
  * Une salle qui s'eveille en retard — personne n'y etait a l'appel, et le
@@ -155,6 +159,8 @@ export class SalleChampionnat {
     this.finFictifsA = 0;
     this.debitRapide = new DebitRapide();  // la cadence du tchat rapide
     this.appelEnCours = false;  // l'appel attend les bulles
+    this.ecriture = null;       // l'enregistrement du resultat, en cours ou fait
+    this.suiteFaite = false;    // championnat accelere : le tour suivant est lance
     this.expressLance = false;  // le joueur attendu d'un championnat accelere est entre
     this.mot = null;            // le mot du vainqueur, relaye par le worker
   }
@@ -510,6 +516,9 @@ export class SalleChampionnat {
       }
     })();
     if (this.state.waitUntil) this.state.waitUntil(ecrire);
+    this.ecriture = ecrire;
+    const joueur = this.test && this.ctx.expressJoueur && this.coureurs.get(this.ctx.expressJoueur);
+    if (joueur) this.suiteExpress(joueur.ws ? SUITE_EXPRESS_MS : SUITE_EXPRESS_SORTIE_MS);
     this.plus_tard(APRES_RESULTAT_MS, () => this.fermer('course terminee'));
     await ecrire;
   }
@@ -670,6 +679,23 @@ export class SalleChampionnat {
       }
     }
     if (this.phase !== 'terminee') this.envoyerEtat();
+    else if (this.test && s.cle && s.cle === this.ctx?.expressJoueur) this.suiteExpress(SUITE_EXPRESS_SORTIE_MS);
+  }
+
+  /** Championnat accelere : le joueur a couru, le championnat passe au tour suivant dans `ms`. Une seule fois. */
+  suiteExpress(ms) {
+    if (this.suiteFaite) return;
+    const faire = new Promise(ok => this.plus_tard(ms, async () => {
+      if (!this.suiteFaite) {
+        this.suiteFaite = true;
+        try {
+          await this.ecriture;
+          await avancerExpress(this.base(), this.ctx.edition, this.ctx.phase);
+        } catch (e) { console.log('express KO', String(e && e.message || e)); }
+      }
+      ok();
+    }));
+    if (this.state.waitUntil) this.state.waitUntil(faire);
   }
 
   /**

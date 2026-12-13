@@ -1,5 +1,5 @@
 // LE CHAMPIONNAT ACCELERE ATTEND SON JOUEUR, ET LE MENE JUSQU'AU BOUT (13/12/2026).
-//   wrangler dev --local depuis worker/, puis BASE=http://127.0.0.1:8791 node tools/championnat-accelere-test.mjs   (~6 min)
+//   wrangler dev --local depuis worker/, puis BASE=http://127.0.0.1:8791 node tools/championnat-accelere-test.mjs   (~5 min)
 const B = process.env.BASE || 'http://127.0.0.1:8791', WS = B.replace(/^http/, 'ws');
 const attendre = ms => new Promise(r => setTimeout(r, ms)), MIN = 60_000;
 let rates = 0;
@@ -41,10 +41,10 @@ ok('et elle reste devant', Math.abs(monHeure(e) - (Date.now() + 44 * MIN)) < 10_
 // il entre, ressort avant l'appel, puis revient
 let c = entrer(e);
 ok('il entre dans sa salle, en coureur', await quand(() => c.role === 'coureur', 5000), c.role);
-ok('le pistolet est a une minute', Math.abs(c.etat.champ.at - Date.now() - MIN) < 3000, `${c.etat.champ.at - Date.now()} ms`);
+ok('la course est a vingt-cinq secondes', Math.abs(c.etat.champ.at - Date.now() - 25_000) < 3000, `${c.etat.champ.at - Date.now()} ms`);
 await attendre(500);
 e = await edition(e.id);
-ok('le calendrier a suivi', Math.abs(monHeure(e) - Date.now() - MIN) < 5000, `${monHeure(e) - Date.now()} ms`);
+ok('le calendrier a suivi', Math.abs(monHeure(e) - Date.now() - 25_000) < 5000, `${monHeure(e) - Date.now()} ms`);
 c.ws.close(); await attendre(34_000);
 c = entrer(e); await quand(() => c.role, 5000);
 ok('ressorti avant l appel, il n est pas forfait', c.role === 'coureur' && c.etat.champ.etat === 'ouverte', `${c.role} ${c.etat?.champ?.etat}`);
@@ -52,6 +52,7 @@ ok('ressorti avant l appel, il n est pas forfait', c.role === 'coureur' && c.eta
 for (const phase of ['series', 'demies', 'finale']) {
   if (phase !== 'series') { c = entrer(e); await quand(() => c.role, 5000); }
   ok(`${phase} : en piste`, c.role === 'coureur' && await quand(() => c.etat.depart_a, 45_000), c.role);
+  console.log(`   ${phase} : coup de pistolet dans ${((c.etat.depart_a - Date.now()) / 1000).toFixed(1)} s`);
   const d1 = c.etat.depart_a;
   if (phase === 'series') {          // faux depart : carton rouge, aucun chrono
     await quand(() => Date.now() > d1 - 700, 60_000); c.dire({ t: 'faux_depart', ms: -600, n: 1 });
@@ -60,15 +61,21 @@ for (const phase of ['series', 'demies', 'finale']) {
     c.dire({ t: 'fini', ms: 12_000, n: c.rappels + 1 });
   }
   ok(`${phase} : la course a un resultat`, await quand(() => c.resultat, 60_000));
-  await attendre(800); c.ws.close();
-  e = await edition(e.id);
-  const moi = e.resultats.find(r => r.phase === phase && r.name_key === CLE);
-  console.log(`   ${phase} : ${moi?.ms ?? moi?.motif}`);
-  const dernier = Math.max(...e.calendrier.filter(r => r.phase === phase).map(r => r.at));
-  await passage(dernier + 6 * MIN);
-  const r = await post('/champ/cloturer', { edition: e.id });
-  e = await edition(e.id);
-  if (phase !== 'finale') ok(`${phase} : battu, il passe quand meme`, !r.error && e.phase !== phase && !!maCourse(e), JSON.stringify(r).slice(0, 200));
-  else ok('le championnat va jusqu au sacre', e.etat === 'terminee', JSON.stringify(r).slice(0, 200));
+  // series et finale : il quitte la salle ; demies : il y reste, le tour avance quand meme au bout d'une minute
+  const reste = phase === 'demies', fin = Date.now();
+  await attendre(800); if (!reste) c.ws.close();
+  do { await attendre(500); e = await edition(e.id); }
+  while (e.phase === phase && e.etat !== 'terminee' && Date.now() - fin < 90_000);
+  const moi = e.resultats.find(r => r.phase === phase && r.name_key === CLE), s = (Date.now() - fin) / 1000;
+  console.log(`   ${phase} : ${moi?.ms ?? moi?.motif}, tour clos ${s.toFixed(1)} s apres l'arrivee`);
+  ok(`${phase} : le tour se clot sans attendre`, s < (reste ? 65 : 12));
+  const courues = new Set(e.resultats.filter(r => r.phase === phase).map(r => r.course)).size;
+  ok(`${phase} : toutes ses courses ont un resultat`, courues === { series: 4, demies: 2, finale: 1 }[phase], courues);
+  if (phase !== 'finale') {
+    ok(`${phase} : battu, il passe quand meme`, e.phase !== phase && !!maCourse(e));
+    ok(`${phase} : une seule qualification, une phase pleine`, e.partants.filter(p => p.phase === e.phase).length === { series: 16, demies: 8 }[phase]);
+    ok(`${phase} : sa course suivante est ouverte`, monHeure(e) - Date.now() < 15 * MIN, `${((monHeure(e) - Date.now()) / MIN).toFixed(1)} min`);
+  } else ok('le championnat va jusqu au sacre', e.etat === 'terminee' && !!e.champion, e.etat);
+  if (reste) c.ws.close();
 }
 console.log(rates ? `✗ ${rates} ECHEC(S)` : '✓ TOUT PASSE'); process.exit(rates ? 1 : 0);
