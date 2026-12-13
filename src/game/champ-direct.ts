@@ -30,9 +30,10 @@ import { chargerFiches } from './fiches-champ';
 import { EPREUVES_EN_SALLE } from './jeux';
 import { ouvrirOngletDefi } from './salon-direct';
 import {
-  entrerDansLeTour, presentationAnnoncee, pistoletAnnonce, rappelSiffle,
+  entrerDansLeTour, presentationAnnoncee, pistoletAnnonce, rappelSiffle, tempsDuTour,
   verdictRendu, arreterLaMusique,
 } from './musique-championnat';
+import { auStarter, rythmeDuStarter } from './depart-starter';
 
 const SprinterApp: any = (globalThis as any).SprinterApp;
 
@@ -181,6 +182,15 @@ function devenirSpectateur() {
   }
 }
 
+/**
+ * Les ordres que le starter donnera pour ce coup. La musique se programme des l'annonce, avant que le moteur pose le
+ * depart (lancerCourse) : les deux tirent le meme rythme de la meme date.
+ */
+function ordresDuStarter(departA: number | null | undefined) {
+  const G = SprinterApp.G;
+  return departA != null && auStarter(G) ? rythmeDuStarter(Infinity, departA, G.tempsMusique) : null;
+}
+
 function lancerCourse() {
   const G = SprinterApp.G;
   if (G.state !== 'count' && G.state !== 'race') monterLaPiste();
@@ -243,7 +253,7 @@ function ecouteurs() {
       if (etat.etape === 'echauffement') finirEchauffement();
       cibleDepart = Date.now() + dansMs;
       dateDepart = departA;
-      pistoletAnnonce(dansMs);
+      pistoletAnnonce(dansMs, ordresDuStarter(departA));
       if (!presEnCours) lancerCourse();
     },
     onPos: (id: string, d: number, c?: number) => SprinterApp.liveDistDe(id, d, c),
@@ -255,7 +265,7 @@ function ecouteurs() {
       const nouveauPistolet = dansMs == null ? null : Date.now() + dansMs;
       // La musique se tait pendant la scene, et reprend au 3-2-1 du nouveau depart.
       rappelSiffle();
-      if (dansMs != null) pistoletAnnonce(dansMs);
+      if (dansMs != null) pistoletAnnonce(dansMs, ordresDuStarter(r.depart_a));
       // L'etat que porte le rappel est deja celui d'apres : les fautifs y sont
       // en `dq`. Sans le republier, l'ecran proposait encore de suivre un
       // coureur qui venait de quitter la piste.
@@ -331,6 +341,7 @@ export function entrerEnDirect(ed: string, phase: string, course: number,
   // apres l'entree des athletes, les demies et la finale se courent deja dans le noir (course-3d.ts, tourDuChamp).
   // le starter seul y donne le depart, sans 3, 2, 1 (depart-starter.ts)
   SprinterApp.G.champFrance = opts.echelon === 'national' && opts.zone === 'FR';
+  SprinterApp.G.tempsMusique = SprinterApp.G.champFrance ? tempsDuTour(phase, EPREUVES_EN_SALLE.includes(epreuve as any)) : null;
   SprinterApp.G.champNoir = opts.echelon === 'national' && opts.zone === 'FR' && EPREUVES_EN_SALLE.includes(epreuve as any)
     ? (phase === 'series' ? 'serie' : 'noir') : null;
   entree = { ed, phase, course };
@@ -537,7 +548,7 @@ export function quitterDirect(accueil = true) {
   entree = null;
   relacherLEcran();
   lien = null;
-  if (SprinterApp.G) { SprinterApp.G.echauffementChamp = false; SprinterApp.G.champNoir = null; SprinterApp.G.champFrance = false; }
+  if (SprinterApp.G) { SprinterApp.G.echauffementChamp = false; SprinterApp.G.champNoir = null; SprinterApp.G.champFrance = false; SprinterApp.G.tempsMusique = null; }
   if (salle) {
     const s = salle; salle = null;
     s.ecouter({});
