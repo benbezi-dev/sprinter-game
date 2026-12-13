@@ -90,9 +90,10 @@ export type Phases = { intro: [number, number]; boucle: [number, number]; climax
 export const PHASES_DANSES: Record<string, Phases> = {
   Aie: { intro: [0, 1.1], boucle: [1.1, 3.1], climax: [3.1, 5.1], fin: [5.1, 7.96] },
   Not_Your_Mom: { intro: [0, 1.57], boucle: [1.57, 3.97], climax: [3.97, 5.97], fin: [5.97, 6.99] },
-  // (11/12 : la video jusqu'a l'accroupi, puis l'accroupi mains balayees cinq fois ; boucle 3,0-4,3 s posee sans raccord
-  // par tools/assets/danse-au-sol-boucle.mjs --fenetre 2.5,4.4 --min 1.3 --garder-debut)
-  Cant_sleep: { intro: [0, 3.0], boucle: [3.0, 4.3], tours: 5 },
+  // (13/12, l'auteur : « joue en boucle le dernier mouvement a la fin pour gagner en fluidite et en mouvement continu » :
+  // la video entiere, puis l'accroupi — le genou qui bat, la main qui monte et redescend — en aller-retour ; boucle posee
+  // par tools/assets/danse-video/exporter.py, sa derniere image est sa premiere)
+  Cant_sleep: { intro: [0, 157 / 30], boucle: [157 / 30, 207 / 30], tours: 4 },
 };
 /** La taille debout du danseur, en metres de la piste (c'est l'unite des plans). */
 export function tailleDuDanseur(r: any): number {
@@ -102,7 +103,7 @@ export function tailleDuDanseur(r: any): number {
 }
 const SCENE_MIN = 6.5, RACCORD = 0.2;
 type Segment = { de: number; a: number; debut: number };
-function phasesDe(nom: string, duree: number): { segments: Segment[]; total: number } | null {
+function phasesDe(nom: string, duree: number): { segments: Segment[]; total: number; sansFin: boolean } | null {
   const ph = ((window as any).__phasesDanse?.[nom] as Phases | undefined) || PHASES_DANSES[nom];   // (essai a la console)
   if (!ph) return null;
   const ok = (x: [number, number]) => x[0] >= 0 && x[1] > x[0] && x[1] <= duree + 1e-3;
@@ -114,13 +115,16 @@ function phasesDe(nom: string, duree: number): { segments: Segment[]; total: num
   let t = 0;
   const pousser = (x: [number, number]) => { segments.push({ de: x[0], a: x[1], debut: t }); t += d(x); };
   pousser(ph.intro); for (let i = 0; i < n; i++) pousser(ph.boucle); suite.forEach(pousser);
-  return { segments, total: t + 1.0 };   // (une seconde de pose finale tenue)
+  // (une seconde de pose finale tenue ; une danse qui finit sur sa boucle ne se fige pas : elle continue, instantsDeDanse)
+  return { segments, total: suite.length ? t + 1.0 : t, sansFin: !suite.length };
 }
 /** Le ou les instants du clip a jouer : le segment en cours, et le precedent pendant le raccord (poids de l'ancien). */
 export function instantsDeDanse(r: any): { t: number; ancien?: { t: number; w: number } } {
   const ph = r.danseFete ? phasesDe(r.danseFete, r.danseDuree || 0) : null;
   if (!ph) return { t: tempsDeDanse(r) };
-  const T = Math.max(0, r.danseT || 0), seg = ph.segments;
+  const seg = ph.segments, der = seg[seg.length - 1], tour = der.a - der.de;
+  let T = Math.max(0, r.danseT || 0);
+  if (ph.sansFin && T > ph.total) T = der.debut + (T - ph.total) % tour;   // (la boucle repasse tant que la scene dure)
   let i = seg.length - 1; while (i > 0 && seg[i].debut > T) i--;
   const s = seg[i], dans = T - s.debut, t = Math.min(s.a, s.de + dans);
   if (i > 0 && dans < RACCORD) {

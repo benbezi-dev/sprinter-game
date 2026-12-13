@@ -1,6 +1,7 @@
-import numpy as np, json
-D=__import__('os').environ['DANSE_DOSSIER']+'/'
-F=np.load(D+'fit2.npz'); noms=list(F['noms']); par=F['par']; Ql=F['Ql']; tr=F['tr']; N=len(Ql); CUT=[0,113,223,N]
+import numpy as np, json, os
+D=os.environ['DANSE_DOSSIER']+'/'
+F=np.load(D+'fit2.npz'); noms=list(F['noms']); par=F['par']; Ql=F['Ql']; tr=F['tr']; N=len(Ql); C=json.load(open(D+'reglages.json')) if os.path.exists(D+'reglages.json') else {}
+CUT=C.get('coupes',[0,113,223,N])
 ix={n:i for i,n in enumerate(noms)}; P=F['P']
 from math import pi
 dirn=lambda a,b:(P[:,ix[b]]-P[:,ix[a]])/np.linalg.norm(P[:,ix[b]]-P[:,ix[a]],axis=1,keepdims=True)
@@ -47,16 +48,30 @@ if '--sans-miroir' not in __import__('sys').argv:
 p0=np.array([o for o in M['os'] if o['nom']=='pelvis'][0]['t'])
 # coupes franches : la derniere image du plan tient jusqu'a 1 ms avant la coupe ; 60 images/s lissees (lisse.py)
 from lisse import plan as douceur
-FC=[4.2,4.5,4.5]; keep=[n for n in noms if not n.endswith('_end') and n!='headfront']
+FC=C.get('douceur',[4.2,4.5,4.5]); keep=[n for n in noms if not n.endswith('_end') and n!='headfront']
+# LA FIN EN BOUCLE (Cant sleep, l'auteur : « joue en boucle le dernier mouvement a la fin ») : apres la derniere image, le
+# dernier mouvement repart en arriere jusqu'a `a`, revient a `b`, et ainsi de suite — aller-retour, donc jamais de saut ; le
+# lissage arrondit les deux demi-tours. Le clip : la video, le premier retour, UN tour, puis un quart de seconde du tour
+# suivant (le raccord de danse-victoire.ts fond deux poses identiques).
+if 'boucle' in C:
+    a,b=C['boucle']; tour=list(range(a,b))+list(range(b,a,-1)); suite=list(range(b+1))+list(range(b-1,a,-1)); deb=len(suite)
+    suite+=tour+tour[:8]; garde=len(suite); suite+=(tour*2)[8:8+40]
+    # (le temps ralentit et repart en douceur a chaque demi-tour : la dent de scie est arrondie, les images interpolees)
+    g=np.exp(-.5*(np.arange(-10,11)/C.get('demiTour',2.6))**2); g/=g.sum(); x=np.convolve(np.r_[np.arange(-10,0),suite,suite[-1]+np.zeros(10)],g,'valid').clip(0,b)
+    i=np.floor(x).astype(int).clip(0,b-1); u=(x-i)[:,None]; q0,q1=Ql[i],Ql[i+1]; q1=q1*np.where((q0*q1).sum(-1,keepdims=True)<0,-1,1)
+    Ql=q0+(q1-q0)*u[...,None]; Ql/=np.linalg.norm(Ql,axis=-1,keepdims=True); pel=pel[i]+(pel[i+1]-pel[i])*u; N=len(suite); CUT=[0,N]
+    print('phases : intro [0, %.4f], boucle [%.4f, %.4f], clip %.4f s'%(deb/30,deb/30,(deb+len(tour))/30,(garde-1)/30))
 t=[]; rotl={n:[] for n in keep}; pl_=[]
 for k,(a,b) in enumerate(zip(CUT,CUT[1:])):
     m=2*(b-a)-1; tt=list(a/30+np.arange(m)/60); fin=b<N
     f=lambda y: (np.concatenate([y,y[-1:]]) if fin else y).round(5).tolist()
     for n in keep: rotl[n]+=f(douceur(Ql[a:b,ix[n]],FC[k],True))
     pl_+=f(douceur(pel[a:b],FC[k],False)); t+=tt+([b/30-.001] if fin else [])
+if 'boucle' in C:
+    m=2*(garde-1)+1; t=t[:m]; pl_=pl_[:m]; rotl={n:v[:m] for n,v in rotl.items()}
 json.dump(dict(t=t,rot=rotl,pelvis=pl_),open(D+'clip.json','w'))
 # les doigts tels que le repos du fichier les attend ; controle de la vitesse
 d=np.degrees(2*np.arccos(np.clip(np.abs((Ql[1:]*Ql[:-1]).sum(-1)),0,1)));
 for c in CUT[1:-1]: d[c-1]=0
 for n in ['hand_l','hand_r','lowerarm_l','upperarm_l','foot_l','foot_r','calf_l','thigh_l','head','pelvis']: print(n,'deg/image max',d[:,ix[n]].max().round(1),'a',d[:,ix[n]].argmax()/30)
-print('camera',F['cam'],'f',F['f'],'plans',np.round(pl,3).tolist())
+print('camera',F['cam'].mean(0) if F['cam'].ndim>1 else F['cam'],'f',F['f'],'plans',np.round(pl,3).tolist())

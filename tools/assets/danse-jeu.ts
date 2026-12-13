@@ -12,7 +12,7 @@ import { tenueTripo, reglerTenueTripo } from '../../src/game/athlete/corps-gens'
 import { peauVolume } from '../../src/game/course-3d/peau-volume';
 import { repartirTorsions, animerMeches } from '../../src/game/course-3d/rig-secondaire';
 import { verrouillerPieds, etatDesPieds } from '../../src/game/course-3d/pieds-au-sol';
-import { planDeDanse, reglagesDuClip, etroitesse } from '../../src/game/course-3d/plans-danse';
+import { planDeDanse, reglagesDuClip, etroitesse, champDuPlan } from '../../src/game/course-3d/plans-danse';
 
 const Q = new URLSearchParams(location.search);
 const nomClip = Q.get('clip') || 'Toumouler';
@@ -127,7 +127,8 @@ async function jeu(cle: string) {
         // (le jeu dessine ses corps en miroir, pas cette page : la vue est retournee a l'ecran, canvas.style ; retourner aussi la capture)
         const x = plan.x * 1.75 * etroitesse(cam.aspect); r.domElement.style.transform = 'scaleX(-1)';
         cam.position.set(x, plan.haut * 1.75, plan.dist * 1.75); cam.lookAt(x, (plan.haut + plan.pente * plan.dist) * 1.75, 0);
-        if (cam.fov !== plan.champ) { cam.fov = plan.champ; cam.updateProjectionMatrix(); }
+        const champ = champDuPlan(plan, cam.aspect);
+        if (cam.fov !== champ) { cam.fov = champ; cam.updateProjectionMatrix(); }
       }
     },
   });

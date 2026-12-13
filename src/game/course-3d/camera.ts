@@ -12,8 +12,8 @@ import { nCouloirs } from '../course-3d';
 import { suiviDuRelais } from './relais';
 import { monumentDuStade } from '../legende-3d';
 import { EST_TEST } from '../canal';
-import { tailleDuDanseur } from './danse-victoire';
-import { planDeDanse, etroitesse } from './plans-danse';
+import { tailleDuDanseur, instantsDeDanse } from './danse-victoire';
+import { planDeDanse, etroitesse, champDuPlan } from './plans-danse';
 import { couperLeHalo } from './rendu-final';
 import { planDuStarter } from './starter';
 
@@ -637,7 +637,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       _d3.set(p[0], -p[1], 0.85 + sol);
       // (les plans d'une danse filmee : la camera se place comme celle de la video, coupe franche d'un plan au suivant ;
       // le danseur regarde l'objectif, sa gauche est a droite de l'image)
-      const plan = planDeDanse(pl.danseFete, pl.danseT);
+      const plan = planDeDanse(pl.danseFete, instantsDeDanse(pl).t);
       if (plan) {
         const h = tailleDuDanseur(pl), dp = plan.dist * h, x = -plan.x * h * etroitesse(camera.aspect);
         _c3.set(p[0] + sens * (dp * ax + x * ix), -(p[1] + sens * (dp * ay + x * iy)), plan.haut * h + sol);
@@ -701,14 +701,14 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     const fov = sautSuivi ? (camera.aspect < 1 ? 50 : 40) : saut3D && planSaut && champSaut ? champSaut : spectacle ? champSpec : pov ? (camera.aspect < 1 ? 74 : 62) + Math.min(1, Math.max(0, (pl.v || 0) / 11)) * 8 : fixe ? champFixe : plan2D ? CHAMP_2D : rail ? (camera.aspect < 1 ? 40 : 32) : champBase + Math.min(1, Math.max(0, (pl.v || 0) / 11)) * 7;
     // (la danse de victoire : le meme champ quel que soit le plan tire — sinon le danseur change de taille d'une course a l'autre)
     const fete = pl === G.player && pl.danseFete && pl.danseT > 0;
-    couperLeHalo(!!fete && !!planDeDanse(pl.danseFete, pl.danseT));
+    couperLeHalo(!!fete && !!planDeDanse(pl.danseFete, instantsDeDanse(pl).t));
     if (champStarter) camera.fov = champStarter;
     else if (retourStarter) { camera.fov = fov; retourStarter = false; }
     else if (finActive && champNom > 0) camera.fov = champNom;
     else if (spectacle && specCoupe) { camera.fov = fov; specCoupe = false; }   // une coupe franche : le champ aussi
     else if (fete) {
-      const plan = planDeDanse(pl.danseFete, pl.danseT), e = Math.min(1, pl.danseT), m = e * e * (3 - 2 * e);
-      camera.fov = plan ? plan.champ : camera.fov + (32 - camera.fov) * Math.max(m, Math.min(1, (dt || 0.016) * 3));
+      const plan = planDeDanse(pl.danseFete, instantsDeDanse(pl).t), e = Math.min(1, pl.danseT), m = e * e * (3 - 2 * e);
+      camera.fov = plan ? champDuPlan(plan, camera.aspect) : camera.fov + (32 - camera.fov) * Math.max(m, Math.min(1, (dt || 0.016) * 3));
     }
     else if (Math.abs(camera.fov - fov) > 0.05) camera.fov += (fov - camera.fov) * Math.min(1, (dt || 0.016) * 3);
     // LE PIXEL DU 2D N'EST PAS CARRE (vue.py) : un metre en largeur y vaut cos.racine2/racine(2 sin2+1)
