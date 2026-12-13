@@ -1,5 +1,5 @@
 import React from 'react';
-import { SprinterApp, useGameStore } from '@/game/engine';
+import { SprinterApp, useGameStore, abandonnerLeDirect } from '@/game/engine';
 import { motion } from 'motion/react';
 import { MONTEE } from '@/lib/mouvement';
 import { EcartRecord } from './RecordPerso';
@@ -18,6 +18,7 @@ export function ResultScreen() {
   const shotRaces = useGameStore(s => s.shotRaces);
   const shotIdx = useGameStore(s => s.shotIdx);
   const raceKey = useGameStore(s => s.raceKey);
+  const liveOn = useGameStore(s => s.liveOn);
   const { N } = SprinterApp;
   const oneShot = mode === 'oneshot';
 
@@ -124,7 +125,23 @@ export function ResultScreen() {
             </motion.div>
           )}
 
-          {/* Actions */}
+          {/* EN DIRECT, LA SUITE NE SE CHOISIT PAS : la salle donne le depart
+              de la distance suivante a tout le monde en meme temps, des que
+              les autres ont franchi la ligne (LivePanel, lancerCourse). Le
+              bouton partirait seul, et l'accueil laisserait la piste sans nous. */}
+          {oneShot && liveOn ? (
+            <div className="flex items-center justify-center gap-2 w-full max-w-md mt-2 px-4 py-3 rounded-xl border border-emerald-400/30 bg-emerald-500/10 text-center">
+              <span className="w-2 h-2 shrink-0 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="text-xs md:text-sm font-medium text-emerald-200 leading-snug">
+                {N.t('live_entre_etapes')}
+              </span>
+            </div>
+          ) : null}
+          {oneShot && liveOn ? (
+            <button onClick={abandonnerLeDirect} className="text-[11px] tracking-widest text-muted-foreground underline underline-offset-4 hover:text-foreground">
+              {N.t('live_abandon_serie')}
+            </button>
+          ) : (
           <div className="flex flex-col sm:flex-row gap-3 md:gap-4 w-full max-w-md mt-2">
             <button onClick={handleNext} className="flex-1 py-3 md:py-4 rounded-xl font-black font-display text-lg sm:text-xl md:text-2xl tracking-widest text-background bg-primary hover:bg-primary/90 transition-all border-b-4 border-[var(--primaire-fonce)] active:border-b-0 active:translate-y-1">
               {oneShot ? N.t('next_event') : N.t('next_stage', { n: levelIdx + 2 })}
@@ -133,6 +150,7 @@ export function ResultScreen() {
               {N.t('home')}
             </button>
           </div>
+          )}
 
         </motion.div>
     </TenirDansLEcran>

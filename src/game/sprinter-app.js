@@ -2974,6 +2974,48 @@ import { sponsorDeLaCourse } from './panneaux';
   }
 
   /**
+   * PLUSIEURS DISTANCES EN DIRECT : la distance `i` du programme, montee pour
+   * le pistolet que la salle vient d'annoncer.
+   *
+   * Le one shot enchaine ses epreuves quand le joueur appuie sur « epreuve
+   * suivante » ; en direct, c'est la salle qui donne le depart suivant, a une
+   * date, quand tous ceux qui courent encore ont franchi la ligne (voir
+   * `peutEnchainer` dans worker/src/salle.js). La piste se remonte comme au
+   * premier depart — memes adversaires dans les memes couloirs, sans
+   * l'ordinateur — et le decompte reste suspendu jusqu'a liveDepart.
+   *
+   * @param opts.autres les partants de cette distance : [{ id, nom, couloir }].
+   * @returns faux si rien n'est a enchainer (pas en direct, distance hors du
+   *   programme) — l'appelant ne donne alors pas de depart.
+   */
+  function liveEtape(i, opts) {
+    opts = opts || {};
+    if (!G.liveOn || G.mode !== 'oneshot' || !(i > 0) || i >= G.shotRaces.length) return false;
+    // LE DERNIER A FRANCHIR LA LIGNE est encore dans ses metres d'apres-ligne
+    // quand la salle annonce la suite : sa distance se clot maintenant, comme
+    // elle l'aurait fait quelques secondes plus tard (engine.ts, `slow`).
+    if (G.state === 'race' && !G.spectateur && G.player && G.player.finished
+        && G.shotIdx === i - 1) {
+      for (const r of G.runners)
+        if (!r.finished && !r.isPlayer) r.finishTime = r.target + (r.retard || 0);
+      finishRace();
+    }
+    // Une distance qu'on n'a pas courue (un elimine qui regardait) compte vide.
+    while (G.runSplits.length < i) G.runSplits.push(null);
+    while (G.shotTraces.length < i) G.shotTraces.push([]);
+    G.shotIdx = i;
+    G.photo = null; G.liveFin = null;
+    G.raceKey = G.shotRaces[i];
+    G.race = RACES[G.raceKey];
+    buildLevel(G.shotLevel);
+    armLives(opts.autres || []);
+    retirerOrdinateur();
+    queueCuts([], 'count');
+    G.countT = -99;
+    return true;
+  }
+
+  /**
    * Une portion de relais.
    *
    * On ne joue PAS un cent metres. La piste est celle du 4x100 — un tour
@@ -9869,7 +9911,7 @@ import { sponsorDeLaCourse } from './panneaux';
     // le peloton du 400 m en salle : la place de chacun, les coups de coude, le couloir 2 (engine.ts)
     placerPeloton, coupDeCoude, changerCouloir, annoncerGeste,
     armLive, liveDist, armLives, majLives, liveDistDe, liveFiniDe, photoPourHud,
-    startLive, liveDepart, avancerDecompte,
+    startLive, liveEtape, liveDepart, avancerDecompte,
     rappelChamp, stepRappel, finRappelChamp, suivreCoureurChamp,
     armRelayeurs, porteurDuTemoin, armerEquipesAdverses, temoinAdverse,
     // Le rejeu d'une course de championnat repeint les huit couloirs avec les
