@@ -35,7 +35,9 @@ export function ChampPanel() {
   }, [tour]);
 
   // Deux championnats le meme weekend (duel des epreuves a egalite) : un panneau chacun.
-  if (editions.length) return <>{editions.map(id => <Championnat key={id} edition={id} />)}</>;
+  // (canal de test : on peut recommencer un championnat accelere sans attendre la fin de celui-ci)
+  if (editions.length) return <>{editions.map(id => <Championnat key={id} edition={id} />)}
+    {EST_TEST && <LancerAccelere encore relire={() => setTour(t => t + 1)} />}</>;
   if (dehors) return <>{EST_TEST && <LancerAccelere relire={() => setTour(t => t + 1)} />}<DefiDemieSpectateur /></>;
   return null;
 }
@@ -45,16 +47,20 @@ export function ChampPanel() {
  * accelere (65 min) pour le repeter de bout en bout depuis le telephone, sans
  * la cle d'administration. Le serveur refuse hors du canal de test.
  */
-function LancerAccelere({ relire }: { relire: () => void }) {
+function LancerAccelere({ relire, encore = false }: { relire: () => void; encore?: boolean }) {
   const [etat, setEtat] = useState<'' | 'envoi' | string>('');
+  const [sur, setSur] = useState(false);
   const lancer = async () => {
+    // Recommencer efface le championnat en cours : deux touches.
+    if (encore && !sur) { setSur(true); setEtat('Le championnat accéléré en cours sera remplacé. Touche encore pour confirmer.'); return; }
+    setSur(false);
     const nom = getSavedName();
     if (!nom) { setEtat('Choisis d abord ton nom dans le jeu.'); return; }
     setEtat('envoi');
     const r = await lancerChampionnatAccelere(nom);
     if ('error' in r) { setEtat('Refus : ' + r.error); return; }
     const h = new Date(r.debut).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-    setEtat('Ouvert ! Serie 1 a ' + h + '.');
+    setEtat('Ouvert ! Première série vers ' + h + '. La tienne t’attend : elle part une minute après ton entrée.');
     setTimeout(relire, 1500);
   };
   return (
@@ -63,10 +69,10 @@ function LancerAccelere({ relire }: { relire: () => void }) {
       <button onClick={lancer} disabled={etat === 'envoi'}
         className="px-4 py-2 rounded-full border text-[11px] font-black tracking-widest active:scale-95 transition disabled:opacity-50"
         style={{ borderColor: 'rgba(248,205,74,0.7)', backgroundColor: 'rgba(248,205,74,0.18)', color: '#f8cd4a' }}>
-        {etat === 'envoi' ? 'OUVERTURE…' : 'LANCER UN CHAMPIONNAT ACCÉLÉRÉ (65 MIN)'}
+        {etat === 'envoi' ? 'OUVERTURE…' : sur ? 'CONFIRMER' : encore ? 'RECOMMENCER LE CHAMPIONNAT' : 'LANCER UN CHAMPIONNAT ACCÉLÉRÉ (65 MIN)'}
       </button>
       <span className="text-[10px] text-foreground/60">
-        {etat && etat !== 'envoi' ? etat : 'Championnat de France 60 m en salle : séries, demies, finale. Tu cours contre des fictifs.'}
+        {etat && etat !== 'envoi' ? etat : 'Championnat de France 60 m en salle : séries, demies, finale. Tes courses t’attendent, et tu vas jusqu’en finale même battu.'}
       </span>
     </div>
   );
