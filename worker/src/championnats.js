@@ -476,7 +476,7 @@ export async function ensureChampTables(db) {
   // (`decalage_min`) et porte un titre a son epreuve (`secondaire`).
   // LE CHAMPIONNAT ACCELERE (5/12, `express`) : voir CALENDRIER_EXPRESS ; base de test seulement.
   for (const col of ['decalage_min INTEGER NOT NULL DEFAULT 0', 'secondaire INTEGER NOT NULL DEFAULT 0',
-                     'express INTEGER NOT NULL DEFAULT 0', 'express_joueur TEXT']) {
+                     'express INTEGER NOT NULL DEFAULT 0', 'express_joueur TEXT', 'express_lance INTEGER']) {
     try { await db.prepare(`ALTER TABLE champ_editions ADD COLUMN ${col}`).run(); }
     catch (e) { /* la colonne est deja la */ }
   }
@@ -1185,6 +1185,7 @@ export async function annoncerEchelon(db, {
   // France du 200 m » pour la seconde), et la seconde decale tous ses
   // rendez-vous de DECALAGE_PAR_EDITION_MIN : un joueur selectionne dans les
   // deux ne court jamais deux courses a la meme minute.
+  if (express && joueur) await remplacerExpress(db, joueur.cle);
   const { results: dejaListe } = await db.prepare(
     `SELECT id, debut, etat, epreuve FROM champ_editions
       WHERE echelon = ? AND zone = ? AND etat NOT IN ('terminee', 'annulee') AND express = ?`
@@ -2799,6 +2800,8 @@ export async function etatEdition(db, id) {
     // Le championnat accelere de la base de test (CALENDRIER_EXPRESS) : le jeu peut le dire.
     express: !!e.express,
     expressJoueur: e.express ? (e.express_joueur || null) : null,
+    expressLance: e.express ? (e.express_lance || null) : null,
+    creeLe: e.cree_le,
     // Le lieu ou l'edition se rejoue, s'il est impose (voir LIEUX), sinon
     // `null` : le client garde alors le sien.
     lieu: lieuDeLEdition(e.echelon, e.zone, rang, e.epreuve),
@@ -2913,6 +2916,7 @@ export async function contexteCourse(db, edition, phase, course) {
   const deja = (e.resultats || []).some(r => r.phase === phase && r.course === course);
   return {
     edition: e.id, echelon: e.echelon, zone: e.zone,
+    expressJoueur: grille.some(g => g.cle === e.expressJoueur) ? e.expressJoueur : null,
     phase, course, epreuve: e.epreuve, lieu: e.lieu || null,
     titre: e.titre, phaseNom: e.phaseNom, courses: e.courses,
     at: rv ? rv.at : null, grille, deja,
@@ -3013,6 +3017,8 @@ export async function courirSansPersonne(db, maintenant = Date.now()) {
       const range = (e.express ? RANGEMENT_EXPRESS_MIN : 15) * 60 * 1000;
       if (!(rv.at + range < maintenant && maintenant < rv.at + 24 * 3600 * 1000)) continue;
       if ((e.resultats || []).some(r => r.phase === e.phase && r.course === rv.course)) continue;
+      // (sa course attend celui qui repete : tenirLesExpress)
+      if (rv.course === courseAttendue(e, maintenant)) continue;
       const c = await contexteCourse(db, id, e.phase, rv.course);
       if (c.erreur || c.deja) continue;
       const chronos = c.grille.map(g => !g.fictif
@@ -3025,6 +3031,72 @@ export async function courirSansPersonne(db, maintenant = Date.now()) {
     }
   }
   return rangees;
+}
+
+/* ---------------------------------------------------------------------------
+   LE CHAMPIONNAT ACCELERE ATTEND CELUI QUI REPETE (13/12, l'auteur : « laisse-le
+   ouvert a la premiere course ») — base de test seulement.
+
+   Sa course ne se range pas sans lui. Tant qu'il n'est pas entre dans sa salle,
+   tout le calendrier recule avec elle, et la salle reste ouverte ; des qu'il
+   entre, la salle cale le calendrier sur son pistolet (lancerExpress). Un jour
+   au plus : ensuite l'edition se termine sans lui.
+--------------------------------------------------------------------------- */
+const EXPRESS_ATTEND_MS = 24 * 3600 * 1000;
+/** Entre depuis moins longtemps que cela : sa course est en train de se courir. */
+const EXPRESS_EN_COURSE_MS = 6 * 60 * 1000;
+
+/** La course de la phase en cours qui attend le joueur d'un championnat accelere, ou null. */
+function courseAttendue(e, maintenant) {
+  if (!e.expressJoueur || maintenant > e.creeLe + EXPRESS_ATTEND_MS) return null;
+  const p = (e.partants || []).find(x => x.name_key === e.expressJoueur && x.phase === e.phase);
+  if (!p || (e.resultats || []).some(r => r.phase === e.phase && r.course === p.course)) return null;
+  return p.course;
+}
+
+/** Deplace tout le calendrier pour que la course tombe a `at`. */
+async function calerExpress(db, e, course, at, lance = null) {
+  const rv = (e.calendrier || []).find(r => r.phase === e.phase && r.course === course);
+  if (!rv) return false;
+  await db.prepare(
+    `UPDATE champ_editions SET debut = ?, express_lance = COALESCE(?, express_lance) WHERE id = ? AND express = 1`
+  ).bind(Math.round(e.debut + at - rv.at), lance, e.id).run();
+  return true;
+}
+
+/** A chaque passage de la tache planifiee, avant courirSansPersonne : la salle du joueur reste ouverte. */
+export async function tenirLesExpress(db, maintenant = Date.now()) {
+  await ensureChampTables(db);
+  const { results } = await db.prepare(
+    `SELECT id FROM champ_editions WHERE etat = 'ouverte' AND express = 1 AND express_joueur IS NOT NULL`).all();
+  const tenues = [];
+  for (const { id } of results || []) {
+    const e = await etatEdition(db, id);
+    const course = e && courseAttendue(e, maintenant);
+    if (!course || (e.expressLance && maintenant - e.expressLance < EXPRESS_EN_COURSE_MS)) continue;
+    const rv = (e.calendrier || []).find(r => r.phase === e.phase && r.course === course);
+    if (!rv || rv.at >= maintenant + 8 * 60 * 1000) continue;
+    // (la salle ouvre un quart d'heure avant : a quatorze minutes, on y entre toujours)
+    if (await calerExpress(db, e, course, maintenant + 14 * 60 * 1000)) tenues.push(id);
+  }
+  return tenues;
+}
+
+/** Le joueur vient d'entrer dans sa salle : le pistolet tombe a `at`, et le reste du championnat suit. */
+export async function lancerExpress(db, edition, course, at, maintenant = Date.now()) {
+  const e = await etatEdition(db, edition);
+  return !!e && courseAttendue(e, maintenant) === course && calerExpress(db, e, course, at, maintenant);
+}
+
+/**
+ * Recommencer : un nouveau championnat accelere remplace le precedent du meme joueur, ou celui qu'un autre a laisse
+ * depuis trois heures. Sa date recule d'une semaine : l'ecran montre l'edition la plus recente (editionsDe).
+ */
+async function remplacerExpress(db, cle, maintenant = Date.now()) {
+  await db.prepare(
+    `UPDATE champ_editions SET etat = 'annulee', debut = debut - ?
+      WHERE express = 1 AND etat NOT IN ('terminee', 'annulee') AND (express_joueur = ? OR cree_le < ?)`
+  ).bind(VISIBLE_APRES_LA_FIN_MS, cle, maintenant - 3 * 3600 * 1000).run();
 }
 
 /**
@@ -3170,7 +3242,7 @@ export async function enregistrerCourse(db, { edition, phase, course, chronos })
 export async function cloturerPhase(db, edition, { test = false } = {}) {
   await ensureChampTables(db);
   const e = await db.prepare(
-    `SELECT phase, etat, zone, echelon, epreuve FROM champ_editions WHERE id = ?`).bind(edition).first();
+    `SELECT phase, etat, zone, echelon, epreuve, express, express_joueur FROM champ_editions WHERE id = ?`).bind(edition).first();
   if (!e) return { erreur: 'edition introuvable' };
   if (e.etat === 'terminee') return { erreur: 'edition terminee' };
 
@@ -3234,6 +3306,9 @@ export async function cloturerPhase(db, edition, { test = false } = {}) {
   const dOffice = TENANT.finaleDOffice
     ? new Set((brut || []).filter(r => r.tenant).map(r => r.cle))
     : null;
+  // CELUI QUI REPETE VA JUSQU'AU BOUT (13/12, l'auteur : « laisse-moi pouvoir finir le championnat ») : battu, forfait
+  // ou fautif, il passe quand meme au tour suivant. Championnat accelere de la base de test seulement.
+  if (e.express && e.express_joueur && dOffice) dOffice.add(e.express_joueur);
 
   const q = qualifier(courses, cfg, dOffice);
   const suivante = formatDe(e.epreuve).phases[iPhase + 1];

@@ -28,7 +28,7 @@ import {
   ensureChampTables, noterPays, choisirPays, imposerPays, demanderPays, demandeDe, demandesEnAttente, traiterDemande, paysEligibles, effectifPays,
   ouvrirNational, ouvrirEchelon, ouvrirCycle, calendrierCycle,
   annoncerEchelon, annoncerCycle, cloturerSelection, cloturerEcheances, courirSansPersonne, engager,
-  cloturerAuxHeures,
+  cloturerAuxHeures, tenirLesExpress,
   prochaineEdition, rangSelection, listeSelection, gelerSelection, attribuerSelection, repondreSelection,
   titresDe, continentDe,
   etatEdition, editionDe, editionsDe, enregistrerCourse, cloturerPhase,
@@ -1389,7 +1389,9 @@ export default {
       // rangement ferait attendre le sacre d'un passage pour rien.
       const canalDuCron = { test: nom === 'test', nom: null, db };
       ctx.waitUntil(
-        courirSansPersonne(db, quand)
+        // (le championnat accelere de la base de test attend d'abord son joueur)
+        (canalDuCron.test ? tenirLesExpress(db, quand).catch(e => console.log('express KO', String(e && e.message || e))) : Promise.resolve())
+          .then(() => courirSansPersonne(db, quand))
           .then(r => { if (r.length) console.log('champ courses rangees', nom, JSON.stringify(r)); })
           .catch(e => console.log('champ rangement KO', nom, String(e && e.message || e)))
           .then(() => cloturerAuxHeures(db, quand, { test: canalDuCron.test }))
@@ -2937,6 +2939,7 @@ async function servir(request, env, ctx, porteur) {
         let body = {};
         try { body = await request.json(); } catch { /* sans corps : maintenant */ }
         const t = canal.test && Number.isFinite(Number(body.maintenant)) ? Number(body.maintenant) : Date.now();
+        if (canal.test) await tenirLesExpress(env.DB, t);
         return json({ rangees: await courirSansPersonne(env.DB, t) });
       }
 
