@@ -1387,7 +1387,7 @@ export function updateLogic(dt: number) {
     SprinterApp.avancerDecompte(dt);
     const ordre = SprinterApp.annoncerLeDepart(avant);
     // (sans le son : les deux ordres du starter se sentent aussi dans la main — un coup bref, puis un plus long)
-    if (ordre && G.depart && G.depart.seul && !G.rejeu) buzz(ordre === 2 ? 45 : 20);
+    if (ordre && G.depart && G.depart.seul && !G.rejeu) buzz(ordre === 2 ? 90 : 60);
     SprinterApp.followCam(dt);
     if (G.countT >= 3) {
       SprinterApp.coupDePistolet();

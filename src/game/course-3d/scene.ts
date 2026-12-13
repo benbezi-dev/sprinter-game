@@ -7,6 +7,7 @@ import { Q, OMBRES, MAX_TRONCS } from './reglages';
 import { palier, RATIO, tailleDOmbre } from './paliers';
 import { ANISOTROPIE } from './telephone';
 import { appliquerLeTon } from './rendu-final';
+import { surveillerLeContexte } from './cartes-lumiere';
 
 export let renderer: THREE.WebGLRenderer | null = null;
 export let hemi: THREE.HemisphereLight;
@@ -47,6 +48,7 @@ export function initialiser(nCouloirs: number, toileDuJeu: HTMLCanvasElement | n
   // (24/10) et a tous les paliers : il se decide ici, une fois pour la partie — un telephone qui
   // demarrait au palier bas le perdait jusqu'au bout, et c'est au palier bas qu'il manque le plus
   renderer = new THREE.WebGLRenderer({ canvas: toile, antialias: Q.get('aa') !== '0', powerPreference: 'high-performance' });
+  surveillerLeContexte(toile);   // (la lumiere des corps se refait si le telephone perd son contexte graphique)
   brancherKTX2(renderer);
   (globalThis as any).__palier3d = () => palier;
   // L'ULTRA (l'auteur, 23/10 : « mets le jeu en ultra ») : la definition pleine de l'ecran,

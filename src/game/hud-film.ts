@@ -494,7 +494,8 @@ function departAuMilieu(ctx: CanvasRenderingContext2D, l: number, h: number, o: 
   const pret = (G.depart ? G.depart.dit : 0) >= 2;
 
   // text-lg / sm:text-2xl / md:text-4xl, et text-xl sur un ecran court
-  const tMot = court ? 20 : md ? 36 : sm ? 24 : 18;
+  // (au Championnat de France, l'ordre en grand, comme a l'ecran : FeuDeDepart.tsx)
+  const tMot = G.depart && G.depart.seul ? Math.min(l * (pret ? 0.2 : 0.085), h * 0.16) : court ? 20 : md ? 36 : sm ? 24 : 18;
   const padX = court ? 16 : md ? 28 : 16, padY = court ? 6 : md ? 12 : 8;
   const eMot = { taille: tMot, gras: 900, police: AFFICHE, espace: tMot * 0.1,
                  couleur: pret ? OR : '#FFFFFF', aligne: 'center' as CanvasTextAlign };

@@ -193,7 +193,7 @@ function segment(nom: string): Segment | null {
  * en serait, et un bloc deja fini ne part pas.
  */
 function poser(nom: string, quandMs: number, cat: Categorie,
-               o: { de?: number; duree?: number; boucle?: boolean; fondu?: number } = {}) {
+               o: { de?: number; duree?: number; boucle?: boolean; fondu?: number; force?: number } = {}) {
   const A = moteur();
   const b = plan && tampons[plan.tour];
   const s = segment(nom);
@@ -207,6 +207,7 @@ function poser(nom: string, quandMs: number, cat: Categorie,
   const src = A.ctx.createBufferSource();
   src.buffer = b;
   const g = A.ctx.createGain();
+  const force = o.force ?? 1; g.gain.value = force;
   src.connect(g); g.connect(sortie);
   if (o.boucle) {
     src.loop = true;
@@ -221,7 +222,7 @@ function poser(nom: string, quandMs: number, cat: Categorie,
     const f = Math.min(o.fondu || 0, jusqua - dans);
     if (f > 0) {
       const z = t + jusqua - dans;
-      g.gain.setValueAtTime(1, z - f);
+      g.gain.setValueAtTime(force, z - f);
       g.gain.linearRampToValueAtTime(0, z);
     }
   }
@@ -292,10 +293,13 @@ function programmerLaPresentation() {
  *   - le coup du 3 (mineur, pose) sous « a vos marques » ;
  *   - le coup du 1 (la dominante, le plus fort) sous « prets » ;
  *   - puis plus rien jusqu'au pistolet : c'est le silence qui tient les coureurs. Le coup du 2 ne se joue pas.
+ * Ces deux coups passent SOUS la voix (13/12, « le a vos marques n'est pas assez marque ») : ils la portent, ils ne la
+ * couvrent plus.
  */
+const SOUS_LA_VOIX = 0.5;
 function programmerLesOrdres(p: number, de: number, o: Ordres) {
   const coup = (dans: number, avant: number, jusqua: number) =>
-    poser('presentation', p - avant * 1000, 'course', { de: de + dans, duree: Math.min(1, avant - jusqua), fondu: 0.08 });
+    poser('presentation', p - avant * 1000, 'course', { de: de + dans, duree: Math.min(1, avant - jusqua), fondu: 0.08, force: SOUS_LA_VOIX });
   poser('presentation', p - AVANT_PISTOLET * 1000, 'course', { de, duree: 0.5, fondu: 0.08 });
   coup(1, o.duree, o.tenue);
   coup(3, o.tenue, 0);

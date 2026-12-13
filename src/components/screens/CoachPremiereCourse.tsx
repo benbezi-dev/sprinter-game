@@ -72,6 +72,7 @@ export function CoachPremiereCourse() {
   }
   if (!actif || G.paused) return null;
   const v = vu.current;
+  const ordres = etat === 'count' && !!G.depart?.seul && G.depart.dit >= 1;   // (le starter du Championnat de France parle)
   const maintenant = performance.now();
   const faute = maintenant - v.fauteA < FAUTE_MS;
   const vite = v.fini && maintenant - v.viteA < 1500;
@@ -85,7 +86,7 @@ export function CoachPremiereCourse() {
       {/* En haut, au milieu : le coin gauche porte la pause (QuitRace.tsx), le
           bas les paves. */}
       <div className="absolute inset-x-0 flex justify-center"
-           style={{ top: 'calc(max(env(safe-area-inset-top), 0.5rem) + 4.6rem)' }}>
+           style={{ top: 'calc(max(env(safe-area-inset-top), 0.5rem) + 4.6rem)', visibility: ordres ? 'hidden' : undefined }}>
         <button
           onClick={dejaJoue}
           className="pointer-events-auto px-3 py-1.5 rounded-full bg-black/45 hover:bg-black/60
@@ -96,7 +97,8 @@ export function CoachPremiereCourse() {
         </button>
       </div>
       <AnimatePresence mode="wait">
-        {etat === 'count' && (
+        {/* (des que le starter donne ses ordres, ils sont ecrits en grand : celui-ci s'efface) */}
+        {etat === 'count' && !ordres && (
           <motion.div key="attends" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
             className="absolute inset-x-0 top-[38%] flex flex-col items-center gap-2 px-6 text-center">
             <span className="font-black font-display tracking-widest uppercase text-2xl md:text-4xl text-primary drop-shadow-[0_2px_8px_rgba(0,0,0,0.7)]">

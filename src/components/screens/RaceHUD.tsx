@@ -495,7 +495,8 @@ export function RaceHUD() {
               telephone se joue aussi son coupe, et la consigne ne peut pas
               dependre de ce qu'on entend. Le chiffre, lui, reste : le depart
               est toujours cale sur le 3, 2, 1. */}
-          {DEPART_STARTER && starter >= 1 && (
+          {/* (au Championnat de France, l'ordre s'ecrit en grand : FeuDeDepart.tsx) */}
+          {DEPART_STARTER && starter >= 1 && !SprinterApp.G.depart?.seul && (
             <AnimatePresence mode="wait">
               <motion.div
                 key={pret ? 'pret' : 'marques'}

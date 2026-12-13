@@ -7,7 +7,6 @@ import { construirePlage } from '../plage-3d';
 import { construireAmsalem, habillerLeTartan, pelouseAmsalem, TRIBUNE_AMSALEM, RANGS_AMSALEM } from '../amsalem-3d';
 import { construirePalais, cristalTaille } from '../palais-3d';
 import { construireSalle, zSol, SALLE_LUMIERE, SALLE_NUIT, SALLE_FINALE, placesDuPublic } from '../salle-3d';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { construireRuelle, type Ruelle } from '../ruelle-3d';
 import { construireLegende } from '../legende-3d';
 import { construireMenole } from '../menole-3d';
@@ -28,6 +27,7 @@ import { lExtinction, presente, presenteTexte, presenteMoi, lesLampesDuPublic, l
 import { uLisere, eclairerLesCorps, uLisereCoul, uLisereForce, uLisereFace, blocLots, _T } from './corps';
 import { soleilDecal } from './camera';
 import { ressourcesDe, liberer, compter } from './memoire';
+import { pieceBlanche, carteDeLumiere } from './cartes-lumiere';
 
 let envPalais: THREE.Texture | null = null;
 // LE REFLET DU STADE NEON (23/10, « plus de reflets de ce type sur la piste du stade cyberpunk ») :
@@ -293,7 +293,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
     scene.fog = new THREE.Fog(0xcaa878, 150, 560);
     uFoule.uLum.value = 0.95;
     uLisere.value = 1; uLisereCoul.value.set(0xffd890); uLisereForce.value = 0.22; uLisereFace.value = 0;
-    if (!envPalais && renderer) envPalais = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+    if (renderer) envPalais = pieceBlanche(renderer);
   }
   // LE VILLAGE DE L'ETOILE (« plus lumineux », l'auteur, 15/11) : un soir d'hiver eclaire, pas une nuit noire —
   // une ambiance froide et claire renvoyee par la neige, des projecteurs chauds, le public bien visible
@@ -303,7 +303,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
     uFoule.uLum.value = 0.95;
     scene.fog = new THREE.Fog(c3(th.skyBot, [128, 158, 214]).getHex(), 180, 520);
   }
-  if (cyber && !envNeon && renderer) envNeon = carteNeon(renderer);
+  if (cyber && renderer) { const r = renderer; envNeon = carteDeLumiere('neon', () => carteNeon(r)); }
   if (plage) scene.fog = nuit ? new THREE.Fog(0x0c1530, 220, 1100) : new THREE.Fog(0xf3c9a2, 260, 1300);
   if (luxe) scene.fog = new THREE.Fog(c3(th.skyBot, [28, 21, 13]).getHex(), 70, 300);
   if (cyber) {
@@ -364,9 +364,13 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
       hemi.intensity = SALLE_FINALE.hemi + (SL0.hemi - SALLE_FINALE.hemi) * k;
       soleil.intensity = SALLE_FINALE.soleil + (SL0.soleil - SALLE_FINALE.soleil) * k;
       uFoule.uLum.value = 0.32 + 0.68 * k;
+      // DANS LE NOIR, LES CORPS PORTENT LEUR LUMIERE (13/12, l'auteur, capture de son telephone : « les personnages sont
+      // sombres ») : une lumiere de face dans la matiere meme, qui ne depend d'aucune carte calculee par le telephone.
+      // C'est elle qui garantit qu'on les voit partout ; la piece blanche n'ajoute plus que le modele.
+      uLisere.value = 1 - k; uLisereCoul.value.set(0xdfe8ff); uLisereForce.value = 0.16; uLisereFace.value = 0.9;
     };
     eclairerSalle(tourChamp === 'noir' ? 0 : 1);
-    if (!envPalais && renderer) envPalais = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+    if (renderer) envPalais = pieceBlanche(renderer);
     eclairerLesCorps(envPalais);
     const base = (import.meta as any).env?.BASE_URL || '/';
     const salle = construireSalle({ stade, renderer, base, nuit: nuitSalle, finale: finaleNoire, droite: !T.curved });

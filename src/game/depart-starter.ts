@@ -20,15 +20,18 @@ export function auStarter(G: any): boolean {
 
 /** « A vos marques » tombe au plus tot quatre secondes avant le coup : c'est ce que laisse la salle (AVANT_DEPART_MS). */
 const AU_PLUS_TOT = 4;
-/** L'ordre dit (1,2 s) et les coureurs descendus, au moins ce temps avant « prets ». */
-const AVANT_PRETS = 1.35;
+/**
+ * L'ordre dit (1,4 s) et les coureurs descendus, au moins ce temps avant « prets ». (13/12, l'auteur : « le a vos marques
+ * n'est pas assez marque » : 1,35 s enchainait les deux ordres, chacun a maintenant son moment.)
+ */
+const AVANT_PRETS = 1.6;
 /** La tenue de « prets » jusqu'au coup. */
-const TENUE_MIN = 0.9, TENUE_MAX = 2.6;
+const TENUE_MIN = 0.9, TENUE_MAX = 2.4;
 /**
  * Cale sur la musique, l'ordre le plus tot garde 0,2 s d'avance sur ce que laisse la salle : l'annonce met un instant a
  * arriver, et un ordre deja du au moment ou le telephone l'apprend tomberait a cote du temps, sa frappe amputee.
  */
-const AU_PLUS_TOT_CALE = AU_PLUS_TOT - 0.2, TENUE_MAX_CALEE = 2.4;
+const AU_PLUS_TOT_CALE = AU_PLUS_TOT - 0.2;
 
 /** Deux nombres entre 0 et 1, tires d'une date : les memes sur tous les telephones de la salle. */
 function tirage(date: number): [number, number] {
@@ -44,7 +47,7 @@ function tirage(date: number): [number, number] {
 /**
  * LE RYTHME CHANGE A CHAQUE DEPART (12/12, l'auteur : « le temps ne doit pas etre le meme tout le temps […] plus long,
  * moins long, plus rapide »). Deux durees bougent : le silence avant « a vos marques » (0 a 0,6 s) et, surtout, la tenue
- * de « prets » jusqu'au coup : de 0,9 a 2,6 s. Personne ne peut partir au rythme.
+ * de « prets » jusqu'au coup : de 0,9 a 2,4 s. Personne ne peut partir au rythme.
  *
  * En direct, elles se tirent de la DATE DU COUP, la meme pour toute la salle : les huit couloirs entendent les memes
  * ordres au meme instant, et un faux depart rejoue un autre rythme. Sans date (rejeu, essai), au hasard.
@@ -52,8 +55,8 @@ function tirage(date: number): [number, number] {
  *
  * CALE SUR LA MUSIQUE (13/12, l'auteur). `temps` est la duree d'un temps du morceau de la course (tempsDuTour,
  * musique-championnat.ts). Les deux ordres tombent alors sur ses demi-temps, comptes a rebours depuis le coup, qui ouvre
- * la boucle : la course part dans la pulsation que les ordres ont posee. Le tirage reste entier — huit tenues
- * possibles par tour —, seule la grille change. Sans morceau (`temps` absent), l'ancien tirage continu.
+ * la boucle : la course part dans la pulsation que les ordres ont posee. Six ou sept tenues
+ * possibles par tour : toutes celles qui laissent a « a vos marques » son temps. Sans morceau (`temps` absent), l'ancien tirage continu.
  */
 export function rythmeDuStarter(secondes: number, departA: number | null | undefined, temps?: number | null): { duree: number; tenue: number } {
   const date = departA == null ? NaN : Number(departA);
@@ -62,7 +65,8 @@ export function rythmeDuStarter(secondes: number, departA: number | null | undef
   let duree = Math.max(AU_PLUS_TOT - 0.6 * b, Math.min(AU_PLUS_TOT, tenue + AVANT_PRETS));
   if (temps && temps > 0) {
     const pas = temps / 2;
-    tenue = surLaGrille(TENUE_MIN, TENUE_MAX_CALEE, pas, a);
+    const plusTot = pas * Math.floor(AU_PLUS_TOT_CALE / pas + 1e-6);   // (le premier ordre le plus en avance que la grille permette)
+    tenue = surLaGrille(TENUE_MIN, plusTot - AVANT_PRETS, pas, a);
     duree = surLaGrille(Math.max(AU_PLUS_TOT - 0.6, tenue + AVANT_PRETS), AU_PLUS_TOT_CALE, pas, b);
   }
   duree = Math.min(secondes, duree);

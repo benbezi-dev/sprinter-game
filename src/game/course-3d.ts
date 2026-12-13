@@ -54,8 +54,9 @@ import { ouCourt, caler, capIci, virageApres, ici } from './course-3d/repere';
 import { chargerLePublic, uFoule } from './course-3d/public';
 import { voute, pluie, filante } from './course-3d/decors';
 import { videoPub, stade, themeVu, formeVue, stadeVu, construireLeStade, ruelle, pubAnim, hologrammes } from './course-3d/stade';
-import { chargerLeCorps, chargerLeBloc, corps, poserLeCorps, sourcesEnCache } from './course-3d/corps';
+import { chargerLeCorps, chargerLeBloc, corps, poserLeCorps, sourcesEnCache, envDesCorps, eclairerLesCorps } from './course-3d/corps';
 import { ressources, ressourcesDe, liberer } from './course-3d/memoire';
+import { refaireLesCartes, aJour } from './course-3d/cartes-lumiere';
 import { poserLesHaies } from './course-3d/haies';
 import { poserLeRelais } from './course-3d/relais';
 import { chargerLaBete, poserLaBete } from './course-3d/bete';
@@ -173,6 +174,7 @@ export function rendre(App: any, dt: number) {
     for (const o of partis) ressourcesDe(o, vieux);
     liberer(vieux, garde);
   }
+  if (refaireLesCartes(scene)) eclairerLesCorps(aJour(envDesCorps().env));
   poserLesHaies(G, T, C);
   poserLeRelais(G, T, C);
   let n = 0, nj = 0;

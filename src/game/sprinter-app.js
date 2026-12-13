@@ -1633,7 +1633,8 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
       if (!this.ok || !this.on) return 0;
       const nom = quoi === 'feu' ? 'coup'
         : (quoi === 'pret' ? 'pret_' : 'marques_') + (N.index() ? 'en' : 'fr');
-      const b = this.buf[nom]; if (!b) return 0;
+      // (au Championnat de France, la prise de la halle : plus lente et plus forte, voix-starter.ts)
+      const b = (G.depart && G.depart.seul && this.buf[nom.replace('_', '_salle_')]) || this.buf[nom]; if (!b) return 0;
       const s = this.ctx.createBufferSource();
       const g = this.ctx.createGain();
       g.gain.value = quoi === 'feu' ? 0.95 : 0.85;
