@@ -37,7 +37,7 @@
 --------------------------------------------------------------------------- */
 
 import { avantDepart } from './depart.js';
-import { contexteCourse, enregistrerCourse, bullesDe } from './championnats.js';
+import { contexteCourse, enregistrerCourse, bullesDe, lancerExpress } from './championnats.js';
 import { jugerSignalement, jugerPosition, classerLaCourse } from './faux-depart.js';
 import { rapideRecevable, DebitRapide } from './tchat-rapide.js';
 import { PHASES_A_BULLE } from './championnats-config.js';
@@ -62,6 +62,8 @@ const AVANT_DEPART_MS = 4000;
  * le pistolet qui recule (voir `appel`). En production, rien ne change.
  */
 const AVANT_DEPART_STARTER_MS = 13000;
+/** Championnat accelere (base de test) : le pistolet tombe une minute apres l'entree du joueur attendu. */
+const ENTREE_EXPRESS_MS = 60 * 1000;
 const APPEL_AVANT_MS = 8 * PRESENTATION_PAR_JOUEUR_MS + AVANT_DEPART_MS + AVANT_PRESENTATION_MS;
 /**
  * Une salle qui s'eveille en retard — personne n'y etait a l'appel, et le
@@ -153,6 +155,7 @@ export class SalleChampionnat {
     this.finFictifsA = 0;
     this.debitRapide = new DebitRapide();  // la cadence du tchat rapide
     this.appelEnCours = false;  // l'appel attend les bulles
+    this.expressLance = false;  // le joueur attendu d'un championnat accelere est entre
     this.mot = null;            // le mot du vainqueur, relaye par le worker
   }
 
@@ -269,6 +272,7 @@ export class SalleChampionnat {
    */
   planifier() {
     if (this.phase !== 'ouverte' || !this.at || this.appelEnCours) return;
+    if (this.ctx?.expressJoueur && !this.expressLance) return;   // elle attend son joueur
     const maintenant = Date.now();
     if (maintenant > this.at + RETARD_TOLERE_MS) return;       // course manquee
     let appel = this.at - APPEL_AVANT_MS;
@@ -298,6 +302,9 @@ export class SalleChampionnat {
     // L'heure de l'appel est celle ou il tombe, pas celle ou la base a
     // repondu : lire les bulles ne recule pas le pistolet.
     const maintenant = Date.now();
+    // Championnat accelere : ressorti avant l'appel, il n'est pas forfait, la salle l'attend de nouveau.
+    const attendu = this.expressLance === 'joueur' && this.coureurs.get(this.ctx.expressJoueur);
+    if (attendu && !attendu.ws) { this.expressLance = false; return; }
     // LES BULLES, relues ici : la salle a charge sa grille une fois pour
     // toutes, et une bulle posee depuis doit compter. Seulement dans les
     // phases qui en ont — une serie part exactement comme avant, sans
@@ -547,6 +554,7 @@ export class SalleChampionnat {
       if (this.phase !== 'ouverte') return json({ error: 'deja appelee', etat: this.phase }, 409);
       const dans = Math.max(0, parseInt(url.searchParams.get('dans') || '0', 10) || 0);
       this.at = Date.now() + dans;
+      this.expressLance = this.expressLance || 'main';
       clearTimeout(this.minuteurAppel); this.minuteurAppel = null; this.appelPrevuA = null;
       this.planifier();
       this.envoyerEtat();
@@ -559,7 +567,7 @@ export class SalleChampionnat {
     if (!this.ctx) return json({ error: this.erreur || 'course inconnue' }, 404);
 
     const maintenant = Date.now();
-    if (this.at && maintenant < this.at - OUVERTURE_AVANT_MS && this.phase === 'ouverte') {
+    if (this.at && maintenant < this.at - OUVERTURE_AVANT_MS && !this.ctx.expressJoueur && this.phase === 'ouverte') {
       return json({ error: 'salle pas encore ouverte', ouvre_a: this.at - OUVERTURE_AVANT_MS }, 425);
     }
 
@@ -608,6 +616,15 @@ export class SalleChampionnat {
       partant.ws = serveur;
       partant.vuA = maintenant;
       partant.grace = false;
+      // LE JOUEUR ATTENDU EST LA (championnat accelere, base de test) : sa course part maintenant, et le calendrier la suit.
+      if (this.test && this.ctx.expressJoueur === cle && !this.expressLance && this.phase === 'ouverte') {
+        this.expressLance = 'joueur';
+        this.at = maintenant + ENTREE_EXPRESS_MS;
+        clearTimeout(this.minuteurAppel); this.minuteurAppel = null; this.appelPrevuA = null;
+        const caler = lancerExpress(this.base(), this.ctx.edition, this.ctx.course, this.at)
+          .catch(e => console.log('express KO', String(e && e.message || e)));
+        if (this.state.waitUntil) this.state.waitUntil(caler);
+      }
       if (ancien) {
         // L'ancienne connexion ne represente plus personne : elle ne doit ni
         // parler ni, en se fermant, faire abandonner le coureur.
