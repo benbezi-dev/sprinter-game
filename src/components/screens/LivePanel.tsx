@@ -88,6 +88,9 @@ const RETOUR_TRIBUNE_MS = 6000;
  */
 const NIVEAU_DIRECT = 5;
 
+/** Trois distances au plus sur une piste : la salle n'en garde pas davantage. */
+const MAX_DISTANCES = 3;
+
 type Etape = 'repos' | 'ouverture' | 'salon' | 'presentation' | 'partie' | 'review';
 
 /** Un partant que la salle a range sans nom : il court, il ne se redefie pas. */
@@ -172,7 +175,38 @@ export function LivePanel() {
   // avec des haies.
   const jeu = useJeu();
   const RACE_KEYS = epreuvesDuJeu(jeu);
-  const [epreuve, setEpreuve] = useState<RaceKey>(() => RACE_KEYS[0]);
+  /**
+   * LES DISTANCES DE LA PISTE, PLUSIEURS AU BESOIN (13/12/2026, l'auteur : « je
+   * ne peux pas selectionner plusieurs courses a la fois »). Comme au one
+   * shot : jusqu'a trois, courues l'une apres l'autre dans l'ordre du
+   * programme, et c'est le cumul des chronos qui classe. Chaque distance part
+   * a son propre pistolet, donne par la salle quand tout le monde a fini la
+   * precedente (voir `peutEnchainer`, worker/src/salle.js).
+   */
+  const [choix, setChoix] = useState<RaceKey[]>(() => [RACE_KEYS[0]]);
+  const epreuve = choix[0];
+  const setEpreuve = (k: RaceKey) => setChoix([k]);
+  /** Les distances annoncees par la salle, recopiees dans le selecteur. */
+  const suivreLaSalle = (eps: string[] | null | undefined) => {
+    const ok = (eps || []).filter(k => (RACE_KEYS as readonly string[]).includes(k)) as RaceKey[];
+    if (ok.length) setChoix(ok);
+  };
+  // Un autre jeu, d'autres epreuves : ce qui n'y existe pas tombe.
+  useEffect(() => {
+    setChoix(c => {
+      const ok = c.filter(k => (RACE_KEYS as readonly string[]).includes(k));
+      return ok.length === c.length ? c : (ok.length ? ok : [RACE_KEYS[0]]);
+    });
+  }, [RACE_KEYS]);
+  /** Toucher une distance l'ajoute ou la retire ; la derniere reste. */
+  const basculerEpreuve = (k: RaceKey) => {
+    setChoix(c => {
+      if (c.includes(k)) return c.length > 1 ? c.filter(x => x !== k) : c;
+      if (c.length >= MAX_DISTANCES) return c;
+      // Toujours dans l'ordre du programme, quel que soit l'ordre des doigts.
+      return RACE_KEYS.filter(x => x === k || c.includes(x)) as RaceKey[];
+    });
+  };
   const [salon, setSalon] = useState<EtatSalle | null>(null);
   const [erreur, setErreur] = useState('');
   const [occupe, setOccupe] = useState(false);
@@ -197,7 +231,7 @@ export function LivePanel() {
    */
   const [places, setPlaces] = useState(2);
   // l'anneau couvert n'a que six couloirs
-  const plafondCouloirs = epreuve === '200s' || epreuve === '400s' ? 6 : COULOIRS[COULOIRS.length - 1];
+  const plafondCouloirs = choix.some(k => k === '200s' || k === '400s') ? 6 : COULOIRS[COULOIRS.length - 1];
   useEffect(() => { setPlaces(p => Math.min(p, plafondCouloirs)); }, [plafondCouloirs]);
   /**
    * Le tournoi a elimination : des manches, le dernier de chacune sort,
@@ -266,7 +300,7 @@ export function LivePanel() {
       salle.current = dejaLa;
       dejaLa.ecouter(ecouteurs(dejaLa.code));
       setCode(dejaLa.code);
-      if (dejaLa.epreuves[0]) setEpreuve(dejaLa.epreuves[0] as RaceKey);
+      suivreLaSalle(dejaLa.epreuves);
       if (dejaLa.dernierEtat) {
         setSalon(dejaLa.dernierEtat);
         setPlaces(dejaLa.dernierEtat.max || 2);
@@ -334,7 +368,7 @@ export function LivePanel() {
    */
   const monterLaPiste = () => {
     if (SprinterApp.G.state === 'count' || SprinterApp.G.state === 'race') return;
-    SprinterApp.startLive([epreuveDeLaSalle()], {
+    SprinterApp.startLive(programmeDeLaSalle(), {
       levelIdx: NIVEAU_DIRECT, adversaire: salle.current?.adversaire || '',
       autres: lesAutres(), sansOrdinateur: true,
     });
@@ -389,6 +423,13 @@ export function LivePanel() {
     const s = salle.current;
     return ((s?.dernierEtat?.epreuves?.[0] || s?.epreuves?.[0] || epreuve) as RaceKey);
   };
+  /** Tout le programme de la salle, dans l'ordre ou il se court. */
+  const programmeDeLaSalle = (): RaceKey[] => {
+    const s = salle.current;
+    const eps = s?.dernierEtat?.epreuves?.length ? s.dernierEtat.epreuves
+      : s?.epreuves?.length ? s.epreuves : choix;
+    return eps.slice() as RaceKey[];
+  };
 
   /**
    * Le pistolet. Appele soit a la fin de la presentation, soit tout de suite
@@ -411,8 +452,29 @@ export function LivePanel() {
     // les deux clients doivent placer les memes gens aux memes endroits.
     const autres = lesAutres();
     const tribune = !!salle.current?.elimineMoi;
+    // PLUSIEURS DISTANCES : le pistolet d'une distance qui n'est pas la
+    // premiere. La piste se remonte pour elle, au lieu de repartir du debut
+    // du programme. Seulement si l'on court encore cette serie — sur l'ecran
+    // d'entre deux distances, ou depuis les tribunes : un faux depart, un
+    // abandon ont rendu leur ecran de fin, et la suite se court sans eux.
+    const etapeSalle = salle.current?.dernierEtat?.etape || 0;
+    if (etapeSalle > 0) {
+      const G = SprinterApp.G;
+      const enSerie = G.liveOn && G.mode === 'oneshot'
+        && (G.state === 'result'
+            // encore dans ses metres d'apres-ligne : liveEtape clot la distance
+            || (G.state === 'race' && !G.spectateur && !!G.player?.finished)
+            || (G.spectateur && (G.state === 'race' || G.state === 'count')));
+      if (!enSerie || !SprinterApp.liveEtape(etapeSalle, { autres })) return;
+      if (tribune) regarderLaManche();
+      SprinterApp.G.liveNom = adverse;
+      SprinterApp.G.ghostName = adverse;
+      SprinterApp.liveDepart(dans, dateDepart.current);
+      setEtape('partie');
+      return;
+    }
     if (SprinterApp.G.state !== 'count' && SprinterApp.G.state !== 'race') {
-      SprinterApp.startLive([epreuveDeLaSalle()], {
+      SprinterApp.startLive(programmeDeLaSalle(), {
         levelIdx: NIVEAU_DIRECT, adversaire: adverse, autres, sansOrdinateur: true,
       });
       if (tribune) regarderLaManche();
@@ -447,14 +509,14 @@ export function LivePanel() {
   /** Ce que la salle court, tel qu'elle l'annonce : celui qui rejoint n'a
    *  rien choisi, et son propre selecteur peut dire autre chose. */
   const epreuvesDeLaSalle = () =>
-    salle.current?.dernierEtat?.epreuves || salle.current?.epreuves || [epreuve];
+    salle.current?.dernierEtat?.epreuves || salle.current?.epreuves || choix;
 
   const ecouteurs = (monCode: string) => ({
     onEtat: (e: EtatSalle) => {
       setSalon(e);
       // Le selecteur suit la salle : c'est sa distance qui s'affiche, et
       // celle qu'on retrouvera en quittant la piste.
-      if (e.epreuves && e.epreuves[0]) setEpreuve(e.epreuves[0] as RaceKey);
+      suivreLaSalle(e.epreuves);
       setEtape(p => (p === 'presentation' || p === 'partie' || p === 'review') ? p : 'salon');
       // La piste est montee des le debut de la presentation, et la salle
       // continue de vivre jusqu'au pistolet : quelqu'un ferme l'application,
@@ -536,9 +598,15 @@ export function LivePanel() {
     // Son chrono pose son coureur sur la ligne a son vrai temps, et resout le
     // photo-finish. La salle nous renvoie aussi le notre : liveFiniDe ne le
     // trouve pas parmi les adversaires et l'ignore.
-    onFini: (_n: string, ms: number, abandon: boolean, id?: string) => {
-      SprinterApp.G.liveFin = ms;
-      if (id) SprinterApp.liveFiniDe(id, ms, abandon);
+    // Plusieurs distances : `ms` est le cumul, et c'est le chrono de la
+    // derniere distance seule qui pose le coureur sur sa ligne.
+    onFini: (_n: string, ms: number, abandon: boolean, id?: string, _m?: number, etapeMs?: number) => {
+      SprinterApp.G.liveFin = etapeMs ?? ms;
+      if (id) SprinterApp.liveFiniDe(id, etapeMs ?? ms, abandon);
+    },
+    // La ligne d'une distance d'avant : meme usage, sur la piste de celle-ci.
+    onEtape: (id: string, i: number, ms: number) => {
+      if (SprinterApp.G.shotIdx === i) SprinterApp.liveFiniDe(id, ms, false);
     },
     onResultat: (r: any) => {
       // UNE MANCHE DE TOURNOI QU'ON N'A PAS COURUE. Un elimine recoit le
@@ -673,14 +741,15 @@ export function LivePanel() {
     // millisecondes qui precedent l'annonce du premier athlete.
     prechargerGlace();
     brancherSalle({
-      position: (d: number, c?: number) => s.position(d, c),
+      position: (d: number, c?: number, e?: number) => s.position(d, c, e),
       fini: (ms: number) => s.fini(ms),
+      etape: (i: number, ms: number) => s.etape(i, ms),
       // Un faux depart elimine : la salle doit le savoir pour trancher
       // la course des autres (voir signalerFauxDepartDirect).
       abandon: () => s.abandon(),
     });
     // La salle annonce le terrain de la course : le meme qu'on monte ici.
-    s.connecter(eps && eps.length ? eps : [epreuve], NIVEAU_DIRECT, places, enTournoi);
+    s.connecter(eps && eps.length ? eps : choix, NIVEAU_DIRECT, places, enTournoi);
   };
 
   /**
@@ -756,12 +825,12 @@ export function LivePanel() {
     setEpreuve(ep as RaceKey); setPlaces(2); setTournoi(false); setNoelPret(ep);
   }, [appelNoel, RACE_KEYS]);
   useEffect(() => {
-    if (!noelPret || epreuve !== noelPret || places !== 2 || tournoi) return;
+    if (!noelPret || choix.length !== 1 || epreuve !== noelPret || places !== 2 || tournoi) return;
     setNoelPret(null);
     if (etape === 'repos' && !salle.current) creer();
     else setSalonVu(true);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [noelPret, epreuve, places, tournoi]);
+  }, [noelPret, choix, places, tournoi]);
 
   const rejoindre = (brut?: string, invite = false) => {
     // Venu d'une invitation, le panneau est replie et y cacherait l'erreur.
@@ -781,7 +850,7 @@ export function LivePanel() {
       if (!e || !e.existe) { echec('live_none'); return; }
       if (e.en_cours) { echec('tournoi_en_cours'); return; }
       if (e.complete) { echec('live_full'); return; }
-      if (e.epreuves && e.epreuves[0]) setEpreuve(e.epreuves[0] as RaceKey);
+      suivreLaSalle(e.epreuves);
       setCode(c); brancher(c, e.epreuves);
     });
   };
@@ -907,19 +976,42 @@ export function LivePanel() {
         icone={<Radio className="w-4 h-4" />}
       >
 
-        <div className="flex gap-2">
-          {RACE_KEYS.map(k => (
-            <button
-              key={k}
-              onClick={() => setEpreuve(k)}
-              className={`flex-1 py-2 rounded-xl font-bold tracking-wider text-xs transition-all border-b-2
-                ${epreuve === k
-                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400'
-                  : 'bg-black/30 text-muted-foreground border-transparent hover:bg-white/5'}`}
-            >
-              {RACES[k].label}
-            </button>
-          ))}
+        {/* Plusieurs distances a la fois, comme au one shot : trois au plus,
+            courues dans l'ordre du programme. Sur trois colonnes : les six
+            epreuves du sprint debordaient de l'ecran sur une seule ligne. */}
+        <div className="flex flex-col gap-1.5">
+          <div className="grid grid-cols-3 gap-2">
+            {RACE_KEYS.map(k => {
+              const oui = choix.includes(k);
+              const plein = !oui && choix.length >= MAX_DISTANCES;
+              return (
+                <button
+                  key={k}
+                  onClick={() => basculerEpreuve(k)}
+                  aria-pressed={oui}
+                  disabled={plein}
+                  className={`relative py-2 px-1 rounded-xl font-bold tracking-wider text-xs leading-tight transition-all border-b-2
+                    ${oui
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400'
+                      : plein
+                        ? 'bg-black/20 text-muted-foreground/40 border-transparent'
+                        : 'bg-black/30 text-muted-foreground border-transparent hover:bg-white/5'}`}
+                >
+                  {RACES[k].label}
+                  {oui && choix.length > 1 && (
+                    <span className="absolute top-0.5 right-1 font-mono text-[9px] text-emerald-300/80">
+                      {choix.indexOf(k) + 1}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <span className="text-[9px] text-muted-foreground/70 text-center leading-snug">
+            {choix.length > 1
+              ? N.t('live_programme', { n: choix.length })
+              : N.t('live_programme_aide', { n: MAX_DISTANCES })}
+          </span>
         </div>
 
         {/* Le nombre de couloirs. Il ne se choisit qu'a l'ouverture : le
@@ -1095,7 +1187,8 @@ export function LivePanel() {
       <div className="flex items-center gap-2 justify-center">
         <Radio className="w-4 h-4 text-emerald-400 animate-pulse" />
         <h3 className="text-[10px] md:text-xs font-bold tracking-widest text-emerald-400">
-          {N.t('live_room')} · {(RACES[epreuveDeLaSalle()] || RACES[epreuve]).label}
+          {N.t('live_room')} · {programmeDeLaSalle().map(k => RACES[k]?.label).filter(Boolean).join(' + ')
+            || (RACES[epreuveDeLaSalle()] || RACES[epreuve]).label}
         </h3>
       </div>
 
@@ -1285,6 +1378,31 @@ export function LivePanel() {
           </div>
         ))}
       </div>
+
+      {/* PARTIR A CEUX QUI SONT LA (13/12/2026). Une piste ouverte a cinq ne
+          partait qu'a cinq : un invite qui ne vient pas, ou qui s'en va, la
+          bloquait pour tout le monde. L'hote la ramene aux presents — deux
+          au moins — et la course part des que chacun a dit pret. */}
+      {!complet && joueurs.length >= 2 && !vu?.depart_a && (
+        salle.current?.suisHote ? (
+          <div className="flex flex-col gap-1">
+            <button
+              onClick={() => salle.current?.lancerMaintenant()}
+              className="w-full py-3 rounded-xl font-black font-display tracking-widest transition-colors
+                bg-amber-400 text-background hover:bg-amber-400/90"
+            >
+              {N.t('live_partir_a', { n: joueurs.length })}
+            </button>
+            <span className="text-[9px] text-muted-foreground/70 text-center leading-snug">
+              {N.t(leTournoi && joueurs.length < 3 ? 'live_partir_a_duel' : 'live_partir_a_aide')}
+            </span>
+          </div>
+        ) : (
+          <p className="text-[10px] text-muted-foreground text-center leading-snug">
+            {N.t('live_partir_a_invite', { n: joueurs.length })}
+          </p>
+        )
+      )}
 
       {/* Apres une course, le meme bouton demande la revanche : la salle a
           remis tout le monde a « pas pret », et repart quand chacun a redit

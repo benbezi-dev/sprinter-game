@@ -25,7 +25,7 @@ import { appliquerDuel } from './duels.js';
 import { crediter as crediterPieces, BAREME } from './pieces.js';
 import { EPREUVES, cleDiscipline } from './epreuves.js';
 import { ordreDesDuels, prevenirDepassesAuxDuels } from './depassement.js';
-import { sousLePlancherTotal } from './plancher.js';
+import { sousLePlancher, sousLePlancherTotal } from './plancher.js';
 import { noterDirect as noterDirectNoel } from './noel-equipes.js';
 
 /**
@@ -253,6 +253,16 @@ const INACTIVITE_MS = 4 * 60 * 1000;
 // une latence mediocre, assez court pour ne pas ennuyer. Le depart part au
 // decompte, sur les deux canaux. Voir depart.js.
 const AVANT_DEPART_MS = 4000;
+/**
+ * PLUSIEURS DISTANCES SUR UNE MEME PISTE (13/12/2026, l'auteur : « je ne peux
+ * pas selectionner plusieurs courses a la fois »). Le one shot enchaine deja
+ * jusqu'a trois epreuves au cumul des chronos ; le direct en fait autant, avec
+ * un pistolet par distance. Entre deux, la salle attend que tous ceux qui
+ * courent encore aient franchi la ligne, puis annonce le depart suivant a une
+ * date — le temps de lire son chrono et de monter le stade de la distance
+ * suivante, plus le decompte ordinaire.
+ */
+const ENTRE_ETAPES_MS = 8000;
 
 // --- presentation des participants, facon championnat ----------------------
 // Chaque participant passe face camera, un par un, avant la course. Les durees
@@ -396,6 +406,7 @@ export class SalleDirecte {
     this.coureurs = [];        // tournoi : les partants de la manche en cours
     this.minuteurTournoi = null; // tournoi : la limite de la manche, ou la suivante
     this.limiteManche = null;  // tournoi : l'instant ou les retardataires abandonnent
+    this.etape = 0;            // plusieurs distances : celle qui se court, de 0
   }
 
   // --- utilitaires ---------------------------------------------------------
@@ -424,6 +435,7 @@ export class SalleDirecte {
       ...(this.nuit ? { nuit: this.nuit } : {}),
       tournoi: t ? { ...t, en_lice: t.en_lice.slice(), elimines: t.elimines.slice() } : null,
       depart_a: this.departA, horloge: Date.now(), termine: this.termine,
+      etape: this.etape,
       presentation: this.presentationA ? {
         debut_a: this.presentationA,
         par: creneauPresentation(),
@@ -463,6 +475,7 @@ export class SalleDirecte {
    */
   viderPiste() {
     this.departA = null;
+    this.etape = 0;
     this.presentationA = null;
     this.ordre = [];
     this.termine = false;
@@ -623,7 +636,7 @@ export class SalleDirecte {
 
     this.joueurs.set(serveur, {
       id, nom, pret: false, d: 0, c: null, fin: null, parti: false,
-      couloir: null, forfait: false, mordu: null,
+      couloir: null, forfait: false, mordu: null, etapes: [],
     });
     this.vivante();
 
@@ -672,7 +685,8 @@ export class SalleDirecte {
           + this.ordre.length * creneauPresentation()
           + attente;
       this.termine = false;
-      for (const x of this.joueurs.values()) { x.d = 0; x.c = null; x.fin = null; x.parti = false; x.mordu = null; }
+      this.etape = 0;
+      for (const x of this.joueurs.values()) { x.d = 0; x.c = null; x.fin = null; x.parti = false; x.mordu = null; x.etapes = []; }
     }
   }
 
@@ -708,6 +722,18 @@ export class SalleDirecte {
       clearTimeout(this.minuteur); this.minuteur = null;
       return;
     }
+    // UN DESISTEMENT EN PLEINE COURSE NE BLOQUE PLUS LES AUTRES (13/12/2026,
+    // l'auteur). La course simple attendait que la piste soit pleine pour
+    // trancher (`peutTrancher`) : le partant qui fermait l'application la
+    // laissait sans verdict jusqu'a la fermeture de la salle. La piste se
+    // reduit a ceux qui restent, et la course se termine avec eux.
+    if (!t && !this.nuit && this.departA && !this.termine) {
+      this.max = Math.max(PLANCHER_JOUEURS, this.joueurs.size);
+      this.peutEnchainer();
+      this.peutTrancher();
+      this.envoyerEtat();
+      return;
+    }
     // La meute : celui qui part en pleine course etait peut-etre le dernier
     // qu'on attendait.
     if (this.nuit && this.departA) { this.peutTrancher(); return; }
@@ -721,7 +747,7 @@ export class SalleDirecte {
     }
     // Le forfait a peut-etre ete la derniere arrivee qu'on attendait, ou le
     // dernier « pas pret » d'une pause.
-    if (t && t.etat === 'manche') this.peutTrancher();
+    if (t && t.etat === 'manche') { this.peutEnchainer(); this.peutTrancher(); }
     else if (t && t.etat === 'pause') {
       this.pretTournoi();
       if (this.tournoi && this.tournoi.etat === 'manche') this.envoyerEtat();
@@ -753,6 +779,28 @@ export class SalleDirecte {
           return;
         }
         this.lancerSiPret();
+        this.envoyerEtat();
+        return;
+      }
+
+      // PARTIR SANS ATTENDRE LES COULOIRS VIDES (13/12/2026, l'auteur : « que
+      // les courses en direct se lancent lorsqu'un nombre de personnes est
+      // selectionne mais pas atteint, ou lorsqu'une personne se desiste »).
+      //
+      // Le depart attend que la piste soit pleine, et une piste ouverte a cinq
+      // ou quatre se presentent n'aurait jamais couru. L'hote peut donc la
+      // ramener a ceux qui sont la — deux au moins : il dit oui pour lui, et
+      // la course part des que les autres l'ont dit aussi, comme toujours.
+      // Un tournoi ramene sous trois partants devient une course simple.
+      case 'lancer': {
+        if (j.id !== this.hote || this.departA || this.nuit || this.tournoiLance()) return;
+        const n = this.joueurs.size;
+        if (n < 2 || n >= this.max) return;
+        this.max = n;
+        if (this.tournoi && n < TOURNOI_MIN) this.tournoi = null;
+        j.pret = true;
+        this.vivante();
+        if (this.tournoi) this.pretTournoi(); else this.lancerSiPret();
         this.envoyerEtat();
         return;
       }
@@ -789,6 +837,10 @@ export class SalleDirecte {
       case 'pos': {
         // Un elimine ne court plus : il regarde.
         if (this.tournoi && !this.court(j)) return;
+        // Une position de la distance d'avant, arrivee en retard : la
+        // distance ne reculant pas, elle bloquerait le coureur a l'ecran
+        // pendant toute la suivante.
+        if (m.e != null && Number(m.e) !== this.etape) return;
         const d = Number(m.d);
         if (!Number.isFinite(d) || d < 0 || d > 2000) return;
         const c = Number(m.c);
@@ -808,16 +860,49 @@ export class SalleDirecte {
       case 'fini': {
         if (j.fin !== null) return;
         if (this.tournoi && !this.court(j)) return;
+        // Plusieurs distances : l'arrivee ne vient qu'a la derniere, et elle
+        // porte le CUMUL. Les distances d'avant passent par `etape`.
+        if (this.etape !== this.derniereEtape()) return;
         const ms = Math.round(Number(m.ms));
         if (!Number.isFinite(ms) || ms < MIN_MS || ms > MAX_MS) return;
         // Le cumul des epreuves de la salle ne descend pas sous la somme de
         // leurs planchers (plancher.js) : ce chrono-la n'a pas ete couru.
         if (sousLePlancherTotal(this.epreuves, ms)) return;
-        j.fin = ms;
-        this.diffuser({ t: 'fini', id: j.id, nom: j.nom, ms });
+        // Le chrono de la derniere distance seule : c'est lui qui pose le
+        // coureur sur la ligne chez les autres, et qui ouvre le delai des
+        // retardataires d'un tournoi.
+        const avant = this.cumulDesEtapes(j);
+        const dernier = ms - avant;
+        if (dernier < MIN_MS) return;
+        if (this.etape > 0 && sousLePlancher(this.epreuves[this.etape], dernier)) return;
+        // Un cumul de trois distances peut passer les trois minutes sans
+        // etre un abandon : il reste un chrono.
+        j.fin = this.etape > 0 ? Math.min(ms, ABANDON_MS - 1) : ms;
+        const fini = { t: 'fini', id: j.id, nom: j.nom, ms: j.fin };
+        if (this.etape > 0) fini.etape_ms = dernier;
+        this.diffuser(fini);
         // Le premier arrive d'une manche ouvre le delai des retardataires.
-        if (this.tournoi) this.limiterManche(Date.now() + Math.max(RETARD_MIN_MS, ms));
+        if (this.tournoi) this.limiterManche(Date.now() + Math.max(RETARD_MIN_MS, dernier));
         this.peutTrancher();
+        return;
+      }
+
+      // Plusieurs distances : la ligne d'une distance qui n'est pas la
+      // derniere. `i` dit laquelle, `ms` son chrono a elle seule.
+      case 'etape': {
+        if (j.fin !== null || !this.departA) return;
+        if (this.tournoi && !this.court(j)) return;
+        const i = Number(m.i);
+        if (i !== this.etape || i >= this.derniereEtape()) return;
+        if (j.etapes[i] != null) return;
+        const ms = Math.round(Number(m.ms));
+        if (!Number.isFinite(ms) || ms < MIN_MS || ms > MAX_MS) return;
+        if (sousLePlancher(this.epreuves[i], ms)) return;
+        j.etapes[i] = ms;
+        this.vivante();
+        this.diffuser({ t: 'etape', id: j.id, nom: j.nom, i, ms });
+        if (this.tournoi) this.limiterManche(Date.now() + Math.max(RETARD_MIN_MS, ms));
+        this.peutEnchainer();
         return;
       }
 
@@ -840,6 +925,8 @@ export class SalleDirecte {
         if (this.tournoi && !this.court(j)) return;
         j.fin = ABANDON_MS;
         this.diffuser({ t: 'fini', id: j.id, nom: j.nom, ms: j.fin, abandon: true });
+        // Peut-etre le dernier qu'on attendait pour la distance suivante.
+        this.peutEnchainer();
         this.peutTrancher();
         return;
       }
@@ -862,6 +949,49 @@ export class SalleDirecte {
         return;
       }
     }
+  }
+
+  /** L'indice de la derniere distance de la piste. */
+  derniereEtape() {
+    return Math.max(0, (Array.isArray(this.epreuves) ? this.epreuves.length : 1) - 1);
+  }
+
+  /** Ce que ce coureur a deja couru, distances d'avant comprises. */
+  cumulDesEtapes(j) {
+    let s = 0;
+    for (let i = 0; i < this.etape; i++) s += Number((j.etapes || [])[i]) || 0;
+    return s;
+  }
+
+  /**
+   * Plusieurs distances : tous ceux qui courent encore ont-ils franchi la
+   * ligne de celle-ci ? Alors la suivante part, a une date, pour tout le
+   * monde en meme temps — sans presentation, on sait deja qui est la.
+   */
+  peutEnchainer() {
+    if (!this.departA || this.etape >= this.derniereEtape()) return;
+    if (this.nuit) return;
+    let tous;
+    if (this.tournoi) {
+      if (this.tournoi.etat !== 'manche') return;
+      tous = this.coureurs;
+    } else {
+      tous = [...this.joueurs.values()];
+      // Comme pour trancher : une piste qui a perdu un partant attend.
+      if (tous.length < this.max) return;
+    }
+    const encore = tous.filter(x => x.fin === null);
+    if (!encore.length) return;
+    if (encore.some(x => (x.etapes || [])[this.etape] == null)) return;
+    this.etape++;
+    this.departA = Date.now() + avantDepart(this.test, ENTRE_ETAPES_MS);
+    for (const x of encore) { x.d = 0; x.c = null; x.parti = false; }
+    if (this.tournoi) {
+      clearTimeout(this.minuteurTournoi); this.minuteurTournoi = null;
+      this.limiteManche = null;
+      this.limiterManche(this.departA + ABANDON_MS);
+    }
+    this.envoyerEtat();
   }
 
   peutTrancher() {
@@ -1028,8 +1158,9 @@ export class SalleDirecte {
       ? this.presentationA + coureurs.length * creneauPresentation() + attente
       : Date.now() + attente;
     this.termine = false;
+    this.etape = 0;
     for (const x of this.joueurs.values()) {
-      x.d = 0; x.c = null; x.fin = null; x.parti = false; x.forfait = false;
+      x.d = 0; x.c = null; x.fin = null; x.parti = false; x.forfait = false; x.etapes = [];
     }
     // Le filet : personne ne reste en piste plus de trois minutes apres le
     // pistolet, meme si personne n'arrive (voir RETARD_MIN_MS).
@@ -1053,10 +1184,13 @@ export class SalleDirecte {
     this.minuteurTournoi = null;
     if (!this.tournoi || this.tournoi.etat !== 'manche') return;
     for (const x of this.coureurs) {
-      if (x.fin !== null) continue;
+      if (x.fin !== null || (x.etapes || [])[this.etape] != null) continue;
       x.fin = ABANDON_MS;
       this.diffuser({ t: 'fini', id: x.id, nom: x.nom, ms: x.fin, abandon: true });
     }
+    // Entre deux distances, l'heure ne tranche pas la manche : elle fait
+    // partir la suivante sans les retardataires.
+    this.peutEnchainer();
     this.trancherManche();
   }
 

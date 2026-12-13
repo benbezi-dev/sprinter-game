@@ -177,6 +177,11 @@ export type EtatSalle = {
   niveau: number;
   depart_a: number | null;
   termine: boolean;
+  /**
+   * Plusieurs distances : celle qui se court, de 0. Chaque distance a son
+   * pistolet, et `depart_a` est celui de celle-ci. Absent d'une salle d'avant.
+   */
+  etape?: number;
   presentation?: {
     debut_a: number; par: number; micro: number; ordre: Couloir[];
   } | null;
@@ -295,7 +300,14 @@ type Ecouteurs = {
   /** Un chrono d'arrivee. `id` dit a qui il appartient : c'est lui qui permet
    *  de poser CE coureur sur la ligne a son vrai temps. Voir liveFiniDe. */
   /** `mordu` : la meute de la nuit du molosse — ou la bete l'a pris, en metres. */
-  onFini?: (nom: string, ms: number, abandon: boolean, id?: string, mordu?: number) => void;
+  onFini?: (nom: string, ms: number, abandon: boolean, id?: string, mordu?: number,
+            etapeMs?: number) => void;
+  /**
+   * Plusieurs distances : un coureur a franchi la ligne de la distance `i`,
+   * qui n'est pas la derniere, en `ms`. (`onFini` porte le cumul, et le
+   * chrono de la derniere distance seule dans `etapeMs`.)
+   */
+  onEtape?: (id: string, i: number, ms: number) => void;
   onResultat?: (r: ResultatDirect) => void;
   /** Les points de la course, juste apres le resultat. Absent s'il n'y en a pas. */
   onDuel?: (d: DuelDirect) => void;
@@ -348,6 +360,8 @@ export class Salle {
   /** La veille : un battement toutes les 20 s, pour que la connexion ne s'endorme pas. */
   private timerVeille: any = null;
   private departPose = false;
+  /** La distance dont on a deja donne le pistolet (plusieurs distances). */
+  private etapePosee = 0;
   moi = '';
   code: string;
   suisHote = false;
@@ -641,7 +655,11 @@ export class Salle {
         return;
       case 'fini':
         this.ec.onFini?.(m.nom, m.ms, !!m.abandon, m.id,
-                         Number.isFinite(m.mordu) ? m.mordu : undefined);
+                         Number.isFinite(m.mordu) ? m.mordu : undefined,
+                         Number.isFinite(m.etape_ms) ? m.etape_ms : undefined);
+        return;
+      case 'etape':
+        if (m.id && Number.isFinite(m.i) && Number.isFinite(m.ms)) this.ec.onEtape?.(m.id, m.i, m.ms);
         return;
       case 'sorti':
         this.ec.onSorti?.(m.nom);
@@ -649,6 +667,7 @@ export class Salle {
         return;
       case 'resultat':
         this.departPose = false;
+        this.etapePosee = 0;
         this.presentationPose = false;
         this.ec.onResultat?.(m as ResultatDirect);
         this.notifier();
@@ -733,13 +752,18 @@ export class Salle {
     }
     if (!p) this.presentationPose = false;
 
-    if (m.depart_a && !this.departPose) {
+    // Plusieurs distances : chacune a son pistolet, annonce sans que le
+    // precedent ait ete retire. Une distance plus loin que celle dont on a
+    // donne le depart en est donc un nouveau.
+    const etape = Number.isFinite(m.etape) ? m.etape : 0;
+    if (m.depart_a && (!this.departPose || etape > this.etapePosee)) {
       this.departPose = true;
+      this.etapePosee = etape;
       // Le depart est une date, pas un signal : on la ramene dans notre
       // propre horloge et on laisse le jeu compter tout seul.
       this.ec.onDepart?.(m.depart_a - (Date.now() + this.decalage), m.depart_a);
     }
-    if (!m.depart_a) this.departPose = false;
+    if (!m.depart_a) { this.departPose = false; this.etapePosee = 0; }
     this.notifier();
   }
 
@@ -757,15 +781,24 @@ export class Salle {
   versLocal(tServeur: number): number { return tServeur - this.decalage; }
 
   pret(v: boolean) { this.envoyer({ t: 'pret', pret: v }); }
+  /**
+   * Hote : ramener la piste a ceux qui sont la et partir sans attendre les
+   * couloirs vides. Vaut aussi « pret » pour lui ; les autres le disent encore.
+   */
+  lancerMaintenant() { this.envoyer({ t: 'lancer' }); }
   /** Passe une offre, une reponse ou un candidat ICE a l'autre pair. */
   signaler(type: 'sdp' | 'ice', charge: any) { this.envoyer({ t: type, charge }); }
   /** `c` : l'instant de notre course, en millisecondes. Une salle qui ne le
    *  connait pas l'ignore, et la course se joue comme avant. */
-  position(d: number, c?: number) {
+  position(d: number, c?: number, e?: number) {
     const o: any = c == null ? { t: 'pos', d } : { t: 'pos', d, c: Math.round(c) };
     if (this.departN) o.n = this.departN;
+    // Plusieurs distances : laquelle. Une salle d'avant l'ignore.
+    if (e != null) o.e = e;
     this.envoyer(o);
   }
+  /** Plusieurs distances : la ligne de la distance `i`, qui n'est pas la derniere. */
+  etape(i: number, ms: number) { this.envoyer({ t: 'etape', i, ms: Math.round(ms) }); }
   fini(ms: number) {
     const o: any = { t: 'fini', ms: Math.round(ms) };
     if (this.departN) o.n = this.departN;

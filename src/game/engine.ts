@@ -831,8 +831,14 @@ export function resumeRace() {
  * distance ; le second argument leur est simplement inutile.
  */
 let salleLive: {
-  position(d: number, c?: number): void;
+  /** `e` : la distance courue, de 0, quand la piste en enchaine plusieurs. */
+  position(d: number, c?: number, e?: number): void;
   fini(ms: number): void;
+  /**
+   * Direct a plusieurs distances : la ligne d'une distance qui n'est pas la
+   * derniere. `fini` ne part qu'a la derniere, avec le cumul.
+   */
+  etape?(i: number, ms: number): void;
   /** Championnat et relais : signaler un appui avant le coup. */
   fauxDepart?(ms: number): void;
   /** Direct : on ne finira pas cette course — faux depart eliminatoire. */
@@ -886,6 +892,17 @@ function signalerFauxDepartDirect() {
  * le direct, qui branche la sienne a la connexion, tombait dedans des la
  * revanche. La remise a zero appartient au depart, pas au branchement.
  */
+/**
+ * Direct a plusieurs distances : quitter la serie entre deux distances. La
+ * salle l'apprend comme un abandon — sans quoi elle attendrait notre ligne
+ * pour donner le depart suivant aux autres — puis on rentre a l'accueil, ou
+ * la piste reste ouverte.
+ */
+export function abandonnerLeDirect() {
+  if (G.liveOn) salleLive?.abandon?.();
+  SprinterApp.goHome();
+}
+
 export function reinitialiserEnvoi() {
   prochainEnvoi = 0;
   finEnvoyee = false;
@@ -899,18 +916,33 @@ function pousserPosition() {
   // loin. Envoyee apres la position ordinaire de la meme image, elle serait
   // moins loin qu'elle — et la salle, qui ne garde que la plus lointaine,
   // l'aurait jetee.
+  // PLUSIEURS DISTANCES (direct) : chaque position dit laquelle elle concerne,
+  // pour qu'un paquet en retard de la distance d'avant ne fige pas le coureur
+  // dans la suivante. Une seule distance : rien de plus ne part.
+  const plusieurs = !!salleLive.etape && G.mode === 'oneshot' && (G.shotRaces || []).length > 1;
+  const e = plusieurs ? G.shotIdx : undefined;
   if (!finEnvoyee && G.player.finished && G.player.finishTime != null) {
     finEnvoyee = true;
-    salleLive.position(G.track.total, G.player.finishTime * 1000);
+    salleLive.position(G.track.total, G.player.finishTime * 1000, e);
     // La salle peut se debrancher ENTRE ces deux appels : le relais solo
     // (salle-relais-solo.ts) est local, il boucle le relais des la ligne
     // franchie et son onFini rappelle brancherSalle(null) sur-le-champ. Une
     // salle en ligne, elle, ne repond qu'apres un aller-retour reseau.
-    salleLive?.fini(G.player.finishTime * 1000);
+    if (plusieurs && G.shotIdx < G.shotRaces.length - 1) {
+      salleLive?.etape?.(G.shotIdx, G.player.finishTime * 1000);
+    } else if (plusieurs) {
+      // La derniere : le cumul, distances d'avant comprises (G.runSplits ne
+      // recoit celle-ci qu'a l'ecran de fin, apres cet envoi).
+      const avant = (G.runSplits || []).slice(0, G.shotIdx)
+        .reduce((s: number, x: number | null) => s + (x || 0), 0);
+      salleLive?.fini((avant + G.player.finishTime) * 1000);
+    } else {
+      salleLive?.fini(G.player.finishTime * 1000);
+    }
   }
   if (salleLive && G.elapsed >= prochainEnvoi) {
     prochainEnvoi = G.elapsed + 0.1;
-    salleLive.position(G.player.d, G.elapsed * 1000);
+    salleLive.position(G.player.d, G.elapsed * 1000, e);
   }
 }
 
@@ -1539,6 +1571,14 @@ export function updateLogic(dt: number) {
       G.finPlante = plante && !(out || slow || mordu);
       for (const r of G.runners)
         if (!r.finished && !r.isPlayer) r.finishTime = r.target + (r.retard || 0);
+      // EN DIRECT, UNE COURSE QU'ON NE FINIT PAS SE DIT A LA SALLE. Elle
+      // attend la ligne de chacun pour trancher — ou, a plusieurs distances,
+      // pour donner le depart de la suivante a tout le monde : sans ce mot,
+      // les autres attendraient un chrono qui ne viendra pas.
+      // (La meute a son propre mot, `mordu`, et le faux depart le sien.)
+      if (G.liveOn && G.player.finishTime == null && !G.falseOut && !mordu) {
+        salleLive?.abandon?.();
+      }
       SprinterApp.finishRace();
     }
   }
