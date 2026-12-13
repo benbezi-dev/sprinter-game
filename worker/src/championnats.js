@@ -1882,12 +1882,16 @@ export function calendrierDe(id, debut, decalageMin = 0, express = false) {
   }
   // France 60 m, 19–20 decembre : seuls les rendez-vous de cette edition changent.
   // Les minutes sont en UTC (heure de Paris moins une heure en decembre).
+  // Que des courses de soiree (l'auteur, 13/12) : samedi 20:45 -> 21:50, dimanche
+  // 21:00 -> 22:20, FINALE A 22:00 heure de Paris. Le dimanche garde ses ecarts :
+  // vingt minutes entre la derniere demie et la revelation (le temps de ranger une
+  // course sans joueur et de clore la phase), vingt entre la finale et le sacre.
   if (id === '8FSNUVQP') {
     const minutes = {
       'serie-1': 1185, 'serie-2': 1200, 'serie-3': 1215, 'serie-4': 1230,
       'reveal-demies': 1250,
-      'demie-1': 1185, 'demie-2': 1200, 'reveal-finale': 1220,
-      finale: 1230, sacre: 1250,
+      'demie-1': 1200, 'demie-2': 1215, 'reveal-finale': 1235,
+      finale: 1260, sacre: 1280,
     };
     const horaires = jour => jour.map(r => ({ ...r, minute: minutes[r.cle] ?? r.minute }));
     return calendrier(debut, {
