@@ -54,11 +54,12 @@ import { ouCourt, caler, capIci, virageApres, ici } from './course-3d/repere';
 import { chargerLePublic, uFoule } from './course-3d/public';
 import { voute, pluie, filante } from './course-3d/decors';
 import { videoPub, stade, themeVu, formeVue, stadeVu, construireLeStade, ruelle, pubAnim, hologrammes } from './course-3d/stade';
-import { chargerLeCorps, chargerLeBloc, corps, poserLeCorps, sourcesEnCache } from './course-3d/corps';
+import { chargerLeCorps, chargerLeBloc, corps, poserLeCorps, sourcesEnCache, envDesCorps, eclairerLesCorps } from './course-3d/corps';
 import { ressources, ressourcesDe, liberer } from './course-3d/memoire';
 import { gestesDuSaut } from './course-3d/gestes-saut';
 import { poserDanse, danseAuSautoir, gesteDeDanse } from './course-3d/danse-victoire';
 import { eclairerLaScene } from './course-3d/eclairage-studio';
+import { refaireLesCartes, aJour } from './course-3d/cartes-lumiere';
 import { poserDoublure, cacherDoublure } from './course-3d/doublure-meshy';
 import { poserLesHaies } from './course-3d/haies';
 import { poserLeSautoir } from './course-3d/sautoir';
@@ -167,6 +168,7 @@ export function rendre(App: any, dt: number) {
     liberer(vieux, garde);
   }
   cacherDoublure();
+  if (refaireLesCartes(scene)) { const e = envDesCorps(); eclairerLesCorps(aJour(e.env), e.force); }
   eclairerLaScene(G);   // (le studio trois points pendant la danse : course-3d/eclairage-studio.ts)
   poserLesHaies(G, T, C);
   poserLeSautoir(G, T);

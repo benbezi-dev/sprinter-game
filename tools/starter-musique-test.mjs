@@ -45,8 +45,8 @@ for (const phase of ['series', 'demies', 'finale']) {
     const o = M.rythmeDuStarter(Infinity, departA, temps);
     const moteur = M.rythmeDuStarter(4 + (i % 5), departA, temps);
     verif(o.tenue === moteur.tenue && o.duree === moteur.duree, `${phase} ${i} : la musique et le moteur ne tirent pas le meme rythme`);
-    verif(o.tenue >= 0.9 - 1e-9 && o.tenue <= 2.6 + 1e-9, `${phase} ${i} : tenue ${o.tenue}`);
-    verif(o.duree <= 4 + 1e-9 && o.duree - o.tenue >= 1.35 - 1e-9, `${phase} ${i} : ordres trop serres ${JSON.stringify(o)}`);
+    verif(o.tenue >= 0.9 - 1e-9 && o.tenue <= 2.4 + 1e-9, `${phase} ${i} : tenue ${o.tenue}`);
+    verif(o.duree <= 4 + 1e-9 && o.duree - o.tenue >= 1.6 - 1e-9, `${phase} ${i} : ordres trop serres ${JSON.stringify(o)}`);
     for (const v of [o.tenue, o.duree]) verif(proche(v / (temps / 2), Math.round(v / (temps / 2))), `${phase} ${i} : ${v} hors de la grille`);
     tenues.add(o.tenue.toFixed(3)); durees.add(o.duree.toFixed(3));
     if (i >= 6) continue;
@@ -61,7 +61,7 @@ for (const phase of ['series', 'demies', 'finale']) {
     plans.push({ phase, ...o, blocs: blocs.filter(b => !b.s.coupe && b.t < t0 + 30).map(b => ({ t: +(b.t - t0).toFixed(4), de: +b.de.toFixed(4), duree: b.duree == null ? null : +b.duree.toFixed(4) })) });
   }
   if (!process.argv.includes('--plans')) console.log(`${phase} : ${BPM[phase]} BPM, ${tenues.size} tenues [${[...tenues].sort().join(' ')}], ${durees.size} debuts`);
-  verif(tenues.size >= 8, `${phase} : ${tenues.size} tenues seulement`);
+  verif(tenues.size >= 6, `${phase} : ${tenues.size} tenues seulement`);
 }
 // Sans starter, le 3-2-1 reste entier.
 M.entrerDansLeTour('series', true); await new Promise(r => setTimeout(r, 0)); blocs = []; M.pistoletAnnonce(10_000);

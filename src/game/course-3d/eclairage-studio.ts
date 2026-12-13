@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { uLisere, uLisereCoul, uLisereForce, uLisereFace, eclairerLesCorps, envDesCorps } from './corps';
 import { renderer } from './scene';
 import { Q } from './reglages';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { pieceBlanche, aJour } from './cartes-lumiere';
 
 const ACTIF = Q.get('studio') !== '0';
 // (essai du 4/12 : face 1 et contre-jour 0,5 brulaient les pointes blanches — elles brillaient comme du chrome)
@@ -30,7 +30,7 @@ export function eclairerLaScene(G: any) {
   if (!base) {
     const e = envDesCorps();
     base = { lisere: uLisere.value, coul: uLisereCoul.value.clone(), force: uLisereForce.value, face: uLisereFace.value, env: e.env, envForce: e.force };
-    if (!piece && renderer) piece = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+    if (renderer) piece = pieceBlanche(renderer);
   }
   w = Math.max(0, Math.min(1, w + (voulu ? dt : -dt) / FONDU));
   const k = doux(w), b = base;
@@ -39,6 +39,7 @@ export function eclairerLaScene(G: any) {
   uLisereForce.value = b.force + (STUDIO.force - b.force) * k;
   uLisereFace.value = b.face + (STUDIO.face - b.face) * k;
   // (un stade sans lumiere d'environnement prend la piece blanche du studio, qui monte de zero)
+  b.env = aJour(b.env); piece = aJour(piece);   // (le contexte graphique a pu se perdre pendant la danse)
   const env = b.env || piece, depart = b.env ? b.envForce : 0;
   eclairerLesCorps(k > 0 ? env : b.env, depart + (STUDIO.env - depart) * k);
   if (!voulu && w === 0) {

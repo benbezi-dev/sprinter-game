@@ -80,6 +80,7 @@
     // celles qu'il dit à haute voix, et l'écran ne peut pas en dire d'autres.
     ready:        ['À VOS MARQUES', 'ON YOUR MARKS'],
     get_set:      ['PRÊT', 'SET'],
+    ecoute_pistolet: ['ÉCOUTE LE PISTOLET', 'LISTEN FOR THE GUN'],
     go:           ['PARTEZ', 'GO'],
     alternate:    ['alterne les deux touches', 'alternate the two buttons'],
     alternate_kb: ['alterne les deux flèches', 'alternate the two arrows'],

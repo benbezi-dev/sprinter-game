@@ -34,12 +34,12 @@ let etat: 'rien' | 'charge' | 'pret' | 'absent' = 'rien';
 let racine: THREE.Group | null = null, mixer: THREE.AnimationMixer, bout: THREE.Object3D | null = null;
 const actions = {} as Record<Nom, THREE.AnimationAction>;
 const matieres: THREE.MeshStandardMaterial[] = [];
-let eclair: THREE.Sprite, fumees: THREE.Sprite[] = [], faisceau: THREE.Mesh, flaque: THREE.Mesh;
+let eclair: THREE.Sprite, fumees: THREE.Sprite[] = [];
 const ouTir = new THREE.Vector3(), _M = new THREE.Matrix4(), _p = new THREE.Vector3();
 let tirVu = false;
 const doux = (x: number) => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); };
 
-/** Une tache ronde, peinte une fois (l'eclair, la fumee, la flaque de lumiere). */
+/** Une tache ronde, peinte une fois (l'eclair, la fumee). */
 function tache(arrets: [number, string][]): THREE.Texture {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const x = c.getContext('2d')!, g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -62,7 +62,7 @@ async function charger() {
       if (o.name === 'pistolet_bout') bout = o;
       if (!o.isMesh) return;
       o.frustumCulled = false; o.castShadow = OMBRES;
-      for (const m of [].concat(o.material) as THREE.MeshStandardMaterial[]) if (!matieres.includes(m)) { matieres.push(m); if (m.name !== 'estrade') lisere(m); }
+      for (const m of [].concat(o.material) as THREE.MeshStandardMaterial[]) if (!matieres.includes(m)) { matieres.push(m); lisere(m); }
     });
     mixer = new THREE.AnimationMixer(g.scene);
     for (const n of GESTES) {
@@ -74,22 +74,14 @@ async function charger() {
     eclair = new THREE.Sprite(new THREE.SpriteMaterial({ map: tache([[0, 'rgba(255,255,255,1)'], [0.18, 'rgba(255,236,170,1)'], [0.45, 'rgba(255,150,40,0.45)'], [1, 'rgba(255,90,0,0)']]), ...add }));
     const fum = tache([[0, 'rgba(225,228,235,0.75)'], [0.5, 'rgba(200,204,214,0.3)'], [1, 'rgba(190,195,205,0)']]);
     fumees = [0, 1, 2, 3].map(() => new THREE.Sprite(new THREE.SpriteMaterial({ map: fum, transparent: true, depthWrite: false, opacity: 0 })));
-    // DANS LE NOIR, UN PROJECTEUR SUR LUI : un faisceau et sa flaque au sol, deux maillages additifs (aucune vraie
-    // lampe de plus : elle ferait recompiler toutes les matieres de la salle au moment du depart)
-    const H = 8.5, cone = new THREE.CylinderGeometry(0.22, 1.7, H, 40, 1, true); cone.rotateX(Math.PI / 2); cone.translate(0, 0, H / 2);
-    const coul = new Float32Array(cone.attributes.position.count * 3);
-    for (let i = 0; i < coul.length / 3; i++) { const z = cone.attributes.position.getZ(i) / H; coul.fill(0.05 + 0.4 * z * z, i * 3, i * 3 + 3); }
-    cone.setAttribute('color', new THREE.BufferAttribute(coul, 3));
-    faisceau = new THREE.Mesh(cone, new THREE.MeshBasicMaterial({ color: 0xdfe9ff, vertexColors: true, opacity: 0.07, side: THREE.DoubleSide, ...add }));
-    flaque = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6), new THREE.MeshBasicMaterial({ map: tache([[0, 'rgba(225,235,255,0.75)'], [0.6, 'rgba(205,220,255,0.35)'], [1, 'rgba(190,210,255,0)']]), opacity: 0.5, side: THREE.DoubleSide, ...add }));
-    for (const o of [racine, eclair, ...fumees, faisceau, flaque]) { o.visible = false; monde.add(o); }
+    for (const o of [racine, eclair, ...fumees]) { o.visible = false; monde.add(o); }
     etat = 'pret';
   } catch (e) { console.warn('starter 3D', e); etat = 'absent'; }
 }
 
 function cacher() {
   if (etat !== 'pret') return;
-  for (const o of [racine!, eclair, ...fumees, faisceau, flaque]) o.visible = false;
+  for (const o of [racine!, eclair, ...fumees]) o.visible = false;
 }
 
 const ou = (T: any) => ici(T.pos(DEVANT, COULOIR));
@@ -112,7 +104,7 @@ export function poserLeStarter(G: any, T: any) {
   if (etat === 'rien') void charger();
   if (etat !== 'pret') return;
   // (le stade se rebatit entre l'echauffement et la course : il revient dans le monde s'il en est sorti)
-  if (racine!.parent !== monde) for (const o of [racine!, eclair, ...fumees, faisceau, flaque]) monde.add(o);
+  if (racine!.parent !== monde) for (const o of [racine!, eclair, ...fumees]) monde.add(o);
 
   // SA PLACE. Le monde est en miroir (scene.ts, y retourne) : un modele pose tel quel tiendrait son pistolet de la main
   // gauche et porterait STARTER a l'envers. On le remet a l'endroit par un second miroir, dans son propre repere.
@@ -152,14 +144,14 @@ export function poserLeStarter(G: any, T: any) {
   for (const m of matieres) {
     if (m.envMap !== env.env) { m.envMap = env.env; m.needsUpdate = true; }
     m.envMapIntensity = env.force;
-    // dans le noir, la visiere lui mangeait le visage : sa propre couleur l'eclaire un peu, comme une face basse
-    const face = m.name !== 'estrade' && m.map && tourDuChamp() !== null ? 0.5 : 0;
-    if (m.emissiveIntensity !== face || (face && m.emissiveMap !== m.map)) { m.emissiveMap = m.map; m.emissive.setRGB(1, 1, 1); m.emissiveIntensity = face; m.needsUpdate = true; }
+    // DANS LE NOIR, NI PROJECTEUR NI FAISCEAU (13/12, l'auteur : « il y a un projecteur sur le starter, ca va pas ») : il
+    // est eclaire comme les athletes (la lumiere de face des corps, stade.ts), un rien de plus pour le visage sous la
+    // visiere. L'estrade aussi prend la lumiere des corps : sans elle, elle etait noire sur un telephone.
+    const propre = tourDuChamp() !== null && m.map ? 0.2 : 0;
+    if (m.emissiveIntensity !== propre || (propre && m.emissiveMap !== m.map)) {
+      m.emissiveMap = m.map; m.emissive.setRGB(1, 1, 1); m.emissiveIntensity = propre; m.needsUpdate = true;
+    }
   }
-
-  const noir = tourDuChamp() !== null;
-  faisceau.visible = flaque.visible = noir;
-  if (noir) { faisceau.position.set(p[0], p[1], z); flaque.position.set(p[0], p[1], z + 0.02); }
 
   // LE COUP : l'eclair au bout du canon, 90 ms, puis la fumee qui monte et s'ouvre.
   if (tir < 0) tirVu = false;
