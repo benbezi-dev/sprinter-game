@@ -21,8 +21,10 @@ let champStarter = 0, champOuverture = 0;
 // LA VUE DU COUREUR (l'auteur, 8/12 : « les joueurs voient en POV, premiere personne [...] ils voient quand on les
 // depasse, ils voient quand ils sont devant, ils voient personne. Vraiment sensation course » ; les spectateurs, eux,
 // gardent leurs plans). Pour le Championnat de France du 19/12, et d'abord sur le canal de test : le joueur qui court
-// une course de championnat en direct (G.champDirect) la voit par ses yeux. ?plan=pov l'impose partout, pour l'essayer
-// sur n'importe quelle course. Jamais au spectateur, au rejeu, au relais (la camera y suit le temoin), a la nuit du
+// une course de championnat en direct (G.champDirect) la voyait par ses yeux.
+// RETIREE DU JEU PUBLIC (l'auteur, 14/12 : « garde-la uniquement dans test, pas dans le jeu public ») : elle ne s'ouvre
+// plus que sur le canal de test, avec ?plan=pov. Au championnat, le coureur voit la course de dos puis de profil (plus
+// bas, coureurDuChampionnat). Jamais au spectateur, au rejeu, au relais (la camera y suit le temoin), a la nuit du
 // molosse (sa poursuite), ni dans la vue de dos (?cam=dos).
 // LE CORPS DU JOUEUR N'EST PAS DESSINE (course-3d.ts) : sinon la camera serait dans sa tete.
 // LA TETE NE BALANCE PRESQUE PAS : un oeil qui suit chaque appui donne la nausee en dix metres. C'est la piste qui
@@ -30,7 +32,7 @@ let champStarter = 0, champOuverture = 0;
 const POV_FORCE = Q.get('plan') === 'pov';
 export function vuePOV(G: any): boolean {
   if (DOS || !G || !G.player || G.spectateur || G.rejeu) return false;
-  if (!(POV_FORCE || ((EST_TEST || (CDF_OUVERT && G.champFrance)) && G.champDirect))) return false;
+  if (!(EST_TEST && POV_FORCE)) return false;
   if (typeof G.raceKey === 'string' && G.raceKey.startsWith('nuit-')) return false;
   if (suiviDuRelais(G)) return false;
   // la ligne passee, l'oeil rend la main : la camera glisse vers les plans d'habitude (sinon elle courait jusqu'au mur)
@@ -136,6 +138,10 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     const autres = PLANS.filter(k => (k !== 'bord' || bordEligible) && k !== planCam && !(k === 'rail' && (nuitDuMolosse || !large)) && (droite60 || !PLANS_SALLE.includes(k)));
     planCam = PLANS.includes(force) && (droite60 || !PLANS_SALLE.includes(force)) ? force : autres[Math.floor(Math.random() * autres.length)];
   }
+  // LE COUREUR DU CHAMPIONNAT, DE DOS PUIS DE PROFIL (l'auteur, 14/12 : « on va garder le plan ou les athletes sont de dos
+  // et la camera vient de profil progressivement ») : ceux qui couraient par les yeux de leur coureur, et eux seuls.
+  const coureurDuChampionnat = !!G.champDirect && !G.spectateur && (EST_TEST || (CDF_OUVERT && !!G.champFrance));
+  if (coureurDuChampionnat && !Q.get('plan')) planCam = '3d';
   const plan2D = !DOS && planCam === '2d', rail = !DOS && planCam === 'rail' && !nuitDuMolosse;
   const fixe = !DOS && salleActive && !T.curved && PLANS_SALLE.includes(planCam) ? planCam : null;
   if (pl) {
