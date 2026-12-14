@@ -187,7 +187,7 @@ export function rendre(App: any, dt: number) {
     for (const o of partis) ressourcesDe(o, vieux);
     liberer(vieux, garde);
   }
-  if (refaireLesCartes(scene)) eclairerLesCorps(aJour(envDesCorps().env));
+  if (refaireLesCartes(scene)) { const e = envDesCorps(); eclairerLesCorps(aJour(e.env), e.force); }
   poserLesHaies(G, T, C);
   poserLeRelais(G, T, C);
   let n = 0, nj = 0;
