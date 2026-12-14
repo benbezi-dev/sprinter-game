@@ -6,7 +6,8 @@ import { creuserTapis, zSol, auBordDeLaPiste, SURVOL_SALLE, OEIL_COURSIVE } from
 import { Q, DOS, RECUL, COTE, HAUT, P_DEBUT, P_FIN, P_ARRIERE, P_LOIN, LANE_W, P_HAUT, SURVOL, R_CORDE } from './reglages';
 import { camera, _a, _b, renderer, champBase, soleil } from './scene';
 import { ouCourt, capIci, virageApres, ici, sx, salleActive } from './repere';
-import { presente, finCam, presenteOu, finVise, salleSEteint } from './salle-noire';
+import { NOM_DEBUT, nomLong } from './couloir-nom';
+import { presente, presenteDepuis, finCam, presenteOu, finVise, salleSEteint } from './salle-noire';
 import { profilBas, finaleVue, toitsStade, cameraSalle, blocsSalle, amsalemActif } from './stade';
 import { nCouloirs } from '../course-3d';
 import { suiviDuRelais } from './relais';
@@ -556,16 +557,20 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       // L'ATHLETE DANS LE CADRE AVEC SON NOM (« les personnages ne sont pas visibles lors de la presentation »,
       // l'auteur, 5/12) : le plan couvre des blocs (7 m derriere le centre du nom, une marge pour le corps) jusqu'au
       // bout du nom. Son centre recule d'autant, et la visee monte a hauteur de hanches.
-      const ARRIERE = 7 + 2.6, AVANT = 9 / 2 + 0.3, decale = (AVANT - ARRIERE) / 2;
-      const LARGE = (AVANT + ARRIERE) / 2;
-      let demiChampH = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect), loin = LARGE / Math.tan(demiChampH);
-      champNom = camera.fov;
-      if (loin > 19) { loin = 19; demiChampH = Math.atan(LARGE / 19); champNom = 2 * Math.atan(Math.tan(demiChampH) / camera.aspect) * 180 / Math.PI; }
-      loin = Math.max(12.2, loin);
-      const nrm = Math.hypot(5, 9, 6.5), recul = loin * 5 / nrm, cote = loin * 9 / nrm, haut = Math.min(9.5, loin * 6.5 / nrm);
+      // DE PLUS HAUT ET DE PLUS PRES (14/12, l'auteur : « la, c'est encore un peu trop timide, il faut que ca prenne plus
+      // de place ») : le couloir se regarde a 50 degres au lieu de 30, les lettres montent d'autant a l'ecran. Le plan
+      // s'ouvre serre sur l'athlete et les premieres lettres, puis recule le long du nom pendant qu'il se deroule.
+      const debout = camera.aspect < 1, e = Math.max(0, Math.min(1, presenteDepuis / 0.95)), k = e * e * (3 - 2 * e);
+      const ARRIERE = 7 + 1.9, AVANT = NOM_DEBUT + nomLong - 7 + 0.2, serre = debout ? 0.66 : 0.72, part = serre + (1 - serre) * k;
+      const LARGE = (AVANT + ARRIERE) / 2 * part, decale = -ARRIERE + LARGE;
+      // (le toit : jamais plus haut que 9,4 m ; le champ s'elargit pour que le nom tienne en largeur)
+      const haut = debout ? 9.4 : 7.6, cote = debout ? 7.2 : 6.4, recul = 1.6, loin = Math.hypot(haut, cote, recul);
+      champNom = 2 * Math.atan(LARGE / loin / camera.aspect) * 180 / Math.PI;
       const cx = presenteOu.x + ax * decale, cy = presenteOu.y + ay * decale;
+      // (sous le plan, la carte du nom : le couloir passe au-dessus d'elle)
+      const bas = debout ? 0.8 : 1.7 * part;
       finCam.set(cx - ax * recul + ex * cote, -(cy - ay * recul + ey * cote), haut);
-      finVise.set(cx, -cy, 0.5);
+      finVise.set(cx + ex * bas, -(cy + ey * bas), 0.3);
       finActive = true;
     } else finActive = false;
     // (le tapis du 60 m s'enfonce sous ceux qui le frappent)

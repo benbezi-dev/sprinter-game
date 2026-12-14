@@ -5,8 +5,10 @@ import { texturePeinte } from '../texture-stable';
 import { zSol } from '../salle-3d';
 import { presentationCourante } from '../presentation-directe';
 import { LANE_W } from './reglages';
+import { camera } from './scene';
 import { milieu, ici, capIci } from './repere';
 import { nCouloirs } from '../course-3d';
+import { leCouloirDuNom } from './couloir-nom';
 import { spectacleEnScene, surLeSpectacle, vagueDesLampes } from './spectacle-3d';
 
 // LA PRESENTATION DE LA FINALE, ECRITE DANS LA PISTE (Championnat de France du 19/12, l'auteur, 7/11 ;
@@ -18,6 +20,14 @@ const PRES_PAS = 3;
 export let presente = -1, presenteTexte = '', presenteMoi = false;
 /** « TOI » dans la langue du joueur (YOU en anglais). */
 const toi = () => { try { return String((globalThis as any).SprinterApp?.N?.t('you') || 'TOI').toUpperCase(); } catch { return 'TOI'; } };
+/** Le nom au sol : celui de chacun, le joueur compris (14/12 : « le couloir doit donner le nom de la personne »), en or. */
+const nomAuSol = (r: any, ordre?: { nom: string; couloir: number }[]) => {
+  // (en direct, le moteur nomme le joueur TOI : son vrai nom est dans l'ordre de passage de la salle)
+  const dit = r.isPlayer ? ordre?.find(o => o.couloir === (r.lane | 0) + 1)?.nom : '';
+  return String(dit || r.name || (r.isPlayer ? toi() : '')).trim().toUpperCase();
+};
+/** Les secondes depuis l'appel du nom en cours : la camera part des blocs et suit les lettres (camera.ts). */
+export let presenteDepuis = 0;
 export const presenteOu = new THREE.Vector3(), finCam = new THREE.Vector3(), finVise = new THREE.Vector3();
 function peinte(w: number, h: number, peindre: (c: CanvasRenderingContext2D, w: number, h: number) => void) {
   const t = texturePeinte(peindre, w, h); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
@@ -264,67 +274,8 @@ export function lArriveeEnOr(T: any, groupe: THREE.Group) {
 export function laPresentationAuSol(T: any, groupe: THREE.Group, fleches?: (k: number, a: number) => void, retard = 0,
   lignes?: (k: number, a: number, bleu: number) => void) {
   const n = T.lanes || nCouloirs, cw = (T.salle && T.salle.couloir) || LANE_W;
-  type Couloir = { nom: THREE.Mesh; mat: THREE.MeshBasicMaterial; trace: THREE.Mesh; tmat: THREE.MeshBasicMaterial; ecrit: string };
-  const couloirs: Couloir[] = [];
-  // la trainee : un degrade (la tete a droite, x = 1), additive
-  const degrade = peinte(256, 16, (c, w, h) => {
-    const g = c.createLinearGradient(0, 0, w, 0);
-    g.addColorStop(0, 'rgba(90,210,255,0)'); g.addColorStop(0.85, 'rgba(120,225,255,0.55)'); g.addColorStop(1, 'rgba(235,252,255,1)');
-    c.fillStyle = g; c.fillRect(0, 0, w, h);
-  });
-  const LN = 9, D_NOM = 7;                         // le nom : 9 m de long, centre a 7 m des blocs
-  for (let k = 0; k < n; k++) {
-    const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
-    // (decoupes en tranches : chaque sommet se pose sur la ligne du couloir, le nom epouse le virage — plier)
-    const nom = new THREE.Mesh(new THREE.PlaneGeometry(LN, cw * 0.9, 36, 1), mat);
-    const tmat = new THREE.MeshBasicMaterial({ map: degrade, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
-    const trace = new THREE.Mesh(new THREE.PlaneGeometry(1, cw * 0.55, 12, 1), tmat);
-    nom.renderOrder = trace.renderOrder = 3;
-    // (le tartan et les lignes sont tires vers la camera par polygonOffset : le nom l'est davantage, sinon il passe dessous)
-    for (const x of [mat, tmat]) { x.polygonOffset = true; x.polygonOffsetFactor = -8; x.polygonOffsetUnits = -16; }
-    groupe.add(nom, trace);
-    couloirs.push({ nom, mat, trace, tmat, ecrit: '' });
-  }
-  /** Poser un plan a plat dans le couloir k, centre a d metres de la ligne de depart. */
-  /**
-   * Plier un plan dans le couloir k, centre a dc metres de la ligne de depart, `sl` fois sa longueur : chaque sommet
-   * suit la ligne du couloir et son cap (« les noms dans les virages ne respectent pas les courbes », l'auteur, 9/11).
-   * `tourne` = PI : retourne d'un demi-tour (le nom se lit depuis la tribune).
-   */
-  const plier = (m: THREE.Mesh, k: number, dc: number, sl = 1, tourne = 0) => {
-    const pos = m.geometry.attributes.position as THREE.BufferAttribute;
-    const base: Float32Array = m.userData.base ??= Float32Array.from(pos.array as Float32Array);
-    const sens = Math.cos(tourne), mil = milieu(T, k);
-    for (let i = 0; i < pos.count; i++) {
-      const d = Math.max(0, dc + base[i * 3] * sl * sens), lat = base[i * 3 + 1] * sens;
-      const p = ici(T.posDemi(d, k, mil)), a = capIci(T.heading(d, k));
-      const x = p[0] - Math.sin(a) * lat, y = p[1] + Math.cos(a) * lat;
-      pos.setXYZ(i, x, y, zSol(x, y) + 0.02);
-    }
-    pos.needsUpdate = true; m.geometry.computeBoundingSphere();
-    m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.scale.set(1, 1, 1);
-  };
-  const ecrire = (c: Couloir, texte: string, moi: boolean) => {
-    if (c.ecrit === texte) return;
-    c.ecrit = texte;
-    c.mat.map?.dispose();
-    // (le monde est en miroir, monde.scale.y = -1 : on ecrit a l'envers pour lire a l'endroit)
-    c.mat.map = peinte(1024, 128, (x, w, h) => {
-      // (le monde est en miroir, monde.scale.y = -1 : on ecrit retourne pour lire a l'endroit)
-      x.translate(0, h); x.scale(1, -1);
-      x.font = '900 104px Outfit, system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      // (le nom en rouge neon, la couleur du drapeau qui manquait aux lignes ; TOI garde son or)
-      x.shadowColor = moi ? 'rgba(255,200,60,0.9)' : 'rgba(255,30,50,0.95)'; x.shadowBlur = 22;
-      x.fillStyle = moi ? '#ffd34a' : '#ff3a46';
-      x.fillText(texte, w / 2, h / 2 - 6, w * 0.94);
-      // LE CHAMPIONNAT DE FRANCE SOUS CHAQUE NOM : un filet bleu, blanc, rouge, de la largeur du nom
-      const lw = Math.min(w * 0.94, x.measureText(texte).width), y = h - 14, tiers = lw / 3, x0 = (w - lw) / 2;
-      x.shadowBlur = 12;
-      ([['#2a5bff', 'rgba(40,90,255,0.9)'], ['#ffffff', 'rgba(220,230,255,0.9)'], ['#ff2a3a', 'rgba(255,30,50,0.9)']] as const)
-        .forEach(([coul, halo], i) => { x.shadowColor = halo; x.fillStyle = coul; x.fillRect(x0 + i * tiers, y, tiers, 8); });
-    });
-    c.mat.needsUpdate = true;
-  };
+  const D_NOM = 7;                                 // le centre du plan de la camera, a 7 m des blocs (camera.ts)
+  const couloir = leCouloirDuNom(T, groupe, cw);   // (14/12 : le nom dans tout le couloir, et ses dessins vivants)
   // LA SALLE AUX COULEURS DU DRAPEAU, LE TEMPS DE LA PRESENTATION SEULEMENT (l'auteur, 15/11) : au premier nom, les
   // fleches LED de l'anneau s'eteignent et les lignes passent au bleu ; apres le dernier, tout revient. Un fondu de
   // FONDU_DRAPEAU secondes, adouci aux deux bouts (« l'extinction doit etre fluide, pas seche ») : `avance` progresse
@@ -349,7 +300,7 @@ export function laPresentationAuSol(T: any, groupe: THREE.Group, fleches?: (k: n
       : !!G && ((G.state === 'cut' && G.cut && G.cut.kind === 'intro') || G.state === 'count');
     if (!avant) {
       debut = -1; presente = -1; presenteMoi = false; lisser(t, 0); lignes?.(-1, 0, drapeau);
-      for (let k = 0; k < n; k++) { couloirs[k].mat.opacity = couloirs[k].tmat.opacity = 0; fleches?.(k, 1 - drapeau); }
+      couloir.cacher(); for (let k = 0; k < n; k++) fleches?.(k, 1 - drapeau);
       return;
     }
     if (debut < 0) { debut = t; attente = retard; }
@@ -363,7 +314,7 @@ export function laPresentationAuSol(T: any, groupe: THREE.Group, fleches?: (k: n
     const lui = ordre[i];
     // prototype : le pistolet attend la fin de la presentation (le vrai championnat suspend countT, voir engine.ts)
     const avD = G.avantDepart; if (G.state === 'count' && avD?.attitudes) avD.reste = Math.max(avD.reste, ordre.length * PRES_PAS + 0.5 - e);
-    const avantP = presente;
+    const avantP = presente; presenteDepuis = dans;
     presente = lui ? (lui.lane | 0) : -1;
     presenteMoi = !!lui?.isPlayer;
     presenteTexte = lui ? (lui.isPlayer ? toi() : String(lui.name || '').toUpperCase()) : '';
@@ -371,25 +322,14 @@ export function laPresentationAuSol(T: any, groupe: THREE.Group, fleches?: (k: n
     lisser(t, lui ? 1 : 0);
     if (lui) { const q = ici(T.posDemi(D_NOM, presente, milieu(T, presente))); presenteOu.set(q[0], q[1], 0); }
     else lignes?.(-1, 0, drapeau);
+    if (!lui) couloir.cacher();
     for (let k = 0; k < n; k++) {
-      const c = couloirs[k], r = lui && (lui.lane | 0) === k ? lui : null;
-      if (!r) { c.mat.opacity = c.tmat.opacity = 0; fleches?.(k, 1 - drapeau); continue; }
-      ecrire(c, r.isPlayer ? toi() : String(r.name || '').toUpperCase(), !!r.isPlayer);
-      const fondu = Math.min(1, dans / 0.35, (PRES_PAS - dans) / 0.45);
-      c.mat.opacity = Math.max(0, fondu);
-      lignes?.(k, Math.max(0, fondu), drapeau);
+      if (!lui || (lui.lane | 0) !== k) { fleches?.(k, 1 - drapeau); continue; }
+      const fondu = Math.max(0, Math.min(1, dans / 0.25, (PRES_PAS - dans) / 0.4));
+      couloir.montrer(k, nomAuSol(lui, pc?.presentation.ordre), !!lui.isPlayer, dans, fondu, camera.aspect);
+      lignes?.(k, fondu, drapeau);
       // le nom prend la place des fleches de lumiere de son couloir, qui reviennent quand il se retire (l'auteur, 8/11)
-      fleches?.(k, (1 - Math.max(0, fondu)) * (1 - drapeau));
-      plier(c.nom, k, D_NOM, 1, Math.PI);   // (le nom se lit depuis la tribune : retourne d'un demi-tour)
-      // le fantome : sa vitesse moyenne sur l'epreuve courue (sa distance, son chrono vise), parti 0,4 s apres le nom.
-      // (les coureurs portent `target` et `total` ; `announced`, `chrono`, `pb` n'existaient pas : tous filaient a
-      // 60 m en 6,9 s, au 200 et au 400 m compris)
-      const dist = +(r.total || T.total || 60), chrono = +(r.announced || r.target || 0);
-      const vit = chrono > 0 && dist > 0 ? Math.min(11, dist / chrono) : 60 / 6.9, d = Math.max(0, (dans - 0.4) * vit);
-      // (la trainee nait au bout du nom : additive et blanche, elle fondait les lettres qu'elle traversait)
-      const queue = Math.max(D_NOM + LN / 2, d - 7), lt = d - queue;
-      c.tmat.opacity = lt > 0 ? Math.max(0, fondu) : 0;
-      plier(c.trace, k, queue + Math.max(0, lt) / 2, Math.max(0.01, lt));
+      fleches?.(k, (1 - fondu) * (1 - drapeau));
     }
   };
 }
