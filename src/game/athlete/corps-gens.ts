@@ -53,7 +53,7 @@ function silhouetteDe(look: any): string {
 // carriere prend les coureurs de la course 3D (tools/blender/rocketbox_coureur.py), une matiere par zone (Coureur_*)
 // au lieu de la carte des zones MakeHuman. Ils sont en tenue de sport : la tenue de garde-robe.ts en donne les
 // couleurs (haut, bas, chaussures) ; l'origine ne se voit plus qu'a la peau. silhouetteDe reste pour les fichiers
-// MakeHuman (public/modeles/gens), que rien ne charge plus.
+// MakeHuman, retires du jeu le 14/12 (rien ne les chargeait plus).
 // LES CORPS DU JEU = LES SEIZE ATHLETES PRO (4/12, l'auteur : « une fois que les nouveaux assets sont prets, retire les
 // anciens, conserve-les quelque part et remplace-les par les nouveaux ; je ne veux pas que les anciens reapparaissent
 // tant que je ne le demande pas »). Les huit corps Tripo du 13/11 (h1v2..f4v2) et l'essai Meshy h1v3 sont ranges hors
