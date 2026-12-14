@@ -22,19 +22,23 @@ import { cameraDuSpectacle } from './spectacle-3d';
 // le champ du plan sur le starter (course-3d/starter.ts) ; 0 hors de ce plan
 let champStarter = 0, champOuverture = 0;
 
+// AU CHAMPIONNAT, UN SEUL PLAN (l'auteur, 14/12 : « on va garder le plan ou les athletes sont de dos et la camera vient
+// de profil progressivement. On va garder que celle-ci ») : ni la vue par les yeux du coureur, ni les plans du
+// spectateur, ni le tirage entre 3D, 2D, rail, bord et tribune. En direct, pour le spectateur et au rejeu. Sur le canal
+// de test d'abord ; les autres plans restent la pour ?plan=... (pov, spectacle, 2d, rail, bord, tribune).
+const courseDeChampionnat = (G: any) => EST_TEST && !!(G && (G.champDirect || G.rejeu));
+
 // LA VUE DU COUREUR (l'auteur, 8/12 : « les joueurs voient en POV, premiere personne [...] ils voient quand on les
-// depasse, ils voient quand ils sont devant, ils voient personne. Vraiment sensation course » ; les spectateurs, eux,
-// gardent leurs plans). Pour le Championnat de France du 19/12, et d'abord sur le canal de test : le joueur qui court
-// une course de championnat en direct (G.champDirect) la voit par ses yeux. ?plan=pov l'impose partout, pour l'essayer
-// sur n'importe quelle course. Jamais au spectateur, au rejeu, au relais (la camera y suit le temoin), a la nuit du
-// molosse (sa poursuite), ni dans la vue de dos (?cam=dos).
+// depasse, ils voient quand ils sont devant, ils voient personne. Vraiment sensation course »). Retiree du championnat le
+// 14/12 (ci-dessus) : ?plan=pov l'impose, pour l'essayer. Jamais au spectateur, au rejeu, au relais (la camera y suit le
+// temoin), a la nuit du molosse (sa poursuite), ni dans la vue de dos (?cam=dos).
 // LE CORPS DU JOUEUR N'EST PAS DESSINE (course-3d.ts) : sinon la camera serait dans sa tete.
 // LA TETE NE BALANCE PRESQUE PAS : un oeil qui suit chaque appui donne la nausee en dix metres. C'est la piste qui
 // defile, le champ qui s'ouvre avec la vitesse, et un tres leger pas (2 cm) qui disent la course.
 const POV_FORCE = Q.get('plan') === 'pov';
 export function vuePOV(G: any): boolean {
   if (DOS || !G || !G.player || G.spectateur || G.rejeu) return false;
-  if (!(POV_FORCE || (EST_TEST && G.champDirect))) return false;
+  if (!POV_FORCE) return false;
   if (typeof G.raceKey === 'string' && G.raceKey.startsWith('nuit-')) return false;
   if (suiviDuRelais(G)) return false;
   // la ligne passee, l'oeil rend la main : la camera glisse vers les plans d'habitude (sinon elle courait jusqu'au mur)
@@ -59,8 +63,8 @@ const RECUL_POV = { droit: 2.8, couche: 1.6 }, SERRE = 0.2;
 let serre = 0;
 
 // LES PLANS DU SPECTATEUR (l'auteur, 8/12 : « des vues plus dynamiques, qui mettent beaucoup plus en valeur la course »).
-// Pour qui regarde une course de championnat en direct sans la courir (G.spectateur), en ligne droite, sur le canal de
-// test d'abord ; ?plan=spectacle les impose sur n'importe quelle ligne droite pour les essayer. Trois temps, coupes
+// Retires du championnat le 14/12 (un seul plan, ci-dessus) : ?plan=spectacle les impose sur n'importe quelle ligne
+// droite pour les essayer. Trois temps, coupes
 // franches comme a la television, decides par la distance du premier :
 // - le depart : au ras de la piste, cote exterieur, une douzaine de metres devant les blocs — le peloton jaillit vers nous ;
 // - le milieu : un travelling lateral qui suit la tete de course, ou un plan de face au teleobjectif, tire au hasard a
@@ -71,7 +75,7 @@ const SPECTACLE_FORCE = Q.get('plan') === 'spectacle';
 export function vueSpectacle(G: any, T: any): boolean {
   if (DOS || !G || !T || T.curved) return false;
   if (G.rejeu || vuePOV(G)) return false;
-  return SPECTACLE_FORCE || (EST_TEST && !!G.spectateur && !!G.champDirect);
+  return SPECTACLE_FORCE;
 }
 let specCoupe = false, specPlan = '', specVariante: 'rail' | 'face' = 'rail', specPour: unknown = null, champSpec = 40;
 
@@ -145,7 +149,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
   }
   // LE SAUT SE REGARDE DE PROFIL (sautoir.ts) : jamais le plan 2D ni le rail tires au hasard
   const sautoir3D = G.obstacles && G.obstacles.saut3D, saut3D = sautoir3D && sautoir3D.etat();
-  if (saut3D) planCam = '3d';
+  if (saut3D || (courseDeChampionnat(G) && !Q.get('plan'))) planCam = '3d';   // (de dos, puis de profil : voir plus haut)
   if (!saut3D || saut3D.epreuve === 'hauteur') planSaut = '';
   const plan2D = !DOS && planCam === '2d', rail = !DOS && planCam === 'rail' && !nuitDuMolosse;
   const fixe = !DOS && salleActive && !T.curved && PLANS_SALLE.includes(planCam) ? planCam : null;
