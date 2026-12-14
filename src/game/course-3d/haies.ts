@@ -47,12 +47,14 @@ export function poserLesHaies(G: any, T: any, C: any) {
       _hB.makeBasis(_hf, _hl, _hu).setPosition(p0[0], p0[1], salleActive ? zSol(p0[0], p0[1]) : 0);
       // (la chute : le haut part vers l'arrivee, +u, autour du bas des montants)
       _hB.multiply(_hR.makeRotationY(h.chute(e, i, G) * Math.PI / 2));
-      for (const v of [H_MONTANT, -H_MONTANT]) {
+      // (sans tableau ni fermeture par haie : 80 haies a chaque image — perf mobile, 14/12/2026)
+      for (let j = 0; j < 2; j++) {
+        const v = j ? -H_MONTANT : H_MONTANT;
         piece(metal, 0, -H_PIED / 2, v, 0.02, H_PIED, 0.05, 0.04);
         piece(metal, 0, 0, v, (H - H_BARRE) / 2, 0.04, 0.04, H - H_BARRE);
       }
       let v0 = -H_DEMI;
-      H_BANDES.forEach((l, k) => { piece(k % 2 ? sombre : clair, k % 2 ? 2 : 1, 0, v0 + l / 2, H - H_BARRE / 2, 0.03, l, H_BARRE); v0 += l; });
+      for (let k = 0; k < H_BANDES.length; k++) { const l = H_BANDES[k]; piece(k % 2 ? sombre : clair, k % 2 ? 2 : 1, 0, v0 + l / 2, H - H_BARRE / 2, 0.03, l, H_BARRE); v0 += l; }
     }
   }
   haies.forEach((m, k) => { m.count = cpt[k]; m.instanceMatrix.needsUpdate = true; });

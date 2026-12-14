@@ -43,7 +43,15 @@ function preparer(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Came
     passeHalo = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.38, 0.45, 0.92);
     composeur.addPass(passeRendu);
     composeur.addPass(passeHalo);
-    composeur.addPass(new OutputPass());
+    // LA DERNIERE PASSE NE PERMUTE PAS LES TAMPONS (14/12/2026, perf mobile). OutputPass dessine a l'ecran, mais
+    // garde needsSwap = true : a chaque image, le composeur echangeait ses deux tampons, et la passe de rendu
+    // ecrivait une image dans l'un, l'image suivante dans l'autre. Les DEUX etaient donc alloues : deux fois
+    // couleur flottante x 4 echantillons + profondeur x 4 + resolution, 61 Mo mesures au Pixel 5 (palier 2) au
+    // lieu de 30. Sans permutation, la passe de rendu, le halo et la sortie lisent et ecrivent toujours le meme
+    // tampon : image identique, le second n'est jamais cree.
+    const sortie = new OutputPass();
+    sortie.needsSwap = false;
+    composeur.addPass(sortie);
   }
   passeRendu!.scene = scene;
   passeRendu!.camera = camera;

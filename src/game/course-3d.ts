@@ -103,6 +103,7 @@ export function ecranDe(App: any, r: any, haut = 1.28): { x: number; y: number }
   return { x: (v.x + 1) / 2 * G.VW, y: (1 - v.y) / 2 * G.VH };
 }
 const _ecran = new THREE.Vector3();
+const _partis: THREE.Object3D[] = [], _tous: any[] = [];
 
 /** Montrer ou cacher la scene 3D (le dessin 2D reprend la main hors course). */
 export function afficher(oui: boolean) {
@@ -160,12 +161,19 @@ export function rendre(App: any, dt: number) {
     afficher(true);
   }
   if (CDF_OUVERT) avancerLeSpectacle(App, G, T);   // (le spectacle d'ouverture d'une serie : course-3d/spectacle-3d.ts)
-  const tous = (G.ghost && G.runners.indexOf(G.ghost.runner) < 0) ? G.runners.concat([G.ghost.runner]) : G.runners;
+  let tous = G.runners;
+  if (G.ghost && G.runners.indexOf(G.ghost.runner) < 0) {
+    _tous.length = 0;
+    for (let i = 0; i < G.runners.length; i++) _tous.push(G.runners[i]);
+    _tous.push(G.ghost.runner);
+    tous = _tous;
+  }
   // les blocs et le « prets » : c'est le dessin du jeu qui les pose, a chaque image
   for (const r of tous) App.phaseBlocs(r);
 
   // les corps des coureurs d'une course passee s'en vont avec elle
-  const partis: THREE.Object3D[] = [];
+  // (tableaux de travail reutilises d'une image a l'autre : la boucle a 60 Hz n'alloue pas — perf mobile, 14/12/2026)
+  const partis = _partis; partis.length = 0;
   for (const [r, c] of corps) {
     c.m.racine.visible = false;
     if (tous.indexOf(r) < 0 && !estLeGeant(r)) { monde.remove(c.m.racine); corps.delete(r); partis.push(c.m.racine); }
@@ -231,8 +239,8 @@ export function rendre(App: any, dt: number) {
         troncs.setColorAt(n, _c);
         n++;
       }
-      for (const e of [e0, e1]) {
-        const rr = e[3] * k;
+      for (let j = 0; j < 2; j++) {
+        const e = j ? e1 : e0, rr = e[3] * k;
         _m.compose(_s.set(p[0] + e[0] * k, p[1] + e[1] * k, e[2] * k), _q.identity(), _d.set(rr, rr, rr));
         joints.setMatrixAt(nj, _m); joints.setColorAt(nj, _c); nj++;
       }
@@ -271,11 +279,11 @@ export function rendre(App: any, dt: number) {
   }
   if (hologrammes.length) {
     const t = performance.now() / 1000;
-    hologrammes.forEach((m, i) => {
+    for (let i = 0; i < hologrammes.length; i++) {
       // un gresillement de temps en temps, sinon une lueur qui respire
       const g = Math.sin(t * 23 + i * 7) > 0.97 ? 0.25 : 0.82 + 0.12 * Math.sin(t * 1.7 + i);
-      (m.material as THREE.MeshBasicMaterial).opacity = g;
-    });
+      (hologrammes[i].material as THREE.MeshBasicMaterial).opacity = g;
+    }
   }
   if (pluie) {
     // la pluie tombe autour de la camera (dans le repere de la scene, hors du monde en miroir)
