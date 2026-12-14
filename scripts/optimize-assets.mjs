@@ -1,27 +1,22 @@
 // PIPELINE D'ASSETS DU CANAL TEST3D (perf mobile, 14/12/2026) — reproductible, idempotent.
 //
-//   node scripts/optimize-assets.mjs            genere les variantes manquantes + rapport
-//   node scripts/optimize-assets.mjs --forcer   les regenere toutes
+//   node scripts/optimize-assets.mjs            genere les .ktx2 manquants + rapport
+//   node scripts/optimize-assets.mjs --forcer   les regenere tous
 //   node scripts/optimize-assets.mjs --rapport  rapport seul, n'ecrit rien
 //
-// CE QUE LE SCRIPT ECRIT — et seulement ca. Aucun fichier existant n'est modifie ni redimensionne : les
-// originaux restent ce que lisent les telephones ordinaires, les ordinateurs et le jeu 2D. Le script ajoute,
-// a cote, les versions que lit un telephone a petite memoire (course-3d/memoire-appareil.ts) :
-//   - modeles/stades/public{,-plage}-cartes-demi.webp : l'atlas de la foule en 1920 x 640, reduit AU PLUS
-//     PROCHE et en WebP SANS PERTE. Ses pixels sont des CODES (canal rouge : la passe — peau, maillot... — par
-//     pas de 32 ; vert : la lumiere ; alpha : la silhouette), lus au plus proche par le shader (public.ts) :
-//     une moyenne inventerait des codes qui n'existent pas, une compression avec perte les decalerait.
-//     Le shader travaille en coordonnees normalisees : rien a recalculer.
-//   - modeles/salle/lumiere-{coque,sol}{,-nuit}-1024.jpg : la lumiere cuite de la salle en 1024 px de large
-//     (Lanczos), proportions gardees. Une carte de lumiere est basse frequence : 6 cm par pixel au lieu de 3 sur
-//     une salle de 60 m. Dimensions et teinte moyenne inscrites dans texture-stable.ts (FICHIERS).
+// CE QUE LE SCRIPT ECRIT — et seulement ca. Aucun fichier existant n'est modifie ni redimensionne : il ajoute, a cote
+// des originaux (qui restent le repli) :
+//   - modeles/salle/**.ktx2 : les textures de la salle et sa lumiere cuite en KTX2 UASTC, a leur taille d'origine
+//     (lues par TOUS les appareils : texture-stable.ts). Quasi sans perte (PSNR controle, >= 44 dB ; mesure : 46 a 67 dB), 4 fois moins
+//     de memoire graphique. Outil : tools/assets/ktx.sh (toktx de Khronos).
 //
 // L'ANALYSE AVANT TOUT REDIMENSIONNEMENT (--rapport) : le script lit src/ et range chaque image selon son usage —
 // planche decoupee par coordonnees en dur (drawImage a 9 arguments), atlas lu par un shader, carte de lumiere,
 // texture de piste... Une planche decoupee par coordonnees n'est JAMAIS redimensionnee ici : ses decoupes sont
 // en pixels dans le code.
 import sharp from 'sharp';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
@@ -30,43 +25,39 @@ const PUB = join(RACINE, 'public');
 const forcer = process.argv.includes('--forcer'), rapportSeul = process.argv.includes('--rapport');
 const Mo = n => (n / 1048576).toFixed(2) + ' Mo';
 
-// ---------------------------------------------------------------- variantes petite memoire
-const VARIANTES = [
-  { src: 'modeles/stades/public-cartes.png', dst: 'modeles/stades/public-cartes-demi.webp', echelle: 0.5, mode: 'codes' },
-  { src: 'modeles/stades/public-plage-cartes.png', dst: 'modeles/stades/public-plage-cartes-demi.webp', echelle: 0.5, mode: 'codes' },
-  { src: 'modeles/salle/lumiere-coque.jpg', dst: 'modeles/salle/lumiere-coque-1024.jpg', largeur: 1024, mode: 'lumiere' },
-  { src: 'modeles/salle/lumiere-sol.jpg', dst: 'modeles/salle/lumiere-sol-1024.jpg', largeur: 1024, mode: 'lumiere' },
-  { src: 'modeles/salle/lumiere-coque-nuit.jpg', dst: 'modeles/salle/lumiere-coque-nuit-1024.jpg', largeur: 1024, mode: 'lumiere' },
-  { src: 'modeles/salle/lumiere-sol-nuit.jpg', dst: 'modeles/salle/lumiere-sol-nuit-1024.jpg', largeur: 1024, mode: 'lumiere' },
+// ------------------------------------------- textures de la salle en KTX2 UASTC, PLEINE TAILLE (tous appareils)
+// Lues par texture-stable.ts (liste KTX2). Memes pixels, meme taille : seule la forme en memoire change — 1 octet
+// par pixel sur la carte graphique (ASTC, BC7 ou ETC2 selon le GPU) au lieu de 4. Controle : PSNR du decodage
+// contre l'original, refuse sous 44 dB. tartan-relief n'y est pas : 32,7 dB en UASTC (bruit de granules).
+// textures/* : lues avec flipY (comme une image) ; une texture compressee ne se retourne pas au chargement,
+// on la retourne donc ici. Les lumieres cuites sont lues sans flipY : telles quelles. Mipmaps en filtre box :
+// la moyenne 2 x 2 que fait le navigateur pour le .jpg (generateMipmap), meme rendu au loin.
+const KTX2 = [
+  'modeles/salle/textures/tartan.jpg', 'modeles/salle/textures/tartan-rugosite.jpg',
+  'modeles/salle/textures/bois-chene.jpg', 'modeles/salle/textures/bois-chene-relief.jpg',
+  'modeles/salle/textures/bardage.jpg', 'modeles/salle/textures/bardage-relief.jpg',
+  'modeles/salle/lumiere-coque.jpg', 'modeles/salle/lumiere-sol.jpg',
+  'modeles/salle/lumiere-coque-nuit.jpg', 'modeles/salle/lumiere-sol-nuit.jpg',
 ];
-
-async function variante(v) {
-  const src = join(PUB, v.src), dst = join(PUB, v.dst);
-  const m = await sharp(src).metadata();
-  const w = v.largeur || Math.round(m.width * v.echelle), h = Math.round(m.height * w / m.width);
-  if (!forcer && existsSync(dst)) {
-    const d = await sharp(dst).metadata();
-    if (d.width === w && d.height === h) return { ...v, w, h, m, fait: false };
-  }
-  if (rapportSeul) return { ...v, w, h, m, fait: false, manque: !existsSync(dst) };
-  if (v.mode === 'codes') {
-    // au plus proche, sans perte, pixels transparents gardes tels quels (exact)
-    await sharp(src).resize(w, h, { kernel: 'nearest' }).webp({ lossless: true, exact: true, effort: 6 }).toFile(dst);
-    // controle : chaque pixel de la variante existe tel quel dans l'original (codes intacts)
-    const a = await sharp(src).raw().toBuffer({ resolveWithObject: true });
-    const b = await sharp(dst).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    const sx = a.info.width / w, sy = a.info.height / h;
-    let ecarts = 0;
-    for (let y = 0; y < h; y += 7) for (let x = 0; x < w; x += 7) {
-      const ia = (Math.floor((y + 0.5) * sy) * a.info.width + Math.floor((x + 0.5) * sx)) * 4, ib = (y * w + x) * 4;
-      if (a.data[ia + 3] < 128 && b.data[ib + 3] < 128) continue;
-      if (Math.abs(a.data[ia] - b.data[ib]) > 0 || Math.abs(a.data[ia + 3] - b.data[ib + 3]) > 0) ecarts++;
-    }
-    if (ecarts) console.warn(`  ATTENTION ${v.dst} : ${ecarts} pixels echantillonnes ne sont pas des codes de l'original`);
-  } else {
-    await sharp(src).resize(w, h, { kernel: 'lanczos3' }).jpeg({ quality: 90, mozjpeg: true, chromaSubsampling: '4:4:4' }).toFile(dst);
-  }
-  return { ...v, w, h, m, fait: true };
+const KTX = join(RACINE, 'tools/assets/ktx.sh');
+async function ktx2(nom) {
+  const src = join(PUB, nom), dst = src.replace(/\.jpg$/, '.ktx2');
+  if (!forcer && existsSync(dst) && statSync(dst).mtimeMs >= statSync(src).mtimeMs) return { nom, dst, fait: false };
+  if (rapportSeul) return { nom, dst, fait: false, manque: !existsSync(dst) };
+  const tmp = mkdtempSync(join(tmpdir(), 'ktx2-')), png = join(tmp, 'a.png'), dec = join(tmp, 'd.png');
+  const retourner = nom.includes('/textures/');
+  await (retourner ? sharp(src).flip() : sharp(src)).removeAlpha().png().toFile(png);
+  const donnees = /relief|rugosite/.test(nom);
+  execFileSync('bash', [KTX, 'toktx', '--t2', '--genmipmap', '--filter', 'box', '--encode', 'uastc', '--uastc_quality', '3', '--uastc_rdo_l', '0.5',
+    '--zcmp', '19', '--assign_oetf', donnees ? 'linear' : 'srgb', ...(donnees ? ['--assign_primaries', 'none'] : []), dst, png]);
+  execFileSync('bash', [KTX, 'ktx', 'extract', '--transcode', 'rgba8', '--level', '0', dst, dec], { stdio: 'ignore' });
+  const a = await sharp(png).ensureAlpha().raw().toBuffer(), b = await sharp(dec).ensureAlpha().raw().toBuffer();
+  let se = 0, n = 0;
+  for (let i = 0; i < a.length; i += 4) for (let k = 0; k < 3; k++) { const d = a[i + k] - b[i + k]; se += d * d; n++; }
+  const psnr = 10 * Math.log10(255 * 255 / (se / n));
+  rmSync(tmp, { recursive: true });
+  if (psnr < 44) { rmSync(dst); throw new Error(`${nom} : PSNR ${psnr.toFixed(1)} dB < 44, KTX2 refuse`); }
+  return { nom, dst, fait: true, psnr };
 }
 
 // --------------------------------------------------------------- analyse semantique (src/)
@@ -111,18 +102,17 @@ function sondeMedia(f) {
 }
 
 // ------------------------------------------------------------------------------------ main
-console.log('# Variantes petite memoire (course-3d/memoire-appareil.ts)');
-let vramAvant = 0, vramApres = 0;
-for (const v of VARIANTES) {
-  const r = await variante(v);
-  const mips = v.mode === 'lumiere' ? 4 / 3 : 1;   // l'atlas de la foule est sans mipmaps (public.ts)
-  const va = r.m.width * r.m.height * 4 * mips, vb = r.w * r.h * 4 * mips;
-  vramAvant += va; vramApres += vb;
-  const t = existsSync(join(PUB, v.dst)) ? statSync(join(PUB, v.dst)).size : 0;
-  console.log(`  ${r.fait ? 'ecrit ' : r.manque ? 'MANQUE' : 'a jour'}  ${v.dst}  ${r.m.width}x${r.m.height} -> ${r.w}x${r.h}  `
-    + `disque ${Mo(statSync(join(PUB, v.src)).size)} -> ${Mo(t)}  VRAM ${Mo(va)} -> ${Mo(vb)}`);
+console.log('# Salle : KTX2 UASTC pleine taille (texture-stable.ts)');
+let kAvant = 0, kApres = 0;
+for (const nom of KTX2) {
+  const r = await ktx2(nom), m = await sharp(join(PUB, nom)).metadata();
+  const va = m.width * m.height * 4 * 4 / 3, vb = m.width * m.height * 4 / 3;   // RGBA8 -> 1 o/px, mipmaps compris
+  kAvant += va; kApres += vb;
+  const t = existsSync(r.dst) ? statSync(r.dst).size : 0;
+  console.log(`  ${r.fait ? 'ecrit ' : r.manque ? 'MANQUE' : 'a jour'}  ${relative(PUB, r.dst)}  ${m.width}x${m.height}  disque ${Mo(statSync(join(PUB, nom)).size)} -> ${Mo(t)}`
+    + `  VRAM ${Mo(va)} -> ${Mo(vb)}${r.psnr ? `  PSNR ${r.psnr.toFixed(1)} dB` : ''}`);
 }
-console.log(`  VRAM des fichiers concernes : ${Mo(vramAvant)} -> ${Mo(vramApres)} (jour + nuit, salle + plage : un seul jeu est charge a la fois)`);
+console.log(`  VRAM (jour et nuit comptes tous deux ; une course n'en charge qu'un) : ${Mo(kAvant)} -> ${Mo(kApres)}`);
 
 const { usages, planches } = analyse();
 console.log(`\n# Analyse des usages d'images dans src/ (${usages.size} noms, ${planches} appels drawImage a decoupe)`);

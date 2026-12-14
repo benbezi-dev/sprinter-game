@@ -133,7 +133,19 @@ function sonde() {
     return s;
   };
   const gc = HTMLCanvasElement.prototype.getContext;
-  HTMLCanvasElement.prototype.getContext = function (t, ...r) { const x = gc.call(this, t, ...r); if (x && /webgl/.test(t)) this.__gl = x; return x; };
+  // les toiles 2D vivantes : leurs pixels (largeur x hauteur x 4) ne sont ni dans le tas JS ni dans la VRAM comptee
+  const toiles2d = [];
+  HTMLCanvasElement.prototype.getContext = function (t, ...r) {
+    const x = gc.call(this, t, ...r);
+    if (x && /webgl/.test(t)) this.__gl = x;
+    if (x && t === '2d' && !this.__2d) { this.__2d = 1; toiles2d.push(new WeakRef(this)); }
+    return x;
+  };
+  M.toiles2d = () => {
+    let n = 0, o = 0; const tailles = {};
+    for (const w of toiles2d) { const c = w.deref(); if (!c || !c.width || !c.height) continue; n++; const b = c.width * c.height * 4; o += b; const k = c.width + 'x' + c.height + (c.isConnected ? ' (DOM)' : ''); tailles[k] = (tailles[k] || 0) + 1; }
+    return { n, o, gros: Object.entries(tailles).map(([k, v]) => [k, v, +(v * k.split(/[x ]/).slice(0, 2).reduce((a, b) => a * b, 4) / 1048576).toFixed(1)]).sort((a, b) => b[2] - a[2]).slice(0, 12) };
+  };
   // l'audio decode : ce que decodeAudioData garde en PCM float32
   for (const C of [globalThis.AudioContext, globalThis.webkitAudioContext, globalThis.OfflineAudioContext]) {
     if (!C) continue;
@@ -187,7 +199,8 @@ const lire = async etape => {
   const m = await p.evaluate(() => {
     const M = globalThis.__perf, h = performance.memory;
     const im = M.images.splice(0).sort((a, b) => a - b);
-    return { tex: M.tex, buf: M.buf, rb: M.rb, pic: M.pic, toile: M.toile(), pcm: M.pcm, medias: M.medias, texN: M.texN, bufN: M.bufN,
+    const t2 = M.toiles2d();
+    return { t2n: t2.n, t2: t2.o, t2gros: t2.gros, tex: M.tex, buf: M.buf, rb: M.rb, pic: M.pic, toile: M.toile(), pcm: M.pcm, medias: M.medias, texN: M.texN, bufN: M.bufN,
       tas: h ? h.usedJSHeapSize : 0, images: im.length, medianeMs: im[im.length >> 1] || 0, p95Ms: im[Math.floor(im.length * 0.95)] || 0,
       palier: globalThis.__palier3d ? globalThis.__palier3d() : null };
   });
@@ -223,8 +236,9 @@ await b.close();
 
 const pic = Math.max(...etapes.map(e => e.pic));
 const resultat = { url, etapes, picVRAM: pic, toile: Math.max(...etapes.map(e => e.toile)), decodes: fin.decodes, reseau, echecs, erreurs };
-console.log('etape        VRAM tex  VRAM buf  rb    toile  pic    PCM    medias tas JS  images med/p95 ms palier');
-for (const e of etapes) console.log(`${e.etape.padEnd(12)} ${Mo(e.tex).padStart(7)}  ${Mo(e.buf).padStart(7)}  ${Mo(e.rb).padStart(5)} ${Mo(e.toile).padStart(6)} ${Mo(e.pic).padStart(6)} ${Mo(e.pcm).padStart(6)}  ${String(e.medias).padStart(4)}  ${Mo(e.tas).padStart(6)}  ${String(e.images).padStart(5)} ${e.medianeMs.toFixed(1)}/${e.p95Ms.toFixed(1)}  ${e.palier}`);
+console.log('etape        VRAM tex  VRAM buf  rb    toile  pic    PCM    medias tas JS  toiles2D  images med/p95 ms palier');
+for (const e of etapes) console.log(`${e.etape.padEnd(12)} ${Mo(e.tex).padStart(7)}  ${Mo(e.buf).padStart(7)}  ${Mo(e.rb).padStart(5)} ${Mo(e.toile).padStart(6)} ${Mo(e.pic).padStart(6)} ${Mo(e.pcm).padStart(6)}  ${String(e.medias).padStart(4)}  ${Mo(e.tas).padStart(6)}  ${Mo(e.t2).padStart(5)}/${String(e.t2n).padStart(3)}  ${String(e.images).padStart(5)} ${e.medianeMs.toFixed(1)}/${e.p95Ms.toFixed(1)}  ${e.palier}`);
+console.log('toiles 2D vivantes (dernier releve) :', JSON.stringify(etapes[etapes.length - 1].t2gros));
 const totalNet = Object.values(reseau).reduce((s, r) => s + r.o, 0);
 console.log('reseau', Mo(totalNet), 'Mo :', Object.entries(reseau).sort((a, b) => b[1].o - a[1].o).map(([k, v]) => `${k} ${v.n}x ${Mo(v.o)}Mo`).join(', '));
 console.log('decodeAudioData :', fin.decodes.length, 'buffers,', Mo(fin.decodes.reduce((s, d) => s + d.mo * 1048576, 0)), 'Mo PCM ; plus longs :', JSON.stringify(fin.decodes.sort((a, b) => b.s - a.s).slice(0, 5)));
