@@ -326,8 +326,10 @@ export function laPresentationAuSol(T: any, groupe: THREE.Group, fleches?: (k: n
     for (let k = 0; k < n; k++) {
       if (!lui || (lui.lane | 0) !== k) { fleches?.(k, 1 - drapeau); continue; }
       const fondu = Math.max(0, Math.min(1, dans / 0.25, (PRES_PAS - dans) / 0.4));
-      couloir.montrer(k, nomAuSol(lui, pc?.presentation.ordre), !!lui.isPlayer, dans, fondu, camera.aspect);
-      lignes?.(k, fondu * 0.3, drapeau);   // (14/12 : tout le couloir est allume, ses deux lignes n'ont plus a l'etre autant)
+      // (sa vitesse moyenne sur l'epreuve courue : sa distance, son chrono vise)
+      const dist = +(lui.total || T.total || 60), chrono = +(lui.announced || lui.target || 0);
+      couloir.montrer(k, nomAuSol(lui, pc?.presentation.ordre), !!lui.isPlayer, dans, fondu, camera.aspect, chrono > 0 && dist > 0 ? Math.min(11, dist / chrono) : 60 / 6.9);
+      lignes?.(k, fondu, drapeau);
       // le nom prend la place des fleches de lumiere de son couloir, qui reviennent quand il se retire (l'auteur, 8/11)
       fleches?.(k, (1 - fondu) * (1 - drapeau));
     }
