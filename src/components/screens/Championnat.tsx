@@ -16,6 +16,7 @@ import { getSavedName } from '@/game/leaderboard';
 import { useFilmDeLaCourse, partagerLeFilm } from '@/game/film-course';
 import { ReviewVideo } from './ReviewVideo';
 import { CarteDefiDemie } from './DefiDemie';
+import { CeremonieNeon } from './CeremonieNeon';
 import {
   etatEdition, fluxDirect, prochain, grille, arrivee, telephoneRelie,
   bossVu, marquerBossVu,
@@ -1021,7 +1022,10 @@ export function CeremonieChampionnat() {
   const c = useCeremonieChampionnat();
   return (
     <AnimatePresence>
-      {c && <PodiumSurLaPiste key={c.edition.id} e={c.edition} onFerme={c.onFini} />}
+      {/* Le sacre en lumiere (CeremonieNeon.tsx) : sur le canal de test d'abord ; le public garde le podium d'avant. */}
+      {c && (EST_TEST
+        ? <CeremonieNeon key={c.edition.id} e={c.edition} onFerme={c.onFini} />
+        : <PodiumSurLaPiste key={c.edition.id} e={c.edition} onFerme={c.onFini} />)}
     </AnimatePresence>
   );
 }
