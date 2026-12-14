@@ -45,7 +45,7 @@
 
 import table from './musique-championnat.json';
 import tableSalle from './musique-championnat-salle.json';
-import { EST_TEST } from './canal';
+import { CDF_OUVERT } from './canal';
 
 const app = (): any => (globalThis as any).SprinterApp;
 
@@ -102,7 +102,7 @@ export function tourDeLaPhase(phase: string): Tour {
  */
 export function tempsDuTour(phase: string, salle = false): number {
   const tour = tourDeLaPhase(phase);
-  return plancheDe(salle && EST_TEST ? `salle-${tour}` : tour).segments.boucle.duree / TEMPS_DE_LA_BOUCLE;
+  return plancheDe(salle && CDF_OUVERT ? `salle-${tour}` : tour).segments.boucle.duree / TEMPS_DE_LA_BOUCLE;
 }
 
 const tampons: Partial<Record<Cle, AudioBuffer>> = {};
@@ -386,7 +386,7 @@ export function entrerDansLeTour(phase: string, salle = false) {
   arreterLaMusique();
   const A = moteur();
   if (!A) return;
-  const tour: Cle = salle && EST_TEST ? `salle-${tourDeLaPhase(phase)}` : tourDeLaPhase(phase);
+  const tour: Cle = salle && CDF_OUVERT ? `salle-${tourDeLaPhase(phase)}` : tourDeLaPhase(phase);
   plan = { tour, presentation: null, pistolet: null, ordres: null, appel: null, ligne: false, fin: false };
   muet = !A.on;
   if (!sortie || sortie.context !== A.ctx) {

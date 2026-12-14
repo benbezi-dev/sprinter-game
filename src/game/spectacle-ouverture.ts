@@ -22,7 +22,7 @@
 // spectacle, a la meme seconde que les autres. La 3D est dans course-3d/spectacle-3d.ts.
 
 import { useSyncExternalStore } from 'react';
-import { EST_TEST, lireEnPublic } from './canal';
+import { CDF_OUVERT, lireEnPublic } from './canal';
 
 const app = (): any => (globalThis as any).SprinterApp;
 
@@ -61,9 +61,9 @@ let veille: ReturnType<typeof setInterval> | null = null;
 const abonnes = new Set<() => void>();
 const prevenir = () => { numero++; for (const f of abonnes) f(); };
 
-/** Le spectacle ne se joue que dans la salle, en vraie 3D, au canal de test tant que l'auteur ne l'a pas valide. */
+/** Le spectacle ne se joue que dans la salle, en vraie 3D. */
 export function spectaclePossible(): boolean {
-  if (!EST_TEST) return false;
+  if (!CDF_OUVERT) return false;
   try { if (new URLSearchParams(location.search).get('spectacle') === '0') return false; } catch { /* sans adresse */ }
   return !!(globalThis as any).__course3D && !document.hidden;
 }
@@ -156,7 +156,7 @@ let joue: { src: AudioBufferSourceNode; gain: GainNode } | null = null, enCharge
 
 /** A appeler tot (l'entree dans la salle) : le morceau est la quand le spectacle commence. */
 export async function charger() {
-  if (!EST_TEST) return;
+  if (!CDF_OUVERT) return;
   void compter();
   const l = langue();
   const A = app()?.Audio_;

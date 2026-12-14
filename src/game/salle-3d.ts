@@ -21,7 +21,7 @@
 import * as THREE from 'three';
 import { chargeurGLTF } from './chargeur-gltf';
 import { SALLE, DROITE, profil, RAMPE, lisse, rabattement } from './piste-salle.js';
-import { EST_TEST } from './canal';
+import { CDF_OUVERT } from './canal';
 import { figerLaToile, texturePeinte, textureStable, type NomStable } from './texture-stable';
 
 export const RS = SALLE.rayon;                       // la demi-largeur interieure (17,20 m)
@@ -1356,7 +1356,7 @@ export function construireSalle(ctx: ContexteSalle) {
       if (m.userData.neon) materiaux.neons.add(m);
     }
   });
-  if (ctx.finale && EST_TEST) {
+  if (ctx.finale && CDF_OUVERT) {
     for (const m of materiaux.neons) suivreLeFront(m, false);
     for (const m of materiaux.emissifs) suivreLeFront(m, true);
     for (const l of flechesCouloir) for (const m of l || []) suivreLeFront(m, false);

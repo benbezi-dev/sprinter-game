@@ -82,9 +82,9 @@ const FICHIERS_DU_MOLOSSE = ['assets/molosse.mp3', 'assets/molosse.glb', 'assets
 // LE SABLE REVIENT AUSSI (2/12/2026) : la longueur et le triple sont ouverts a
 // tout le monde (canal.ts, LONGUEUR_OUVERTE = true). 'assets/longueur/' quitte
 // donc la liste ; le laisser aurait servi les sauts sans fosse ni empreintes.
-// LA MUSIQUE DU CHAMPIONNAT EN SALLE (« Le Virage », 05/12) : canal de test
-// seulement, jusqu'a la validation de l'auteur (game/musique-championnat.ts).
-const HORS_PRODUCTION = [...(HALLOWEEN_PUBLIC ? [] : FICHIERS_DU_MOLOSSE), 'assets/legende/', 'assets/championnat/salle-', 'assets/starter/'];   // (la voix et le corps du starter, 12/12 : canal de test)
+// LA MUSIQUE DU CHAMPIONNAT EN SALLE ET LE STARTER en sont sortis le 14/12/2026 (canal.ts, CDF_OUVERT) : les laisser
+// ici aurait servi le championnat sans musique, sans voix et sans starter, sans une erreur.
+const HORS_PRODUCTION = [...(HALLOWEEN_PUBLIC ? [] : FICHIERS_DU_MOLOSSE), 'assets/legende/'];
 const musiqueHorsProduction = (canal: string) => canal === 'test' ? [] : [{
   name: 'sprinter-musique-hors-production',
   enforce: 'pre' as const,

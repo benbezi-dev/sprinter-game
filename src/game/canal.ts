@@ -148,6 +148,16 @@ export const POUSSEE_OUVERTE = true;
 export const DEPART_STARTER = EST_TEST;
 
 /**
+ * LE CHAMPIONNAT DE FRANCE EN SALLE, 19 ET 20 DECEMBRE 2026 : OUVERT A TOUT LE MONDE.
+ *
+ * Le starter en 3D et ses ordres, la musique « Le Virage », le spectacle d'ouverture des series, la vue du coureur et
+ * les plans du spectateur. Au seul Championnat de France (G.champFrance) : ailleurs, le depart reste le 3, 2, 1 et la
+ * course garde ses plans. Un seul interrupteur : `EST_TEST` a la place de `true` referme tout d'un coup. Le serveur a
+ * le sien, STARTER_PUBLIC (worker/src/salle-championnat.js) : les deux vont ensemble.
+ */
+export const CDF_OUVERT = EST_TEST || true;
+
+/**
  * L'ARÈNE DES DUELS (30/11/2026, « remplace DuelRanking par ArenaDuels partout, lance-le
  * dans test pour commencer »). Vraie partout ou s'ouvre le classement des duels — accueil,
  * fin de course, resultat d'un duel, direct, relais, Jumper — mais sur le canal de test

@@ -1620,6 +1620,17 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     },
 
     /**
+     * La voix et le pistolet, demandes a l'entree d'une course du Championnat de France, et seulement la : le reste du
+     * jeu public part au decompte. Redemande a la pose du depart, pour qui n'avait pas encore le son en entrant.
+     */
+    chargerLeStarter() {
+      if (!this.ok || !this.ctx || this.starterDemande) return;
+      this.starterDemande = true;
+      chargerLaVoixDuStarter(this);
+      if (!this.buf.coup) this.buf.coup = this.pistolet();
+    },
+
+    /**
      * LE STARTER PARLE — ou tire.
      *
      * `quoi` vaut « marques », « pret » ou « feu ». La langue est celle du
@@ -2122,6 +2133,7 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
    */
   function poserLeDepart(secondes, graine) {
     G.depart = dessinerLeDepart(secondes, graine);
+    if (G.depart.seul) Audio_.chargerLeStarter();
     G.pistoletA = null;      // seule une salle en donne la date (liveDepart)
     G.countT = 3 - Math.max(0, Number(secondes) || 0);
     return G.depart;
@@ -2142,7 +2154,7 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     // il n'y a plus de tenue a tirer au sort.
     // AU CHAMPIONNAT DE FRANCE, PAS DE CHIFFRE, et un rythme qui change a chaque depart, tire de `graine`, la date
     // du coup (depart-starter.ts).
-    if (STARTER && auStarter(G)) return { ...rythmeDuStarter(d, graine, G.tempsMusique), dit: 0, seul: true };
+    if (auStarter(G)) return { ...rythmeDuStarter(d, graine, G.tempsMusique), dit: 0, seul: true };
     const duree = Math.min(d, DECOMPTE);
     return { duree, tenue: Math.min(1, duree), dit: 0 };
   }
@@ -2185,7 +2197,7 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     // bip. Le rythme du decompte s'entend donc toujours, seconde par seconde.
     // (un depart DEBOUT — la nuit du molosse, `G.departDebout` — n'a pas de
     // starter : on fuit, on ne s'aligne pas ; le decompte seul, en bips)
-    const dit = STARTER && !G.departDebout ? starterParle() : 0;
+    const dit = (STARTER || (G.depart && G.depart.seul)) && !G.departDebout ? starterParle() : 0;
     // (au starter seul, aucun bip : le silence entre « prets » et le coup fait la pression)
     if (!dit && !(G.depart && G.depart.seul) && Math.floor(G.countT) !== avant && G.countT < DECOMPTE) Audio_.sfx('beep');
     return dit;
@@ -2209,8 +2221,8 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     // seule image de la course ou toute la piste bouge d'un coup, et elle ne
     // durait rien. La poussiere du depart la tient un demi-seconde.
     if (PREM() && G.track && G.runners) PREM().depart(theme(), G.runners, G.track);
-    if (!STARTER) { Audio_.sfx('go'); return; }
-    Audio_.starter('feu');
+    if (!STARTER && !(G.depart && G.depart.seul)) { Audio_.sfx('go'); return; }
+    if (!Audio_.starter('feu')) Audio_.sfx('go');   // (le pistolet pas encore pret : le signal, jamais le silence)
     G.flash = 0.45; G.shake = 0.4;
     if (G.depart) G.depart.dit = 3;
   }
@@ -9251,9 +9263,10 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
       const d = G.depart;
       let marques, prets;
       // l'instant de « a vos marques », et celui de « prets »
-      const t0 = STARTER && d ? 3 - d.duree : 0;
-      const tP = STARTER && d ? 3 - d.tenue : DECOMPTE - 1;
-      if (STARTER && d) {
+      const ordres = d && (STARTER || d.seul);   // (le Championnat de France : le starter donne le depart partout)
+      const t0 = ordres ? 3 - d.duree : 0;
+      const tP = ordres ? 3 - d.tenue : DECOMPTE - 1;
+      if (ordres) {
         marques = doux((G.countT - t0) / 0.7);
         prets = doux((G.countT - tP) / 0.45);
         // avant « a vos marques », debout derriere les blocs

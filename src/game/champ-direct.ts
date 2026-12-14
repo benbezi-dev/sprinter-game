@@ -444,6 +444,7 @@ export function entrerEnDirect(ed: string, phase: string, course: number,
   // apres l'entree des athletes, les demies et la finale se courent deja dans le noir (course-3d.ts, tourDuChamp).
   // le starter seul y donne le depart, sans 3, 2, 1 (depart-starter.ts)
   SprinterApp.G.champFrance = opts.echelon === 'national' && opts.zone === 'FR';
+  if (SprinterApp.G.champFrance) SprinterApp.Audio_?.chargerLeStarter?.();
   SprinterApp.G.tempsMusique = SprinterApp.G.champFrance ? tempsDuTour(phase, EPREUVES_EN_SALLE.includes(epreuve as any)) : null;
   SprinterApp.G.champNoir = opts.echelon === 'national' && opts.zone === 'FR' && EPREUVES_EN_SALLE.includes(epreuve as any)
     ? (phase === 'series' ? 'serie' : 'noir') : null;

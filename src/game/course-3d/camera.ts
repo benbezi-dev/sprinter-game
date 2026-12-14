@@ -11,7 +11,7 @@ import { presente, presenteDepuis, finCam, presenteOu, finVise, salleSEteint } f
 import { profilBas, finaleVue, toitsStade, cameraSalle, blocsSalle, amsalemActif } from './stade';
 import { nCouloirs } from '../course-3d';
 import { suiviDuRelais } from './relais';
-import { EST_TEST } from '../canal';
+import { CDF_OUVERT, EST_TEST } from '../canal';
 import { planDuStarter } from './starter';
 import { cameraDuSpectacle } from './spectacle-3d';
 
@@ -30,7 +30,7 @@ let champStarter = 0, champOuverture = 0;
 const POV_FORCE = Q.get('plan') === 'pov';
 export function vuePOV(G: any): boolean {
   if (DOS || !G || !G.player || G.spectateur || G.rejeu) return false;
-  if (!(POV_FORCE || (EST_TEST && G.champDirect))) return false;
+  if (!(POV_FORCE || ((EST_TEST || (CDF_OUVERT && G.champFrance)) && G.champDirect))) return false;
   if (typeof G.raceKey === 'string' && G.raceKey.startsWith('nuit-')) return false;
   if (suiviDuRelais(G)) return false;
   // la ligne passee, l'oeil rend la main : la camera glisse vers les plans d'habitude (sinon elle courait jusqu'au mur)
@@ -67,7 +67,7 @@ const SPECTACLE_FORCE = Q.get('plan') === 'spectacle';
 export function vueSpectacle(G: any, T: any): boolean {
   if (DOS || !G || !T || T.curved) return false;
   if (G.rejeu || vuePOV(G)) return false;
-  return SPECTACLE_FORCE || (EST_TEST && !!G.spectateur && !!G.champDirect);
+  return SPECTACLE_FORCE || ((EST_TEST || (CDF_OUVERT && !!G.champFrance)) && !!G.spectateur && !!G.champDirect);
 }
 let specCoupe = false, specPlan = '', specVariante: 'rail' | 'face' = 'rail', specPour: unknown = null, champSpec = 40;
 
@@ -487,7 +487,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     if (avant && !volLance) { volLance = true; volT = 0; volPlonge = -1; }
     let survol = false;
     // LE STARTER DIT « A VOS MARQUES » : un plan sur lui, en coupe franche, puis retour sec au plan de course
-    const champS = EST_TEST ? planDuStarter(G, T, _starterPos, _starterVise, camera.aspect < 1) : 0;
+    const champS = CDF_OUVERT ? planDuStarter(G, T, _starterPos, _starterVise, camera.aspect < 1) : 0;
     if (champS) { volLance = true; volPlonge = -2; }
     else if (champStarter) { camPret = false; retourStarter = true; }
     champStarter = champS;
@@ -532,7 +532,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     if (champStarter) { camPos.copy(_starterPos); camVise.copy(_starterVise); }
     else if (finActive) { camPos.copy(finCam); camVise.copy(finVise); }
     // LE SPECTACLE D'OUVERTURE a sa camera, plan par plan (spectacle-3d.ts) ; il rend la main en coupe franche
-    const champO = EST_TEST && !finActive && !champStarter ? cameraDuSpectacle(G, camPos, camVise) : 0;
+    const champO = CDF_OUVERT && !finActive && !champStarter ? cameraDuSpectacle(G, camPos, camVise) : 0;
     if (champO) { volLance = true; volPlonge = -2; survol = false; serre = 0; }
     else if (champOuverture) { camPret = false; retourStarter = true; }
     champOuverture = champO;

@@ -2,8 +2,8 @@
 // on retire le 3, 2, 1 »).
 //
 // Partout ailleurs, le depart reste cale sur le decompte. Ici, plus de chiffre ni de bip : « a vos marques », « prets »,
-// et le coup. Sur le canal de test d'abord.
-import { EST_TEST } from './canal';
+// et le coup. Ouvert a tous le 14/12 (CDF_OUVERT).
+import { CDF_OUVERT, EST_TEST } from './canal';
 
 /** Pour l'essayer sans championnat : ?starter=1, et la salle noire du prototype (?serie=1, ?finale=1). */
 const DEMANDE = (() => {
@@ -15,7 +15,7 @@ const DEMANDE = (() => {
 
 /** Vrai si c'est le starter seul qui donne ce depart : pose par champ-direct.ts et champ-rejeu.ts (G.champFrance). */
 export function auStarter(G: any): boolean {
-  return EST_TEST && !!G && !G.departDebout && !G.echauffementChamp && (!!G.champFrance || DEMANDE);
+  return CDF_OUVERT && !!G && !G.departDebout && !G.echauffementChamp && (!!G.champFrance || (EST_TEST && DEMANDE));
 }
 
 /** « A vos marques » tombe au plus tot quatre secondes avant le coup : c'est ce que laisse la salle (AVANT_DEPART_MS). */

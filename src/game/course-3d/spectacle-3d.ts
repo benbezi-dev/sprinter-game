@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { ANNEAU_SALLE, ECRAN_SALLE, RS, uFrontA, uFrontX, uVague, uVagueCouleurs, uVagueFoyer, uVaguePhase, zSol } from '../salle-3d';
 import { compteA, couleursDuPays, DUREE_SPECTACLE, fermerLeSpectacle, laSceneEstPrete, lesClasses, leSpectacle, QUALIFIES, secondeDuSpectacle, sur60, T_SPECTACLE as TS } from '../spectacle-ouverture';
-import { EST_TEST } from '../canal';
+import { CDF_OUVERT } from '../canal';
 import { buzz } from '../engine';
 import { camera, renderer } from './scene';
 import { corps, poserLeCorps } from './corps';
@@ -59,7 +59,7 @@ let monture: Monture | null = null;
 const GESTE_CALME = [0, 0, 2, 2, 5, 5], LENTEUR = 0.6;
 let calmes: unknown = null;
 function calmerLesGestes(G: any) {
-  const calme = EST_TEST && salleActive && G.champNoir === 'serie' && G.state === 'count';
+  const calme = CDF_OUVERT && salleActive && G.champNoir === 'serie' && G.state === 'count';
   G.attCalme = calme ? LENTEUR : 0;
   if (!calme || calmes === G.runners) return;
   calmes = G.runners;

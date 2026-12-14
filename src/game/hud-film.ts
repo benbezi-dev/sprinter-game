@@ -502,7 +502,7 @@ function departAuMilieu(ctx: CanvasRenderingContext2D, l: number, h: number, o: 
   const mot = String(N.t(pret ? 'get_set' : 'ready'));
   const lCarte = Math.min(l * 0.92, largeur(ctx, mot, eMot) + padX * 2);
   const diam = court ? 64 : md ? 160 : sm ? 128 : 96;
-  const avecCarte = DEPART_STARTER && (G.depart ? G.depart.dit : 0) >= 1;
+  const avecCarte = (DEPART_STARTER || !!G.depart?.seul) && (G.depart ? G.depart.dit : 0) >= 1;
   const hCarte = avecCarte ? tMot + padY * 2 : 0;
   const multiple = G.mode === 'oneshot' && (G.shotRaces || []).length > 1;
 

@@ -24,7 +24,7 @@ import { chargerLaPlage, uFoule, atlasPlage, atlasPublic, P_SIL, P_GESTES, laFou
 import { construireNoel, toileDeNeige } from '../noel-3d';
 import { carteNeon, retirerLaPluie, oublierLEspace, espaceAutour, pieceDuStade, planetesSousLaPiste, voute, villeNeon, poserLesPieces } from './decors';
 import { ecranDuSpectacle, monterLeSpectacle, spectacleEnScene } from './spectacle-3d';
-import { EST_TEST } from '../canal';
+import { CDF_OUVERT } from '../canal';
 import { lExtinction, presente, presenteTexte, presenteMoi, lesLampesDuPublic, laPresentationAuSol, DUREE_EXTINCTION, oublierLExtinction, lesLignesRouges, lArriveeEnOr } from './salle-noire';
 import { uLisere, eclairerLesCorps, uLisereCoul, uLisereForce, uLisereFace, blocLots, _T } from './corps';
 import { soleilDecal } from './camera';
@@ -380,7 +380,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
     if (tourChamp) {
       salle.eteindre(tourChamp === 'noir' ? 0 : 1, tourChamp === 'noir' ? 1 : 0);
       if (tourChamp === 'serie') {
-        if (EST_TEST) pubAnim.push(monterLeSpectacle(stade, salle.eteindre, eclairerSalle));   // (avant l'extinction, a qui il passe la main)
+        if (CDF_OUVERT) pubAnim.push(monterLeSpectacle(stade, salle.eteindre, eclairerSalle));   // (avant l'extinction, a qui il passe la main)
         pubAnim.push(lExtinction(salle.eteindre, eclairerSalle));
       }
     }

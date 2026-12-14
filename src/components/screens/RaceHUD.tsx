@@ -473,7 +473,7 @@ export function RaceHUD() {
       )}
 
       {/* Au starter seul (Championnat de France), le depart se voit autant qu'il s'entend : FeuDeDepart.tsx */}
-      {DEPART_STARTER && SprinterApp.G.depart?.seul && (isCount ? starter >= 1 : isRace && elapsed < 0.9) && (
+      {SprinterApp.G.depart?.seul && (isCount ? starter >= 1 : isRace && elapsed < 0.9) && (
         <FeuDeDepart phase={isRace ? 'coup' : pret ? 'prets' : 'marques'} depuis={isRace ? elapsed : 0} />
       )}
 

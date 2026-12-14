@@ -63,7 +63,7 @@ import { chargerLaBete, poserLaBete } from './course-3d/bete';
 import { initialiserLesEffets, dessinerLesEffets } from './course-3d/effets';
 import { lacherLaCamera, cadrer, vuePOV } from './course-3d/camera';
 import { poserLeStarter } from './course-3d/starter';
-import { EST_TEST } from './canal';
+import { CDF_OUVERT } from './canal';
 import { avancerLeSpectacle, cameraTenue, estLeGeant, pasEncoreNe, poserLeGeant } from './course-3d/spectacle-3d';
 import { presente } from './course-3d/salle-noire';
 import { indicesPOV, poserSaLigne } from './course-3d/pov-indices';
@@ -159,7 +159,7 @@ export function rendre(App: any, dt: number) {
   if (!toile || toile.style.display === 'none') {
     afficher(true);
   }
-  if (EST_TEST) avancerLeSpectacle(App, G, T);   // (le spectacle d'ouverture d'une serie : course-3d/spectacle-3d.ts)
+  if (CDF_OUVERT) avancerLeSpectacle(App, G, T);   // (le spectacle d'ouverture d'une serie : course-3d/spectacle-3d.ts)
   const tous = (G.ghost && G.runners.indexOf(G.ghost.runner) < 0) ? G.runners.concat([G.ghost.runner]) : G.runners;
   // les blocs et le « prets » : c'est le dessin du jeu qui les pose, a chaque image
   for (const r of tous) App.phaseBlocs(r);
@@ -188,7 +188,7 @@ export function rendre(App: any, dt: number) {
   for (const r of tous) {
     if (!r || !r.look) continue;
     if (pov && r === G.player && !cameraTenue && presente < 0) continue;   // (au spectacle et a l'appel des noms, on le regarde de l'exterieur)
-    if (EST_TEST && pasEncoreNe(r)) continue;   // (il sort de la lumiere a son tour)
+    if (CDF_OUVERT && pasEncoreNe(r)) continue;   // (il sort de la lumiere a son tour)
     const p = ouCourt(T, r);
     const cap = capIci(T.heading(r.d, r.lane)) - virageApres(T, r.lane, r.d) + (r.retour ? Math.PI : 0) + (r.cap || 0);
     const k = (r.look.h || C.MODEL_H) / C.MODEL_H;
@@ -241,7 +241,7 @@ export function rendre(App: any, dt: number) {
   // les coureurs au maillage charge sont dans la scene a present : on precompile (ou, au plus tard, 4 s apres le stade)
   if (precompilerDepuis !== null && (performance.now() - precompilerDepuis > 4000
     || tous.every((r: any) => !r || !(r.look && r.look.maillage) || corps.has(r)))) precompiler();
-  if (EST_TEST) poserLeGeant(App, G, C);
+  if (CDF_OUVERT) poserLeGeant(App, G, C);
   troncs.count = n; joints.count = nj;
   troncs.instanceMatrix.needsUpdate = true; joints.instanceMatrix.needsUpdate = true;
   aR.needsUpdate = true;
@@ -257,7 +257,7 @@ export function rendre(App: any, dt: number) {
   if (troncs.instanceColor) troncs.instanceColor.needsUpdate = true;
   if (joints.instanceColor) joints.instanceColor.needsUpdate = true;
 
-  if (EST_TEST) poserLeStarter(G, T);   // (le starter du Championnat de France : course-3d/starter.ts)
+  if (CDF_OUVERT) poserLeStarter(G, T);   // (le starter du Championnat de France : course-3d/starter.ts)
   const pl = cadrer(G, T, dt, nuitDuMolosse);
   indicesPOV(G, pov, dt);
   poserSaLigne(G, T, pov);

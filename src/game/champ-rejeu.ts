@@ -351,6 +351,7 @@ export function rejouerCourse(
   // LA SALLE NOIRE AUSSI EN REJEU (05/12) : « Regarder » et « Revoir la course » montaient la salle allumee.
   // Meme regle que la course en direct (champ-direct.ts) : la serie s'eteint, demies et finale dans le noir.
   const phaseR = intitule.course?.phase;
+  if (intitule.fr) app.Audio_?.chargerLeStarter?.();
   G.champFrance = !!intitule.fr;   // (le starter donne le depart, sans 3, 2, 1 : depart-starter.ts)
   G.tempsMusique = intitule.fr && phaseR ? tempsDuTour(phaseR, EPREUVES_EN_SALLE.includes(epreuve as any)) : null;
   G.champNoir = intitule.fr && phaseR && EPREUVES_EN_SALLE.includes(epreuve as any)
