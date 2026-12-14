@@ -154,7 +154,7 @@ if (VEDETTES_LANCEES) {
   };
 }
 
-G.apresConstruction = () => {
+G.apresConstruction = (retourSaut = false) => {
   const cle = G.race && G.race.key;
   if (estUneCourseDeHaies(cle)) armerHaies(cle);
   else rangerHaies();
@@ -164,6 +164,9 @@ G.apresConstruction = () => {
   // A vie, et pas seulement pendant la semaine du defi (canal.ts).
   avatarPose(); // le corps choisi (vestiaire.ts), sur toutes les courses
   if (VEDETTES_LANCEES) habillerLeJoueur(cle);
+  // Après un saut, goHome reconstruit la piste en arrière-plan. Sa clé
+  // appartient à Sprinter, mais le joueur reste sur le menu de Jumper.
+  if (retourSaut) return;
   if (cle && cle in SprinterCore.RACES && EPREUVES_CONNUES.has(cle)) {
     const jeu = jeuDe(cle);
     if (jeu !== courant) {

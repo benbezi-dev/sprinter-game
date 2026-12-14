@@ -9,7 +9,7 @@ import { jeuCourant } from '@/game/jeux';
 import { cameraPour } from '@/game/cadrage';
 import { POUSSEE_OUVERTE, RENDU_3D, lieuParDefaut, relais2D } from '@/game/canal';
 import { guetteurDePoussee } from '@/game/poussee-gestes';
-import { placerLaCameraDeLAccueil, dessinerLesCoureursDeLAccueil, brancherLeRedessin, profondeurDeLaMeute } from '@/game/scene-accueil';
+import { placerLaCameraDeLAccueil, dessinerLesCoureursDeLAccueil, brancherLeRedessin, profondeurDeLaMeute, mesurerScene, sautoirAccueil } from '@/game/scene-accueil';
 import { appliquerAmbiance } from '@/game/sauts-stades.js';
 import { chargementFini, partChargee } from '@/game/chargement';
 import { dessinSuspendu } from '@/game/dessin-suspendu';
@@ -324,7 +324,9 @@ export function GameCanvas() {
       // mesurer — l'image ou le jeu y arrive, avant que React ne le monte — on
       // garde le fond de l'ouverture plutot que de montrer le stade sous une
       // camera qui n'est pas la sienne. Voir game/scene-accueil.ts.
-      const accueilSansScene = G.state === 'title' && !placerLaCameraDeLAccueil(SprinterApp);
+      const sautoir = G.state === 'title' && !cam && jeuCourant() === 'jumper' && sautoirAccueil;
+      const zoneSaut = sautoir && mesurerScene(canvas);
+      const accueilSansScene = G.state === 'title' && !zoneSaut && !placerLaCameraDeLAccueil(SprinterApp);
       // la presentation de l'adversaire (cinematique `intro`) se passe aussi en 3D : la camera
       // y fait le tour du stade avant de plonger vers le depart (course-3d.ts, LE SURVOL)
       // ... et les scenettes d'apres course aussi (« les anciennes cartes s'affichent a la place des cartes
@@ -392,6 +394,8 @@ export function GameCanvas() {
           const man = { look: zeze[0], stride: tm * 11, v: 12, maxSpeed: 12, fallAnim: 0, celebrate: 0 };
           SprinterApp.drawIcon(ctx, man, xc, y + h / 2 - 1, 46);
         }
+      } else if (sautoir && zoneSaut) {
+        sautoir(ctx, zoneSaut, dt);
       } else {
         // Le theme a l'heure ou l'on joue (game/heure-du-jour.js) : les
         // cinematiques et l'accueil le recoivent tel que la piste le montre.

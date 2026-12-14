@@ -7,6 +7,7 @@ import { CarteObjectif } from './Revanche';
 import { lireObjectif, lancerObjectif, useObjectif, accueilMontre } from '@/game/objectif';
 import { OneShotPanel, ChallengePanel } from './ModePanels';
 import { DEMANDE_DIRECT_NOEL, demandeDirect, retourTreveAttendu } from '@/game/noel-equipes';
+import type { TableauSaut } from '@/game/sauts-classement';
 import { DuelRanking } from './DuelRanking';
 import { DUELS_OUVERTS } from '@/game/duels';
 import { PoulsDuels } from './arene/PoulsDuels';
@@ -57,6 +58,8 @@ const TchatDuJeu = /* @__PURE__ */ lazy(() => import('./TchatMarques')
   .then(m => ({ default: m.TchatDuJeu })));
 // JUMPER DANS CET ACCUEIL (9/12/2026, « le meme menu mais dedie a Jumpers ») :
 // ses panneaux, charges quand on y entre (MenuSauts.tsx).
+const AccesAreneSauts = lazy(() => import('./MenuSauts').then(m => ({ default: m.AccesAreneSauts })));
+const TableauSauts = lazy(() => import('./MenuSauts').then(m => ({ default: m.TableauSauts })));
 const CarriereSauts = /* @__PURE__ */ lazy(() => import('./MenuSauts').then(m => ({ default: m.CarriereSauts })));
 const OneShotSauts = /* @__PURE__ */ lazy(() => import('./MenuSauts').then(m => ({ default: m.OneShotSauts })));
 const DefiSauts = /* @__PURE__ */ lazy(() => import('./MenuSauts').then(m => ({ default: m.DefiSauts })));
@@ -101,7 +104,8 @@ import { usePassage } from '@/game/passage';
 import { gererConsentement } from '@/game/pub';
 import { accueilPose } from '@/game/scene-accueil';
 import type { Direction } from '@/game/mondes';
-import { ChevronDown, ChevronUp, ChevronLeft as FlecheG, ChevronRight as FlecheD } from 'lucide-react';
+import { ChevronUp, ChevronLeft as FlecheG, ChevronsLeft, ChevronsDown, ChevronsRight } from 'lucide-react';
+import './acces-mondes.css';
 import { usePartieSaut, ouvrirAideSaut } from '@/game/sauts-partie';
 import { venuPourLeDefi } from '@/game/defi-demie';
 import { usePresences } from '@/game/presence';
@@ -215,6 +219,8 @@ export function TitleScreen() {
   const auChoix = choixOffert && carriere === null;
   const legendeChoisie = legendeOuverte && carriere === 'legende';
   const athleteChoisie = athleteOffre && carriere === 'athlete';
+  const [tableauSauts, setTableauSauts] = useState<TableauSaut | null>(null);
+  useEffect(() => { if (!sauts || partieSaut) setTableauSauts(null); }, [sauts, partieSaut]);
   const [showDuels, setShowDuels] = useState(false);
   // Combien sont la, sur le bouton qui mene a eux. Voir game/presence.ts.
   const presences = usePresences();
@@ -395,7 +401,8 @@ export function TitleScreen() {
   return (
     <div style={efface
            ? { opacity: 0, pointerEvents: 'none' }
-           : { opacity: 1, transition: 'opacity 240ms ease-out' }}
+           : { opacity: 1, transition: 'opacity 240ms ease-out',
+               backgroundImage: sauts ? 'linear-gradient(transparent 46%, rgb(6 9 19 / 45%) 70%, #060913ed)' : undefined }}
          data-halloween={estHalloween() && !sauts ? '' : undefined}
          className="w-full h-full flex flex-col pointer-events-auto overflow-hidden bg-black/20 px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)] pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),0.25rem)]">
       {/* Tout ce qui recoit le geste des mondes : l'accueil entier, le pied de
@@ -461,7 +468,8 @@ export function TitleScreen() {
                   : N.t(tab === 'oneshot' ? 'oneshot_desc' : 'versus_desc')}
               </p>
             </div>
-            <div {...(sauts ? {} : { 'data-accueil-scene': '' })} aria-hidden
+            <div data-accueil-scene="" aria-hidden
+                 style={sauts ? { minHeight: 'clamp(64px, 13vh, 108px)' } : undefined}
                  className="relative order-2 landscape:order-1 w-full max-w-md flex-1 min-h-[84px] serre:min-h-0 landscape:min-h-[96px]">
               {/* la mascotte salue, sur le cote de la scene (components/MascotteFin.tsx) */}
               {!autre && <MascotteAccueil />}
@@ -567,14 +575,11 @@ export function TitleScreen() {
             {/* LE POULS DES DUELS (30/11, « anime-le, il faut qu'il soit le poumon du jeu ») :
                 ta place, le rival a passer, ce qui bouge — et l'epee pour y aller. Toucher le
                 bloc ouvre l'arene. Voir screens/arene/PoulsDuels. */}
-            {DUELS_OUVERTS && <PoulsDuels jeu={sauts ? 'sprinter' : jeu} presences={presences} onOuvrir={() => setShowDuels(true)} />}
+            {DUELS_OUVERTS && (sauts
+              ? <Suspense fallback={null}><AccesAreneSauts ouvrir={() => setTableauSauts('arene')} /></Suspense>
+              : <PoulsDuels jeu={jeu} presences={presences} onOuvrir={() => setShowDuels(true)} />)}
 
-            {/* Les trois autres jeux, annonces.
-                Un geste que rien n'annonce n'existe pas : personne ne tire
-                l'ecran vers le bas pour voir s'il se passe quelque chose. Ces
-                trois reperes sont la pour etre remarques une fois, et oublies
-                ensuite — c'est pourquoi ils sont discrets et ne prennent pas
-                de place. */}
+            {/* Les chevrons indiquent aussi le sens du geste pour changer de monde. */}
             {MONDES_OUVERTS && haies && (
               <div className="flex items-center justify-center gap-2 px-1 pt-1 pb-0.5">
                 <button onClick={() => allerAu('sprinter')}
@@ -594,28 +599,22 @@ export function TitleScreen() {
               </div>
             )}
             {MONDES_OUVERTS && !autre && (
-              <div className="flex items-center justify-between gap-2 px-1 pt-1 pb-0.5">
-                <button onClick={() => allerAu('thrower')}
-                        className="flex items-center gap-1 text-[9px] tracking-widest
-                                   text-white/40 hover:text-white/80 transition-colors">
-                  <FlecheG className="w-3 h-3" /> THROWER
+              <div className="acces-mondes">
+                <button type="button" className="acces-monde acces-thrower" onClick={() => allerAu('thrower')}>
+                  <ChevronsLeft aria-hidden="true" /> THROWER
                 </button>
-                <button onClick={() => allerAu('hurdlers')}
-                        className="flex items-center gap-1 text-[9px] tracking-widest
-                                   text-white/40 hover:text-white/80 transition-colors">
-                  HURDLERS <ChevronDown className="w-3 h-3" />
+                <button type="button" className="acces-monde acces-hurdlers" onClick={() => allerAu('hurdlers')}>
+                  HURDLERS <ChevronsDown aria-hidden="true" />
                 </button>
-                <button onClick={() => allerAu('jumper')}
-                        className="flex items-center gap-1 text-[9px] tracking-widest
-                                   text-white/40 hover:text-white/80 transition-colors">
-                  JUMPER <FlecheD className="w-3 h-3" />
+                <button type="button" className="acces-monde acces-jumper" onClick={() => allerAu('jumper')}>
+                  JUMPER <ChevronsRight aria-hidden="true" />
                 </button>
               </div>
             )}
 
             {tab === 'oneshot' && (sauts ? <Suspense fallback={null}><OneShotSauts /></Suspense> : <OneShotPanel />)}
-            {tab === 'versus' && (sauts ? <Suspense fallback={null}><DefiSauts /></Suspense> : <ChallengePanel />)}
-            {tab === 'career' && sauts && <Suspense fallback={null}><CarriereSauts /></Suspense>}
+            {tab === 'versus' && (sauts ? <Suspense fallback={null}><DefiSauts ouvrir={() => setTableauSauts('arene')} /></Suspense> : <ChallengePanel />)}
+            {tab === 'career' && sauts && <Suspense fallback={null}><CarriereSauts ouvrir={() => setTableauSauts('top')} /></Suspense>}
 
             {/* LE CHOIX DE LA CARRIERE, a l'ouverture de l'onglet : deux cartes,
                 la classique et la Legende — fermee, avec le compte des
@@ -823,7 +822,10 @@ export function TitleScreen() {
       )}
 
 
-      {DUELS_OUVERTS && showDuels && <DuelRanking onClose={() => setShowDuels(false)} />}
+      {sauts && tableauSauts && <Suspense fallback={null}>
+        <TableauSauts tableau={tableauSauts} ouvrir={setTableauSauts} />
+      </Suspense>}
+      {!sauts && DUELS_OUVERTS && showDuels && <DuelRanking onClose={() => setShowDuels(false)} />}
 
       {showTop500 && (
         <LeaderboardScreen initialRace={raceKey} onClose={() => setShowTop500(false)} />

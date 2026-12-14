@@ -1,3 +1,4 @@
+import { sauts } from './sauts.js';
 import { PANNEAUX, panneauxDuMoment, noterVue, bilanPanneau } from './panneaux.js';
 import {
   recalculerClassement, maLigne, ETAGES, DIVISIONS, LEGENDE, LP_PAR_PALIER, LP, rangDe,
@@ -355,11 +356,12 @@ const ROUTES_JEU = new Set([
   '/pieces/continue', '/direct/inviter', '/duel/reponse', '/duel/mot',
   '/athlete/record',
 ]);
-const PREFIXES_JEU = ['/marques/', '/noel', '/relay/', '/champ/'];
+const PREFIXES_JEU = ['/sauts/', '/marques/', '/noel', '/relay/', '/champ/'];
 const PREFIXES_SALLES = ['/live/', '/relay/', '/champ/salle/'];
 
 /** Les classements publics, ou un pseudo interdit est masque. */
 const ROUTES_MASQUEES = new Set([
+  '/sauts/top', '/sauts/arene',
   '/leaderboard', '/duels', '/presence', '/record', '/rank',
   '/objectif/classement', '/duel-epreuves', '/marques', '/noel',
   '/noel-equipes', '/noel-equipes/tchat', '/ghost', '/athlete/classement',
@@ -2382,6 +2384,23 @@ async function servir(request, env, ctx, porteur) {
 
       return json({ race: race_key, rank, best_time_ms: bestTime,
                     best_split_ms: bestSplit, entries });
+    }
+
+    if (url.pathname.startsWith('/sauts/')) {
+      const action = url.pathname.slice('/sauts/'.length);
+      const lecture = action === 'top' || action === 'arene';
+      if (request.method !== (lecture ? 'GET' : 'POST')) return json({ error: 'méthode invalide' }, 405);
+      let body;
+      try { body = lecture ? Object.fromEntries(url.searchParams) : await request.json(); }
+      catch { return json({ error: 'JSON invalide' }, 400); }
+      if (!body || typeof body.epreuve !== 'string') return json({ error: 'épreuve invalide' }, 400);
+      const name = cleanName(body.name);
+      if (!lecture && (typeof body.name !== 'string' || name.toLowerCase() === 'anonyme'
+          || !await nomReserveIci(env.DB, name.toLowerCase(), body.device_id))) {
+        return json({ error: 'pseudo non associé' }, 403);
+      }
+      const { corps, status } = await sauts(env.DB, action, body.epreuve, name, body, canal.test);
+      return json(corps, status);
     }
 
     if (url.pathname === '/rank' && request.method === 'GET') {
