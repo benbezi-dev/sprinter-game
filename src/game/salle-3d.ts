@@ -23,6 +23,7 @@ import { chargeurGLTF } from './chargeur-gltf';
 import { SALLE, DROITE, profil, RAMPE, lisse, rabattement } from './piste-salle.js';
 import { EST_TEST } from './canal';
 import { figerLaToile, texturePeinte, textureStable, type NomStable } from './texture-stable';
+import { PETITE_MEMOIRE } from './course-3d/memoire-appareil';
 
 export const RS = SALLE.rayon;                       // la demi-largeur interieure (17,20 m)
 const S = DROITE;                                     // la ligne droite de l'anneau (35 m)
@@ -1312,7 +1313,10 @@ export function construireSalle(ctx: ContexteSalle) {
   };
   if (!sansCuisson) {
     // la nuit : les plafonniers seuls, vitres eteintes (cuire_lumiere.py, NUIT=1)
-    const n = ctx.nuit ? '-nuit' : '';
+    // UN TELEPHONE A PETITE MEMOIRE LA LIT EN 1024 PX (14/12/2026, course-3d/memoire-appareil.ts) : 2048 x 2048 et
+    // 2048 x 1316 avec leurs mipmaps, c'etait 35 Mo de memoire graphique ; 1024 en tient 8,8. Une lumiere cuite est
+    // douce : 6 cm par pixel au lieu de 3 sur une salle de 60 m ne se voit pas a l'ecran d'un telephone.
+    const n = (ctx.nuit ? '-nuit' : '') + (PETITE_MEMOIRE ? '-1024' : '');
     appliquer(`lumiere-coque${n}.jpg`, cuites.coque, true);
     appliquer(`lumiere-sol${n}.jpg`, cuites.sol, false);
   }
