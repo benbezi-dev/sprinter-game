@@ -106,8 +106,7 @@ sur un téléphone.
   rien dans l'historique.
 - **Pool d'objets générique** : la boucle 3D réutilise déjà ses objets (InstancedMesh, vecteurs de travail),
   donc je n'ai pas trouvé d'entité allouée par image qui le justifie.
-- `tools/performance-test.mjs` échoue **avant** ce travail (il lit dans `course-3d.ts` un code qui a été
-  déplacé dans `paliers.ts` le 11/11). Je ne l'ai pas corrigé.
+- `tools/performance-test.mjs` échouait avant ce travail (il lisait dans `course-3d.ts` un code déplacé dans `paliers.ts` le 11/11) : corrigé, il lit `paliers.ts` et couvre aussi la petite mémoire.
 
 ## Outils ajoutés
 
