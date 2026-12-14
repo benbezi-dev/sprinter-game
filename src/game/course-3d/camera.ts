@@ -447,8 +447,8 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       // DE PLUS HAUT ET DE PLUS PRES (14/12, l'auteur : « la, c'est encore un peu trop timide, il faut que ca prenne plus
       // de place ») : le couloir se regarde a 50 degres au lieu de 30, les lettres montent d'autant a l'ecran. Le plan
       // s'ouvre serre sur l'athlete et les premieres lettres, puis recule le long du nom pendant qu'il se deroule.
-      const debout = camera.aspect < 1, e = Math.max(0, Math.min(1, presenteDepuis / 1.25)), k = e * e * (3 - 2 * e);
-      const ARRIERE = 7 + 1.9, AVANT = NOM_DEBUT + nomLong(camera.aspect) - 7 + 0.2, serre = debout ? 0.58 : 0.66, part = serre + (1 - serre) * k;
+      const debout = camera.aspect < 1, e = Math.max(0, Math.min(1, presenteDepuis / 0.95)), k = e * e * (3 - 2 * e);
+      const ARRIERE = 7 + 1.9, AVANT = NOM_DEBUT + nomLong - 7 + 0.2, serre = debout ? 0.66 : 0.72, part = serre + (1 - serre) * k;
       const LARGE = (AVANT + ARRIERE) / 2 * part, decale = -ARRIERE + LARGE;
       // (le toit : jamais plus haut que 9,4 m ; le champ s'elargit pour que le nom tienne en largeur)
       const haut = debout ? 9.4 : 7.6, cote = debout ? 7.2 : 6.4, recul = 1.6, loin = Math.hypot(haut, cote, recul);
