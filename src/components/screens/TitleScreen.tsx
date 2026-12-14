@@ -101,7 +101,8 @@ import { usePassage } from '@/game/passage';
 import { gererConsentement } from '@/game/pub';
 import { accueilPose } from '@/game/scene-accueil';
 import type { Direction } from '@/game/mondes';
-import { ChevronDown, ChevronUp, ChevronLeft as FlecheG, ChevronRight as FlecheD } from 'lucide-react';
+import { ChevronUp, ChevronLeft as FlecheG, ChevronsLeft, ChevronsDown, ChevronsRight } from 'lucide-react';
+import './acces-mondes.css';
 import { usePartieSaut, ouvrirAideSaut } from '@/game/sauts-partie';
 import { venuPourLeDefi } from '@/game/defi-demie';
 import { usePresences } from '@/game/presence';
@@ -569,12 +570,7 @@ export function TitleScreen() {
                 bloc ouvre l'arene. Voir screens/arene/PoulsDuels. */}
             {DUELS_OUVERTS && <PoulsDuels jeu={sauts ? 'sprinter' : jeu} presences={presences} onOuvrir={() => setShowDuels(true)} />}
 
-            {/* Les trois autres jeux, annonces.
-                Un geste que rien n'annonce n'existe pas : personne ne tire
-                l'ecran vers le bas pour voir s'il se passe quelque chose. Ces
-                trois reperes sont la pour etre remarques une fois, et oublies
-                ensuite — c'est pourquoi ils sont discrets et ne prennent pas
-                de place. */}
+            {/* Les chevrons indiquent aussi le sens du geste pour changer de monde. */}
             {MONDES_OUVERTS && haies && (
               <div className="flex items-center justify-center gap-2 px-1 pt-1 pb-0.5">
                 <button onClick={() => allerAu('sprinter')}
@@ -594,21 +590,15 @@ export function TitleScreen() {
               </div>
             )}
             {MONDES_OUVERTS && !autre && (
-              <div className="flex items-center justify-between gap-2 px-1 pt-1 pb-0.5">
-                <button onClick={() => allerAu('thrower')}
-                        className="flex items-center gap-1 text-[9px] tracking-widest
-                                   text-white/40 hover:text-white/80 transition-colors">
-                  <FlecheG className="w-3 h-3" /> THROWER
+              <div className="acces-mondes">
+                <button type="button" className="acces-monde acces-thrower" onClick={() => allerAu('thrower')}>
+                  <ChevronsLeft aria-hidden="true" /> THROWER
                 </button>
-                <button onClick={() => allerAu('hurdlers')}
-                        className="flex items-center gap-1 text-[9px] tracking-widest
-                                   text-white/40 hover:text-white/80 transition-colors">
-                  HURDLERS <ChevronDown className="w-3 h-3" />
+                <button type="button" className="acces-monde acces-hurdlers" onClick={() => allerAu('hurdlers')}>
+                  HURDLERS <ChevronsDown aria-hidden="true" />
                 </button>
-                <button onClick={() => allerAu('jumper')}
-                        className="flex items-center gap-1 text-[9px] tracking-widest
-                                   text-white/40 hover:text-white/80 transition-colors">
-                  JUMPER <FlecheD className="w-3 h-3" />
+                <button type="button" className="acces-monde acces-jumper" onClick={() => allerAu('jumper')}>
+                  JUMPER <ChevronsRight aria-hidden="true" />
                 </button>
               </div>
             )}
