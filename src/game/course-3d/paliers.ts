@@ -3,7 +3,6 @@
 import { Q, OMBRES } from './reglages';
 import { gpuDeLAppareil, gpuHautDeGamme } from './gpu';
 import { renderer, soleil, dimensionner, toile } from './scene';
-import { TELEPHONE, PETITE_MEMOIRE } from './memoire-appareil';
 
 // LES PALIERS DE QUALITE (23/10 : « ca rame beaucoup, ca manque de fluidite sur mon Galaxy
 // Flip »). 3 = l'ULTRA (jusqu'a 3 pixels par point, ombres 2048 adoucies, pieces et boss
@@ -12,7 +11,9 @@ import { TELEPHONE, PETITE_MEMOIRE } from './memoire-appareil';
 // palier 2 ; puis la cadence decide : deux secondes et demie sous 45 images/s et l'on
 // descend d'un palier, et l'appareil s'en souvient pour la fois suivante.
 // ?qualite=ultra force l'ULTRA, ?qualite=plein le palier 2.
-// (le telephone et sa memoire se lisent dans memoire-appareil.ts, que la foule et la salle lisent aussi)
+const TELEPHONE = (() => {
+  try { return matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent); } catch { return false; }
+})();
 // v3 (24/10) : les paliers retenus sous l'ancien seuil (45 images/s) repartent de zero
 // v4 (10/11) : ceux retenus sous la regle trop prompte du 10/11 (seuil a 22 ms, presentation
 // jugee, un pixel par point) aussi — « on perd enormement en qualite », l'auteur, video du Flip
@@ -36,11 +37,7 @@ export let ULTRA = palier >= 3;
 // crenelage », « les lignes ne sont toujours pas droites ») : a un pixel par point, les lignes de
 // couloir se crenelaient en escaliers. 1,5 dessine encore 44 % de pixels de moins que 2. Au
 // palier 0, le telephone garde donc 1,5 et ne perd que les ombres.
-// LE TELEPHONE A PETITE MEMOIRE (<= 2 Go annonces, memoire-appareil.ts ; 14/12/2026) reste a 1,5 a tous les paliers :
-// au palier 2, 2 pixels par point remplissaient pres de deux fois plus de memoire graphique (la toile et le tampon
-// du halo, anticrenele en quatre echantillons) sur des appareils qui saturent. 1,5 est le plancher voulu pour les
-// lignes de couloir (plus haut) : on ne descend pas en dessous.
-export const RATIO = PETITE_MEMOIRE ? [1.5, 1.5, 1.5, 1.5] : TELEPHONE ? [1.5, 1.5, 2, 3] : [1, 1.5, 2, 3];
+export const RATIO = TELEPHONE ? [1.5, 1.5, 2, 3] : [1, 1.5, 2, 3];
 let intervalles: number[] = [], mesure = 0, fluide = 0, aBaisse = false;
 let qualiteApres = 0;
 // UNE IMAGE LENTE SE JUGE CONTRE LA CADENCE DE L'ECRAN, pas contre un seuil fixe. Un iPhone en

@@ -2,18 +2,6 @@
 
 import * as THREE from 'three';
 import { refaireLeStade } from './stade';
-import { PETITE_MEMOIRE } from './memoire-appareil';
-
-// L'ATLAS EN DEMI-DEFINITION (14/12/2026, perf mobile) : 3840 x 1280 en RGBA, c'est 18,8 Mo de memoire graphique
-// pour des spectateurs qui font rarement plus de 60 pixels de haut a l'ecran d'un telephone. Un telephone a petite
-// memoire (memoire-appareil.ts) lit sa version 1920 x 640 (scripts/optimize-assets.mjs : reduite au plus proche,
-// WebP sans perte — les codes de passe restent exacts), 4,7 Mo. Le shader lit en coordonnees normalisees : rien
-// d'autre ne change. Si elle manque, l'atlas plein.
-function chargerLAtlas(nom: string): Promise<THREE.Texture> {
-  const base = (import.meta as any).env?.BASE_URL || '/';
-  const plein = () => new THREE.TextureLoader().loadAsync(base + 'modeles/stades/' + nom + '.png');
-  return PETITE_MEMOIRE ? new THREE.TextureLoader().loadAsync(base + 'modeles/stades/' + nom + '-demi.webp').catch(plein) : plein();
-}
 
 // --- LE PUBLIC, EN CARTES -----------------------------------------------------
 //
@@ -39,7 +27,8 @@ export const uFoule = {
 export function chargerLaPlage() {
   if (plageDemandee) return;
   plageDemandee = true;
-  chargerLAtlas('public-plage-cartes').then(t => {
+  const base = (import.meta as any).env?.BASE_URL || '/';
+  new THREE.TextureLoader().loadAsync(base + 'modeles/stades/public-plage-cartes.png').then(t => {
     t.magFilter = t.minFilter = THREE.NearestFilter;
     t.generateMipmaps = false;
     t.colorSpace = THREE.NoColorSpace;
@@ -50,7 +39,8 @@ export function chargerLaPlage() {
 export function chargerLePublic() {
   if (publicDemande) return;
   publicDemande = true;
-  chargerLAtlas('public-cartes').then(t => {
+  const base = (import.meta as any).env?.BASE_URL || '/';
+  new THREE.TextureLoader().loadAsync(base + 'modeles/stades/public-cartes.png').then(t => {
     // au plus proche, sans mipmaps : une passe melangee a sa voisine n'existe pas
     t.magFilter = t.minFilter = THREE.NearestFilter;
     t.generateMipmaps = false;

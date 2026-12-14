@@ -62,10 +62,12 @@ try {
       await (l4 === l && h4 === h ? img : img.resize(l4, h4, { fit: 'fill' })).png().toFile(png);
       const lin = ['--assign_oetf', 'linear', '--assign_primaries', 'none'];
       const espace = donnees ? lin : ['--assign_oetf', 'srgb'];
-      const opts = normale
-        ? ['--encode', 'uastc', '--uastc_quality', '2', '--uastc_rdo_l', '1', '--zcmp', '19', ...lin]
-        : toutUastc
-          ? ['--encode', 'uastc', '--uastc_quality', '3', '--zcmp', '19', ...espace] // sans RDO : fidelite maximale
+      // --uastc : les normales aussi en qualite 3 sans RDO, et les mipmaps en filtre box — la moyenne 2 x 2 que
+      // fait le navigateur pour une image (generateMipmap) : le modele se voit de loin comme avant (14/12/2026)
+      const opts = toutUastc
+        ? ['--encode', 'uastc', '--uastc_quality', '3', '--zcmp', '19', '--filter', 'box', ...(normale ? lin : espace)] // sans RDO : fidelite maximale
+        : normale
+          ? ['--encode', 'uastc', '--uastc_quality', '2', '--uastc_rdo_l', '1', '--zcmp', '19', ...lin]
           : ['--encode', 'etc1s', '--clevel', '4', '--qlevel', '255', ...espace];
       execFileSync(toktx, [...toktxPre, '--t2', '--genmipmap', ...opts, ktx, png], { stdio: ['ignore', 'ignore', 'inherit'] });
       tex.setImage(new Uint8Array(readFileSync(ktx))).setMimeType('image/ktx2');

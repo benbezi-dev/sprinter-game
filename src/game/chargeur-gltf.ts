@@ -3,7 +3,7 @@
 // Chaque moteur appelle brancherKTX2(rendu) des qu'il a son WebGLRenderer : le transcodeur
 // doit savoir quels formats le GPU lit (ASTC, ETC, BC...) avant le premier GLB en KTX2.
 // Les decodeurs Basis sont servis depuis public/basis/ (copies de three/examples/jsm/libs/basis).
-import type { WebGLRenderer } from 'three';
+import type { CompressedTexture, WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -13,11 +13,21 @@ import { EST_TEST } from './canal';
 
 const ktx2 = new KTX2Loader().setTranscoderPath(((import.meta as any).env?.BASE_URL || '/') + 'basis/');
 let detecte = false;
+let pret!: () => void;
+const detection = new Promise<void>(r => { pret = r; });
 
 export function brancherKTX2(rendu: WebGLRenderer): void {
   if (detecte) return; // meme appareil, meme GPU : la premiere detection vaut pour tous les moteurs
   ktx2.detectSupport(rendu);
   detecte = true;
+  pret();
+}
+
+/** Une texture .ktx2 seule (texture-stable.ts), par le meme transcodeur. Attend brancherKTX2 ; sans moteur
+ *  au bout de 8 s, echoue (l'appelant lit alors son .jpg). */
+export function chargerKTX2(url: string): Promise<CompressedTexture> {
+  const delai = new Promise<never>((_, non) => setTimeout(() => { if (!detecte) non(new Error('KTX2 : pas de moteur')); }, 8000));
+  return Promise.race([detection, delai]).then(() => ktx2.loadAsync(url) as Promise<CompressedTexture>);
 }
 
 export function chargeurGLTF(): GLTFLoader {

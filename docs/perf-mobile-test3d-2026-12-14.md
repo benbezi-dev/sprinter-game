@@ -30,12 +30,19 @@ pas allouer certains tampons MSAA comptés ici. Les octets donnés sont ceux que
 (`performance.memory`) varie trop d'un passage à l'autre pour conclure, donc je ne m'en sers pas.
 **Rien n'a été mesuré sur un vrai téléphone.**
 
-| VRAM au pic (Mo) | textures + tampons + renderbuffers | toile | **total** |
+Deuxième passe (même jour) : « sans perte de qualité ». Les trois réglages qui baissaient la qualité sur les
+téléphones ≤ 2 Go (1,5 pixel par point, foule en demi-définition, lumière cuite en 1024 px) sont **retirés** :
+tous les appareils ont la même image qu'avant. La mémoire est gagnée par la compression GPU (KTX2 UASTC, à
+taille d'origine) et par le double tampon MSAA supprimé.
+
+| VRAM au pic, course 2 (Mo) | textures + tampons + renderbuffers | toile | **total** |
 |---|---|---|---|
-| Téléphone ordinaire, avant | 289,6 | 43,6 | **333,2** |
-| Téléphone ordinaire, après | 235,2 | 43,6 | **278,8** (−54,4, −16 %) |
-| Téléphone ≤ 2 Go (`deviceMemory=2`), avant | 300,6 | 43,6 | **344,2** |
-| Téléphone ≤ 2 Go, après | 150,0 | 24,5 | **174,5** (−169,7, −49 %) |
+| Avant (téléphone ordinaire) | 289,6 | 43,6 | **333,2** |
+| Avant (`deviceMemory=2`) | 300,6 | 43,6 | **344,2** |
+| Après, tous téléphones (4 passages) | 180,7 à 192,9 | 43,6 | **224 à 237** (−29 à −33 %) |
+
+L'écart d'un passage à l'autre est de ±6 % (contenu de la course tiré au hasard). Un téléphone ≤ 2 Go a
+désormais la même mémoire et la même image qu'un téléphone ordinaire.
 
 Dans les 4 passages : 0 réponse ≥ 400, 0 erreur console, 0 exception JS. Build `vite build` et `tsc`
 sans erreur.
@@ -46,10 +53,11 @@ des fichiers : chaque tour décode ~30 Mo de PCM (80 s, stéréo, 48 kHz). Avant
 restaient en mémoire (séries + demies + finale ≈ 90 Mo, le double si on passe du plein air à la salle).
 Après, un seul tour est gardé (~30 Mo).
 
-Réseau, scénario mesuré : 40,1 → 38,2 Mo sur un téléphone ≤ 2 Go, inchangé sur un téléphone ordinaire.
+Réseau, scénario mesuré : 40,1 → 43,8 Mo (+3,7 Mo : un .ktx2 UASTC pèse 2 à 8 fois son .jpg ; c'est le prix
+de la mémoire GPU divisée par 4 sans perte visible).
 
 Poids disque : **pas réduit**. Le dépôt suivi pèse 879,1 Mo (plus 741 Mo d'historique `.git`), le build
-test3d 588 Mo. J'ai ajouté 0,4 Mo (6 variantes d'assets, 3 scripts, 1 module) et je n'ai rien supprimé.
+test3d 588 Mo. J'ai ajouté 7 Mo (10 fichiers .ktx2, 3 scripts) ; `starter.glb` passe de 1,3 à 4,1 Mo.
 Ce qui pèse le plus, ce sont des contenus servis (vidéos d'Halloween, modèles) et l'historique git : les
 retirer ou réécrire l'historique sort du périmètre test3d et ne se décide pas sans l'auteur.
 
@@ -60,16 +68,20 @@ retirer ou réécrire l'historique sort du périmètre test3d et ne se décide p
    alloués (couleur RGBA16F ×4 échantillons, profondeur ×4, résolution). Avec `needsSwap = false`, une seule
    cible est utilisée et l'image est identique. Gain : 56,6 Mo au Pixel 5, palier 2. Concerne tous les
    appareils qui ont le halo (paliers 2 et 3).
-2. **DPR plafonné à 1,5 sur un téléphone ≤ 2 Go**, `src/game/course-3d/paliers.ts:43` et le nouveau module
-   `src/game/course-3d/memoire-appareil.ts`. Au palier 2, ces téléphones passent de 2 à 1,5 pixel par point.
-   Le plancher de 1,5 voulu par l'auteur contre le crénelage (24/10) est gardé.
-3. **Atlas de la foule en demi-définition sur un téléphone ≤ 2 Go**, `src/game/course-3d/public.ts:12`.
-   L'atlas passe de 3840×1280 PNG (18,8 Mo de VRAM, 1,6 Mo de fichier) à 1920×640 en WebP sans perte
-   (4,7 Mo, 0,08 Mo), réduit au plus proche voisin pour que les codes de passe restent exacts (vérifié par le
-   script). Si le fichier manque, l'atlas plein est chargé.
-4. **Lumière cuite de la salle en 1024 px sur un téléphone ≤ 2 Go**, `src/game/salle-3d.ts:1319` et
-   `src/game/texture-stable.ts` (FICHIERS). Avec les mipmaps, on passe de 35 à 8,8 Mo de VRAM. Écart
-   mesuré sur la texture réagrandie : PSNR de 37 à 41 dB, écart moyen de 2,4 à 3,5 sur 255.
+2. **Salle en KTX2 UASTC, à taille d'origine, sur tous les appareils**, `src/game/texture-stable.ts` (liste
+   `KTX2`, `brancher`, `textureStable`) et `src/game/chargeur-gltf.ts` (`chargerKTX2`). Six textures de la salle
+   (tartan, rugosité, chêne et son relief, bardage et son relief) et les quatre lumières cuites (2048 px) :
+   4 octets par pixel → 1 sur la carte graphique (ASTC, BC7 ou ETC2 selon le GPU). Jour ou nuit : ~50 Mo de
+   VRAM en moins. Contrôle de rendu dans Chromium (ASTC), texture KTX2 contre JPG, même quad : PSNR 46 à 67 dB
+   au niveau 0, 46 à 64 dB avec mipmaps ; orientation et espace de couleur identiques. `tartan-relief` reste en
+   JPG (32,7 dB en UASTC : son bruit de granules s'y perd). Repli sur le .jpg si le KTX2 échoue (vérifié : sans
+   moteur au bout de 8 s, le .jpg s'affiche). L'attente n'est plus une toile 2D aux dimensions du fichier
+   (16 Mo de RAM pour une lumière de 2048 px) mais un pixel de la teinte moyenne.
+3. **`starter.glb` en UASTC**, `src/assets/starter/starter.glb` (outil de l'auteur,
+   `tools/assets/textures-ktx2.mjs --uastc`, désormais normales comprises en qualité 3 sans RDO et mipmaps en
+   filtre box comme le navigateur). VRAM ~28 → ~7 Mo, PSNR 46 à 50 dB. Il n'est pas chargé dans la course
+   mesurée (60 m en salle) : ce gain n'apparaît pas dans le tableau.
+4. Généré par `scripts/optimize-assets.mjs` (refuse un .ktx2 sous 44 dB).
 5. **Musique du championnat, un seul tour en mémoire**, `src/game/musique-championnat.ts:397`. L'`AudioBuffer`
    reste nécessaire : les blocs se calent à l'échantillon sur l'horloge de la salle, ce qu'un `<audio>` en
    flux ne sait pas faire.
@@ -81,9 +93,6 @@ retirer ou réécrire l'historique sort du périmètre test3d et ne se décide p
    - `src/game/course-3d/haies.ts:51,57` (un tableau et une closure par haie, soit ~80 par image) ;
    - `src/game/course-3d/corps.ts:1114` (un tableau par coureur pour les gestes).
 7. **`.gitignore` verrouillé** : `*.bak`, `*.orig`, `*.blend1`, `Thumbs.db`, `playwright-report/`, `test-results/`.
-
-Le mode petite mémoire se force avec `?memoire=petite` et se désactive avec `?memoire=pleine`, pour comparer
-sur un téléphone.
 
 ## Demandes non appliquées, et pourquoi
 
@@ -106,13 +115,13 @@ sur un téléphone.
   rien dans l'historique.
 - **Pool d'objets générique** : la boucle 3D réutilise déjà ses objets (InstancedMesh, vecteurs de travail),
   donc je n'ai pas trouvé d'entité allouée par image qui le justifie.
-- `tools/performance-test.mjs` échouait avant ce travail (il lisait dans `course-3d.ts` un code déplacé dans `paliers.ts` le 11/11) : corrigé, il lit `paliers.ts` et couvre aussi la petite mémoire.
+- `tools/performance-test.mjs` échouait avant ce travail (il lisait dans `course-3d.ts` un code déplacé dans `paliers.ts` le 11/11) : corrigé, il lit `paliers.ts`.
 
 ## Outils ajoutés
 
 - `scripts/profil-assets.mjs` : profil statique (taille, dimensions, VRAM, durée/débit/PCM, triangles et
   textures des GLB).
-- `scripts/optimize-assets.mjs` : génère les variantes petite mémoire (idempotent, `--forcer`, `--rapport`),
+- `scripts/optimize-assets.mjs` : génère les .ktx2 de la salle avec contrôle PSNR (idempotent, `--forcer`, `--rapport`),
   analyse l'usage des images dans `src/` (aucune planche découpée par coordonnées n'est redimensionnée) et
   fait l'inventaire audio.
 - `scripts/mesure-test3d.mjs` : le banc ci-dessus. Il a besoin de Playwright (`npm i -D playwright` ou celui
