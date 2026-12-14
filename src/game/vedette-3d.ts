@@ -400,8 +400,10 @@ function orientation(a: number, roule: number, lacet: number, out: THREE.Quatern
 
 // Les doigts : un poing pour courir, la main plate pour frapper, ouverte au sol.
 const PHALANGES = ['index', 'middle', 'ring', 'pinky'];
-const COURBE = { poing: [1.25, 1.45, 1.05], plat: [0.08, 0.06, 0.04], sol: [0.35, 0.30, 0.20] };
-const POUCE = { poing: [0.35, 0.55, 0.45], plat: [0.05, 0.05, 0.05], sol: [0.15, 0.2, 0.2] };
+// (souple, 14/12 : la main d'un sprinteur, a peine repliee. Le poing ferme creuse des griffes a la taille du geant de
+//  l'ouverture, 7 m : « l'asset geant a des doigts deformes », l'auteur)
+const COURBE = { souple: [0.28, 0.36, 0.24], poing: [1.25, 1.45, 1.05], plat: [0.08, 0.06, 0.04], sol: [0.35, 0.30, 0.20] };
+const POUCE = { souple: [0.1, 0.12, 0.1], poing: [0.35, 0.55, 0.45], plat: [0.05, 0.05, 0.05], sol: [0.15, 0.2, 0.2] };
 
 function poser(m: Modele, sq: Squelette) {
   const cibles = new Map<string, [number, number, number]>();

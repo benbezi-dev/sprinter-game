@@ -193,7 +193,7 @@ float ng(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
 float hG = clamp((vMg.z - uSolG) / uTaille, 0.0, 1.0);
 float nG = ng(vMg * 2.6) * 0.65 + ng(vMg * 7.0) * 0.35;
 if (nG < uDis) discard;
-float bG = pow(1.0 - abs(dot(normalize(vNg), normalize(vVp))), 1.7);
+float bG = pow(max(0.0, 1.0 - abs(dot(normalize(vNg), normalize(vVp)))), 1.7);
 float lG = dot(outgoingLight, vec3(0.35, 0.5, 0.15));
 // (un modele, pour que les muscles et le visage se lisent : une lumiere d'en haut, une de cote)
 vec3 nN = normalize(vNg) * (gl_FrontFacing ? 1.0 : -1.0);
@@ -201,7 +201,7 @@ float mG = 0.22 + 0.62 * max(0.0, dot(nN, normalize(vec3(0.55, 0.75, 0.35)))) + 
 vec3 cG = hG < 0.5 ? mix(uC2, uC1, smoothstep(0.16, 0.46, hG)) : mix(uC1, uC0, smoothstep(0.54, 0.84, hG));
 float tG = 0.86 + 0.14 * sin(vMg.z * 26.0 - uS * 14.0);
 float ondeG = smoothstep(0.93, 1.0, sin(vMg.z * 1.1 - uS * 5.0));
-vec3 oG = (cG * (0.07 + 0.62 * pow(lG, 0.7)) + outgoingLight * 0.22) * mG * tG + cG * pow(bG, 1.6) * 1.15 + vec3(1.0) * pow(bG, 4.0) * 0.7 + cG * ondeG * 0.35 * mG;
+vec3 oG = (cG * (0.07 + 0.62 * pow(max(0.0, lG), 0.7)) + outgoingLight * 0.22) * mG * tG + cG * pow(bG, 1.6) * 1.15 + vec3(1.0) * pow(bG, 4.0) * 0.7 + cG * ondeG * 0.35 * mG;
 oG += (cG + 0.5) * smoothstep(0.12, 0.0, nG - uDis) * step(0.001, uDis) * 3.0;
 outgoingLight = oG * uForce;
 #include <opaque_fragment>`);
@@ -225,6 +225,7 @@ export function poserLeGeant(App: any, G: any, C: any) {
   const q = geantA(chauffe ? TS.sol + 1 : s), r = geant;
   Object.assign(r, { d: 45, v: q.v, stride: q.stride, enBloc: 0, drivePitch: 0, posture: null, fallAnim: 0, celebrate: 0, fete: 0, debout: 0, attitudeW: 0, rituel: 0, marche: 0, prets: 0, pointe: 0, cri: 0, criHaut: 0, criBond: 0, casse: 0, coude: 0, bras: null, saut: null, fatigue: 0, effort: 1.1, freeze: 0, stumbleTimer: 0, finished: false, finishTime: null, geste3D: null, squelette3D: true, jumped: false, roulis: 0 });
   App.personCapsules(r, Math.PI, 0, false, false, 0);
+  if (r.squelette) r.squelette.mains = 'souple';   // (la main ouverte du sprinteur : le poing, a 7 m de haut, montrait des griffes)
   const k = q.k * (r.look.h || C.MODEL_H) / C.MODEL_H;
   if (!poserLeCorps(App, r, [q.x, q.y], Math.PI, 0, k)) return;
   const c = corps.get(r);
