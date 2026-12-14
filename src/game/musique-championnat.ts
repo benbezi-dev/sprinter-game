@@ -388,6 +388,13 @@ export function entrerDansLeTour(phase: string, salle = false) {
   if (!A) return;
   const tour: Cle = salle && EST_TEST ? `salle-${tourDeLaPhase(phase)}` : tourDeLaPhase(phase);
   plan = { tour, presentation: null, pistolet: null, ordres: null, appel: null, ligne: false, fin: false };
+  // UN SEUL TOUR EN MEMOIRE (14/12/2026, perf mobile). Un morceau decode tient ~30 Mo de PCM (80 s, stereo,
+  // 48 kHz, float32) — il faut l'AudioBuffer : les blocs se calent a l'echantillon sur l'horloge de la salle, ce
+  // qu'un <audio> lu en flux ne sait pas faire. Mais les tours deja courus restaient decodes : series, demies et
+  // finale montaient a 90 Mo, le double en passant du plein air a la salle. On n'entre que dans un tour a la
+  // fois et rien ne relit un tour quitte : les autres sont rendus. Y revenir le recharge (cache HTTP), et la
+  // musique ordinaire tient la course le temps du decodage, comme a la premiere fois.
+  for (const k of Object.keys(tampons) as Cle[]) if (k !== tour) { delete tampons[k]; delete decalages[k]; delete chargements[k]; }
   muet = !A.on;
   if (!sortie || sortie.context !== A.ctx) {
     const g: GainNode = A.ctx.createGain();

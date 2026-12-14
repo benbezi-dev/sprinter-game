@@ -27,6 +27,11 @@ export const FICHIERS = {
   'modeles/salle/lumiere-sol.jpg': { moy: [166, 162, 156], l: 2048, h: 1316 },
   'modeles/salle/lumiere-coque-nuit.jpg': { moy: [110, 108, 110], l: 2048, h: 2048 },
   'modeles/salle/lumiere-sol-nuit.jpg': { moy: [152, 146, 141], l: 2048, h: 1316 },
+  // les memes en 1024 px, pour un telephone a petite memoire (salle-3d.ts ; scripts/optimize-assets.mjs, 14/12/2026)
+  'modeles/salle/lumiere-coque-1024.jpg': { moy: [124, 123, 125], l: 1024, h: 1024 },
+  'modeles/salle/lumiere-sol-1024.jpg': { moy: [166, 162, 156], l: 1024, h: 658 },
+  'modeles/salle/lumiere-coque-nuit-1024.jpg': { moy: [110, 108, 110], l: 1024, h: 1024 },
+  'modeles/salle/lumiere-sol-nuit-1024.jpg': { moy: [152, 146, 141], l: 1024, h: 658 },
 } satisfies Record<string, Fichier>;
 export type NomStable = keyof typeof FICHIERS;
 
