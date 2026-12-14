@@ -256,7 +256,7 @@ function monterLaPiste(qui = autres()) {
   const spectateur = salle?.role === 'spectateur';
   SprinterApp.startLive([epreuve], {
     levelIdx: niveau, autres: qui, sansOrdinateur: true, photoFinish: true,
-    championnat: true, monCouloir: spectateur ? undefined : monCouloir() ?? (salle ? undefined : etat.annonce?.couloir ?? undefined),
+    championnat: true, spectateur, monCouloir: spectateur ? undefined : monCouloir() ?? (salle ? undefined : etat.annonce?.couloir ?? undefined),
   });
   if (spectateur) devenirSpectateur();
 }
