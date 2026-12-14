@@ -30,8 +30,8 @@
      cent cinquante par jour.
    Le nom de l'auteur sort sous la cle `name` : un pseudo interdit y est masque
    comme dans les classements (index.js, ROUTES_MASQUEES).
-   PAS DE SONNERIE : un feu de camp ou parlent des centaines de joueurs ne
-   reveille aucun telephone.
+   Les notifications sont reservees aux membres de la Treve. Seul le salon
+   est annonce sur le telephone, le texte se lit dans le jeu.
 --------------------------------------------------------------------------- */
 import { texteRecevable } from './mot.js';
 import { estBanni, listeBloques, motifPropre, ensureModerationTables } from './moderation.js';
@@ -96,6 +96,23 @@ const enLigne = (m, cleLecteur) => ({
   id: m.id, quand: m.quand, name: m.auteur_name, equipe: m.equipe, salon: m.salon, texte: m.texte,
   a_moi: m.auteur_key === cleLecteur,
 });
+
+/** Uniquement les appareils des membres qui peuvent lire ce message.
+ * Le clan est celui du message enregistre et, pour les destinataires, celui
+ * d'aujourd'hui (il peut changer apres une elimination). */
+export async function appareilsDuFeu(db, ev, auteurKey, { salon, equipe }) {
+  if (!SALONS.includes(salon)) return [];
+  const { results } = await db.prepare(
+    `SELECT DISTINCT d.device_id
+       FROM noel_eq_membres m JOIN player_devices d ON d.name_key = m.name_key
+      WHERE m.evenement = ? AND m.equipe >= 0 AND (? = 'tous' OR m.equipe = ?)
+        AND NOT EXISTS (SELECT 1 FROM bloques b WHERE b.bloqueur = m.name_key AND b.bloque = ?)
+        AND NOT EXISTS (SELECT 1 FROM player_devices a WHERE a.name_key = ? AND a.device_id = d.device_id)
+        AND (EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.device_id = d.device_id)
+          OR EXISTS (SELECT 1 FROM push_jetons j WHERE j.device_id = d.device_id))`
+  ).bind(ev, salon, equipe, auteurKey, auteurKey).all();
+  return results.map(r => r.device_id);
+}
 
 /**
  * Ecrire au feu de camp. L'appelant a verifie que le nom est reserve sur cet

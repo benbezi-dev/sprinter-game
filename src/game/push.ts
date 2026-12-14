@@ -113,12 +113,14 @@ async function poserEcouteurs(FM: Awaited<ReturnType<typeof greffon>>['FM']) {
     }).catch(() => { /* ancien greffon : canal par defaut */ });
   }
 
-  const relayer = (n: any) => {
+  const relayer = (n: any, appui = false) => {
     const t = n && n.data && (n.data as any).t;
+    // Le feu de camp se relit deja tout seul. Seul un appui doit changer de salon.
+    if (!appui && (t === 'treve_clan' || t === 'treve_tous')) return;
     if (t) signalerCourrier(String(t) as Courrier);
   };
 
-  FM.addListener('notificationActionPerformed', e => relayer(e.notification))
+  FM.addListener('notificationActionPerformed', e => relayer(e.notification, true))
     .catch(() => { /* rien a faire de plus */ });
   // Jeu ouvert : aucune banniere ne s'affiche (voir capacitor.config.ts), mais
   // la nouvelle doit quand meme arriver a l'ecran qui l'attend.

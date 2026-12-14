@@ -22,7 +22,7 @@ import {
   crediter as crediterPieces, soldeDe, acheterContinue, piecesOuvertes,
 } from './pieces.js';
 import { identifiantsTurn } from './turn.js';
-import { notifierAppareil, diagnostiquerAppareil } from './push.js';
+import { notifierAppareil, notifierAppareils, diagnostiquerAppareil } from './push.js';
 import { prevenirRecordsBattus, ordreDesDuels, prevenirDepassesAuxDuels } from './depassement.js';
 import { cleDiscipline as disciplineDuDuel } from './epreuves.js';
 import {
@@ -3684,6 +3684,14 @@ async function servir(request, env, ctx, porteur) {
         if (!reserve) return json({ error: 'nom non reserve' }, 403);
         if (url.pathname === '/noel-equipes/tchat' && request.method === 'POST') {
           const r = await feuDeCamp.poster(db, { ev, auteurKey: key, auteurName: name, salon: body.salon, texte: body.texte });
+          if (r.corps.ok) {
+            const message = r.corps.message;
+            ctx.waitUntil((async () => {
+              await ensurePushTable(db);
+              const appareils = await feuDeCamp.appareilsDuFeu(db, ev, key, message);
+              await notifierAppareils(db, appareils, 'treve_' + message.salon, env);
+            })().catch(() => console.warn('Notifications du feu de camp indisponibles')));
+          }
           return json(r.corps, r.status);
         }
         if (url.pathname === '/noel-equipes/tchat/signaler' && request.method === 'POST') {

@@ -31,7 +31,7 @@ const WS_BASE = API_BASE.replace(/^http/, 'ws');
 // le tchat du duel des marques, une invitation au duel. Voir DuelMarques.tsx.
 export type Courrier = 'defi' | 'duel' | 'mot' | 'reponse' | 'ouverte' | 'direct' | 'relais' | 'relais_defi'
                      | 'objectif' | 'annonce' | 'annonce_dispo' | 'marques_tchat' | 'marques_invit'
-                     | 'noel_etoile' | 'noel_neige';
+                     | 'noel_etoile' | 'noel_neige' | 'treve_clan' | 'treve_tous';
 
 const ecouteurs = new Set<(quoi: Courrier) => void>();
 let ws: WebSocket | null = null;

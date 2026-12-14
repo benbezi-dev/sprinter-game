@@ -76,6 +76,14 @@ const MESSAGES = {
     fr: ['Tchat Sprinter', 'Un message pour toi dans le tchat.'],
     en: ['Sprinter chat', 'A message for you in the chat.'],
   },
+  treve_clan: {
+    fr: ['Le feu de camp · Ton clan', 'Nouveau message dans le salon de ton clan.'],
+    en: ['Campfire · Your clan', 'New message in your clan chat.'],
+  },
+  treve_tous: {
+    fr: ['Le feu de camp · Tous les clans', 'Nouveau message dans le salon commun de la Trêve.'],
+    en: ['Campfire · All clans', 'New message in the shared Truce chat.'],
+  },
   marques_invit: {
     fr: ['On te veut dans le duel', 'Un coureur t’invite au duel des marques. Choisis ton camp.'],
     en: ['They want you in the duel', 'A runner invites you to the brand duel. Pick your side.'],
@@ -372,13 +380,13 @@ export async function envoyerPush(subscription, vapidPrivate, vapidPublic, charg
 }
 
 /**
- * Envoie un push a tous les abonnements web d'un appareil et supprime les
+ * Envoie un push aux abonnements web des appareils du lot et supprime les
  * abonnements revoques au passage.
  */
-async function notifierWeb(db, deviceId, type, vapidPrivate, vapidPublic, texte) {
+async function notifierWeb(db, appareils, type, vapidPrivate, vapidPublic, texte) {
   const rows = await db.prepare(
-    'SELECT rowid, subscription, langue FROM push_subscriptions WHERE device_id = ?'
-  ).bind(deviceId).all();
+    `SELECT rowid, subscription, langue FROM push_subscriptions WHERE device_id IN (${appareils.map(() => '?').join(',')})`
+  ).bind(...appareils).all();
 
   if (!rows.results.length) return;
 
@@ -532,13 +540,13 @@ async function envoyerFcm(acces, projet, jeton, titre, corps, type) {
   return true;   // 401, 429, 5xx : une panne, pas un jeton mort
 }
 
-/** Previent tous les appareils natifs d'un joueur, et oublie les jetons morts. */
-async function notifierNatif(db, deviceId, type, compte, texte) {
+/** Previent les appareils natifs du lot et oublie les jetons morts. */
+async function notifierNatif(db, appareils, type, compte, texte) {
   let lignes;
   try {
     const r = await db.prepare(
-      'SELECT jeton, langue FROM push_jetons WHERE device_id = ?'
-    ).bind(deviceId).all();
+      `SELECT jeton, langue FROM push_jetons WHERE device_id IN (${appareils.map(() => '?').join(',')})`
+    ).bind(...appareils).all();
     lignes = r.results || [];
   } catch { return; }              // table pas encore creee : rien a prevenir
   if (!lignes.length) return;
@@ -576,15 +584,22 @@ async function notifierNatif(db, deviceId, type, compte, texte) {
  */
 export async function notifierAppareil(db, deviceId, type, env, texte) {
   if (!db || !deviceId) return;
+  return notifierAppareils(db, [deviceId], type, env, texte);
+}
 
-  const travaux = [];
-  if (env && env.VAPID_PRIVATE_KEY && env.VAPID_PUBLIC_KEY) {
-    travaux.push(notifierWeb(db, deviceId, type, env.VAPID_PRIVATE_KEY, env.VAPID_PUBLIC_KEY, texte));
-  }
+/** Deux lectures par lot, avec un seul jeton d'acces Google pour tous les destinataires. */
+export async function notifierAppareils(db, appareils, type, env, texte) {
   const compte = compteDeService(env);
-  if (compte) travaux.push(notifierNatif(db, deviceId, type, compte, texte));
-
-  await Promise.allSettled(travaux);
+  const taille = 24;
+  for (let i = 0; i < appareils.length; i += taille) {
+    const lot = appareils.slice(i, i + taille);
+    const travaux = [];
+    if (env && env.VAPID_PRIVATE_KEY && env.VAPID_PUBLIC_KEY) {
+      travaux.push(notifierWeb(db, lot, type, env.VAPID_PRIVATE_KEY, env.VAPID_PUBLIC_KEY, texte));
+    }
+    if (compte) travaux.push(notifierNatif(db, lot, type, compte, texte));
+    await Promise.allSettled(travaux);
+  }
 }
 
 /* ------------------------------------------------------------- diagnostic */

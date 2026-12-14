@@ -9,6 +9,7 @@ import { nomPourLeDirect } from './identity';
 const API_BASE = 'https://sprinter-leaderboard.benbezi-sprinter.workers.dev';
 
 export type Salon = 'tous' | 'clan';
+export type OuvertureFeu = { salon: Salon };
 export type MessageFeu = { id: number; quand: number; name: string; equipe: number; salon: Salon; texte: string; a_moi: boolean };
 export type LectureFeu = { tous: MessageFeu[]; clan: MessageFeu[]; equipe: number | null };
 export type RefusFeu = 'nom' | 'clan' | 'filtre' | 'vite' | 'jour' | 'banni' | 'reseau';
