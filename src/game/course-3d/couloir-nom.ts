@@ -71,9 +71,9 @@ export function leCouloirDuNom(T: any, groupe: THREE.Group, cw: number) {
         vec3 c = chaud * (m.r * e.r + m.b * (1.0 - m.r) * max(e.r, e.g * 0.5)) + mix(chaud, vec3(1.0), 0.12 * e.r) * m.g * max(e.g * 0.9, e.r * 0.5);
         c += texture2D(filet, q).rgb * e.a;
         // la lumiere qui dessine : une tete blanche, sa trainee du bleu des lignes derriere elle (vers l'athlete)
-        float d = (q.x - tete) * metres, t = exp(-pow((q.y - 0.5) * 2.7, 6.0));
+        float d = (q.x - tete) * metres, l = (q.y - 0.5) * 2.7, l2 = l * l, t = exp(-l2 * l2 * l2), f = exp(-l2 * 3.4);   // (jamais pow() d'un negatif : rien ne s'affiche au telephone)
         c += eclat * (vec3(0.9, 0.95, 1.0) * exp(-d * d * 120.0) * t
-          + vec3(0.05, 0.16, 1.0) * smoothstep(0.0, 0.1, d) * exp(-d * 1.8) * exp(-pow((q.y - 0.5) * 5.0, 2.0)) * smoothstep(1.0, 0.97, q.x) * smoothstep(0.0, 0.06, q.x));
+          + vec3(0.05, 0.16, 1.0) * smoothstep(0.0, 0.1, d) * exp(-d * 1.8) * f * smoothstep(1.0, 0.97, q.x) * smoothstep(0.0, 0.06, q.x));
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
