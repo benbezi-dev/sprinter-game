@@ -9,6 +9,7 @@ import { useRecord, s2 } from '@/game/record';
 import { DEPART_STARTER } from '@/game/canal';
 import { lireRejeu } from '@/game/champ-rejeu';
 import { useChampDirect } from '@/game/champ-direct';
+import { useSpectacle } from '@/game/spectacle-ouverture';
 import { lireLeBandeau, quandDeLaCourse } from '@/game/bandeau-rejeu';
 import { HaiesHUD } from './HaiesHUD';
 import FeuDeDepart from './FeuDeDepart';
@@ -161,6 +162,7 @@ export function RaceHUD() {
    * reste celui de l'ecran de fin et de la couleur du record (`tempsJoueur`).
    */
   const champ = useChampDirect();
+  const spectacle = useSpectacle();
   // LE CHRONO CONTINUE DE TOURNER apres la ligne (l'auteur, 08/11 : « je veux qu'il continue de tourner ») ; la couleur
   // du record, elle, reste jugee sur le temps du joueur — un record battu ne passe pas au rouge pendant qu'il trottine.
   const tempsJoueur: number = player?.finished && player.finishTime != null ? player.finishTime : elapsed;
@@ -316,6 +318,8 @@ export function RaceHUD() {
   // contredirait les chronos qu'il affiche. Celui du rejeu comme celui de la
   // serie en direct (ChampDirect), qui s'ouvre sur le verdict de la salle.
   if (course?.arrivee || (champ.ouvert && champ.etape === 'fin')) return null;
+  // Le spectacle d'ouverture d'une serie : rien sur l'image (spectacle-ouverture.ts).
+  if (spectacle.ouvert || (champ.ouvert && champ.etape === 'entree')) return null;
 
   return (
     <div className="w-full h-full pointer-events-none absolute inset-0 font-sans z-10">

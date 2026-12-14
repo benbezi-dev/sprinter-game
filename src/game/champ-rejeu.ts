@@ -35,6 +35,7 @@ import { EPREUVES_EN_SALLE } from './jeux';
 import { entrerDansLeTour, presentationAnnoncee, pistoletAnnonce, rappelSiffle, arreterLaMusique, tempsDuTour } from './musique-championnat';
 import { chargerFiches, type SourceFiches } from './fiches-champ';
 import { auStarter } from './depart-starter';
+import { fermerLeSpectacle, ouvrirLeSpectacle, spectaclePossible } from './spectacle-ouverture';
 
 const SprinterApp: any = (globalThis as any).SprinterApp;
 const SprinterCore: any = (globalThis as any).SprinterCore;
@@ -47,6 +48,8 @@ export type CoureurRejeu = {
    * Absente : il est presente par son nom et son couloir, comme avant.
    */
   cle?: string;
+  /** Le code de son pays : les couleurs du geant, au spectacle d'ouverture. */
+  pays?: string | null;
   /** Le chrono couru, en millisecondes. `null` pour un abandon. */
   ms: number | null;
   /** Le couloir de la grille, 1 a 8. Absent : l'ordre de la liste. */
@@ -210,6 +213,7 @@ export function lireRejeu(): EtatRejeu { return etat; }
 export function fermerRejeu() {
   annulerLeRappel();
   if (musique) { arreterLaMusique(); musique = false; }
+  fermerLeSpectacle();
   const G = SprinterApp?.G;
   if (G) { G.rejeu = false; G.rejeuFini = false; G.presente = null; G.presBulle = null; G.rejeuBandeau = null; G.champNoir = null; G.champFrance = false; G.tempsMusique = null; }
   poser(VIDE);
@@ -471,6 +475,11 @@ export function rejouerCourse(
 
   // Apres l'armement, jamais avant : `buildLevel` eteint le drapeau.
   G.rejeu = true;
+  G.entreeEnScene = {};   // (une serie de plus dans le meme stade : la salle se rallume et s'eteint de nouveau, salle-noire.ts)
+  // LE SPECTACLE D'OUVERTURE D'UNE SERIE, aussi en rejeu : le geant est celui qu'on suit. La presentation l'attend.
+  if (G.champNoir === 'serie' && spectaclePossible()) {
+    ouvrirLeSpectacle({ finA: null, passable: true, pays: suivi.pays, nom: suivi.nom, serie: intitule.titre });
+  }
 
   // L'EN-TETE DE LA RETRANSMISSION, pose sur `G` pour que le pinceau du film
   // le trouve sans avoir a remonter jusqu'ici — voir `bandeau-rejeu.ts`, qui

@@ -22,7 +22,9 @@ import { salleActive, ici, milieu, capIci } from './repere';
 import { chargerLaPlage, uFoule, atlasPlage, atlasPublic, P_SIL, P_GESTES, laFoule } from './public';
 import { construireNoel, toileDeNeige } from '../noel-3d';
 import { carteNeon, retirerLaPluie, oublierLEspace, espaceAutour, pieceDuStade, planetesSousLaPiste, voute, villeNeon, poserLesPieces } from './decors';
-import { lExtinction, presente, presenteTexte, presenteMoi, lesLampesDuPublic, laPresentationAuSol, DUREE_EXTINCTION, lesLignesRouges, lArriveeEnOr } from './salle-noire';
+import { ecranDuSpectacle, monterLeSpectacle, spectacleEnScene } from './spectacle-3d';
+import { EST_TEST } from '../canal';
+import { lExtinction, presente, presenteTexte, presenteMoi, lesLampesDuPublic, laPresentationAuSol, DUREE_EXTINCTION, oublierLExtinction, lesLignesRouges, lArriveeEnOr } from './salle-noire';
 import { uLisere, eclairerLesCorps, uLisereCoul, uLisereForce, uLisereFace, blocLots, _T } from './corps';
 import { soleilDecal } from './camera';
 import { ressourcesDe, liberer, compter } from './memoire';
@@ -332,7 +334,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
     scene.fog = new THREE.Fog(0x2c0a46, 50, 420);
   }
   hologrammes = [];
-  pubAnim = [];
+  pubAnim = []; oublierLExtinction();
   if (videoPub) { videoPub.pause(); videoPub.removeAttribute('src'); videoPub.load(); videoPub = null; }
   retirerLaPluie();
   // L'ESPACE (Intergalactique, Arc-en-ciel) : pas de pelouse, la piste FLOTTE dans le vide
@@ -381,7 +383,10 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
     pubAnim.push(salle.animer); cameraSalle = salle.camera;
     if (tourChamp) {
       salle.eteindre(tourChamp === 'noir' ? 0 : 1, tourChamp === 'noir' ? 1 : 0);
-      if (tourChamp === 'serie') pubAnim.push(lExtinction(salle.eteindre, eclairerSalle));
+      if (tourChamp === 'serie') {
+        if (EST_TEST) pubAnim.push(monterLeSpectacle(stade, salle.eteindre, eclairerSalle));   // (avant l'extinction, a qui il passe la main)
+        pubAnim.push(lExtinction(salle.eteindre, eclairerSalle));
+      }
     }
     // L'ECRAN GEANT DE LA SALLE (l'auteur, 8/11) : le film de promotion quinze secondes, puis six secondes de la
     // campagne en cours (panneaux.ts) ou, sans campagne, du logo BENBEZI balaye d'un reflet ; en boucle
@@ -397,6 +402,11 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
       const matG = salle.ecranGeant; matG.map = tE; matG.needsUpdate = true;
       let imageE = -1;
       pubAnim.push(t => {
+        // LE SPECTACLE D'OUVERTURE prend l'ecran : le compte a rebours, le coeur, le portail, le nom (spectacle-3d.ts)
+        if (spectacleEnScene()) {
+          const img = Math.floor(t * 30); if (img === imageE) return;
+          if (ecranDuSpectacle(ce, 1024, 512)) { imageE = img; if (!film.paused) film.pause(); matG.map = tE; tE.needsUpdate = true; return; }
+        }
         if (film.paused) film.play().catch(() => {});
         // PENDANT LA PRESENTATION, l'ecran montre l'athlete presente, comme a la television (l'auteur, 9/11 : « une
         // atmosphere de grande competition ») : son couloir, son nom (TOI pour le joueur), le titre de l'epreuve

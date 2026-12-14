@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef } from 'react';
 import { useInputHandlers } from '@/hooks/use-inputs';
 import { useGameStore, SprinterApp, setStepCue, HAS_VIBRATION, casser, coupDeCoude, changerCouloir, consigneDuGeste } from '@/game/engine';
 import { useChampDirect } from '@/game/champ-direct';
+import { useSpectacle } from '@/game/spectacle-ouverture';
 import { APPEL_JOUEUR } from '@/game/canal';
 import { approcheHaies, ciseauHaies } from '@/game/haies-course.js';
 
@@ -119,6 +120,7 @@ export function TouchControls() {
   // (le decompte suspendu, seulement : countT bouge a chaque image du decompte)
   const presentation = useGameStore(s => s.state === 'count' && (s.countT <= -90 || entreeDuStarter()));
   const champ = useChampDirect();
+  const spectacle = useSpectacle();
   // La ligne passee, le joueur d'une serie en direct ne court plus : il regarde
   // les autres finir. Voir plus bas.
   const fini = useGameStore(s => !!s.player?.finished);
@@ -318,6 +320,7 @@ export function TouchControls() {
   // recouvraient la moitie basse de la piste au moment ou l'on presente
   // quelqu'un.
   if (presentation) return null;
+  if (spectacle.ouvert || (champ.ouvert && champ.etape === 'entree')) return null;   // (on regarde la salle s'eteindre)
   // Un rejeu de championnat non plus : la course a deja eu lieu, personne ne
   // la pilote. Deux pavés « ALTERNE LES DEUX TOUCHES » sous une course qu'on
   // regarde promettent une prise en main qui n'existe pas — et ils mangent la

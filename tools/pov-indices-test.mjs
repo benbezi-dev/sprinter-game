@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { transform } from 'esbuild';
 
+// (pressions ne lit que les coureurs : la scene, la piste et la lueur sont remplacees par des bouts de rien)
 const src = readFileSync(new URL('../src/game/course-3d/pov-indices.ts', import.meta.url), 'utf8')
-  .replace("import { toile } from './scene';", 'const toile = null;');
-const { code } = await transform(src, { loader: 'ts', format: 'esm' });
+  .replace(/^import .*;$/gm, '');
+const decor = 'const THREE = { Matrix4: class {} }, LANE_W = 1.22, toile = null, monde = null, salleActive = false, zSol = () => 0, capIci = a => a, ici = p => p, milieu = () => 0;\n';
+const { code } = await transform(decor + src, { loader: 'ts', format: 'esm' });
 const { pressions } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
 
 const look = {};

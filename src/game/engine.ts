@@ -1227,7 +1227,7 @@ export function updateLogic(dt: number) {
     if (G.cut.kind !== 'ending' && G.cut.t > finDuCut) SprinterApp.nextCut();
   } else if (G.state === 'count') {
     // l'horloge des attitudes d'avant le depart (pose, phaseBlocs)
-    G.attT = (G.attT || 0) + dt;
+    G.attT = (G.attT || 0) + dt * (G.attCalme || 1);
     // En direct, le decompte reste suspendu tant que la salle n'a pas annonce
     // l'heure du coup de pistolet : partir « dans trois secondes » chez soi
     // ferait partir les deux joueurs a des instants differents.

@@ -7,7 +7,11 @@
 // - LE COIN DE L'OEIL : une lueur discrete sur le bord de l'ecran, de ce cote-la.
 // C'est le repere de celui qui mene : devant lui la piste est vide, et c'est par la qu'il sait qu'on revient.
 // Un coureur deja passe (plus de 2,5 m devant) se voit : il ne compte plus. Rien hors de la course.
-import { toile } from './scene';
+import * as THREE from 'three';
+import { zSol } from '../salle-3d';
+import { LANE_W } from './reglages';
+import { capIci, ici, milieu, salleActive } from './repere';
+import { monde, toile } from './scene';
 
 let bords: { g: HTMLDivElement; d: HTMLDivElement } | null = null;
 const niveau = { g: 0, d: 0 };
@@ -28,7 +32,7 @@ function poserLesBords() {
 
 /** La pression d'un cote : le plus proche de ceux qu'on ne voit pas, pondere par l'ecart de couloir et sa vitesse. */
 export function pressions(G: any) {
-  const pl = G.player, p = { g: 0, d: 0, vg: 0, vd: 0 };
+  const pl = G.player, p = { g: 0, d: 0, vg: 0, vd: 0, lg: 0, ld: 0 };
   for (const r of G.runners || []) {
     if (!r || r === pl || !r.look || r.retour) continue;
     const ecart = (r.d || 0) - (pl.d || 0);                  // > 0 : devant le joueur
@@ -38,9 +42,43 @@ export function pressions(G: any) {
     f *= couloirs <= 1 ? 1 : couloirs === 2 ? 0.6 : 0.35;
     if ((r.v || 0) < (pl.v || 0)) f *= 0.6;                  // qui revient compte plus que qui recule
     const cote = (r.lane | 0) < (pl.lane | 0) ? 'g' : 'd';
+    // la lueur s'eteint quand il entre dans l'image (couloir voisin : un metre derriere le joueur ; plus loin de cote, plus tard) :
+    // au-dela, elle delavait le coureur qu'elle annoncait
+    const cache = Math.min(1, Math.max(0, couloirs * LANE_W - 2.2 - ecart));
+    const l = cote === 'g' ? 'lg' : 'ld'; p[l] = Math.max(p[l], f * cache);
     if (f > p[cote]) { p[cote] = f; p[cote === 'g' ? 'vg' : 'vd'] = r.v || 0; }
   }
   return p;
+}
+
+// SA LIGNE, AU SOL (l'auteur, 13/12 : voir les concurrents a gauche et a droite). L'oeil est deux metres et demi
+// derriere le coureur, qui n'est pas dessine : un adversaire a sa hauteur se voit donc DEVANT, et rien ne disait qui
+// menait vraiment. Une fine ligne jaune traverse la piste a sa hauteur, comme dans les retransmissions : au-dela, on
+// est devant lui ; en deca, derriere. Un trait par couloir, a la meme distance de course : juste en virage aussi.
+const COULOIRS_MAX = 10;
+let ligne: THREE.InstancedMesh | null = null;
+const _l = new THREE.Matrix4(), _r = new THREE.Matrix4();
+export function poserSaLigne(G: any, T: any, pov: boolean) {
+  const pl = G.player, d = pov ? pl.d || 0 : 0;
+  const force = pov && G.state === 'race' ? Math.min(1, Math.max(0, (d - 4) / 4)) * Math.min(1, Math.max(0, (T.total - d) / 2)) : 0;
+  if (force <= 0) { if (ligne) ligne.visible = false; return; }
+  if (!ligne) {
+    ligne = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
+      color: 0xffd633, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    }), COULOIRS_MAX);
+    ligne.frustumCulled = false;
+  }
+  if (ligne.parent !== monde) monde.add(ligne);
+  ligne.visible = true;
+  (ligne.material as THREE.MeshBasicMaterial).opacity = 0.75 * force;
+  const n = Math.min(COULOIRS_MAX, T.lanes || 8), large = (T.salle && T.salle.couloir) || LANE_W;
+  for (let k = 0; k < n; k++) {
+    const p = ici(T.posDemi(d, k, milieu(T, k)));
+    _l.makeTranslation(p[0], p[1], (salleActive ? zSol(p[0], p[1]) : 0) + 0.025);
+    _l.multiply(_r.makeRotationZ(capIci(T.heading(d, k)))).multiply(_r.makeScale(0.07, large, 1));
+    ligne.setMatrixAt(k, _l);
+  }
+  ligne.count = n; ligne.instanceMatrix.needsUpdate = true;
 }
 
 function audio() {
@@ -63,9 +101,9 @@ function appui(A: any, t: number, pan: number, force: number) {
 
 export function indicesPOV(G: any, pov: boolean, dt: number) {
   const enCourse = pov && G && G.player && G.state === 'race';
-  const p = enCourse ? pressions(G) : { g: 0, d: 0, vg: 0, vd: 0 };
+  const p = enCourse ? pressions(G) : { g: 0, d: 0, vg: 0, vd: 0, lg: 0, ld: 0 };
   const k = 1 - Math.exp(-(dt || 0.016) * 8);
-  niveau.g += (p.g - niveau.g) * k; niveau.d += (p.d - niveau.d) * k;
+  niveau.g += (p.lg - niveau.g) * k; niveau.d += (p.ld - niveau.d) * k;
   const b = enCourse || niveau.g > 0.01 || niveau.d > 0.01 ? poserLesBords() : bords;
   if (b) { b.g.style.opacity = (niveau.g * 0.9).toFixed(3); b.d.style.opacity = (niveau.d * 0.9).toFixed(3); }
   const A = enCourse ? audio() : null;

@@ -69,7 +69,9 @@ import { initialiserLesEffets, dessinerLesEffets } from './course-3d/effets';
 import { lacherLaCamera, cadrer, vuePOV } from './course-3d/camera';
 import { poserLeStarter } from './course-3d/starter';
 import { EST_TEST } from './canal';
-import { indicesPOV } from './course-3d/pov-indices';
+import { avancerLeSpectacle, cameraTenue, estLeGeant, pasEncoreNe, poserLeGeant } from './course-3d/spectacle-3d';
+import { presente } from './course-3d/salle-noire';
+import { indicesPOV, poserSaLigne } from './course-3d/pov-indices';
 import { dessinerLaCourse } from './course-3d/rendu-final';
 
 let imagePrecedente3D: number | null = null;
@@ -82,6 +84,8 @@ let filanteT = 0;
 export function ecranDe(App: any, r: any, haut = 1.28): { x: number; y: number } | null {
   const G = App.G, T = G.track;
   if (!camera || !r || !T || !toile || toile.style.display === 'none') return null;
+  // (la vue du coureur : il n'est pas dessine, et l'oeil recule pour montrer les voisins — « TOI » flottait sur la piste vide)
+  if (r === G.player && vuePOV(G)) return null;
   const p = ouCourt(T, r);
   // (`danseSol` : il danse debout sur le tapis de la hauteur, 70 cm au-dessus de la piste — hauteur-course.js ;
   //  sans lui, « TOI » tombait sur son visage)
@@ -148,6 +152,7 @@ export function rendre(App: any, dt: number) {
   if (!toile || toile.style.display === 'none') {
     afficher(true);
   }
+  if (EST_TEST) avancerLeSpectacle(App, G, T);   // (le spectacle d'ouverture d'une serie : course-3d/spectacle-3d.ts)
   const tous = (G.ghost && G.runners.indexOf(G.ghost.runner) < 0) ? G.runners.concat([G.ghost.runner]) : G.runners;
   // les blocs et le « prets » : c'est le dessin du jeu qui les pose, a chaque image
   for (const r of tous) App.phaseBlocs(r);
@@ -156,7 +161,7 @@ export function rendre(App: any, dt: number) {
   const partis: THREE.Object3D[] = [];
   for (const [r, c] of corps) {
     c.m.racine.visible = false;
-    if (tous.indexOf(r) < 0) { monde.remove(c.m.racine); corps.delete(r); partis.push(c.m.racine); }
+    if (tous.indexOf(r) < 0 && !estLeGeant(r)) { monde.remove(c.m.racine); corps.delete(r); partis.push(c.m.racine); }
   }
   // ET RENDENT LEUR MEMOIRE (9/12/2026, memoire.ts) : le dossard et le squelette de chacun restaient sur le GPU,
   // 16 textures par course a 8 ; les corps charges une fois (le cache) et ce que la scene montre encore restent
@@ -178,7 +183,8 @@ export function rendre(App: any, dt: number) {
   const pov = vuePOV(G);
   for (const r of tous) {
     if (!r || !r.look) continue;
-    if (pov && r === G.player) continue;
+    if (pov && r === G.player && !cameraTenue && presente < 0) continue;   // (au spectacle et a l'appel des noms, on le regarde de l'exterieur)
+    if (EST_TEST && pasEncoreNe(r)) continue;   // (il sort de la lumiere a son tour)
     const p = ouCourt(T, r);
     const cap = capIci(T.heading(r.d, r.lane)) - virageApres(T, r.lane, r.d) + (r.retour ? Math.PI : 0) + (r.cap || 0);
     const k = (r.look.h || C.MODEL_H) / C.MODEL_H;
@@ -246,6 +252,7 @@ export function rendre(App: any, dt: number) {
       }
     }
   }
+  if (EST_TEST) poserLeGeant(App, G, C);
   troncs.count = n; joints.count = nj;
   troncs.instanceMatrix.needsUpdate = true; joints.instanceMatrix.needsUpdate = true;
   aR.needsUpdate = true;
@@ -264,6 +271,7 @@ export function rendre(App: any, dt: number) {
   if (EST_TEST) poserLeStarter(G, T);   // (le starter du Championnat de France : course-3d/starter.ts)
   const pl = cadrer(G, T, dt, nuitDuMolosse);
   indicesPOV(G, pov, dt);
+  poserSaLigne(G, T, pov);
   // la foule : ou est la camera (dans le repere du monde), ou est le joueur, l'arrivee passee
   if (voute) voute.rotation.y += (dt || 0.016) * 0.006;
   if (pubAnim.length && stade) {
@@ -323,3 +331,6 @@ export function rendre(App: any, dt: number) {
   // (le film ne doit jamais pouvoir arreter la course : une erreur ici remontait dans la boucle du jeu)
   if (filmer) try { filmer(renderer!.domElement); } catch { /* cette image manquera au film */ }
 }
+
+// (le spectacle d'ouverture ne s'annonce que si la 3D est la : spectacle-ouverture.ts, spectaclePossible)
+(globalThis as any).__course3D = true;
