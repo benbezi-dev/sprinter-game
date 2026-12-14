@@ -21,6 +21,7 @@
 import * as THREE from 'three';
 import { chargeurGLTF } from './chargeur-gltf';
 import { SALLE, DROITE, profil, RAMPE, lisse, rabattement } from './piste-salle.js';
+import { EST_TEST } from './canal';
 import { figerLaToile, texturePeinte, textureStable, type NomStable } from './texture-stable';
 
 export const RS = SALLE.rayon;                       // la demi-largeur interieure (17,20 m)
@@ -58,6 +59,51 @@ const R_T = R_MUR + 1.2, N_T = 10, P_T = 0.8, Z_T = 1.1, M_T = 0.4;
 const H_TOIT = 12.5;
 /** Au-dessus, la camera est dans les fermes (membrure basse a 10,3 m, lampes a 10,2 m) : la charpente se cache. */
 const TOIT_CACHE = 10;
+/** L'ecran geant, au bout de la ligne droite : son plan (x), son milieu (y), son bas, sa hauteur et sa largeur. */
+export const ECRAN_SALLE = { x: LONG - 0.35, y: -RS, z: 5.4, h: 5.4, l: 10.8 };
+/** Le milieu des deux virages, la demi-longueur de l'anneau interieur : ce que suit le front de lumiere du spectacle. */
+export const ANNEAU_SALLE = { droite: S, demiLong: A, largeur: W };
+/**
+ * LE FRONT DE LUMIERE (le spectacle d'ouverture, course-3d/spectacle-3d.ts) : les neons s'allument derriere la comete.
+ * `uFrontA` : la part du tour de l'anneau deja allumee (0 a 1, depuis le sommet du virage des blocs, dans le sens de
+ * la course) ; `uFrontX` : jusqu'ou la ligne droite est allumee (x). Au repos, tout l'est.
+ */
+export const uFrontA = { value: 2 }, uFrontX = { value: 1e4 };
+/** Les vagues de couleur qui courent dans les neons (le spectacle) : leur force, leur foyer (repere de la scene), leur avance, les trois couleurs. */
+export const uVague = { value: 0 }, uVagueFoyer = { value: new THREE.Vector2() }, uVaguePhase = { value: 0 },
+  uVagueCouleurs = { value: [new THREE.Vector3(1, 1, 1), new THREE.Vector3(1, 1, 1), new THREE.Vector3(1, 1, 1)] };
+function suivreLeFront(m: THREE.Material, emissif: boolean) {
+  if (m.userData.front) return;
+  m.userData.front = 1;
+  const avant = m.onBeforeCompile, cle = m.customProgramCacheKey();
+  m.onBeforeCompile = (sh, r) => {
+    avant?.call(m, sh, r);
+    Object.assign(sh.uniforms, { uFrontA, uFrontX, uVague, uVagueFoyer, uVaguePhase, uVagueCouleurs });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vFront;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvFront = (modelMatrix * vec4(transformed, 1.0)).xy;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec2 vFront; uniform float uFrontA, uFrontX, uVague, uVaguePhase; uniform vec2 uVagueFoyer; uniform vec3 uVagueCouleurs[3];
+vec3 laVague() {
+  float n = mod(distance(vFront, uVagueFoyer) / 5.5 - uVaguePhase, 3.0), f = fract(n);
+  vec3 c = n < 1.0 ? uVagueCouleurs[0] : n < 2.0 ? uVagueCouleurs[1] : uVagueCouleurs[2];
+  return mix(vec3(1.0), c * (0.55 + 0.9 * exp(-f * 2.2)), uVague);
+}
+// (la scene est en miroir : y retourne)
+float leFront() {
+  vec2 q = vec2(vFront.x + ${(S / 2).toFixed(3)}, -vFront.y + ${RS.toFixed(3)});
+  float dx = max(abs(q.x) - ${(S / 2).toFixed(3)}, 0.0) / ${A.toFixed(3)}, dy = q.y / ${RS.toFixed(3)};
+  bool dedans = dx * dx + dy * dy < 0.985 && abs(q.y) < 5.6;
+  float e = dedans ? (uFrontX - vFront.x) / 60.0 : uFrontA - (0.5 - atan(q.y, q.x) / 6.2831853);
+  // (juste derriere le front, les tubes brulent plus fort, puis se posent)
+  return e <= 0.0 ? 0.0 : 1.0 + 1.8 * exp(-e * 26.0) * step(uFrontA, 1.5);
+}`);
+    sh.fragmentShader = emissif
+      ? sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= min(leFront(), 1.0) * laVague();')
+      : sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight *= leFront() * laVague();\n#include <opaque_fragment>');
+  };
+  m.customProgramCacheKey = () => cle + '/front';
+  m.needsUpdate = true;
+}
 const CW_DROITE = 1.22, NC_DROITE = SALLE.couloirsDroite; // la ligne droite centrale
 const W60 = NC_DROITE * CW_DROITE;
 // les lignes peintes a 8 cm, comme dans tout le jeu en 3D (plus fines, elles se crenelaient au loin ; l auteur, 24/10)
@@ -1045,6 +1091,7 @@ export function construireSalle(ctx: ContexteSalle) {
     ? new THREE.MeshStandardMaterial({ color: 0x0c1424, emissive: 0x0a1428, emissiveIntensity: 0.6, roughness: 0.1 })
     : new THREE.MeshStandardMaterial({ color: 0xe8f4ff, emissive: 0xcfe6ff, emissiveIntensity: 0.9, roughness: 0.1 });
   ciel.name = 'vitrage';
+  const _jour = new THREE.Color();
   const montant = new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.5, metalness: 0.6 });
   const pan = (lx: number, ly: number, x: number, y: number, z0: number, z1: number, mat: THREE.Material) => {
     const b = ajouter(new THREE.BoxGeometry(lx, ly, z1 - z0), mat); b.position.set(x, y, (z0 + z1) / 2); return b;
@@ -1309,6 +1356,11 @@ export function construireSalle(ctx: ContexteSalle) {
       if (m.userData.neon) materiaux.neons.add(m);
     }
   });
+  if (ctx.finale && EST_TEST) {
+    for (const m of materiaux.neons) suivreLeFront(m, false);
+    for (const m of materiaux.emissifs) suivreLeFront(m, true);
+    for (const l of flechesCouloir) for (const m of l || []) suivreLeFront(m, false);
+  }
   let neonsAllumes = 1, alerteVue = 0, lignesVues = '';
   /** La couleur d'un tube : sa teinte de repos (blanc sans elle), viree au rouge du faux depart. */
   // (le bleu du drapeau donne en sRGB : en valeurs lineaires, la sortie ecran les palissait en bleu ciel)
@@ -1375,6 +1427,8 @@ export function construireSalle(ctx: ContexteSalle) {
       for (const m of materiaux.cuites) (m as any).lightMapIntensity = m.userData.cuite * lm;
       for (const m of materiaux.emissifs) (m as THREE.MeshStandardMaterial).emissiveIntensity = m.userData.emissif * neons;
       for (const m of materiaux.neons) m.opacity = neons;
+      // (en pleine journee, les vitres restaient blanches dans la salle eteinte : les stores tombent avec la lumiere)
+      if (!ctx.nuit) { ciel.color.set(0x0c1424).lerp(_jour.set(0xe8f4ff), lumiere); ciel.emissive.set(0x0a1428).lerp(_jour.set(0xcfe6ff), lumiere); ciel.emissiveIntensity = 0.6 + 0.3 * lumiere; }
       neonsAllumes = neons;
       flechesCouloir.forEach((l, k) => { for (const m of l) m.opacity = (voileCouloir[k] ?? 1) * neons; });
     },

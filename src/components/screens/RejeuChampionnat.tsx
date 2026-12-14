@@ -16,6 +16,8 @@ import { CartePhotoFinish } from "./PhotoFinish";
 import { sortir, type Sortie } from '@/game/affiche';
 import type { MotDuVainqueur } from '@/game/champ-rejeu';
 import { RappelEnScene } from './ChampDirect';
+import { SpectacleOuverture } from './SpectacleOuverture';
+import { DUREE_SPECTACLE, leSpectacle, secondeDuSpectacle } from '@/game/spectacle-ouverture';
 import { FichePresentation } from './FichePresentation';
 import {
   ouvrirLaPresentation, ouvrirLeCreneau, fermerLaPresentation,
@@ -606,13 +608,30 @@ function Arrivee({ titre, sousTitre, lignes: toutes, course, mot, grille, compet
   );
 }
 
+/** La salle s'eteint et la piste s'allume (spectacle-ouverture.ts) ; a la fin, ou si l'on passe, les athletes. */
+function OuvertureDuRejeu({ titre, sousTitre, onFini }: { titre: string; sousTitre: string; onFini: () => void }) {
+  const fini = useRef(onFini); fini.current = onFini;
+  useEffect(() => {
+    const t = setInterval(() => {
+      const s = secondeDuSpectacle();
+      if (s == null || s >= DUREE_SPECTACLE) { clearInterval(t); fini.current(); }
+    }, 50);
+    return () => clearInterval(t);
+  }, []);
+  return <SpectacleOuverture titre={sousTitre} course={titre} />;
+}
+
 /* ----------------------------------------------------------------- l'ecran */
 
 export function RejeuChampionnat() {
   const etat = useSyncExternalStore(suivreRejeu, lireRejeu, lireRejeu);
+  // Le spectacle d'ouverture d'une serie se joue d'abord, une fois par rejeu ; la presentation ne se monte qu'ensuite.
+  const [vu, setVu] = useState<unknown>(null);
+  const ouvert = vu === etat.grille || !leSpectacle();
   if (!etat.actif) return null;
 
   if (etat.phase === 'presentation') {
+    if (!ouvert) return <OuvertureDuRejeu titre={etat.titre} sousTitre={etat.sousTitre} onFini={() => setVu(etat.grille)} />;
     return <Presentation titre={etat.titre} sousTitre={etat.sousTitre} grille={etat.grille}
                          fiches={etat.fiches} />;
   }

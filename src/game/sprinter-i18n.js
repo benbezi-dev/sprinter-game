@@ -768,6 +768,11 @@
     champ_regarder_dir: ['REGARDER EN DIRECT', 'WATCH LIVE'],
     champ_appel:        ['CHAMBRE D’APPEL', 'CALL ROOM'],
     champ_ton_couloir:  ['Couloir {c}', 'Lane {c}'],
+    // LE SPECTACLE D'OUVERTURE (14/12) : le lieu, et le chemin jusqu'ici (game/spectacle-ouverture.ts)
+    champ_spect_stade:     ['Stade couvert Jesse Owens', 'Jesse Owens Indoor Arena'],
+    champ_spect_classes:   ['sprinteurs classés sur 60 m', 'sprinters ranked over 60 m'],
+    champ_spect_qualifies: ['qualifiés', 'qualified'],
+    champ_spect_parmi:     ['parmi les {n} qualifiés', 'one of {n} qualifiers'],
     champ_pistolet:     ['Départ dans {d}', 'Start in {d}'],
     champ_pistolet_imm: ['Les athlètes entrent en piste', 'Athletes are taking the track'],
     champ_present:      ['engagé', 'entered'],

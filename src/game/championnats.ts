@@ -103,6 +103,8 @@ export type RendezVous = {
 };
 
 export type Edition = {
+  /** Championnat accéléré : la clé du joueur que la course attend (base de test). */
+  expressJoueur?: string | null;
   id: string;
   echelon: 'national' | 'continental' | 'mondial';
   zone: string;

@@ -7,6 +7,7 @@ import { presentationCourante } from '../presentation-directe';
 import { LANE_W } from './reglages';
 import { milieu, ici, capIci } from './repere';
 import { nCouloirs } from '../course-3d';
+import { spectacleEnScene, surLeSpectacle, vagueDesLampes } from './spectacle-3d';
 
 // LA PRESENTATION DE LA FINALE, ECRITE DANS LA PISTE (Championnat de France du 19/12, l'auteur, 7/11 ;
 // la direction : la finale du 100 m de Doha 2019, « en mieux et dans la piste »). Un athlete toutes les
@@ -26,15 +27,24 @@ function peinte(w: number, h: number, peindre: (c: CanvasRenderingContext2D, w: 
  * L'EXTINCTION DE LA SALLE, avant la presentation d'une serie (l'auteur, 8/11) : quatre secondes. Les plafonniers
  * s'eteignent en trois rangees, chacune avec son clignotement (0,8 s, 1,4 s, 2 s) ; puis les neons s'allument comme
  * de vrais tubes, en hesitant (2,6 a 3,4 s) — les couloirs, les fleches, les logos, le tapis. Elle part au premier
- * moment d'avant-course (la cinematique d'intro ou le decompte) et ne revient jamais en arriere : la salle reste noire.
+ * moment d'avant-course (la cinematique d'intro ou le decompte) et ne revient pas en arriere de la course : la salle
+ * reste noire. Une autre course dans le meme stade (G.entreeEnScene, pose par champ-direct.ts et champ-rejeu.ts) la
+ * rallume et la rejoue : le stade n'est pas reconstruit, et la serie suivante commencait deja dans le noir.
+ * ELLE COMPTE LES IMAGES VUES, PAS LA MONTRE (13/12, l'auteur : « on ne voit pas la piste qui s'eteint, c'est
+ * directement la piste en noir ») : au chargement, un telephone reste plusieurs secondes sur une image, et toute
+ * l'extinction passait dedans.
  */
 export const DUREE_EXTINCTION = 4;
+/** La salle est en train de s'eteindre : la camera garde son plan d'ensemble, en l'air (camera.ts, le survol). */
+export let salleSEteint = false;
+/** Un stade neuf : l'extinction de l'ancien, quitte en plein milieu, ne retient plus la camera. */
+export const oublierLExtinction = () => { salleSEteint = false; };
 /**
  * LE SON DE L'EXTINCTION : le « clonk » d'un contacteur par rangee de plafonniers, qui roule dans la halle ; le
  * public qui monte d'un cran quand le noir tombe ; le gresillement des tubes neon qui s'allument. Synthetise sur
  * l'horloge audio du jeu (Audio_.ctx, Audio_.sortie) : rien a charger, muet si le son est coupe.
  */
-const sonDeSalle = {
+export const sonDeSalle = {
   audio() { const A = (globalThis as any).SprinterApp?.Audio_; return A && A.ok && A.on && A.ctx && A.sortie ? A : null; },
   bruit(ctx: AudioContext, dur: number) {
     const b = ctx.createBuffer(1, Math.max(1, (dur * ctx.sampleRate) | 0), ctx.sampleRate), ch = b.getChannelData(0);
@@ -104,14 +114,21 @@ const sonDeSalle = {
 export function lExtinction(eteindre: (lumiere: number, neons: number) => void, eclairer: (k: number) => void) {
   const RANGEES = [0.8, 1.4, 2.0];
   const ALLUMAGE: [number, number][] = [[2.6, 0.6], [2.7, 0], [2.8, 1], [2.95, 0.2], [3.05, 1], [3.3, 0.7], [3.4, 1]];
-  let debut = -1, fini = false, vu = -1;
+  let e = -1, fini = false, vu = -1, entree: unknown = null;
   return (t: number) => {
-    if (fini) return;
-    const dt = vu < 0 ? 0 : t - vu; vu = t;
     const G = (globalThis as any).SprinterApp?.G;
+    if (G?.entreeEnScene && G.entreeEnScene !== entree) {
+      entree = G.entreeEnScene;
+      if (e >= 0) { e = -1; fini = false; eteindre(1, 0); eclairer(1); }
+    }
+    const dt = vu < 0 ? 0 : Math.min(0.1, Math.max(0, t - vu)); vu = t;
+    // (LE SPECTACLE D'OUVERTURE tient la salle : il l'eteint et la rallume lui-meme — spectacle-3d.ts)
+    if (spectacleEnScene()) { e = 0; fini = true; salleSEteint = false; return; }
+    if (fini) return;
     const avant = !!G && ((G.state === 'cut' && G.cut && G.cut.kind === 'intro') || G.state === 'count');
-    if (debut < 0) { if (!avant) return; debut = t; }
-    const e = t - debut;
+    if (!avant && G?.state !== 'race') { salleSEteint = false; return; }
+    if (e < 0) { if (!avant) return; e = 0; } else e += dt;
+    salleSEteint = avant;
     // la lumiere : un tiers de moins a chaque rangee, et 0,18 s de clignotement au moment ou elle tombe
     let lumiere = 1;
     for (let i = 0; i < RANGEES.length; i++) {
@@ -127,7 +144,7 @@ export function lExtinction(eteindre: (lumiere: number, neons: number) => void, 
     RANGEES.forEach((r, i) => { if (avantE < r && e >= r) { sonDeSalle.clonk(1 - i * 0.15); if (i === 0) sonDeSalle.rumeur(); } });
     ALLUMAGE.forEach(([a, v]) => { if (v > 0 && avantE < a && e >= a) sonDeSalle.neon(v === 1 ? 0.25 : 0.08); });
     eteindre(lumiere, neons); eclairer(lumiere);
-    if (e > DUREE_EXTINCTION) fini = true;
+    if (e > DUREE_EXTINCTION) { fini = true; salleSEteint = false; }
   };
 }
 
@@ -161,10 +178,13 @@ export function lesLampesDuPublic(groupe: THREE.Group, pos: number[], hasard: ()
     const G = (globalThis as any).SprinterApp?.G, st = G?.state;
     const cible = presente >= 0 ? 1 : st === 'count' || st === 'race' || st === 'falseout' ? 0.5 : 0;
     k += (cible - k) * Math.min(1, dt * 2.5);
+    const vague = vagueDesLampes(0) !== null;   // (le spectacle d'ouverture : elles s'allument en vague)
+    if (vague) k = 1;
+    mat.size = vague ? 0.85 : 0.6;
     pts.visible = k > 0.01;
     if (!pts.visible) return;
     for (let i = 0; i < n; i++) {
-      const v = k * (0.55 + 0.45 * Math.sin(t * vite[i] + phase[i]));
+      const v = (vague ? vagueDesLampes(pos[i * 3])! : k) * (0.55 + 0.45 * Math.sin(t * vite[i] + phase[i]));
       coul[i * 3] = v * 0.95; coul[i * 3 + 1] = v * 0.97; coul[i * 3 + 2] = v;
     }
     geo.attributes.color.needsUpdate = true;
@@ -310,7 +330,7 @@ export function laPresentationAuSol(T: any, groupe: THREE.Group, fleches?: (k: n
   // FONDU_DRAPEAU secondes, adouci aux deux bouts (« l'extinction doit etre fluide, pas seche ») : `avance` progresse
   // a vitesse constante, `drapeau` en est la courbe en S.
   const FONDU_DRAPEAU = 1.4;
-  let debut = -1, plateau: any = null, avance = 0, drapeau = 0, vuT = -1;
+  let debut = -1, attente = retard, plateau: any = null, avance = 0, drapeau = 0, vuT = -1;
   const lisser = (t: number, vers: number) => {
     const dt = vuT < 0 ? 0 : Math.min(0.1, Math.max(0, t - vuT)); vuT = t;
     avance = vers > avance ? Math.min(vers, avance + dt / FONDU_DRAPEAU) : Math.max(vers, avance - dt / FONDU_DRAPEAU);
@@ -332,10 +352,12 @@ export function laPresentationAuSol(T: any, groupe: THREE.Group, fleches?: (k: n
       for (let k = 0; k < n; k++) { couloirs[k].mat.opacity = couloirs[k].tmat.opacity = 0; fleches?.(k, 1 - drapeau); }
       return;
     }
-    if (debut < 0) debut = t;
+    if (debut < 0) { debut = t; attente = retard; }
+    // (en rejeu, le premier nom attend la fin du spectacle d'ouverture, puis le generique : GENERIQUE_MS, RejeuChampionnat)
+    if (surLeSpectacle()) { debut = t; attente = 2.4; }
     // (en championnat, l'horloge des cartes : la reception de la presentation, pas la premiere image de la piste)
     const e = pc && pc.recueA != null ? (Date.now() - pc.recueA - pc.presentation.dansMs) / 1000
-      : t - debut - (pc ? pc.presentation.dansMs / 1000 : retard);
+      : t - debut - (pc ? pc.presentation.dansMs / 1000 : attente);
     const i = e < 0 ? -1 : Math.floor(e / PRES_PAS), dans = e - i * PRES_PAS;
     const ordre = (G.runners || []).slice().sort((a: any, b: any) => (a.lane | 0) - (b.lane | 0));
     const lui = ordre[i];

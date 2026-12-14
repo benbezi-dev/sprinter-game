@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { SprinterApp, useGameStore, dernierAppui } from '@/game/engine';
 import { premiersPasFaits } from '@/game/premiers-pas';
 import { PanneauIdentite } from './NameChip';
+import { useSpectacle } from '@/game/spectacle-ouverture';
 
 /**
  * LE GESTE S'APPREND DANS LA COURSE (game/premiers-pas.ts).
@@ -39,7 +40,8 @@ export function CoachPremiereCourse() {
   const [, setTic] = useState(0);
   const vu = useRef({ a: 0, cote: null as 'left' | 'right' | null, justes: 0, fauteA: 0, viteA: 0, fini: false });
 
-  const actif = !!G.premiereCourse && (etat === 'count' || etat === 'race');
+  const spectacle = useSpectacle().ouvert;   // (le spectacle d'ouverture d'une serie : rien par-dessus)
+  const actif = !!G.premiereCourse && !spectacle && (etat === 'count' || etat === 'race');
   const [retrouver, setRetrouver] = useState(false);
 
   const dejaJoue = () => {

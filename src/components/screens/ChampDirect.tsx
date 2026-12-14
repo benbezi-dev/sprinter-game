@@ -16,6 +16,8 @@ import { poserMotDeCourse, BULLES_PRETES, BULLE_MAX, type MotPose } from '@/game
 import { LaisserUnMot } from './MotDuel';
 import { SignalerChampionnat } from './SignalerChampionnat';
 import { MotDuGagnant } from './RejeuChampionnat';
+import { SpectacleOuverture, TitreDeSerie } from './SpectacleOuverture';
+import { useSpectacle } from '@/game/spectacle-ouverture';
 
 /**
  * UNE SERIE DE CHAMPIONNAT EN DIRECT, VUE DE L'ECRAN.
@@ -44,6 +46,7 @@ export function ChampDirect() {
         <RappelEnScene key={'rappel' + e.rappel.debut}
                        fautifs={e.rappel.fautifs} moiSorti={e.rappel.moiSorti} />}
       {e.etape === 'echauffement' && <BandeauEchauffement key="echauf" />}
+      {e.etape === 'entree' && <EntreeEnScene key="entree" e={e} />}
       {e.etape === 'course' && e.role === 'spectateur' && <BandeauSpectateur key="spec" e={e} />}
       {e.etape === 'fin' && e.resultat && <TableauDArrivee key="fin" e={e} />}
       {e.verdictLent && !e.resultat && e.etape !== 'rappel' && <AttenteDuVerdict key="attente" e={e} />}
@@ -100,6 +103,20 @@ function BandeauReconnexion() {
       {N.t('champ_reconnexion')}
     </motion.div>
   );
+}
+
+/* ------------------------------------------------------- l'entree en scene */
+
+/**
+ * LE TITRE DE LA SERIE, pendant que la salle s'eteint (champ-direct.ts, planifierLaScene). Un carton de
+ * retransmission, bas, sur deux lignes : l'image est a la salle.
+ */
+function EntreeEnScene({ e }: { e: EtatChampDirect }) {
+  const spectacle = useSpectacle(), a = e.annonce;
+  if (!a) return null;
+  return spectacle.ouvert
+    ? <SpectacleOuverture titre={a.titre} course={a.course} couloir={a.couloir} />
+    : <TitreDeSerie titre={a.titre} course={a.course} couloir={a.couloir} />;
 }
 
 /* ---------------------------------------------------------- l'echauffement */
