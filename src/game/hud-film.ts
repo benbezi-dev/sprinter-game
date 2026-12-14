@@ -494,14 +494,15 @@ function departAuMilieu(ctx: CanvasRenderingContext2D, l: number, h: number, o: 
   const pret = (G.depart ? G.depart.dit : 0) >= 2;
 
   // text-lg / sm:text-2xl / md:text-4xl, et text-xl sur un ecran court
-  const tMot = court ? 20 : md ? 36 : sm ? 24 : 18;
+  // (au Championnat de France, l'ordre en grand, comme a l'ecran : FeuDeDepart.tsx)
+  const tMot = G.depart && G.depart.seul ? Math.min(l * (pret ? 0.2 : 0.085), h * 0.16) : court ? 20 : md ? 36 : sm ? 24 : 18;
   const padX = court ? 16 : md ? 28 : 16, padY = court ? 6 : md ? 12 : 8;
   const eMot = { taille: tMot, gras: 900, police: AFFICHE, espace: tMot * 0.1,
                  couleur: pret ? OR : '#FFFFFF', aligne: 'center' as CanvasTextAlign };
   const mot = String(N.t(pret ? 'get_set' : 'ready'));
   const lCarte = Math.min(l * 0.92, largeur(ctx, mot, eMot) + padX * 2);
   const diam = court ? 64 : md ? 160 : sm ? 128 : 96;
-  const avecCarte = DEPART_STARTER && (G.depart ? G.depart.dit : 0) >= 1;
+  const avecCarte = (DEPART_STARTER || !!G.depart?.seul) && (G.depart ? G.depart.dit : 0) >= 1;
   const hCarte = avecCarte ? tMot + padY * 2 : 0;
   const multiple = G.mode === 'oneshot' && (G.shotRaces || []).length > 1;
 
@@ -526,7 +527,7 @@ function departAuMilieu(ctx: CanvasRenderingContext2D, l: number, h: number, o: 
     ctx.globalAlpha = 1;
     y += hCarte + (court ? 8 : md ? 20 : 12);
   }
-  {
+  if (!(G.depart && G.depart.seul)) {   // (au Championnat de France, le starter seul : depart-starter.ts)
     // LE CERCLE DU DECOMPTE. Il enfle a mesure que la seconde s'use — c'est ce
     // que fait le `transform: scale` du HUD, et le film le refait ici pour que
     // le depart s'y voie venir comme il se voyait venir a l'ecran.

@@ -13,7 +13,7 @@ import { PoulsDuels } from './arene/PoulsDuels';
 import { Swords } from 'lucide-react';
 import { codeFromUrl } from '@/game/challenge';
 import { codeDirectUrl } from '@/game/live';
-import { salonCourant, demandeRejoindreEnAttente, surDemandePourAccueil } from '@/game/salon-direct';
+import { salonCourant, demandeRejoindreEnAttente, surDemandePourAccueil, ongletDefiEnAttente } from '@/game/salon-direct';
 import { tutoVu, marquerTutoVu } from './Tutorial';
 import { ouvrirLeTuto as ouvrirLeTutoSprint } from '@/game/sprint-tuto.js';
 import { tutoHaiesVu, marquerTutoHaiesVu } from './TutorialHaies';
@@ -250,9 +250,9 @@ export function TitleScreen() {
   // carriere, et il fallait savoir que la salle vivait encore un onglet plus
   // loin.
   const [tab, setTab] = useState<Tab>(() =>
-    (venuPourUnDuel || (DUELS_OUVERTS && (!!salonCourant() || demandeRejoindreEnAttente() || !!demandeDirect()))
+    (venuPourUnDuel || (DUELS_OUVERTS && (!!salonCourant() || demandeRejoindreEnAttente() || !!demandeDirect() || ongletDefiEnAttente()))
       ? 'versus' : 'career'));
-  useEffect(() => surDemandePourAccueil(() => { if (DUELS_OUVERTS) setTab('versus'); }), []);
+  useEffect(() => surDemandePourAccueil(() => { if (DUELS_OUVERTS) { ongletDefiEnAttente(); setTab('versus'); } }), []);
   // NOEL 2026 : « DUEL EN DIRECT » de l'evenement ouvre le salon, qui vit sous DEFI.
   useEffect(() => {
     const f = () => { if (DUELS_OUVERTS) setTab('versus'); };

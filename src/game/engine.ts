@@ -811,10 +811,16 @@ export function toggleAudio() {
 const PAUSABLE = new Set(['count', 'race']);
 
 export function pauseRace() {
-  if (PAUSABLE.has(G.state)) { G.paused = true; gameStore.setState({ paused: true }); }
+  if (!PAUSABLE.has(G.state)) return;
+  // EN CHAMPIONNAT, LA COURSE NE S'ARRETE PAS (05/12) : la salle et les autres
+  // coureurs continuent. Figer le moteur gelait l'ecran du joueur ; le panneau
+  // s'ouvre, la course continue derriere.
+  if (G.champDirect) G.menuChamp = true;   // le panneau, sans figer le moteur
+  else G.paused = true;
+  gameStore.setState({ paused: true });
 }
 export function resumeRace() {
-  G.paused = false; gameStore.setState({ paused: false });
+  G.paused = false; G.menuChamp = false; gameStore.setState({ paused: false });
 }
 
 /**
@@ -1269,7 +1275,7 @@ export function updateLogic(dt: number) {
     if (G.cut.kind !== 'ending' && G.cut.t > finDuCut) SprinterApp.nextCut();
   } else if (G.state === 'count') {
     // l'horloge des attitudes d'avant le depart (pose, phaseBlocs)
-    G.attT = (G.attT || 0) + dt;
+    G.attT = (G.attT || 0) + dt * (G.attCalme || 1);
     // En direct, le decompte reste suspendu tant que la salle n'a pas annonce
     // l'heure du coup de pistolet : partir « dans trois secondes » chez soi
     // ferait partir les deux joueurs a des instants differents.
@@ -1379,12 +1385,15 @@ export function updateLogic(dt: number) {
     // sprinter-app.js.
     const avant = Math.floor(G.countT);
     SprinterApp.avancerDecompte(dt);
-    SprinterApp.annoncerLeDepart(avant);
+    const ordre = SprinterApp.annoncerLeDepart(avant);
+    // (sans le son : les deux ordres du starter se sentent aussi dans la main — un coup bref, puis un plus long)
+    if (ordre && G.depart && G.depart.seul && !G.rejeu) buzz(ordre === 2 ? 90 : 60);
     SprinterApp.followCam(dt);
     if (G.countT >= 3) {
       SprinterApp.coupDePistolet();
       // le coup de pistolet se sent dans la main, en championnat (l'auteur, 9/11)
-      if (G.champDirect || G.champNoir) buzz(60);
+      if (G.depart && G.depart.seul && !G.rejeu) buzz(120);
+      else if (G.champDirect || G.champNoir) buzz(60);
       courseLancee(G.levelIdx);
       G.state = 'race'; G.elapsed = 0;
       G.immobileDepuis = null;
@@ -1626,7 +1635,7 @@ export function updateLogic(dt: number) {
     ghostName: G.ghostName,
     ghostTime: G.ghostTime,
     challenge: G.challenge,
-    paused: G.paused,
+    paused: G.paused || !!G.menuChamp,
     falseOut: G.falseOut,
     ghostOn: !!G.ghost,
     ghostD: G.ghost ? G.ghost.runner.d : 0,

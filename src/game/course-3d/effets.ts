@@ -6,7 +6,7 @@ import { poser } from '../vedette-3d';
 import { zSol } from '../salle-3d';
 import { texteCanvas, monde } from './scene';
 import { ouCourt, capIci, virageApres, salleActive } from './repere';
-import { gabarit, modeleDe, _M, _T, _S, Qgl, type Corps } from './corps';
+import { sourceDuCorps, modeleDe, _M, _T, _S, Qgl, type Corps } from './corps';
 
 // --- LES COUPS DE POUSSEE : le depart et la transition, recompenses ------------
 //
@@ -66,18 +66,22 @@ export function initialiserLesEffets() {
 }
 
 /** Un double du coureur, translucide et dore, pour l'image remanente. */
-function echoDe(k: number): Corps | null {
-  if (echos[k]) return echos[k];
-  if (!gabarit) return null;
-  const copie = clonerSquelette(gabarit);
+// (4/12 : la copie du corps pro du joueur, l'ancien corps Rocketbox est retire du jeu ; refaite si le joueur change de corps)
+function echoDe(k: number, p: any): (Corps & { echelle: number }) | null {
+  const src = sourceDuCorps(p);
+  if (!src) return null;
+  const vieux = echos[k] as any;
+  if (vieux && vieux.src === src.sc) return vieux;
+  if (vieux) monde.remove(vieux.m.racine);
+  const copie = clonerSquelette(src.sc);
   // une silhouette pleine, doree, et non une lueur additive : sur le rouge de la piste,
   // une lueur a 30 % disparaissait en pleine course (l'auteur, 22/10 : « je ne la vois pas »)
   const mat = new THREE.MeshLambertMaterial({ color: 0xffc93a, emissive: 0x6a4a00, transparent: true, opacity: 0.6, depthWrite: false });
   copie.traverse((o: any) => { if (o.isMesh) { o.material = mat; o.castShadow = false; } });
-  echos[k] = { m: modeleDe(copie), mats: {} };
-  (echos[k] as any).mat = mat;
+  echos[k] = { m: modeleDe(copie), mats: {}, echelle: src.echelle };
+  (echos[k] as any).mat = mat; (echos[k] as any).src = src.sc;
   monde.add(echos[k].m.racine);
-  return echos[k];
+  return echos[k] as Corps & { echelle: number };
 }
 
 export function dessinerLesEffets(App: any) {
@@ -107,13 +111,13 @@ export function dessinerLesEffets(App: any) {
     // plus espacees qu'en 2D : vue de dos, des copies serrees se fondent en une tache
     const d = p.d - Math.max(0.7, p.v * 0.11) * k;
     if (d <= 0) continue;
-    const e = echoDe(k - 1);
+    const e = echoDe(k - 1, p);
     if (!e) continue;
     poser(e.m, p.squelette);
     const pq = ouCourt(T, p, d);
     const [ex, ey, ez] = App.repereDuCoureur(p, cap, lean, false, false);
     _M.set(ex[0], ey[0], ez[0], 0, ex[1], ey[1], ez[1], 0, ex[2], ey[2], ez[2], 0, 0, 0, 0, 1);
-    e.m.racine.matrix.multiplyMatrices(_T.makeTranslation(pq[0], pq[1], salleActive ? zSol(pq[0], pq[1]) : 0), _S.makeScale(k0, k0, k0)).multiply(_M).multiply(Qgl);
+    e.m.racine.matrix.multiplyMatrices(_T.makeTranslation(pq[0], pq[1], salleActive ? zSol(pq[0], pq[1]) : 0), _S.makeScale(k0 * e.echelle, k0 * e.echelle, k0 * e.echelle)).multiply(_M).multiply(Qgl);
     e.m.racine.matrixWorldNeedsUpdate = true;
     // l'image remanente tient sa pleine force plus longtemps que le halo
     (e as any).mat.opacity = (1 - age * age) * 0.75 * (4 - k) / 3;

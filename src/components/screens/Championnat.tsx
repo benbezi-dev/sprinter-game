@@ -224,7 +224,8 @@ function Grille({ e }: { e: Edition }) {
             )}
             {courue && (
               <BoutonRevoir
-                epreuve={e.epreuve} arrivees={fin} couloirs={couloirDe}
+                epreuve={e.epreuve} couloirs={couloirDe}
+                arrivees={fin.map(r => ({ ...r, pays: couloirs.find(p => p.name_key === r.name_key)?.pays }))}
                 competition={SprinterApp.N.titreEdition(e) || e.titre}
                 quand={rv ? rv.at : null}
                 course={{ edition: e.id, phase: e.phase, numero: course }}
@@ -286,8 +287,16 @@ function BoutonDirect({ e, course, at, partant }: {
   const maintenant = Date.now();
   if (maintenant < at - OUVERTURE_DIRECT_MS) return null;
   if (!EST_TEST && maintenant > at + RETARD_DIRECT_MS) return null;
-  const entrer = () => entrerEnDirect(e.id, e.phase, course,
-    { epreuve: e.epreuve, lieu: e.lieu, echelon: e.echelon, zone: e.zone });
+  const entrer = () => {
+    const moi = (getSavedName() || '').trim().toLowerCase(), series = grille(e), N = SprinterApp.N;
+    entrerEnDirect(e.id, e.phase, course, {
+      epreuve: e.epreuve, lieu: e.lieu, echelon: e.echelon, zone: e.zone,
+      plateau: (series.find(g => g.course === course)?.couloirs || [])
+        .map((p, i) => ({ cle: p.name_key, nom: p.nom, couloir: i + 1, pays: p.pays })),
+      elleMattend: partant && e.expressJoueur === moi
+        ? { moi, titre: N.titreEdition(e) || e.titre, course: N.courseNom(e.phase, course, series.length, e.phase) } : null,
+    });
+  };
   return (
     <button onClick={entrer}
       className={`mt-1 self-center flex items-center gap-1.5 px-3 py-1.5 rounded-full border
@@ -317,7 +326,7 @@ function BoutonRevoir({ epreuve, arrivees, couloirs, competition, quand, course,
   /** Championnat de France : le rejeu joue la musique du championnat. */
   fr?: boolean;
   epreuve: string;
-  arrivees: { name_key: string; nom: string; ms: number | null;
+  arrivees: { name_key: string; nom: string; ms: number | null; pays?: string | null;
               motif?: 'faux_depart' | 'abandon' | 'forfait' | null; motif_ms?: number | null }[];
   /** Le couloir de chacun, derive du rang de semis par `Grille`. */
   couloirs: Map<string, number>;
@@ -349,7 +358,7 @@ function BoutonRevoir({ epreuve, arrivees, couloirs, competition, quand, course,
       // couloir, n'aurait fait que repeter la place sous un autre nom. Une
       // course se regarde avec ses couloirs a leur place.
       arrivees.map(r => ({
-        nom: r.nom, cle: r.name_key,
+        nom: r.nom, cle: r.name_key, pays: r.pays,
         ms: r.ms, motif: r.motif ?? null, motif_ms: r.motif_ms ?? null,
         couloir: couloirs.get(r.name_key),
         moi: !!moi && r.name_key === moi,

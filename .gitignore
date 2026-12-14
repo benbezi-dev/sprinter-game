@@ -152,3 +152,11 @@ tools/blender/.makehuman/
 # Le projet Xcode la declare : sans elle, la construction echoue au lieu de livrer
 # une appli qui plante au lancement (builds 39 et 40).
 ios/App/App/GoogleService-Info.plist
+
+# Artefacts parasites (perf mobile, 14/12/2026) : sauvegardes, archives, rapports de test, sauvegardes Blender
+*.bak
+*.orig
+*.blend1
+Thumbs.db
+playwright-report/
+test-results/

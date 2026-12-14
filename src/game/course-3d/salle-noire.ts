@@ -5,8 +5,11 @@ import { texturePeinte } from '../texture-stable';
 import { zSol } from '../salle-3d';
 import { presentationCourante } from '../presentation-directe';
 import { LANE_W } from './reglages';
+import { camera } from './scene';
 import { milieu, ici, capIci } from './repere';
 import { nCouloirs } from '../course-3d';
+import { leCouloirDuNom } from './couloir-nom';
+import { spectacleEnScene, surLeSpectacle, vagueDesLampes } from './spectacle-3d';
 
 // LA PRESENTATION DE LA FINALE, ECRITE DANS LA PISTE (Championnat de France du 19/12, l'auteur, 7/11 ;
 // la direction : la finale du 100 m de Doha 2019, « en mieux et dans la piste »). Un athlete toutes les
@@ -17,6 +20,14 @@ const PRES_PAS = 3;
 export let presente = -1, presenteTexte = '', presenteMoi = false;
 /** « TOI » dans la langue du joueur (YOU en anglais). */
 const toi = () => { try { return String((globalThis as any).SprinterApp?.N?.t('you') || 'TOI').toUpperCase(); } catch { return 'TOI'; } };
+/** Le nom au sol : celui de chacun, le joueur compris (14/12 : « le couloir doit donner le nom de la personne »), en or. */
+const nomAuSol = (r: any, ordre?: { nom: string; couloir: number }[]) => {
+  // (en direct, le moteur nomme le joueur TOI : son vrai nom est dans l'ordre de passage de la salle)
+  const dit = r.isPlayer ? ordre?.find(o => o.couloir === (r.lane | 0) + 1)?.nom : '';
+  return String(dit || r.name || (r.isPlayer ? toi() : '')).trim().toUpperCase();
+};
+/** Les secondes depuis l'appel du nom en cours : la camera part des blocs et suit les lettres (camera.ts). */
+export let presenteDepuis = 0;
 export const presenteOu = new THREE.Vector3(), finCam = new THREE.Vector3(), finVise = new THREE.Vector3();
 function peinte(w: number, h: number, peindre: (c: CanvasRenderingContext2D, w: number, h: number) => void) {
   const t = texturePeinte(peindre, w, h); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
@@ -26,15 +37,24 @@ function peinte(w: number, h: number, peindre: (c: CanvasRenderingContext2D, w: 
  * L'EXTINCTION DE LA SALLE, avant la presentation d'une serie (l'auteur, 8/11) : quatre secondes. Les plafonniers
  * s'eteignent en trois rangees, chacune avec son clignotement (0,8 s, 1,4 s, 2 s) ; puis les neons s'allument comme
  * de vrais tubes, en hesitant (2,6 a 3,4 s) — les couloirs, les fleches, les logos, le tapis. Elle part au premier
- * moment d'avant-course (la cinematique d'intro ou le decompte) et ne revient jamais en arriere : la salle reste noire.
+ * moment d'avant-course (la cinematique d'intro ou le decompte) et ne revient pas en arriere de la course : la salle
+ * reste noire. Une autre course dans le meme stade (G.entreeEnScene, pose par champ-direct.ts et champ-rejeu.ts) la
+ * rallume et la rejoue : le stade n'est pas reconstruit, et la serie suivante commencait deja dans le noir.
+ * ELLE COMPTE LES IMAGES VUES, PAS LA MONTRE (13/12, l'auteur : « on ne voit pas la piste qui s'eteint, c'est
+ * directement la piste en noir ») : au chargement, un telephone reste plusieurs secondes sur une image, et toute
+ * l'extinction passait dedans.
  */
 export const DUREE_EXTINCTION = 4;
+/** La salle est en train de s'eteindre : la camera garde son plan d'ensemble, en l'air (camera.ts, le survol). */
+export let salleSEteint = false;
+/** Un stade neuf : l'extinction de l'ancien, quitte en plein milieu, ne retient plus la camera. */
+export const oublierLExtinction = () => { salleSEteint = false; };
 /**
  * LE SON DE L'EXTINCTION : le « clonk » d'un contacteur par rangee de plafonniers, qui roule dans la halle ; le
  * public qui monte d'un cran quand le noir tombe ; le gresillement des tubes neon qui s'allument. Synthetise sur
  * l'horloge audio du jeu (Audio_.ctx, Audio_.sortie) : rien a charger, muet si le son est coupe.
  */
-const sonDeSalle = {
+export const sonDeSalle = {
   audio() { const A = (globalThis as any).SprinterApp?.Audio_; return A && A.ok && A.on && A.ctx && A.sortie ? A : null; },
   bruit(ctx: AudioContext, dur: number) {
     const b = ctx.createBuffer(1, Math.max(1, (dur * ctx.sampleRate) | 0), ctx.sampleRate), ch = b.getChannelData(0);
@@ -104,14 +124,21 @@ const sonDeSalle = {
 export function lExtinction(eteindre: (lumiere: number, neons: number) => void, eclairer: (k: number) => void) {
   const RANGEES = [0.8, 1.4, 2.0];
   const ALLUMAGE: [number, number][] = [[2.6, 0.6], [2.7, 0], [2.8, 1], [2.95, 0.2], [3.05, 1], [3.3, 0.7], [3.4, 1]];
-  let debut = -1, fini = false, vu = -1;
+  let e = -1, fini = false, vu = -1, entree: unknown = null;
   return (t: number) => {
-    if (fini) return;
-    const dt = vu < 0 ? 0 : t - vu; vu = t;
     const G = (globalThis as any).SprinterApp?.G;
+    if (G?.entreeEnScene && G.entreeEnScene !== entree) {
+      entree = G.entreeEnScene;
+      if (e >= 0) { e = -1; fini = false; eteindre(1, 0); eclairer(1); }
+    }
+    const dt = vu < 0 ? 0 : Math.min(0.1, Math.max(0, t - vu)); vu = t;
+    // (LE SPECTACLE D'OUVERTURE tient la salle : il l'eteint et la rallume lui-meme — spectacle-3d.ts)
+    if (spectacleEnScene()) { e = 0; fini = true; salleSEteint = false; return; }
+    if (fini) return;
     const avant = !!G && ((G.state === 'cut' && G.cut && G.cut.kind === 'intro') || G.state === 'count');
-    if (debut < 0) { if (!avant) return; debut = t; }
-    const e = t - debut;
+    if (!avant && G?.state !== 'race') { salleSEteint = false; return; }
+    if (e < 0) { if (!avant) return; e = 0; } else e += dt;
+    salleSEteint = avant;
     // la lumiere : un tiers de moins a chaque rangee, et 0,18 s de clignotement au moment ou elle tombe
     let lumiere = 1;
     for (let i = 0; i < RANGEES.length; i++) {
@@ -127,7 +154,7 @@ export function lExtinction(eteindre: (lumiere: number, neons: number) => void, 
     RANGEES.forEach((r, i) => { if (avantE < r && e >= r) { sonDeSalle.clonk(1 - i * 0.15); if (i === 0) sonDeSalle.rumeur(); } });
     ALLUMAGE.forEach(([a, v]) => { if (v > 0 && avantE < a && e >= a) sonDeSalle.neon(v === 1 ? 0.25 : 0.08); });
     eteindre(lumiere, neons); eclairer(lumiere);
-    if (e > DUREE_EXTINCTION) fini = true;
+    if (e > DUREE_EXTINCTION) { fini = true; salleSEteint = false; }
   };
 }
 
@@ -161,10 +188,13 @@ export function lesLampesDuPublic(groupe: THREE.Group, pos: number[], hasard: ()
     const G = (globalThis as any).SprinterApp?.G, st = G?.state;
     const cible = presente >= 0 ? 1 : st === 'count' || st === 'race' || st === 'falseout' ? 0.5 : 0;
     k += (cible - k) * Math.min(1, dt * 2.5);
+    const vague = vagueDesLampes(0) !== null;   // (le spectacle d'ouverture : elles s'allument en vague)
+    if (vague) k = 1;
+    mat.size = vague ? 0.85 : 0.6;
     pts.visible = k > 0.01;
     if (!pts.visible) return;
     for (let i = 0; i < n; i++) {
-      const v = k * (0.55 + 0.45 * Math.sin(t * vite[i] + phase[i]));
+      const v = (vague ? vagueDesLampes(pos[i * 3])! : k) * (0.55 + 0.45 * Math.sin(t * vite[i] + phase[i]));
       coul[i * 3] = v * 0.95; coul[i * 3 + 1] = v * 0.97; coul[i * 3 + 2] = v;
     }
     geo.attributes.color.needsUpdate = true;
@@ -244,73 +274,14 @@ export function lArriveeEnOr(T: any, groupe: THREE.Group) {
 export function laPresentationAuSol(T: any, groupe: THREE.Group, fleches?: (k: number, a: number) => void, retard = 0,
   lignes?: (k: number, a: number, bleu: number) => void) {
   const n = T.lanes || nCouloirs, cw = (T.salle && T.salle.couloir) || LANE_W;
-  type Couloir = { nom: THREE.Mesh; mat: THREE.MeshBasicMaterial; trace: THREE.Mesh; tmat: THREE.MeshBasicMaterial; ecrit: string };
-  const couloirs: Couloir[] = [];
-  // la trainee : un degrade (la tete a droite, x = 1), additive
-  const degrade = peinte(256, 16, (c, w, h) => {
-    const g = c.createLinearGradient(0, 0, w, 0);
-    g.addColorStop(0, 'rgba(90,210,255,0)'); g.addColorStop(0.85, 'rgba(120,225,255,0.55)'); g.addColorStop(1, 'rgba(235,252,255,1)');
-    c.fillStyle = g; c.fillRect(0, 0, w, h);
-  });
-  const LN = 9, D_NOM = 7;                         // le nom : 9 m de long, centre a 7 m des blocs
-  for (let k = 0; k < n; k++) {
-    const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
-    // (decoupes en tranches : chaque sommet se pose sur la ligne du couloir, le nom epouse le virage — plier)
-    const nom = new THREE.Mesh(new THREE.PlaneGeometry(LN, cw * 0.9, 36, 1), mat);
-    const tmat = new THREE.MeshBasicMaterial({ map: degrade, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
-    const trace = new THREE.Mesh(new THREE.PlaneGeometry(1, cw * 0.55, 12, 1), tmat);
-    nom.renderOrder = trace.renderOrder = 3;
-    // (le tartan et les lignes sont tires vers la camera par polygonOffset : le nom l'est davantage, sinon il passe dessous)
-    for (const x of [mat, tmat]) { x.polygonOffset = true; x.polygonOffsetFactor = -8; x.polygonOffsetUnits = -16; }
-    groupe.add(nom, trace);
-    couloirs.push({ nom, mat, trace, tmat, ecrit: '' });
-  }
-  /** Poser un plan a plat dans le couloir k, centre a d metres de la ligne de depart. */
-  /**
-   * Plier un plan dans le couloir k, centre a dc metres de la ligne de depart, `sl` fois sa longueur : chaque sommet
-   * suit la ligne du couloir et son cap (« les noms dans les virages ne respectent pas les courbes », l'auteur, 9/11).
-   * `tourne` = PI : retourne d'un demi-tour (le nom se lit depuis la tribune).
-   */
-  const plier = (m: THREE.Mesh, k: number, dc: number, sl = 1, tourne = 0) => {
-    const pos = m.geometry.attributes.position as THREE.BufferAttribute;
-    const base: Float32Array = m.userData.base ??= Float32Array.from(pos.array as Float32Array);
-    const sens = Math.cos(tourne), mil = milieu(T, k);
-    for (let i = 0; i < pos.count; i++) {
-      const d = Math.max(0, dc + base[i * 3] * sl * sens), lat = base[i * 3 + 1] * sens;
-      const p = ici(T.posDemi(d, k, mil)), a = capIci(T.heading(d, k));
-      const x = p[0] - Math.sin(a) * lat, y = p[1] + Math.cos(a) * lat;
-      pos.setXYZ(i, x, y, zSol(x, y) + 0.02);
-    }
-    pos.needsUpdate = true; m.geometry.computeBoundingSphere();
-    m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.scale.set(1, 1, 1);
-  };
-  const ecrire = (c: Couloir, texte: string, moi: boolean) => {
-    if (c.ecrit === texte) return;
-    c.ecrit = texte;
-    c.mat.map?.dispose();
-    // (le monde est en miroir, monde.scale.y = -1 : on ecrit a l'envers pour lire a l'endroit)
-    c.mat.map = peinte(1024, 128, (x, w, h) => {
-      // (le monde est en miroir, monde.scale.y = -1 : on ecrit retourne pour lire a l'endroit)
-      x.translate(0, h); x.scale(1, -1);
-      x.font = '900 104px Outfit, system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      // (le nom en rouge neon, la couleur du drapeau qui manquait aux lignes ; TOI garde son or)
-      x.shadowColor = moi ? 'rgba(255,200,60,0.9)' : 'rgba(255,30,50,0.95)'; x.shadowBlur = 22;
-      x.fillStyle = moi ? '#ffd34a' : '#ff3a46';
-      x.fillText(texte, w / 2, h / 2 - 6, w * 0.94);
-      // LE CHAMPIONNAT DE FRANCE SOUS CHAQUE NOM : un filet bleu, blanc, rouge, de la largeur du nom
-      const lw = Math.min(w * 0.94, x.measureText(texte).width), y = h - 14, tiers = lw / 3, x0 = (w - lw) / 2;
-      x.shadowBlur = 12;
-      ([['#2a5bff', 'rgba(40,90,255,0.9)'], ['#ffffff', 'rgba(220,230,255,0.9)'], ['#ff2a3a', 'rgba(255,30,50,0.9)']] as const)
-        .forEach(([coul, halo], i) => { x.shadowColor = halo; x.fillStyle = coul; x.fillRect(x0 + i * tiers, y, tiers, 8); });
-    });
-    c.mat.needsUpdate = true;
-  };
+  const D_NOM = 7;                                 // le centre du plan de la camera, a 7 m des blocs (camera.ts)
+  const couloir = leCouloirDuNom(T, groupe, cw);   // (14/12 : le nom dans tout le couloir, et ses dessins vivants)
   // LA SALLE AUX COULEURS DU DRAPEAU, LE TEMPS DE LA PRESENTATION SEULEMENT (l'auteur, 15/11) : au premier nom, les
   // fleches LED de l'anneau s'eteignent et les lignes passent au bleu ; apres le dernier, tout revient. Un fondu de
   // FONDU_DRAPEAU secondes, adouci aux deux bouts (« l'extinction doit etre fluide, pas seche ») : `avance` progresse
   // a vitesse constante, `drapeau` en est la courbe en S.
   const FONDU_DRAPEAU = 1.4;
-  let debut = -1, plateau: any = null, avance = 0, drapeau = 0, vuT = -1;
+  let debut = -1, attente = retard, plateau: any = null, avance = 0, drapeau = 0, vuT = -1;
   const lisser = (t: number, vers: number) => {
     const dt = vuT < 0 ? 0 : Math.min(0.1, Math.max(0, t - vuT)); vuT = t;
     avance = vers > avance ? Math.min(vers, avance + dt / FONDU_DRAPEAU) : Math.max(vers, avance - dt / FONDU_DRAPEAU);
@@ -329,16 +300,21 @@ export function laPresentationAuSol(T: any, groupe: THREE.Group, fleches?: (k: n
       : !!G && ((G.state === 'cut' && G.cut && G.cut.kind === 'intro') || G.state === 'count');
     if (!avant) {
       debut = -1; presente = -1; presenteMoi = false; lisser(t, 0); lignes?.(-1, 0, drapeau);
-      for (let k = 0; k < n; k++) { couloirs[k].mat.opacity = couloirs[k].tmat.opacity = 0; fleches?.(k, 1 - drapeau); }
+      couloir.cacher(); for (let k = 0; k < n; k++) fleches?.(k, 1 - drapeau);
       return;
     }
-    if (debut < 0) debut = t;
-    const e = t - debut - (pc ? pc.presentation.dansMs / 1000 : retard), i = e < 0 ? -1 : Math.floor(e / PRES_PAS), dans = e - i * PRES_PAS;
+    if (debut < 0) { debut = t; attente = retard; }
+    // (en rejeu, le premier nom attend la fin du spectacle d'ouverture, puis le generique : GENERIQUE_MS, RejeuChampionnat)
+    if (surLeSpectacle()) { debut = t; attente = 2.4; }
+    // (en championnat, l'horloge des cartes : la reception de la presentation, pas la premiere image de la piste)
+    const e = pc && pc.recueA != null ? (Date.now() - pc.recueA - pc.presentation.dansMs) / 1000
+      : t - debut - (pc ? pc.presentation.dansMs / 1000 : attente);
+    const i = e < 0 ? -1 : Math.floor(e / PRES_PAS), dans = e - i * PRES_PAS;
     const ordre = (G.runners || []).slice().sort((a: any, b: any) => (a.lane | 0) - (b.lane | 0));
     const lui = ordre[i];
     // prototype : le pistolet attend la fin de la presentation (le vrai championnat suspend countT, voir engine.ts)
     const avD = G.avantDepart; if (G.state === 'count' && avD?.attitudes) avD.reste = Math.max(avD.reste, ordre.length * PRES_PAS + 0.5 - e);
-    const avantP = presente;
+    const avantP = presente; presenteDepuis = dans;
     presente = lui ? (lui.lane | 0) : -1;
     presenteMoi = !!lui?.isPlayer;
     presenteTexte = lui ? (lui.isPlayer ? toi() : String(lui.name || '').toUpperCase()) : '';
@@ -346,25 +322,14 @@ export function laPresentationAuSol(T: any, groupe: THREE.Group, fleches?: (k: n
     lisser(t, lui ? 1 : 0);
     if (lui) { const q = ici(T.posDemi(D_NOM, presente, milieu(T, presente))); presenteOu.set(q[0], q[1], 0); }
     else lignes?.(-1, 0, drapeau);
+    if (!lui) couloir.cacher();
     for (let k = 0; k < n; k++) {
-      const c = couloirs[k], r = lui && (lui.lane | 0) === k ? lui : null;
-      if (!r) { c.mat.opacity = c.tmat.opacity = 0; fleches?.(k, 1 - drapeau); continue; }
-      ecrire(c, r.isPlayer ? toi() : String(r.name || '').toUpperCase(), !!r.isPlayer);
-      const fondu = Math.min(1, dans / 0.35, (PRES_PAS - dans) / 0.45);
-      c.mat.opacity = Math.max(0, fondu);
-      lignes?.(k, Math.max(0, fondu), drapeau);
+      if (!lui || (lui.lane | 0) !== k) { fleches?.(k, 1 - drapeau); continue; }
+      const fondu = Math.max(0, Math.min(1, dans / 0.25, (PRES_PAS - dans) / 0.4));
+      couloir.montrer(k, nomAuSol(lui, pc?.presentation.ordre), !!lui.isPlayer, dans, fondu, camera.aspect);
+      lignes?.(k, fondu, drapeau);
       // le nom prend la place des fleches de lumiere de son couloir, qui reviennent quand il se retire (l'auteur, 8/11)
-      fleches?.(k, (1 - Math.max(0, fondu)) * (1 - drapeau));
-      plier(c.nom, k, D_NOM, 1, Math.PI);   // (le nom se lit depuis la tribune : retourne d'un demi-tour)
-      // le fantome : sa vitesse moyenne sur l'epreuve courue (sa distance, son chrono vise), parti 0,4 s apres le nom.
-      // (les coureurs portent `target` et `total` ; `announced`, `chrono`, `pb` n'existaient pas : tous filaient a
-      // 60 m en 6,9 s, au 200 et au 400 m compris)
-      const dist = +(r.total || T.total || 60), chrono = +(r.announced || r.target || 0);
-      const vit = chrono > 0 && dist > 0 ? Math.min(11, dist / chrono) : 60 / 6.9, d = Math.max(0, (dans - 0.4) * vit);
-      // (la trainee nait au bout du nom : additive et blanche, elle fondait les lettres qu'elle traversait)
-      const queue = Math.max(D_NOM + LN / 2, d - 7), lt = d - queue;
-      c.tmat.opacity = lt > 0 ? Math.max(0, fondu) : 0;
-      plier(c.trace, k, queue + Math.max(0, lt) / 2, Math.max(0.01, lt));
+      fleches?.(k, (1 - fondu) * (1 - drapeau));
     }
   };
 }

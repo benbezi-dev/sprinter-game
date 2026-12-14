@@ -22,6 +22,12 @@ import type { SourceFiches } from './fiches-champ';
 
 export type PresentationEnCours = {
   presentation: Presentation;
+  /**
+   * Date.now() a la reception (05/12) : les noms peints au sol se calent sur
+   * cette horloge, celle des cartes, et non sur la premiere image de la piste,
+   * qui arrive en retard sur un telephone (un athlete de decalage).
+   */
+  recueA?: number;
   /** Mon identifiant dans la salle : sert a savoir quand c'est mon tour. */
   moi: string;
   /**

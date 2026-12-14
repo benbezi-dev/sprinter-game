@@ -31,8 +31,11 @@
 
 import { tousLesBloques } from './moderation';
 import { programmerLeFilm, arreterLeFilm } from './film-course';
-import { entrerDansLeTour, presentationAnnoncee, pistoletAnnonce, rappelSiffle, arreterLaMusique } from './musique-championnat';
+import { EPREUVES_EN_SALLE } from './jeux';
+import { entrerDansLeTour, presentationAnnoncee, pistoletAnnonce, rappelSiffle, arreterLaMusique, tempsDuTour } from './musique-championnat';
 import { chargerFiches, type SourceFiches } from './fiches-champ';
+import { auStarter } from './depart-starter';
+import { fermerLeSpectacle, ouvrirLeSpectacle, spectaclePossible } from './spectacle-ouverture';
 
 const SprinterApp: any = (globalThis as any).SprinterApp;
 const SprinterCore: any = (globalThis as any).SprinterCore;
@@ -45,6 +48,8 @@ export type CoureurRejeu = {
    * Absente : il est presente par son nom et son couloir, comme avant.
    */
   cle?: string;
+  /** Le code de son pays : les couleurs du geant, au spectacle d'ouverture. */
+  pays?: string | null;
   /** Le chrono couru, en millisecondes. `null` pour un abandon. */
   ms: number | null;
   /** Le couloir de la grille, 1 a 8. Absent : l'ordre de la liste. */
@@ -208,8 +213,9 @@ export function lireRejeu(): EtatRejeu { return etat; }
 export function fermerRejeu() {
   annulerLeRappel();
   if (musique) { arreterLaMusique(); musique = false; }
+  fermerLeSpectacle();
   const G = SprinterApp?.G;
-  if (G) { G.rejeu = false; G.rejeuFini = false; G.presente = null; G.presBulle = null; G.rejeuBandeau = null; }
+  if (G) { G.rejeu = false; G.rejeuFini = false; G.presente = null; G.presBulle = null; G.rejeuBandeau = null; G.champNoir = null; G.champFrance = false; G.tempsMusique = null; }
   poser(VIDE);
   SprinterApp?.goHome();
 }
@@ -342,14 +348,24 @@ export function rejouerCourse(
   // (`startLive` laisse `countT` a −99 tant que le depart n'est pas pose).
   // `autres: []` est volontaire — on ne branche aucun adversaire reseau, on
   // garde les sept coureurs que `buildLevel` a poses et on les repeint.
+  // LA SALLE NOIRE AUSSI EN REJEU (05/12) : « Regarder » et « Revoir la course » montaient la salle allumee.
+  // Meme regle que la course en direct (champ-direct.ts) : la serie s'eteint, demies et finale dans le noir.
+  const phaseR = intitule.course?.phase;
+  if (intitule.fr) app.Audio_?.chargerLeStarter?.();
+  G.champFrance = !!intitule.fr;   // (le starter donne le depart, sans 3, 2, 1 : depart-starter.ts)
+  G.tempsMusique = intitule.fr && phaseR ? tempsDuTour(phaseR, EPREUVES_EN_SALLE.includes(epreuve as any)) : null;
+  G.champNoir = intitule.fr && phaseR && EPREUVES_EN_SALLE.includes(epreuve as any)
+    ? (phaseR === 'series' ? 'serie' : 'noir') : null;
   app.startLive([epreuve], { levelIdx: niveau, adversaire: '', autres: [] });
+  // Au starter, les memes quatre secondes que la salle : a 3,5 s, « a vos marques » etait deja du, et tombait a cote.
+  if (auStarter(G)) dansMs = Math.max(dansMs, 4000);
 
   // LA MUSIQUE DU CHAMPIONNAT, AUSSI EN REJEU (26/09). Le lien « Regarder »
   // et « Revoir la course » passent par ici, et jouaient la musique ordinaire
   // du jeu. Le morceau du tour se charge maintenant ; la presentation, le
   // pistolet et le rappel du rejeu le pilotent comme ceux de la salle.
   musique = !!(intitule.fr && intitule.course?.phase);
-  if (musique) entrerDansLeTour(intitule.course!.phase);
+  if (musique) entrerDansLeTour(intitule.course!.phase, EPREUVES_EN_SALLE.includes(epreuve as any));
   else arreterLaMusique();
 
   const ia = G.runners.filter((r: any) => !r.isPlayer);
@@ -458,6 +474,11 @@ export function rejouerCourse(
 
   // Apres l'armement, jamais avant : `buildLevel` eteint le drapeau.
   G.rejeu = true;
+  G.entreeEnScene = {};   // (une serie de plus dans le meme stade : la salle se rallume et s'eteint de nouveau, salle-noire.ts)
+  // LE SPECTACLE D'OUVERTURE D'UNE SERIE, aussi en rejeu : le geant est celui qu'on suit. La presentation l'attend.
+  if (G.champNoir === 'serie' && spectaclePossible()) {
+    ouvrirLeSpectacle({ finA: null, passable: true, pays: suivi.pays, nom: suivi.nom, serie: intitule.titre });
+  }
 
   // L'EN-TETE DE LA RETRANSMISSION, pose sur `G` pour que le pinceau du film
   // le trouve sans avoir a remonter jusqu'ici — voir `bandeau-rejeu.ts`, qui
@@ -599,6 +620,18 @@ const RAPPEL_MS = 6500;
 const minuteursRappel: ReturnType<typeof setTimeout>[] = [];
 /** Le rejeu en cours joue-t-il la musique du championnat ? */
 let musique = false;
+/** Les ordres du depart que le moteur vient de poser, si c'est le starter qui le donne. */
+const ordresPoses = () => { const d = SprinterApp.G.depart; return d && d.seul ? { duree: d.duree, tenue: d.tenue } : null; };
+
+/**
+ * La musique part avec le depart que le moteur vient de poser, et le decompte la suit A LA MONTRE, comme en salle
+ * (avancerDecompte) : compte en images, il prenait du retard au moindre a-coup, et les ordres quittaient leurs frappes.
+ */
+function departEnMusique(dansMs: number) {
+  if (!musique) return;
+  pistoletAnnonce(dansMs, ordresPoses());
+  SprinterApp.G.pistoletA = performance.now() + dansMs;
+}
 
 /**
  * La presentation du rejeu commence : le generique dure `avantMs`, puis `n`
@@ -624,7 +657,7 @@ export function lancerLeDepartDuRejeu() {
   departProgramme = null;
   poser({ ...etat, phase: 'course' });
   SprinterApp.liveDepart(d.dansMs, null);
-  if (musique) pistoletAnnonce(d.dansMs);
+  departEnMusique(d.dansMs);
   if (d.filmer) programmerLeFilm('direct', d.dansMs);
   if (!d.fautifs.length) return;
   minuteursRappel.push(setTimeout(() => {
@@ -641,7 +674,7 @@ export function lancerLeDepartDuRejeu() {
       SprinterApp.finRappelChamp(d.dansMs, null, () => {
         for (const [r, s] of d.allures) r.setPace(s);
       });
-      if (musique) pistoletAnnonce(d.dansMs);
+      departEnMusique(d.dansMs);
       poser({ ...etat, rappel: null });
     }, RAPPEL_MS));
   }, d.dansMs + RAPPEL_APRES_COUP_MS));

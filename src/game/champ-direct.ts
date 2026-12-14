@@ -28,15 +28,18 @@ import { lancerPresentation } from './presentation-directe';
 import { niveauDuLieu } from './champ-rejeu';
 import { chargerFiches } from './fiches-champ';
 import { EPREUVES_EN_SALLE } from './jeux';
+import { ouvrirOngletDefi } from './salon-direct';
 import {
-  entrerDansLeTour, presentationAnnoncee, pistoletAnnonce, rappelSiffle,
+  entrerDansLeTour, presentationAnnoncee, pistoletAnnonce, rappelSiffle, tempsDuTour,
   verdictRendu, arreterLaMusique,
 } from './musique-championnat';
+import { auStarter, rythmeDuStarter } from './depart-starter';
+import { charger as chargerLeSpectacle, DUREE_SPECTACLE, fermerLeSpectacle, ouvrirLeSpectacle, spectaclePossible } from './spectacle-ouverture';
 
 const SprinterApp: any = (globalThis as any).SprinterApp;
 
 export type EtapeChamp =
-  'connexion' | 'attente' | 'echauffement' | 'presentation' | 'course' | 'rappel' | 'fin' | 'erreur';
+  'connexion' | 'attente' | 'echauffement' | 'entree' | 'presentation' | 'course' | 'rappel' | 'fin' | 'erreur';
 
 export type EtatChampDirect = {
   ouvert: boolean;
@@ -67,6 +70,16 @@ export type EtatChampDirect = {
   bulleEtat: 'rien' | 'envoi' | 'ok' | 'refus';
   /** Pourquoi la derniere bulle a ete refusee : raison du filtre, ou erreur. */
   bulleRefus: string | null;
+  /**
+   * Ligne franchie, et le verdict de la salle tarde (ou la connexion est
+   * tombee apres l'arrivee) : l'ecran le dit et offre le retour, au lieu de
+   * laisser la piste figee (05/12).
+   */
+  verdictLent: boolean;
+  /** Mon chrono, tel qu'envoye a la salle, pour l'ecran d'attente. */
+  monChrono: number | null;
+  /** Ce qu'annonce l'entree en scene : la competition, la course, mon couloir. */
+  annonce: { titre: string; course: string; couloir: number | null } | null;
 };
 
 const VIDE: EtatChampDirect = {
@@ -75,6 +88,7 @@ const VIDE: EtatChampDirect = {
   suivi: null,
   presentes: [],
   mot: null, bulle: null, bulleEtat: 'rien', bulleRefus: null,
+  verdictLent: false, monChrono: null, annonce: null,
 };
 
 let etat: EtatChampDirect = VIDE;
@@ -108,6 +122,17 @@ let veilleEchauffement: ReturnType<typeof setInterval> | null = null;
 let entree: { ed: string; phase: string; course: number } | null = null;
 let essaisReconnexion = 0;
 let minuteurReconnexion: ReturnType<typeof setTimeout> | null = null;
+/** Le verdict attendu apres la ligne : au-dela, l'ecran d'attente s'ouvre. */
+const VERDICT_PATIENCE_MS = 12000;
+let minuteurVerdict: ReturnType<typeof setTimeout> | null = null;
+function guetterLeVerdict(ms: number) {
+  publier({ monChrono: ms });
+  if (minuteurVerdict) return;
+  minuteurVerdict = setTimeout(() => {
+    minuteurVerdict = null;
+    if (etat.ouvert && !etat.resultat) publier({ verdictLent: true });
+  }, VERDICT_PATIENCE_MS);
+}
 /** Le verrou d'ecran allume : un telephone en veille coupe sa connexion. */
 let verrouEcran: any = null;
 
@@ -130,17 +155,108 @@ function autres() {
 }
 
 /**
+ * L'ENTREE EN SCENE D'UNE SERIE (13/12, l'auteur : « on ne voit pas la piste qui s'eteint et la mise en scene, c'est
+ * directement la piste en noir. J'ai besoin de voir la mise en scene »).
+ *
+ * L'extinction de la salle dure quatre secondes, et la salle n'en laisse qu'une et demie entre l'appel et le premier
+ * nom : sur un telephone, le stade n'avait pas fini de se charger. La piste se monte donc AVANT l'appel, a la fin de
+ * la chambre d'appel : la salle allumee vue d'en haut, les plafonniers qui tombent, les neons, puis la plongee vers
+ * les blocs — et le premier nom tombe dans le noir. L'heure de l'appel est connue (trente secondes avant le pistolet) :
+ * rien ne change ni au serveur ni a l'heure du depart. En retard sur l'appel, la salle attend cinq secondes : la scene
+ * part aussitot.
+ *
+ * Les partants sont poses d'apres la grille (les presents). A l'appel, la piste est remontee avec la liste arretee :
+ * c'est elle qui porte les chronos des fictifs.
+ */
+const SCENE_AVANT_APPEL_MS = 5_500;
+/** Sans appel au bout de ce temps, on rend la chambre d'appel plutot que de laisser une piste muette. */
+const SCENE_SANS_APPEL_MS = 15_000;
+const RETARD_TOLERE_MS = 2 * 60_000;   // (la salle, RETARD_TOLERE_MS : au-dela, la course est manquee)
+/**
+ * LE SPECTACLE D'OUVERTURE (13/12, l'auteur : « il faut que ce soit un spectacle, que ca reste dans la tete des gens »)
+ * prend la place de l'extinction : quarante-trois secondes qui s'achevent sur l'appel (spectacle-ouverture.ts). Six de
+ * plus pour charger le stade derriere le rideau.
+ */
+const RIDEAU_MS = 6_000;
+/** La salle appelle cinq secondes apres la connexion quand l'heure de l'appel est deja passee. */
+const APPEL_TARDIF_MS = 5_000;
+let sceneMontee = false, sceneJouee = false;
+let minuteurScene: ReturnType<typeof setTimeout> | null = null;
+
+/** Un partant, tel que le panneau du championnat le connait : la salle, elle, ne dit pas le pays. */
+export type PartantDirect = { cle: string; nom: string; couloir: number; pays?: string | null };
+let plateau: PartantDirect[] = [];
+/** Celui dont on fait le geant : moi si je cours, le premier couloir sinon. */
+const vedette = () => plateau.find(p => p.cle === (etat.moi || moiAvantLaSalle)) || [...plateau].sort((a, b) => a.couloir - b.couloir)[0];
+let moiAvantLaSalle = '';
+
+function monterLaScene(qui: ReturnType<typeof autres>, finA: number | null) {
+  sceneJouee = true;
+  const spectacle = spectaclePossible();
+  monterLaPiste(qui);
+  sceneMontee = true;
+  SprinterApp.G.entreeEnScene = {};
+  if (spectacle) {
+    const v = vedette(), G = SprinterApp.G;
+    ouvrirLeSpectacle({
+      finA, pays: v?.pays, nom: v?.nom || (G.spectateur ? G.suivi?.name : G.player?.name) || '', serie: etat.annonce?.course || '', passable: finA == null,
+      // (championnat accelere : la salle appelle cinq secondes apres mon entree — j'entre donc cinq secondes avant la fin)
+      onDepart: finA != null ? undefined : t0 => {
+        if (minuteurEntree) clearTimeout(minuteurEntree);
+        minuteurEntree = setTimeout(() => { minuteurEntree = null; if (entree && !salle) connecter(); }, Math.max(0, t0 + DUREE_SPECTACLE * 1000 - APPEL_TARDIF_MS - Date.now()));
+      },
+    });
+  }
+  publier({ etape: 'entree' });
+  const fin = spectacle ? (finA ?? Date.now() + DUREE_SPECTACLE * 1000 + 8_000) : Date.now();
+  minuteurScene = setTimeout(() => {
+    minuteurScene = null;
+    if (etat.etape !== 'entree') return;
+    fermerLeSpectacle();
+    sceneMontee = false;
+    const G = SprinterApp.G;
+    G.liveOn = false;
+    if (G.state !== 'title' && G.state !== 'open') SprinterApp.goHome();
+    publier({ etape: 'attente' });
+  }, Math.max(0, fin - Date.now()) + SCENE_SANS_APPEL_MS);
+}
+let minuteurEntree: ReturnType<typeof setTimeout> | null = null;
+
+function planifierLaScene() {
+  const c = etat.salle?.champ;
+  if (sceneJouee || !salle || etat.etape !== 'attente' || SprinterApp.G.champNoir !== 'serie' || c?.etat !== 'ouverte' || !c.at) return;
+  if (minuteurScene) { clearTimeout(minuteurScene); minuteurScene = null; }
+  const pistolet = salle.versLocal(c.at), appel = pistolet - APPEL_AVANT_PISTOLET_MS;
+  const avant = spectaclePossible() ? DUREE_SPECTACLE * 1000 + RIDEAU_MS : SCENE_AVANT_APPEL_MS, dans = appel - avant - Date.now();
+  if (Date.now() > pistolet + RETARD_TOLERE_MS) return;
+  if (dans > 0) { minuteurScene = setTimeout(planifierLaScene, Math.min(dans, 60_000)); return; }
+  const presents = (c.grille || []).filter(g => g.present && g.cle !== salle?.moi)
+    .map(g => ({ id: g.cle, nom: g.nom, couloir: g.couloir, cible_ms: undefined }));
+  const N = SprinterApp.N;
+  publier({ annonce: { titre: c.titre, course: N.courseNom(c.phase, c.course, c.courses, c.phaseNom),
+                       couloir: salle.role === 'coureur' ? monCouloir() ?? null : null } });
+  monterLaScene(presents, Math.max(appel, Date.now() + APPEL_TARDIF_MS));
+}
+function oublierLaScene() {
+  if (minuteurScene) { clearTimeout(minuteurScene); minuteurScene = null; }
+  if (minuteurEntree) { clearTimeout(minuteurEntree); minuteurEntree = null; }
+  fermerLeSpectacle();
+  sceneMontee = sceneJouee = false;
+}
+
+/**
  * Monte la piste sans donner le depart : a la presentation, ou au pistolet
  * si la salle n'en annonce pas. Un spectateur n'a pas de coureur : on retire
  * le sien de la piste et la camera suit le premier couloir.
  */
-function monterLaPiste() {
+function monterLaPiste(qui = autres()) {
   const G = SprinterApp.G;
-  if (G.state === 'count' || G.state === 'race') return;
+  if ((G.state === 'count' || G.state === 'race') && !sceneMontee) return;
+  sceneMontee = false;
   const spectateur = salle?.role === 'spectateur';
   SprinterApp.startLive([epreuve], {
-    levelIdx: niveau, autres: autres(), sansOrdinateur: true, photoFinish: true,
-    championnat: true, monCouloir: spectateur ? undefined : monCouloir(),
+    levelIdx: niveau, autres: qui, sansOrdinateur: true, photoFinish: true,
+    championnat: true, monCouloir: spectateur ? undefined : monCouloir() ?? (salle ? undefined : etat.annonce?.couloir ?? undefined),
   });
   if (spectateur) devenirSpectateur();
 }
@@ -148,6 +264,7 @@ function monterLaPiste() {
 function devenirSpectateur() {
   const G = SprinterApp.G;
   G.spectateur = true;
+  if (G.suivi && !G.runners.includes(G.suivi)) G.suivi = null;   // (la piste remontee a l'appel)
   const i = G.runners.indexOf(G.player);
   if (i >= 0) G.runners.splice(i, 1);
   if (!G.suivi) {
@@ -160,9 +277,19 @@ function devenirSpectateur() {
   }
 }
 
+/**
+ * Les ordres que le starter donnera pour ce coup. La musique se programme des l'annonce, avant que le moteur pose le
+ * depart (lancerCourse) : les deux tirent le meme rythme de la meme date.
+ */
+function ordresDuStarter(departA: number | null | undefined) {
+  const G = SprinterApp.G;
+  return departA != null && auStarter(G) ? rythmeDuStarter(Infinity, departA, G.tempsMusique) : null;
+}
+
 function lancerCourse() {
   const G = SprinterApp.G;
-  if (G.state !== 'count' && G.state !== 'race') monterLaPiste();
+  fermerLeSpectacle();
+  if (sceneMontee || (G.state !== 'count' && G.state !== 'race')) monterLaPiste();
   else SprinterApp.majLives(autres());
   const dans = Math.max(0, (cibleDepart ?? Date.now()) - Date.now());
   SprinterApp.liveDepart(dans, dateDepart);
@@ -187,9 +314,10 @@ function ecouteurs() {
       const grille = e.champ?.grille;
       if (edition && grille?.length) void chargerFiches({ edition }, grille.map(g => g.cle));
       const G = SprinterApp.G;
-      if (G.liveOn && G.champDirect && (G.state === 'count' || G.state === 'race') && !G.rappel) {
+      if (G.liveOn && G.champDirect && (G.state === 'count' || G.state === 'race') && !G.rappel && !sceneMontee) {
         SprinterApp.majLives(autres());
       }
+      planifierLaScene();
     },
     onPresentation: (p: Presentation) => {
       // Une reconnexion pendant la presentation la recoit une seconde fois :
@@ -202,6 +330,7 @@ function ecouteurs() {
       monterLaPiste();
       lancerPresentation({
         presentation: p,
+        recueA: Date.now(),
         moi: salle?.moi || '',
         onTour: () => { /* pas de micro en championnat */ },
         onFini: () => {
@@ -221,7 +350,7 @@ function ecouteurs() {
       if (etat.etape === 'echauffement') finirEchauffement();
       cibleDepart = Date.now() + dansMs;
       dateDepart = departA;
-      pistoletAnnonce(dansMs);
+      pistoletAnnonce(dansMs, ordresDuStarter(departA));
       if (!presEnCours) lancerCourse();
     },
     onPos: (id: string, d: number, c?: number) => SprinterApp.liveDistDe(id, d, c),
@@ -233,7 +362,7 @@ function ecouteurs() {
       const nouveauPistolet = dansMs == null ? null : Date.now() + dansMs;
       // La musique se tait pendant la scene, et reprend au 3-2-1 du nouveau depart.
       rappelSiffle();
-      if (dansMs != null) pistoletAnnonce(dansMs);
+      if (dansMs != null) pistoletAnnonce(dansMs, ordresDuStarter(r.depart_a));
       // L'etat que porte le rappel est deja celui d'apres : les fautifs y sont
       // en `dq`. Sans le republier, l'ecran proposait encore de suivre un
       // coureur qui venait de quitter la piste.
@@ -260,6 +389,7 @@ function ecouteurs() {
     },
     onResultat: (r: any) => {
       verdictRendu();
+      if (minuteurVerdict) { clearTimeout(minuteurVerdict); minuteurVerdict = null; }
       publier({ resultat: { classement: r.classement || [], partants: r.partants || 0 },
                 etape: etat.etape === 'rappel' ? 'rappel' : 'fin' });
     },
@@ -268,6 +398,9 @@ function ecouteurs() {
     onFerme: (raison: string) => {
       if (etat.etape === 'fin') return;
       if (reprendre(raison)) return;
+      // Tombee apres la ligne : pas « salle fermee » sur une piste figee, mais
+      // l'attente du resultat officiel, avec le retour au championnat.
+      if (etat.monChrono != null) { publier({ verdictLent: true }); return; }
       publier({ etape: 'erreur', erreur: raison, reconnexion: false });
     },
   };
@@ -282,7 +415,11 @@ function ecouteurs() {
  */
 export function entrerEnDirect(ed: string, phase: string, course: number,
                                opts: { epreuve: string; lieu?: string | null;
-                                       echelon?: string; zone?: string }) {
+                                       echelon?: string; zone?: string;
+                                       /** Les partants de ma course : le pays du geant, et la piste montee avant la salle. */
+                                       plateau?: PartantDirect[];
+                                       /** Championnat accelere : la course n'attend que moi. */
+                                       elleMattend?: { moi: string; titre: string; course: string } | null }) {
   quitterDirect(false);
   // LE SON S'OUVRE DANS LE GESTE, comme sur la page Regarder. Ce clic est le
   // dernier appui avant le pistolet : sans lui, c'etait le PREMIER APPUI DE LA
@@ -295,14 +432,20 @@ export function entrerEnDirect(ed: string, phase: string, course: number,
   epreuve = opts.epreuve || '100';
   niveau = niveauDuLieu(opts.lieu);
   cibleDepart = null; dateDepart = null; presEnCours = false;
+  oublierLaScene();
+  plateau = opts.plateau || []; moiAvantLaSalle = '';
   // Le morceau du tour se charge des l'entree : la chambre d'appel laisse
   // plusieurs minutes avant la presentation. Il est ecrit pour le Championnat
   // de France ; ailleurs, aucun tour ne s'ouvre, les annonces de la salle ne
   // trouvent rien a programmer, et la course garde sa musique ordinaire.
-  if (opts.echelon === 'national' && opts.zone === 'FR') entrerDansLeTour(phase);
+  if (opts.echelon === 'national' && opts.zone === 'FR') entrerDansLeTour(phase, EPREUVES_EN_SALLE.includes((opts.epreuve || '100') as any));
   else arreterLaMusique();
   // LA COMPETITION DANS LE NOIR (l'auteur, 8/11) : au Championnat de France en salle, la serie s'eteint
   // apres l'entree des athletes, les demies et la finale se courent deja dans le noir (course-3d.ts, tourDuChamp).
+  // le starter seul y donne le depart, sans 3, 2, 1 (depart-starter.ts)
+  SprinterApp.G.champFrance = opts.echelon === 'national' && opts.zone === 'FR';
+  if (SprinterApp.G.champFrance) SprinterApp.Audio_?.chargerLeStarter?.();
+  SprinterApp.G.tempsMusique = SprinterApp.G.champFrance ? tempsDuTour(phase, EPREUVES_EN_SALLE.includes(epreuve as any)) : null;
   SprinterApp.G.champNoir = opts.echelon === 'national' && opts.zone === 'FR' && EPREUVES_EN_SALLE.includes(epreuve as any)
     ? (phase === 'series' ? 'serie' : 'noir') : null;
   entree = { ed, phase, course };
@@ -310,9 +453,20 @@ export function entrerEnDirect(ed: string, phase: string, course: number,
   publier({ ...VIDE, ouvert: true });
   // `publier` : entre apres la course, le mot est a l'ecran avant cette reponse.
   void tousLesBloques().then(() => publier({}));
-  connecter();
+  void chargerLeSpectacle();
+  // LE CHAMPIONNAT ACCELERE : la course part vingt-cinq secondes apres mon entree dans la salle. Le spectacle se joue donc
+  // AVANT d'y entrer, et l'on y entre a temps pour que l'appel tombe sur son dernier coup. Une seule fois par course : si
+  // je reviens apres avoir quitte, le compte de la salle court deja.
+  const a = opts.elleMattend, ici = `${edition}-${phase}-${course}`, place = a && plateau.find(p => p.cle === a.moi);
+  if (a && place && SprinterApp.G.champNoir === 'serie' && spectaclePossible() && dejaEntre !== ici) {
+    dejaEntre = ici; moiAvantLaSalle = a.moi;
+    publier({ annonce: { titre: a.titre, course: a.course, couloir: place.couloir } });
+    monterLaScene(plateau.filter(p => p !== place).map(p => ({ id: p.cle, nom: p.nom, couloir: p.couloir, cible_ms: undefined })), null);
+  } else connecter();
   garderLEcranAllume();
 }
+/** La derniere course acceleree dont le spectacle a ete lance. */
+let dejaEntre = '';
 
 /** Ouvre (ou rouvre) la connexion a la salle de `entree`. */
 function connecter() {
@@ -322,7 +476,7 @@ function connecter() {
   salle = s;
   lien = {
     position: (d: number, c?: number) => s.position(d, c),
-    fini: (ms: number) => s.fini(ms),
+    fini: (ms: number) => { s.fini(ms); guetterLeVerdict(ms); },
     fauxDepart: (ms: number) => s.fauxDepart(ms),
   };
   // Pendant l'echauffement, le moteur reste debranche de la salle : il sera
@@ -348,7 +502,7 @@ function connecter() {
 function reprendre(raison: string): boolean {
   if (!entree || raison === 'acces' || raison === 'remplace') return false;
   const avantLaCourse = etat.etape === 'connexion' || etat.etape === 'attente'
-    || etat.etape === 'echauffement' || etat.etape === 'presentation';
+    || etat.etape === 'echauffement' || etat.etape === 'entree' || etat.etape === 'presentation';
   if (!avantLaCourse) return false;
   if (minuteurReconnexion) return true;               // deja programmee
   if (essaisReconnexion >= 20) return false;
@@ -374,6 +528,7 @@ function auRetour() {
   if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
   if (!etat.ouvert || !entree) return;
   garderLEcranAllume();
+  if (!salle && minuteurEntree) return;   // (le spectacle se joue : la salle s'ouvrira a son heure)
   if (salle && salle.enVie()) return;
   if (minuteurReconnexion) { clearTimeout(minuteurReconnexion); minuteurReconnexion = null; }
   essaisReconnexion = 0;
@@ -463,6 +618,7 @@ export function finirEchauffement() {
   if (G.state !== 'title' && G.state !== 'open') SprinterApp.goHome();
   if (lien) { brancherSalle(lien); reinitialiserEnvoi(); }
   publier({ etape: 'attente' });
+  planifierLaScene();
 }
 
 /* ------------------------------------------------------------- la bulle */
@@ -505,10 +661,12 @@ export function quitterDirect(accueil = true) {
   if (minuteurRappel) { clearTimeout(minuteurRappel); minuteurRappel = null; }
   if (veilleEchauffement) { clearInterval(veilleEchauffement); veilleEchauffement = null; }
   if (minuteurReconnexion) { clearTimeout(minuteurReconnexion); minuteurReconnexion = null; }
+  if (minuteurVerdict) { clearTimeout(minuteurVerdict); minuteurVerdict = null; }
   entree = null;
+  oublierLaScene();
   relacherLEcran();
   lien = null;
-  if (SprinterApp.G) { SprinterApp.G.echauffementChamp = false; SprinterApp.G.champNoir = null; }
+  if (SprinterApp.G) { SprinterApp.G.echauffementChamp = false; SprinterApp.G.champNoir = null; SprinterApp.G.entreeEnScene = null; SprinterApp.G.champFrance = false; SprinterApp.G.tempsMusique = null; }
   if (salle) {
     const s = salle; salle = null;
     s.ecouter({});
@@ -523,5 +681,6 @@ export function quitterDirect(accueil = true) {
     const G = SprinterApp.G;
     G.liveOn = false;
     if (G.state !== 'title' && G.state !== 'open') SprinterApp.goHome();
+    ouvrirOngletDefi();
   }
 }

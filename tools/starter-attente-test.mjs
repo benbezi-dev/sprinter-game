@@ -1,4 +1,4 @@
-// L'attente avant le coup, au Championnat de France du canal de test : 13 s au premier depart, 4 s partout ailleurs.
+// L'attente avant le coup, au Championnat de France (test et public) : 13 s au premier depart, 4 s partout ailleurs.
 //   node tools/starter-attente-test.mjs
 import { SalleChampionnat } from '../worker/src/salle-championnat.js';
 
@@ -26,12 +26,14 @@ async function salle({ test, echelon = 'national', zone = 'FR', n = 8, at = 2950
   return { coup, attente: fin == null ? null : coup - fin, debut: fin == null ? null : fin - n * 3000, apres };
 }
 
-const fr = await salle({ test: true });
-ok('test, France : de la presentation au coup', fr.attente, 13000);
-ok('test, France : la presentation garde son heure', fr.debut, 1500);
-ok('test, France : apres un faux depart', fr.apres, 6500 + 4000);
-ok('test, France, seul en piste : a l heure du calendrier', (await salle({ test: true, n: 1 })).coup, 29500);
-for (const [nom, o] of [['production, France', { test: false }], ['test, region', { test: true, echelon: 'regional', zone: 'IDF' }], ['test, autre pays', { test: true, zone: 'BE' }]]) {
+for (const test of [true, false]) {
+const fr = await salle({ test }), canal = test ? 'test' : 'production';
+ok(canal + ', France : de la presentation au coup', fr.attente, 13000);
+ok(canal + ', France : la presentation garde son heure', fr.debut, 1500);
+ok(canal + ', France : apres un faux depart', fr.apres, 6500 + 4000);
+ok(canal + ', France, seul en piste : a l heure du calendrier', (await salle({ test, n: 1 })).coup, 29500);
+}
+for (const [nom, o] of [['production, region', { test: false, echelon: 'regional', zone: 'IDF' }], ['test, region', { test: true, echelon: 'regional', zone: 'IDF' }], ['test, autre pays', { test: true, zone: 'BE' }]]) {
   const r = await salle(o);
   ok(`${nom} : de la presentation au coup`, r.attente, 4000);
   ok(`${nom} : le coup a l heure`, r.coup, 29500);

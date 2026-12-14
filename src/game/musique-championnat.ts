@@ -20,6 +20,8 @@
 //   3-2-1          les 4 s avant le pistolet. Un « HEY! » de tribune tombe sur
 //                  chaque bip du jeu (en finale, sur le « 1 » seulement) —
 //                  les bips ne sont pas dans la musique ;
+//                  AU STARTER (depart-starter.ts), il n'y a plus de 3-2-1 : ses
+//                  coups quittent -3, -2, -1 et tombent sur les ordres ;
 //   le pistolet    la boucle de course part, avec la clameur de la foule. En
 //                  finale, la boucle fait un tour puis monte d'un demi-ton ;
 //   la ligne       la fanfare, par-dessus la boucle, au passage du premier ;
@@ -42,6 +44,8 @@
 // musique-championnat.json).
 
 import table from './musique-championnat.json';
+import tableSalle from './musique-championnat-salle.json';
+import { CDF_OUVERT } from './canal';
 
 const app = (): any => (globalThis as any).SprinterApp;
 
@@ -53,33 +57,66 @@ const BLOC_ATHLETE = 3;
 const APPEL = 1.5;
 /** Le silence et le 3-2-1 : les 4 s avant le pistolet. */
 const AVANT_PISTOLET = 4;
+/** La boucle de course : huit mesures a quatre temps, dans tous les morceaux. */
+const TEMPS_DE_LA_BOUCLE = 32;
+
+/** Quand le starter donne le depart : ses deux ordres, en secondes avant le coup (depart-starter.ts). */
+export type Ordres = { duree: number; tenue: number };
 
 type Tour = 'series' | 'demies' | 'finale';
+/*
+ * LE CHAMPIONNAT EN SALLE A SA MUSIQUE (05/12, canal de test) : « Le Virage »,
+ * choisi par l'auteur le 9/11 pour les trois tours (150/160/172 BPM), range a
+ * cote du plein air (salle-<tour>.mp3, musique-championnat-salle.json). En
+ * production, vite.config.ts ne resout pas ces fichiers et le plein air reste.
+ */
+type Cle = Tour | `salle-${Tour}`;
 type Segment = { debut: number; duree: number; boucle?: boolean };
 type Planche = { marqueur: number; segments: Record<string, Segment> };
 type Categorie = 'presentation' | 'course' | 'fin';
 
-const URLS: Record<Tour, () => Promise<{ default: string }>> = {
+const URLS: Record<Cle, () => Promise<{ default: string }>> = {
   series: () => import('@/assets/championnat/series.mp3?url'),
   demies: () => import('@/assets/championnat/demies.mp3?url'),
   finale: () => import('@/assets/championnat/finale.mp3?url'),
+  'salle-series': () => import('@/assets/championnat/salle-series.mp3?url'),
+  'salle-demies': () => import('@/assets/championnat/salle-demies.mp3?url'),
+  'salle-finale': () => import('@/assets/championnat/salle-finale.mp3?url'),
 };
+
+/** La planche d'un morceau : celle de la salle pour une cle `salle-`. */
+function plancheDe(cle: Cle): Planche {
+  return cle.startsWith('salle-')
+    ? (tableSalle.tours as Record<Tour, Planche>)[cle.slice(6) as Tour]
+    : (table.tours as Record<Tour, Planche>)[cle as Tour];
+}
 
 /** Le tour d'une phase de championnat. Une phase inconnue prend le morceau des series. */
 export function tourDeLaPhase(phase: string): Tour {
   return phase === 'finale' ? 'finale' : phase === 'demies' ? 'demies' : 'series';
 }
 
-const tampons: Partial<Record<Tour, AudioBuffer>> = {};
+/**
+ * La duree d'un temps dans la course de ce tour. Lue dans la table et non dans le son : un telephone muet, ou dont le
+ * morceau n'est pas arrive, doit donner les ordres au meme instant que les autres.
+ */
+export function tempsDuTour(phase: string, salle = false): number {
+  const tour = tourDeLaPhase(phase);
+  return plancheDe(salle && CDF_OUVERT ? `salle-${tour}` : tour).segments.boucle.duree / TEMPS_DE_LA_BOUCLE;
+}
+
+const tampons: Partial<Record<Cle, AudioBuffer>> = {};
 /** Le decalage mesure au decodage, en secondes (voir `decaler`). */
-const decalages: Partial<Record<Tour, number>> = {};
-const chargements: Partial<Record<Tour, Promise<boolean>>> = {};
+const decalages: Partial<Record<Cle, number>> = {};
+const chargements: Partial<Record<Cle, Promise<boolean>>> = {};
 
 /** Ce que la salle a annonce, en millisecondes de notre horloge. */
 type Plan = {
-  tour: Tour;
+  tour: Cle;
   presentation: { premier: number; n: number } | null;
   pistolet: number | null;
+  /** Les ordres du starter ; null quand c'est le 3-2-1 qui donne le depart. */
+  ordres: Ordres | null;
   /** Le debut de la musique, a l'appel : fixe au premier depart, garde apres un rappel. */
   appel: number | null;
   ligne: boolean;
@@ -114,7 +151,7 @@ function decaler(b: AudioBuffer, attendu: number): number {
  * pas retente pour ce tour (un decodage qui echoue echouera encore), et la
  * musique ordinaire tient la course.
  */
-export function chargerLeTour(tour: Tour): Promise<boolean> {
+export function chargerLeTour(tour: Cle): Promise<boolean> {
   if (tampons[tour]) return Promise.resolve(true);
   const deja = chargements[tour];
   if (deja) return deja;
@@ -129,7 +166,7 @@ export function chargerLeTour(tour: Tour): Promise<boolean> {
       if (!r.ok) throw new Error('reponse ' + r.status);
       const octets = await r.arrayBuffer();
       const b: AudioBuffer = await new Promise((ok, ko) => A.ctx.decodeAudioData(octets, ok, ko));
-      decalages[tour] = decaler(b, (table.tours as Record<Tour, Planche>)[tour].marqueur);
+      decalages[tour] = decaler(b, plancheDe(tour).marqueur);
       tampons[tour] = b;
       return true;
     } catch {
@@ -147,7 +184,7 @@ function versAudio(A: any, ms: number): number {
 
 function segment(nom: string): Segment | null {
   if (!plan) return null;
-  return (table.tours as Record<Tour, Planche>)[plan.tour].segments[nom] || null;
+  return plancheDe(plan.tour).segments[nom] || null;
 }
 
 /**
@@ -156,7 +193,7 @@ function segment(nom: string): Segment | null {
  * en serait, et un bloc deja fini ne part pas.
  */
 function poser(nom: string, quandMs: number, cat: Categorie,
-               o: { de?: number; duree?: number; boucle?: boolean } = {}) {
+               o: { de?: number; duree?: number; boucle?: boolean; fondu?: number; force?: number } = {}) {
   const A = moteur();
   const b = plan && tampons[plan.tour];
   const s = segment(nom);
@@ -170,6 +207,7 @@ function poser(nom: string, quandMs: number, cat: Categorie,
   const src = A.ctx.createBufferSource();
   src.buffer = b;
   const g = A.ctx.createGain();
+  const force = o.force ?? 1; g.gain.value = force;
   src.connect(g); g.connect(sortie);
   if (o.boucle) {
     src.loop = true;
@@ -180,6 +218,13 @@ function poser(nom: string, quandMs: number, cat: Categorie,
     const jusqua = de + (o.duree ?? s.duree - de);
     if (dans >= jusqua) return;
     src.start(t, base + dans, jusqua - dans);
+    // Un morceau coupe avant sa fin s'eteint : sa resonance s'arreterait net.
+    const f = Math.min(o.fondu || 0, jusqua - dans);
+    if (f > 0) {
+      const z = t + jusqua - dans;
+      g.gain.setValueAtTime(force, z - f);
+      g.gain.linearRampToValueAtTime(0, z);
+    }
   }
   const son = { src, gain: g, cat };
   sons.push(son);
@@ -241,13 +286,34 @@ function programmerLaPresentation() {
   poser('presentation', debut, 'presentation', { de: 0, duree: APPEL + 8 * BLOC_ATHLETE });
 }
 
-/** Le 3-2-1, puis la course au pistolet. */
+/**
+ * LA MUSIQUE SUIT LE STARTER (13/12). Le bloc du 3-2-1 frappe a -3, -2 et -1 s : sous un starter qui ne compte plus, il
+ * donnait quand meme le decompte, a cote des ordres, et annoncait le coup. On le decoupe :
+ *   - la resonance de la presentation, la ou elle etait ;
+ *   - le coup du 3 (mineur, pose) sous « a vos marques » ;
+ *   - le coup du 1 (la dominante, le plus fort) sous « prets » ;
+ *   - puis plus rien jusqu'au pistolet : c'est le silence qui tient les coureurs. Le coup du 2 ne se joue pas.
+ * Ces deux coups passent SOUS la voix (13/12, « le a vos marques n'est pas assez marque ») : ils la portent, ils ne la
+ * couvrent plus.
+ */
+const SOUS_LA_VOIX = 0.5;
+function programmerLesOrdres(p: number, de: number, o: Ordres) {
+  const coup = (dans: number, avant: number, jusqua: number) =>
+    poser('presentation', p - avant * 1000, 'course', { de: de + dans, duree: Math.min(1, avant - jusqua), fondu: 0.08, force: SOUS_LA_VOIX });
+  poser('presentation', p - AVANT_PISTOLET * 1000, 'course', { de, duree: 0.5, fondu: 0.08 });
+  coup(1, o.duree, o.tenue);
+  coup(3, o.tenue, 0);
+}
+
+/** Les ordres ou le 3-2-1, puis la course au pistolet. */
 function programmerLeDepart() {
   if (!plan || plan.pistolet == null) return;
   eteindre('course', 0.02);
   const p = plan.pistolet;
   // Le silence et le 3-2-1 : la fin du bloc de presentation.
-  poser('presentation', p - AVANT_PISTOLET * 1000, 'course', { de: APPEL + 8 * BLOC_ATHLETE, duree: AVANT_PISTOLET });
+  const de = APPEL + 8 * BLOC_ATHLETE;
+  if (plan.ordres) programmerLesOrdres(p, de, plan.ordres);
+  else poser('presentation', p - AVANT_PISTOLET * 1000, 'course', { de, duree: AVANT_PISTOLET });
   poser('depart', p, 'course');
   const montee = segment('boucleMontee');
   if (montee) {
@@ -316,12 +382,19 @@ function ronde() {
 /* ------------------------------------------------------------ l'exterieur */
 
 /** On entre dans la salle d'une serie : le morceau de son tour se charge. */
-export function entrerDansLeTour(phase: string) {
+export function entrerDansLeTour(phase: string, salle = false) {
   arreterLaMusique();
   const A = moteur();
   if (!A) return;
-  const tour = tourDeLaPhase(phase);
-  plan = { tour, presentation: null, pistolet: null, appel: null, ligne: false, fin: false };
+  const tour: Cle = salle && CDF_OUVERT ? `salle-${tourDeLaPhase(phase)}` : tourDeLaPhase(phase);
+  plan = { tour, presentation: null, pistolet: null, ordres: null, appel: null, ligne: false, fin: false };
+  // UN SEUL TOUR EN MEMOIRE (14/12/2026, perf mobile). Un morceau decode tient ~30 Mo de PCM (80 s, stereo,
+  // 48 kHz, float32) — il faut l'AudioBuffer : les blocs se calent a l'echantillon sur l'horloge de la salle, ce
+  // qu'un <audio> lu en flux ne sait pas faire. Mais les tours deja courus restaient decodes : series, demies et
+  // finale montaient a 90 Mo, le double en passant du plein air a la salle. On n'entre que dans un tour a la
+  // fois et rien ne relit un tour quitte : les autres sont rendus. Y revenir le recharge (cache HTTP), et la
+  // musique ordinaire tient la course le temps du decodage, comme a la premiere fois.
+  for (const k of Object.keys(tampons) as Cle[]) if (k !== tour) { delete tampons[k]; delete decalages[k]; delete chargements[k]; }
   muet = !A.on;
   if (!sortie || sortie.context !== A.ctx) {
     const g: GainNode = A.ctx.createGain();
@@ -341,9 +414,10 @@ export function presentationAnnoncee(dansMs: number, n: number) {
   programmerLaPresentation();
 }
 
-/** La salle annonce le pistolet (au premier depart, ou apres un rappel). */
-export function pistoletAnnonce(dansMs: number) {
+/** La salle annonce le pistolet (au premier depart, ou apres un rappel) ; `ordres` si c'est le starter qui le donne. */
+export function pistoletAnnonce(dansMs: number, ordres: Ordres | null = null) {
   if (!plan) return;
+  plan.ordres = ordres;
   plan.pistolet = Date.now() + Math.max(0, dansMs);
   plan.ligne = false; plan.fin = false;
   eteindre('fin', 0.05);

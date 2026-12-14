@@ -7,7 +7,6 @@ import { construirePlage } from '../plage-3d';
 import { construireAmsalem, habillerLeTartan, pelouseAmsalem, TRIBUNE_AMSALEM, RANGS_AMSALEM } from '../amsalem-3d';
 import { construirePalais, cristalTaille } from '../palais-3d';
 import { construireSalle, zSol, SALLE_LUMIERE, SALLE_NUIT, SALLE_FINALE, placesDuPublic } from '../salle-3d';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { construireRuelle, type Ruelle } from '../ruelle-3d';
 import { construireLegende } from '../legende-3d';
 import { construireMenole } from '../menole-3d';
@@ -24,10 +23,13 @@ import { salleActive, ici, milieu, capIci } from './repere';
 import { chargerLaPlage, uFoule, atlasPlage, atlasPublic, P_SIL, P_GESTES, laFoule } from './public';
 import { construireNoel, toileDeNeige } from '../noel-3d';
 import { carteNeon, retirerLaPluie, oublierLEspace, espaceAutour, pieceDuStade, planetesSousLaPiste, voute, villeNeon, poserLesPieces } from './decors';
-import { lExtinction, presente, presenteTexte, presenteMoi, lesLampesDuPublic, laPresentationAuSol, DUREE_EXTINCTION, lesLignesRouges, lArriveeEnOr } from './salle-noire';
+import { ecranDuSpectacle, monterLeSpectacle, spectacleEnScene } from './spectacle-3d';
+import { CDF_OUVERT } from '../canal';
+import { lExtinction, presente, presenteTexte, presenteMoi, lesLampesDuPublic, laPresentationAuSol, DUREE_EXTINCTION, oublierLExtinction, lesLignesRouges, lArriveeEnOr } from './salle-noire';
 import { uLisere, eclairerLesCorps, uLisereCoul, uLisereForce, uLisereFace, blocLots, _T } from './corps';
 import { soleilDecal } from './camera';
 import { ressourcesDe, liberer, compter } from './memoire';
+import { pieceBlanche, carteDeLumiere } from './cartes-lumiere';
 
 let envPalais: THREE.Texture | null = null;
 // LE REFLET DU STADE NEON (23/10, « plus de reflets de ce type sur la piste du stade cyberpunk ») :
@@ -281,6 +283,21 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
     // contre-jour — un liseré chaud (les bateaux) et la lumiere de face du Stade Neon
     uLisere.value = 1; uLisereCoul.value.set(0xffc890); uLisereForce.value = 0.35; uLisereFace.value = 1;
   }
+  // LE JOUR AUSSI, UN FIL DE LUMIERE SUR LE CONTOUR (refonte 3D, 03/12) : sous le ciel des stades de jour, les coureurs
+  // n'avaient aucun lisere et se fondaient dans la piste rouge et la foule. Un fil chaud et discret (le quart du Stade d Or),
+  // sans lumiere de face. Les stades qui ont deja leur reglage le gardent (Or, Neon, nuits, plage, palais, Noel ; la salle
+  // et la ruelle remettent le leur plus bas). ?lisere=0 rend l'ancien rendu, pour comparer.
+  if (!nuit && !luxe && !cyber && !plage && !palais && !th.noel && Q.get('lisere') !== '0') {
+    uLisere.value = 0.5; uLisereCoul.value.set(0xffe2b8); uLisereForce.value = 0.22; uLisereFace.value = 0;
+  }
+  // LE CIEL QUI DEBOUCHE LES OMBRES (4/12, l'auteur : « Hemisphere/Sky Fill Light genereuse pour deboucher toutes les
+  // ombres portees sur les corps », l'audit : les athletes n'avaient aucune lumiere d'environnement dehors, leur cote a
+  // l'ombre ne recevait que l'ambiance teintee du vert de la pelouse). Une piece blanche (RoomEnvironment), sur les corps
+  // seulement : le decor garde son eclairage. ?eclat=0 rend l'ancien rendu, pour comparer.
+  if (!nuit && !luxe && !cyber && !plage && !palais && !th.noel && Q.get('eclat') !== '0' && renderer) {
+    envPalais = pieceBlanche(renderer);
+    eclairerLesCorps(envPalais, 0.35);
+  }
   uFoule.uSiege.value.set(luxe ? 0x1a1714 : cyber ? 0x14121e : plage ? 0xec7860 : palais ? 0x8a0f1e : 0x2457b8);
   // la couleur des sieges du stade (tribune.js, SIEGES) : un stade a UNE couleur de sieges
   const siegeDuStade = stadeCle && (globalThis as any).Tribune?.SIEGES?.[stadeCle];
@@ -293,7 +310,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
     scene.fog = new THREE.Fog(0xcaa878, 150, 560);
     uFoule.uLum.value = 0.95;
     uLisere.value = 1; uLisereCoul.value.set(0xffd890); uLisereForce.value = 0.22; uLisereFace.value = 0;
-    if (!envPalais && renderer) envPalais = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+    if (renderer) envPalais = pieceBlanche(renderer);
   }
   // LE VILLAGE DE L'ETOILE (« plus lumineux », l'auteur, 15/11) : un soir d'hiver eclaire, pas une nuit noire —
   // une ambiance froide et claire renvoyee par la neige, des projecteurs chauds, le public bien visible
@@ -303,7 +320,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
     uFoule.uLum.value = 0.95;
     scene.fog = new THREE.Fog(c3(th.skyBot, [128, 158, 214]).getHex(), 180, 520);
   }
-  if (cyber && !envNeon && renderer) envNeon = carteNeon(renderer);
+  if (cyber && renderer) { const r = renderer; envNeon = carteDeLumiere('neon', () => carteNeon(r)); }
   if (plage) scene.fog = nuit ? new THREE.Fog(0x0c1530, 220, 1100) : new THREE.Fog(0xf3c9a2, 260, 1300);
   if (luxe) scene.fog = new THREE.Fog(c3(th.skyBot, [28, 21, 13]).getHex(), 70, 300);
   if (cyber) {
@@ -317,7 +334,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
     scene.fog = new THREE.Fog(0x2c0a46, 50, 420);
   }
   hologrammes = [];
-  pubAnim = [];
+  pubAnim = []; oublierLExtinction();
   if (videoPub) { videoPub.pause(); videoPub.removeAttribute('src'); videoPub.load(); videoPub = null; }
   retirerLaPluie();
   // L'ESPACE (Intergalactique, Arc-en-ciel) : pas de pelouse, la piste FLOTTE dans le vide
@@ -334,7 +351,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
   const enVeutUnEnvironnement = !TELEPHONE && palierProgrammes >= 2 && Q.get('env') !== '0' && !palais && !nuit && !salleActive;
   if (envPalais && scene.environment === envPalais) { scene.environment = null; scene.environmentIntensity = 1; }
   if (enVeutUnEnvironnement && !scene.environment && renderer) {
-    if (!envPalais) envPalais = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+    if (!envPalais) envPalais = pieceBlanche(renderer);
     scene.environment = envPalais; scene.environmentIntensity = 0.35;
   }
   if (salleActive) {
@@ -364,16 +381,23 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
       hemi.intensity = SALLE_FINALE.hemi + (SL0.hemi - SALLE_FINALE.hemi) * k;
       soleil.intensity = SALLE_FINALE.soleil + (SL0.soleil - SALLE_FINALE.soleil) * k;
       uFoule.uLum.value = 0.32 + 0.68 * k;
+      // DANS LE NOIR, LES CORPS PORTENT LEUR LUMIERE (13/12, l'auteur, capture de son telephone : « les personnages sont
+      // sombres ») : une lumiere de face dans la matiere meme, qui ne depend d'aucune carte calculee par le telephone.
+      // C'est elle qui garantit qu'on les voit partout ; la piece blanche n'ajoute plus que le modele.
+      uLisere.value = 1 - k; uLisereCoul.value.set(0xdfe8ff); uLisereForce.value = 0.16; uLisereFace.value = 0.9;
     };
     eclairerSalle(tourChamp === 'noir' ? 0 : 1);
-    if (!envPalais && renderer) envPalais = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+    if (renderer) envPalais = pieceBlanche(renderer);
     eclairerLesCorps(envPalais);
     const base = (import.meta as any).env?.BASE_URL || '/';
     const salle = construireSalle({ stade, renderer, base, nuit: nuitSalle, finale: finaleNoire, droite: !T.curved });
     pubAnim.push(salle.animer); cameraSalle = salle.camera;
     if (tourChamp) {
       salle.eteindre(tourChamp === 'noir' ? 0 : 1, tourChamp === 'noir' ? 1 : 0);
-      if (tourChamp === 'serie') pubAnim.push(lExtinction(salle.eteindre, eclairerSalle));
+      if (tourChamp === 'serie') {
+        if (CDF_OUVERT) pubAnim.push(monterLeSpectacle(stade, salle.eteindre, eclairerSalle));   // (avant l'extinction, a qui il passe la main)
+        pubAnim.push(lExtinction(salle.eteindre, eclairerSalle));
+      }
     }
     // L'ECRAN GEANT DE LA SALLE (l'auteur, 8/11) : le film de promotion quinze secondes, puis six secondes de la
     // campagne en cours (panneaux.ts) ou, sans campagne, du logo BENBEZI balaye d'un reflet ; en boucle
@@ -389,6 +413,11 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
       const matG = salle.ecranGeant; matG.map = tE; matG.needsUpdate = true;
       let imageE = -1;
       pubAnim.push(t => {
+        // LE SPECTACLE D'OUVERTURE prend l'ecran : le compte a rebours, le coeur, le portail, le nom (spectacle-3d.ts)
+        if (spectacleEnScene()) {
+          const img = Math.floor(t * 30); if (img === imageE) return;
+          if (ecranDuSpectacle(ce, 1024, 512)) { imageE = img; if (!film.paused) film.pause(); matG.map = tE; tE.needsUpdate = true; return; }
+        }
         if (film.paused) film.play().catch(() => {});
         // PENDANT LA PRESENTATION, l'ecran montre l'athlete presente, comme a la television (l'auteur, 9/11 : « une
         // atmosphere de grande competition ») : son couloir, son nom (TOI pour le joueur), le titre de l'epreuve

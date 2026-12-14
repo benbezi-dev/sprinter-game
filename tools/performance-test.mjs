@@ -70,11 +70,15 @@ try {
   console.log('✓ Ouverture : seuls les decors du premier accueil sont bloquants');
 
 
+  // LES PALIERS VIVENT DANS course-3d/paliers.ts depuis le decoupage du 11/11 (lot 2) : le test y lit la regle
+  // entiere, ses imports remplaces par un telephone ordinaire (ou a petite memoire, troisieme argument).
   const rendu = lire('src/game/course-3d.ts');
-  const regle = rendu.slice(rendu.indexOf('const TELEPHONE ='), rendu.indexOf('// ?vue=survol'));
+  const paliers = lire('src/game/course-3d/paliers.ts');
+  const regle = paliers.replace(/^import .*$/gm, '').replace(/^export /gm, '');
   const js = (await transform(regle, { loader: 'ts' })).code;
-  const cadence = (retenu = null, query = '') => new Function('retenu', 'query', `
-    const Q = new URLSearchParams(query), matchMedia = () => ({ matches: true });
+  const cadence = (retenu = null, query = '', petite = false) => new Function('retenu', 'query', 'petite', `
+    const Q = new URLSearchParams(query);
+    const TELEPHONE = true, PETITE_MEMOIRE = petite, gpuDeLAppareil = () => '', gpuHautDeGamme = () => false, toile = null;
     const ecrits = [];
     const localStorage = { getItem: () => retenu, setItem(k, v) { ecrits.push(v); } };
     const window = { devicePixelRatio: 3 };
@@ -82,7 +86,7 @@ try {
     const OMBRES = true, dimensionner = () => {};
     ${js}
     return { image: tenirLaCadence, lire: () => ({ palier, ratio }), ecrits, appliquerLePalier, grace: () => { qualiteApres = performance.now() + 1000; } };
-  `)(retenu, query);
+  `)(retenu, query, petite);
   // une course qui saccade : deux images a 16,7 ms, une a 50 ms — plus de la moitie du temps en images lentes
   const saccade = c => { for (let i = 0; i < 40; i++) { c.image(1/60, true); c.image(1/60, true); c.image(0.05, true); } };
   let c = cadence(); c.appliquerLePalier(); assert.equal(c.lire().ratio, 2);
@@ -100,8 +104,12 @@ try {
   c = cadence('0'); c.appliquerLePalier(); assert.equal(c.lire().ratio, 1.5, 'palier bas memorise, toujours a 1,5');
   c = cadence(null, 'qualite=ultra'); for (let i = 0; i < 200; i++) c.image(0.06, true);
   assert.equal(c.lire().palier, 3, 'choix ultra explicite conserve');
-  assert.ok(rendu.includes("PALIER_CLE = 'sprinter_palier3d-v4'"), 'les paliers retenus sous la regle du 10/11 repartent de zero');
-  console.log('✓ Rendu : 60 et 40 images/s gardent la qualite, baisse durable, plancher 1,5 au telephone, memoire remise a zero');
+  assert.ok(paliers.includes("PALIER_CLE = 'sprinter_palier3d-v4'"), 'les paliers retenus sous la regle du 10/11 repartent de zero');
+  // le telephone a petite memoire (course-3d/memoire-appareil.ts, 14/12) : 1,5 a tous les paliers, sans descendre plus bas
+  c = cadence(null, '', true); c.appliquerLePalier();
+  assert.equal(c.lire().palier, 2); assert.equal(c.lire().ratio, 1.5, 'petite memoire : 1,5 pixel par point au palier 2');
+  saccade(c); saccade(c); assert.equal(c.lire().palier, 0); assert.equal(c.lire().ratio, 1.5, 'petite memoire : jamais sous 1,5');
+  console.log('✓ Rendu : 60 et 40 images/s gardent la qualite, baisse durable, plancher 1,5 au telephone, memoire remise a zero, petite memoire a 1,5');
   c = cadence(); for (let i = 0; i < 300; i++) c.image(1/30, true);
   assert.equal(c.lire().palier, 2, 'un ecran plafonne a 30 images/s (economie d energie) ne perd pas la qualite');
   c = cadence(); for (let i = 0; i < 20; i++) c.image(0.2, true);

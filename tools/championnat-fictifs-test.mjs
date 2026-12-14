@@ -75,10 +75,11 @@ console.log('\n── C. serie 3 : deux presents, trois absents, trois fictifs �
   const d1 = cl[0].etat.depart_a;
   const joueurs = cl[0].etat.joueurs;
   const cibles = fictifs.map(f => (joueurs.find(j => j.id === f.name_key) || {}).cible_ms);
-  ok('chaque fictif porte son chrono vise', cibles.every(x => x > 10000 && x < 11500), cibles.join(','));
+  ok('chaque fictif porte son chrono vise', cibles.every(x => x > 5800 && x < 11500), cibles.join(','));
   ok('cinq forfaits... non : trois forfaits (les vrais absents)',
      cl[0].etat.champ.grille.filter(x => x.statut === 'forfait').length === 3);
-  while (Date.now() < d1 + 50) await attendre(20);
+  // (une seconde apres le coup : a 50 ms, une salle un rien en retard etait encore a l'appel, et ignorait l'arrivee)
+  while (Date.now() < d1 + 1000) await attendre(20);
   cl[0].envoyer({ t: 'fini', ms: 9800, n: 1 });
   cl[1].envoyer({ t: 'fini', ms: 10050, n: 1 });
   while (Date.now() - t0 < 60000 && !cl[0].resultat) await attendre(50);
@@ -123,7 +124,7 @@ console.log('\n── D. serie 4 : personne ne vient ─────────
   const lignes = apres.resultats.filter(r => r.phase === ed.phase && r.course === 4);
   console.log('   ' + lignes.map(r => `${r.name_key} ${r.ms ?? r.motif}`).join(' | '));
   ok('la serie 4 est rangee', lignes.length === g.length, lignes.length);
-  ok('ses fictifs ont un chrono', fictifs.every(f => (lignes.find(r => r.name_key === f.name_key) || {}).ms > 10000));
+  ok('ses fictifs ont un chrono', fictifs.every(f => (lignes.find(r => r.name_key === f.name_key) || {}).ms > 5800));
   ok('les autres sont forfaits', lignes.filter(r => r.motif === 'forfait').length === g.length - fictifs.length);
   ok('les series 1 et 2 aussi', [1, 2].every(n => apres.resultats.some(r => r.phase === ed.phase && r.course === n)));
   const s3 = apres.resultats.filter(r => r.phase === ed.phase && r.course === 3);

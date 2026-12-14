@@ -56,12 +56,14 @@ const PRESENTATION_PAR_JOUEUR_MS = 3000;
 const AVANT_PRESENTATION_MS = 1500;
 const AVANT_DEPART_MS = 4000;
 /**
- * L'ENTREE DU STARTER (13/12/2026, l'auteur) : au Championnat de France, sur le canal de test, le starter monte sur son
+ * L'ENTREE DU STARTER (13/12/2026, l'auteur) : au Championnat de France, le starter monte sur son
  * estrade, degaine et fait tourner son pistolet avant « a vos marques ». Il y faut neuf secondes de plus que les quatre
  * du decompte. Au premier depart seulement : apres un rappel, il est deja en haut. L'appel reste a la meme heure, c'est
- * le pistolet qui recule (voir `appel`). En production, rien ne change.
+ * le pistolet qui recule (voir `appel`).
  */
 const AVANT_DEPART_STARTER_MS = 13000;
+/** Ouvert a tous depuis le 14/12/2026, avec le jeu (src/game/canal.ts, CDF_OUVERT). `false` le rend au canal de test. */
+const STARTER_PUBLIC = true;
 /** Championnat accelere (base de test) : le tour se clot des que le joueur quitte la salle (le temps que son ecran
     revienne et voie la revelation), et une minute apres l'arrivee s'il y reste. */
 const SUITE_EXPRESS_SORTIE_MS = 6 * 1000;
@@ -185,9 +187,9 @@ export class SalleChampionnat {
     this.appelPrevuA = null;
   }
 
-  /** Le depart est donne par le starter en 3D : le Championnat de France, canal de test (src/game/depart-starter.ts). */
+  /** Le depart est donne par le starter en 3D : le Championnat de France (src/game/depart-starter.ts). */
   auStarter() {
-    return this.test && !!this.ctx && this.ctx.echelon === 'national' && this.ctx.zone === 'FR';
+    return (this.test || STARTER_PUBLIC) && !!this.ctx && this.ctx.echelon === 'national' && this.ctx.zone === 'FR';
   }
 
   engages() {

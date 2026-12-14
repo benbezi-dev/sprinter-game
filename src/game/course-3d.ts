@@ -54,14 +54,19 @@ import { ouCourt, caler, capIci, virageApres, ici } from './course-3d/repere';
 import { chargerLePublic, uFoule } from './course-3d/public';
 import { voute, pluie, filante } from './course-3d/decors';
 import { videoPub, stade, themeVu, formeVue, stadeVu, construireLeStade, ruelle, pubAnim, hologrammes } from './course-3d/stade';
-import { chargerLeCorps, chargerLeBloc, corps, poserLeCorps, sourcesEnCache } from './course-3d/corps';
+import { chargerLeCorps, chargerLeBloc, corps, poserLeCorps, sourcesEnCache, envDesCorps, eclairerLesCorps } from './course-3d/corps';
 import { ressources, ressourcesDe, liberer } from './course-3d/memoire';
+import { refaireLesCartes, aJour } from './course-3d/cartes-lumiere';
 import { poserLesHaies } from './course-3d/haies';
 import { poserLeRelais } from './course-3d/relais';
 import { chargerLaBete, poserLaBete } from './course-3d/bete';
 import { initialiserLesEffets, dessinerLesEffets } from './course-3d/effets';
 import { lacherLaCamera, cadrer, vuePOV } from './course-3d/camera';
-import { indicesPOV } from './course-3d/pov-indices';
+import { poserLeStarter } from './course-3d/starter';
+import { CDF_OUVERT } from './canal';
+import { avancerLeSpectacle, cameraTenue, estLeGeant, pasEncoreNe, poserLeGeant } from './course-3d/spectacle-3d';
+import { presente } from './course-3d/salle-noire';
+import { indicesPOV, poserSaLigne } from './course-3d/pov-indices';
 import { dessinerLaCourse, precompilerLeHalo } from './course-3d/rendu-final';
 
 let imagePrecedente3D: number | null = null;
@@ -90,12 +95,15 @@ function precompiler() {
 export function ecranDe(App: any, r: any, haut = 1.28): { x: number; y: number } | null {
   const G = App.G, T = G.track;
   if (!camera || !r || !T || !toile || toile.style.display === 'none') return null;
+  // (la vue du coureur : il n'est pas dessine, et l'oeil recule pour montrer les voisins — « TOI » flottait sur la piste vide)
+  if (r === G.player && vuePOV(G)) return null;
   const p = ouCourt(T, r);
   const v = _ecran.set(p[0], -p[1], (r.look && r.look.h ? r.look.h : 1.75) * haut).project(camera);
   if (v.z > 1 || v.z < -1) return null;
   return { x: (v.x + 1) / 2 * G.VW, y: (1 - v.y) / 2 * G.VH };
 }
 const _ecran = new THREE.Vector3();
+const _partis: THREE.Object3D[] = [], _tous: any[] = [];
 
 /** Montrer ou cacher la scene 3D (le dessin 2D reprend la main hors course). */
 export function afficher(oui: boolean) {
@@ -152,15 +160,23 @@ export function rendre(App: any, dt: number) {
   if (!toile || toile.style.display === 'none') {
     afficher(true);
   }
-  const tous = (G.ghost && G.runners.indexOf(G.ghost.runner) < 0) ? G.runners.concat([G.ghost.runner]) : G.runners;
+  if (CDF_OUVERT) avancerLeSpectacle(App, G, T);   // (le spectacle d'ouverture d'une serie : course-3d/spectacle-3d.ts)
+  let tous = G.runners;
+  if (G.ghost && G.runners.indexOf(G.ghost.runner) < 0) {
+    _tous.length = 0;
+    for (let i = 0; i < G.runners.length; i++) _tous.push(G.runners[i]);
+    _tous.push(G.ghost.runner);
+    tous = _tous;
+  }
   // les blocs et le « prets » : c'est le dessin du jeu qui les pose, a chaque image
   for (const r of tous) App.phaseBlocs(r);
 
   // les corps des coureurs d'une course passee s'en vont avec elle
-  const partis: THREE.Object3D[] = [];
+  // (tableaux de travail reutilises d'une image a l'autre : la boucle a 60 Hz n'alloue pas — perf mobile, 14/12/2026)
+  const partis = _partis; partis.length = 0;
   for (const [r, c] of corps) {
     c.m.racine.visible = false;
-    if (tous.indexOf(r) < 0) { monde.remove(c.m.racine); corps.delete(r); partis.push(c.m.racine); }
+    if (tous.indexOf(r) < 0 && !estLeGeant(r)) { monde.remove(c.m.racine); corps.delete(r); partis.push(c.m.racine); }
   }
   // ET RENDENT LEUR MEMOIRE (9/12/2026, memoire.ts) : le dossard et le squelette de chacun restaient sur le GPU,
   // 16 textures par course a 8 ; les corps charges une fois (le cache) et ce que la scene montre encore restent
@@ -171,6 +187,7 @@ export function rendre(App: any, dt: number) {
     for (const o of partis) ressourcesDe(o, vieux);
     liberer(vieux, garde);
   }
+  if (refaireLesCartes(scene)) { const e = envDesCorps(); eclairerLesCorps(aJour(e.env), e.force); }
   poserLesHaies(G, T, C);
   poserLeRelais(G, T, C);
   let n = 0, nj = 0;
@@ -178,7 +195,8 @@ export function rendre(App: any, dt: number) {
   const pov = vuePOV(G);
   for (const r of tous) {
     if (!r || !r.look) continue;
-    if (pov && r === G.player) continue;
+    if (pov && r === G.player && !cameraTenue && presente < 0) continue;   // (au spectacle et a l'appel des noms, on le regarde de l'exterieur)
+    if (CDF_OUVERT && pasEncoreNe(r)) continue;   // (il sort de la lumiere a son tour)
     const p = ouCourt(T, r);
     const cap = capIci(T.heading(r.d, r.lane)) - virageApres(T, r.lane, r.d) + (r.retour ? Math.PI : 0) + (r.cap || 0);
     const k = (r.look.h || C.MODEL_H) / C.MODEL_H;
@@ -221,8 +239,8 @@ export function rendre(App: any, dt: number) {
         troncs.setColorAt(n, _c);
         n++;
       }
-      for (const e of [e0, e1]) {
-        const rr = e[3] * k;
+      for (let j = 0; j < 2; j++) {
+        const e = j ? e1 : e0, rr = e[3] * k;
         _m.compose(_s.set(p[0] + e[0] * k, p[1] + e[1] * k, e[2] * k), _q.identity(), _d.set(rr, rr, rr));
         joints.setMatrixAt(nj, _m); joints.setColorAt(nj, _c); nj++;
       }
@@ -231,6 +249,7 @@ export function rendre(App: any, dt: number) {
   // les coureurs au maillage charge sont dans la scene a present : on precompile (ou, au plus tard, 4 s apres le stade)
   if (precompilerDepuis !== null && (performance.now() - precompilerDepuis > 4000
     || tous.every((r: any) => !r || !(r.look && r.look.maillage) || corps.has(r)))) precompiler();
+  if (CDF_OUVERT) poserLeGeant(App, G, C);
   troncs.count = n; joints.count = nj;
   troncs.instanceMatrix.needsUpdate = true; joints.instanceMatrix.needsUpdate = true;
   aR.needsUpdate = true;
@@ -246,8 +265,10 @@ export function rendre(App: any, dt: number) {
   if (troncs.instanceColor) troncs.instanceColor.needsUpdate = true;
   if (joints.instanceColor) joints.instanceColor.needsUpdate = true;
 
+  if (CDF_OUVERT) poserLeStarter(G, T);   // (le starter du Championnat de France : course-3d/starter.ts)
   const pl = cadrer(G, T, dt, nuitDuMolosse);
   indicesPOV(G, pov, dt);
+  poserSaLigne(G, T, pov);
   // la foule : ou est la camera (dans le repere du monde), ou est le joueur, l'arrivee passee
   if (voute) voute.rotation.y += (dt || 0.016) * 0.006;
   if (pubAnim.length && stade) {
@@ -258,11 +279,11 @@ export function rendre(App: any, dt: number) {
   }
   if (hologrammes.length) {
     const t = performance.now() / 1000;
-    hologrammes.forEach((m, i) => {
+    for (let i = 0; i < hologrammes.length; i++) {
       // un gresillement de temps en temps, sinon une lueur qui respire
       const g = Math.sin(t * 23 + i * 7) > 0.97 ? 0.25 : 0.82 + 0.12 * Math.sin(t * 1.7 + i);
-      (m.material as THREE.MeshBasicMaterial).opacity = g;
-    });
+      (hologrammes[i].material as THREE.MeshBasicMaterial).opacity = g;
+    }
   }
   if (pluie) {
     // la pluie tombe autour de la camera (dans le repere de la scene, hors du monde en miroir)
@@ -307,3 +328,6 @@ export function rendre(App: any, dt: number) {
   // (le film ne doit jamais pouvoir arreter la course : une erreur ici remontait dans la boucle du jeu)
   if (filmer) try { filmer(renderer!.domElement); } catch { /* cette image manquera au film */ }
 }
+
+// (le spectacle d'ouverture ne s'annonce que si la 3D est la : spectacle-ouverture.ts, spectaclePossible)
+(globalThis as any).__course3D = true;

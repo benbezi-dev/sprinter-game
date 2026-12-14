@@ -162,3 +162,19 @@ export function surDemandePourAccueil(f: () => void): () => void {
   return () => { guetteursAccueil.delete(f); };
 }
 export function demandeRejoindreEnAttente(): boolean { return !!demande; }
+
+/*
+ * LE RETOUR D'UNE COURSE DE CHAMPIONNAT TOMBE SUR L'ONGLET DEFI (05/12).
+ * Le panneau du championnat vit la ; l'accueil s'ouvrait sur la carriere et le
+ * championnat semblait avoir disparu.
+ */
+let ongletDefi = false;
+export function ouvrirOngletDefi() {
+  ongletDefi = true;
+  for (const f of guetteursAccueil) {
+    try { f(); } catch { /* un guetteur casse n'empeche pas les autres */ }
+  }
+}
+export function ongletDefiEnAttente(): boolean {
+  const v = ongletDefi; ongletDefi = false; return v;
+}

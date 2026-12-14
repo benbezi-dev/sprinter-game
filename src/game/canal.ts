@@ -148,6 +148,16 @@ export const POUSSEE_OUVERTE = true;
 export const DEPART_STARTER = EST_TEST;
 
 /**
+ * LE CHAMPIONNAT DE FRANCE EN SALLE, 19 ET 20 DECEMBRE 2026 : OUVERT A TOUT LE MONDE.
+ *
+ * Le starter en 3D et ses ordres, la musique « Le Virage », le spectacle d'ouverture des series, la vue du coureur et
+ * les plans du spectateur. Au seul Championnat de France (G.champFrance) : ailleurs, le depart reste le 3, 2, 1 et la
+ * course garde ses plans. Un seul interrupteur : `EST_TEST` a la place de `true` referme tout d'un coup. Le serveur a
+ * le sien, STARTER_PUBLIC (worker/src/salle-championnat.js) : les deux vont ensemble.
+ */
+export const CDF_OUVERT = EST_TEST || true;
+
+/**
  * L'ARÈNE DES DUELS (30/11/2026, « remplace DuelRanking par ArenaDuels partout, lance-le
  * dans test pour commencer »). Vraie partout ou s'ouvre le classement des duels — accueil,
  * fin de course, resultat d'un duel, direct, relais, Jumper — mais sur le canal de test
@@ -588,6 +598,14 @@ export async function verifierCode(code: string): Promise<{ ok: boolean; nom?: s
 }
 
 /**
+ * LIRE LE VRAI CLASSEMENT, depuis la version de test aussi : le spectacle d'ouverture dit combien de sprinteurs sont
+ * classes sur 60 m, et la base de test n'en a qu'une poignee. Une LECTURE publique, sans en-tete ni corps (GET
+ * seulement) : rien ne peut s'ecrire en production par ce chemin.
+ */
+let lecture: (chemin: string) => Promise<Response> = chemin => fetch(API_BASE + chemin);
+export const lireEnPublic = (chemin: string) => lecture(chemin);
+
+/**
  * Fait porter le code d'acces a toutes les requetes vers notre serveur.
  *
  * On enveloppe `fetch` une fois plutot que de toucher aux sept modules qui
@@ -602,6 +620,7 @@ export async function verifierCode(code: string): Promise<{ ok: boolean; nom?: s
 export function brancherAcces() {
   if (!EST_TEST) return;
   const brut = window.fetch.bind(window);
+  lecture = chemin => brut(API_BASE + chemin, { method: 'GET' });
   window.fetch = ((entree: any, init?: RequestInit) => {
     const cible = typeof entree === 'string' ? entree
       : entree instanceof Request ? entree.url : String(entree?.url || entree);
