@@ -16,7 +16,7 @@
 // Le corps : src/assets/starter/starter.glb (fabrique par assets-sources/starter-cdf/gestes), canal de test seulement.
 import * as THREE from 'three';
 import { chargeurGLTF } from '../chargeur-gltf';
-import { auStarter } from '../depart-starter';
+import { auStarter, ENTREE_DU_STARTER } from '../depart-starter';
 import { zSol } from '../salle-3d';
 import { monde } from './scene';
 import { ici, capIci, salleActive } from './repere';
@@ -26,7 +26,7 @@ import { Qgl, lisere, envDesCorps } from './corps';
 const DEVANT = 4, COULOIR = -1.7;
 const GESTES = ['repos', 'montee', 'ouverture', 'attente', 'marques', 'prets', 'feu'] as const;
 /** La duree des deux clips de l'entree, et la hauteur du plateau (trois marches de 27 cm, a l'echelle du modele). */
-const MONTEE = 3.65, OUVERTURE = 5.2, PLATEAU = 0.77;
+const { montee: MONTEE, ouverture: OUVERTURE } = ENTREE_DU_STARTER, PLATEAU = 0.77;
 export const ENTREE = MONTEE + OUVERTURE;
 type Nom = typeof GESTES[number];
 
