@@ -89,8 +89,17 @@ export function saluerALAccueil(qui: number | null): void {
   saluant = qui;
 }
 
+// Le module de Jumper apporte le sautoir uniquement pendant son accueil.
+// GameCanvas garde une seule horloge et une seule toile pour les trois jeux.
+type Sautoir = (ctx: CanvasRenderingContext2D, zone: Boite, dt: number) => void;
+export let sautoirAccueil: Sautoir | null = null;
+export function brancherSautoir(scene: Sautoir) {
+  sautoirAccueil = scene;
+  return () => { sautoirAccueil = null; };
+}
+
 /** La scene reservee aux coureurs, dans le repere du canvas. */
-function mesurer(cv: HTMLCanvasElement): Boite | null {
+export function mesurerScene(cv: HTMLCanvasElement): Boite | null {
   const scene = document.querySelector('[data-accueil-scene]');
   if (!scene) return null;
   const o = cv.getBoundingClientRect(), r = scene.getBoundingClientRect();
@@ -161,7 +170,7 @@ export function placerLaCameraDeLAccueil(A: any): boolean {
   if (!T || !G.cv) return false;
   const cle = G.VW + 'x' + G.VH + ':' + G.raceKey;
   if (cle !== clePlace) { place = null; clePlace = cle; }
-  const zone = mesurer(G.cv);
+  const zone = mesurerScene(G.cv);
   // Sans scene — l'accueil n'est pas encore monte — on garde la place d'avant,
   // qui vaut pour cet ecran : c'est le cas du retour a l'accueil apres une
   // course. Voir accueilPose pour la toute premiere image.

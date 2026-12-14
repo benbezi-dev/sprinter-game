@@ -1,0 +1,42 @@
+import { getDeviceId, getSavedName } from './leaderboard';
+import type { EpreuveSaut } from './sauts-partie';
+
+const API = 'https://sprinter-leaderboard.benbezi-sprinter.workers.dev/sauts';
+export type TableauSaut = 'top' | 'arene';
+export type LigneSaut = { id: number; name: string; cm: number; place: number; moi: number; victoires: number };
+export type ClassementSaut = { lignes: LigneSaut[]; moi: LigneSaut | null };
+export type DuelSaut = { id: string; rival: string; cible: number };
+
+async function requete<T>(route: string, init?: RequestInit): Promise<T> {
+  const reponse = await fetch(API + '/' + route, init);
+  if (!reponse.ok) throw new Error(reponse.status === 403 ? 'saut_identite'
+    : reponse.status === 409 ? 'saut_actualiser' : 'saut_indisponible');
+  return reponse.json();
+}
+
+export function lireTableau(epreuve: EpreuveSaut, tableau: TableauSaut, signal: AbortSignal) {
+  const params = new URLSearchParams({ epreuve, name: getSavedName() });
+  return requete<ClassementSaut>(tableau + '?' + params, { signal });
+}
+
+function envoyer<T>(route: string, epreuve: EpreuveSaut, payload: object) {
+  const name = getSavedName();
+  if (!name) return Promise.reject(new Error('saut_identite'));
+  return requete<T>(route, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ device_id: getDeviceId(), name, epreuve, ...payload }),
+  });
+}
+
+export function publierSaut(epreuve: EpreuveSaut, m: number, vent?: number) {
+  return envoyer('record', epreuve, { cm: Math.round(m * 100), vent });
+}
+
+export async function defierSauteur(epreuve: EpreuveSaut, ligne: LigneSaut): Promise<DuelSaut> {
+  const { id } = await envoyer<{ id: string }>('defier', epreuve, { rival: ligne.id, cible: ligne.cm });
+  return { id, rival: ligne.name, cible: ligne.cm };
+}
+
+export function conclureDuel(epreuve: EpreuveSaut, duel: DuelSaut, essais: number[]) {
+  return envoyer('resultat', epreuve, { id: duel.id, essais });
+}

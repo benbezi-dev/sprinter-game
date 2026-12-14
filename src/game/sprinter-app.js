@@ -2448,7 +2448,7 @@ import { sponsorDeLaCourse } from './panneaux';
     if (G.depart) G.depart.dit = 3;
   }
 
-  function buildLevel(idx) {
+  function buildLevel(idx, retourSaut = false) {
     // Un index hors du tableau ne doit pas faire tomber le jeu, et le cas
     // n'est pas theorique : les stades hors serie n'existent que sur le canal
     // de test, et un defi enregistre la-bas porte son index avec lui. Ouvert
@@ -2604,7 +2604,7 @@ import { sponsorDeLaCourse } from './panneaux';
     // course construite, quel que soit le chemin qui l'a construite — carriere,
     // one-shot, defi ou direct. Le moteur ne sait pas qu'elles existent : c'est
     // game/jeux.ts qui pose ce crochet.
-    if (G.apresConstruction) G.apresConstruction();
+    if (G.apresConstruction) G.apresConstruction(retourSaut);
   }
 
   function queueCuts(kinds, after) {
@@ -2749,8 +2749,9 @@ import { sponsorDeLaCourse } from './panneaux';
     // mode qui rangerait ses affaires depuis son propre bouton les aurait
     // oubliees sur les deux autres chemins — et le 100 m suivant serait parti
     // avec un chien derriere.
+    const retourSaut = !!G.sautEnCours;
     if (G.surRetourAccueil) { try { G.surRetourAccueil(); } catch (e) { /* un mode qui tombe ne retient pas le joueur */ } }
-    buildLevel(0);
+    buildLevel(0, retourSaut);
   }
 
   // --- one-shot : une ou plusieurs epreuves, courues une seule fois -------
@@ -9471,6 +9472,15 @@ import { sponsorDeLaCourse } from './panneaux';
     r.attitudeW = 0;
   }
   function phaseBlocs(r) {
+    // Un sauteur part debout. Au triple, sa marque est même avant le zéro
+    // de la piste : la distance seule plaquerait le clap dans les blocs.
+    if (G.sautEnCours && r === G.player) {
+      r.enBloc = 0;
+      r.prets = 0;
+      r.rituel = 0;
+      r.attitudeW = 0;
+      return;
+    }
     // pendant la presentation, l'echauffement mene la posture (game/echauffement.ts)
     if (r.echauffe && G.state === 'cut') return;
     const doux = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };

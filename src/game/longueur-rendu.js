@@ -107,6 +107,7 @@ export function postureDe(e, r, ech) {
   r.roulis = 0;
 
   switch (e.phase) {
+    case 'repos':
     case 'attente': {
       // En attente sur la marque : un pied devant, l'autre sur la pointe,
       // le buste qui se penche. Il se balance a peine.
@@ -119,7 +120,7 @@ export function postureDe(e, r, ech) {
       P.leve = -0.03 + b * 0.5;
       // LA DEMANDE DU CLAP (sauts-gestes.js) : il se redresse, leve les bras
       // au-dessus de la tete, le menton vers la tribune, et frappe.
-      const d = e.demande ? etatDemande(e.demande.t) : null;
+      const d = e.phase === 'attente' && e.demande ? etatDemande(e.demande.t) : null;
       if (d && d.w > 0) {
         const w = d.w, c = brasDemande(d.ferme);
         J[A] = mix3(J[A], [0.06, 0.02, 0.0], w);

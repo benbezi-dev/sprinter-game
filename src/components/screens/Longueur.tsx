@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Trophy } from 'lucide-react';
 import { RESSORT, SURGISSEMENT } from '@/lib/mouvement';
+import { publierSaut, type DuelSaut } from '@/game/sauts-classement';
+import { CibleDuel, FinDuel } from './DuelSaut';
 import { SprinterApp } from '@/game/engine';
 import '@/game/sauts-mots.js'; // les mots des sauts, hors de la table commune
 import { EST_TEST } from '@/game/canal';
@@ -82,6 +84,7 @@ type Essai = { mordu: boolean; marque: number | null; metres: number; vent: numb
 type Fait = { index: number; nom: string; tour: number; essai: Essai };
 
 type Proprietes = {
+  duel?: DuelSaut;
   epreuve?: Epreuve; etape: number; carriere: boolean;
   onQuitter: () => void; onSuivant: () => void; onRejouer: () => void; onCarriere: () => void;
 };
@@ -91,11 +94,11 @@ type Proprietes = {
  * carriere ou en one shot. Le choix de l'etape vit dans l'accueil, comme dans
  * Sprinter.
  */
-export function Longueur({ epreuve = 'longueur', etape, carriere, onQuitter, onSuivant, onRejouer, onCarriere }: Proprietes) {
+export function Longueur({ epreuve = 'longueur', duel, etape, carriere, onQuitter, onSuivant, onRejouer, onCarriere }: Proprietes) {
   const cfg = EPREUVES[epreuve];
   const [memoire, setMemoire] = useState<Memoire>(() => lireMemoire(cfg.cle));
   return (
-    <Concours epreuve={epreuve} etape={etape} carriere={carriere} accent="rgb(var(--primaire-rgb))" memoire={memoire}
+    <Concours duel={duel} epreuve={epreuve} etape={etape} carriere={carriere} accent="rgb(var(--primaire-rgb))" memoire={memoire}
               onMemoire={(m) => { setMemoire(m); ecrireMemoire(cfg.cle, m); }}
               onSuivant={onSuivant} onRejouer={onRejouer} onCarriere={onCarriere} onQuitter={onQuitter} />
   );
@@ -105,8 +108,9 @@ export function Longueur({ epreuve = 'longueur', etape, carriere, onQuitter, onS
 
 type Temps = 'carte' | 'autres' | 'toi' | 'coupe' | 'fin';
 
-function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuivant, onRejouer, onCarriere, onQuitter }: {
+function Concours({ duel, epreuve, etape, carriere, accent, memoire, onMemoire, onSuivant, onRejouer, onCarriere, onQuitter }: {
   epreuve: Epreuve; etape: number; carriere: boolean; accent: string; memoire: Memoire;
+  duel?: DuelSaut;
   onMemoire: (m: Memoire) => void; onSuivant: () => void; onRejouer: () => void; onCarriere: () => void;
   onQuitter: () => void;
 }) {
@@ -114,7 +118,7 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
   const cfg = EPREUVES[epreuve];
   // Le concours vient d'un module JavaScript : on le tient pour ce qu'il est.
   const c = useRef<any>(nouveauConcours({
-    etape, noms: nomsDe(etape), joueur: N.t('you'), plateau: cfg.plateau as any,
+    etape, noms: duel ? [] : nomsDe(etape), joueur: N.t('you'), plateau: cfg.plateau as any,
   }));
   // LA CARTE D'ABORD : l'etape se presente, le favori s'annonce, puis le
   // concours commence.
@@ -177,12 +181,12 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
     const C = c.current;
     const autres = classement(C).filter((x: any) => !x.joueur);
     const lignes: { m: number; couleur: string; texte: string }[] = [];
-    const tete = autres.length ? autres[0].meilleur : 0;
+    const tete = duel ? duel.cible / 100 : autres.length ? autres[0].meilleur : 0;
     if (tete > 0) lignes.push({ m: tete, couleur: accent, texte: virgule(tete) });
     const moi = meilleur(C.athletes[joueur]);
     if (moi > 0) lignes.push({ m: moi, couleur: 'rgba(255,255,255,0.85)', texte: virgule(moi) });
-    if (etape >= 3) lignes.push({ m: cfg.record.m, couleur: 'rgb(248,113,113)', texte: N.t('saut_rm') + ' ' + virgule(cfg.record.m) });
-    appelerSauteur({ vent: tirerVent(Math.random), lignes: lignes as any });
+    if (!duel && etape >= 3) lignes.push({ m: cfg.record.m, couleur: 'rgb(248,113,113)', texte: N.t('saut_rm') + ' ' + virgule(cfg.record.m) });
+    appelerSauteur({ vent: duel ? 0 : tirerVent(Math.random), lignes: lignes as any });
     setAnnonce(null);
     setTemps('toi');
   };
@@ -192,10 +196,14 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
     mettreAuRepos();
     const place = placeDuJoueur(c.current) || 99;
     const moi = meilleur(c.current.athletes[joueur]);
-    onMemoire(apresConcours(memoireRef.current, { marque: moi, etape, podium: moi > 0 && place <= 3, carriere }));
+    if (!duel) onMemoire(apresConcours(memoireRef.current, { marque: moi, etape, podium: moi > 0 && place <= 3, carriere }));
   };
 
   /* --- le deroule des autres, un par un --- */
+  useEffect(() => {
+    if (duel) avancer();
+  }, [duel, avancer]);
+
   useEffect(() => {
     if (temps !== 'autres') return;
     if (vus >= file.length) {
@@ -260,6 +268,10 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
         setAnnonce({ sorte: 'marque', texte: N.t('saut_mordu'),
           sous: N.t((propre ? 'triple_nul_' : 'saut_nul_') + (r.raison || 'planche')), couleur: '#f87171' });
       } else {
+        if (!duel && homologable(r.vent) && r.marque) {
+          // Un échec réseau laisse le record local disponible dans le Top 500.
+          void publierSaut(epreuve, r.marque, r.vent).catch(() => {});
+        }
         const vent = lireVent(r.vent);
         // Au triple saut, les trois bonds, comme sur l'ecran de la television.
         const bonds = r.bonds && r.bonds.length === 3 ? r.bonds.map(virgule).join(' · ') + ' — ' : '';
@@ -272,7 +284,7 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
         // marque (inscrire() vient a la fin de l'essai). Un concours ou
         // personne n'a encore de marque ne se « prend » pas.
         const autres = classement(c.current).filter((x: any) => !x.joueur);
-        const teteAutres = autres.length ? autres[0].meilleur : 0;
+        const teteAutres = duel ? duel.cible / 100 : autres.length ? autres[0].meilleur : 0;
         const moiAvant = meilleur(c.current.athletes[joueur]);
         if (teteAutres > 0 && r.marque! > teteAutres && moiAvant <= teteAutres) celebrer('tete');
         // LE RECORD DU MONDE, vent homologable, comme le veut le reglement.
@@ -337,6 +349,7 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
   const tour = Math.min(C.tour, tours());
   const essais = C.athletes[joueur].essais as Essai[];
 
+  if (temps === 'carte' && duel) return null;
   if (temps === 'carte') {
     const K = carte.current!;
     return <CarteEtape etape={etape} rival={K.rival} annonce={K.annonce} lignes={K.lignes}
@@ -354,7 +367,7 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
             <span className="font-display font-black tracking-tight text-[15px] leading-none" style={{ color: accent }}>
               {N.t(cfg.titre)}
             </span>
-            <span className="text-[11px] font-bold tracking-widest uppercase text-white/75 truncate">{N.levelName(etape)}</span>
+            <span className="text-[11px] font-bold tracking-widest uppercase text-white/75 truncate">{duel ? N.t('saut_duel') : N.levelName(etape)}</span>
           </div>
           <div className="mt-1.5 flex gap-1">
             {Array.from({ length: tours() }, (_, i) => {
@@ -400,7 +413,7 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
             // il s'efface pendant le gros plan du record, qu'il cacherait
             <div className={`mt-1 transition-opacity duration-500
                              ${temps === 'toi' && annonce?.sorte === 'marque' && record?.ok ? 'opacity-0' : ''}`}>
-              <Tableau lignes={cl} accent={accent} court />
+              {duel ? <CibleDuel duel={duel} /> : <Tableau lignes={cl} accent={accent} court />}
             </div>
           )}
         </div>
@@ -552,11 +565,12 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
         {temps === 'fin' && (
           <motion.div key="fin" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
             className="absolute inset-0 flex items-center justify-center pointer-events-auto bg-black/40">
-            <Fin C={C} epreuve={epreuve} etape={etape} carriere={carriere} accent={accent}
+            {duel ? <FinDuel duel={duel} epreuve={epreuve} quitter={quitter}
+                 essais={essais.map(e => e.mordu || !e.marque ? 0 : Math.round(e.marque * 100))} /> : <Fin C={C} epreuve={epreuve} etape={etape} carriere={carriere} accent={accent}
                  onRejouer={() => { quitte.current = true; onRejouer(); }}
                  onSuivant={() => { quitte.current = true; onSuivant(); }}
                  onCarriere={() => { quitte.current = true; onCarriere(); }}
-                 onQuitter={quitter} />
+                 onQuitter={quitter} />}
           </motion.div>
         )}
       </AnimatePresence>

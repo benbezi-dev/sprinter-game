@@ -1,9 +1,29 @@
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { Suspense, lazy, useEffect, useLayoutEffect } from 'react';
 import '@/game/sauts-mots.js'; // les mots des sauts, hors de la table commune
 import { allerAu } from '@/game/mondes';
 import { HAUTEUR_OUVERTE } from '@/game/canal';
 import { Longueur } from './Longueur';
-import { finirSaut, lancerSaut, usePartieSaut } from '@/game/sauts-partie';
+import { finirSaut, lancerSaut, useEpreuveSaut, usePartieSaut } from '@/game/sauts-partie';
+import { brancherSautoir } from '@/game/scene-accueil';
+import { creerSceneSauts } from '@/game/scene-sauts.js';
+import { useAnimationsReduites } from '@/lib/mouvement';
+
+function FondJumper() {
+  const epreuve = useEpreuveSaut();
+  const reduit = useAnimationsReduites();
+  useLayoutEffect(() => {
+    if (HAUTEUR_OUVERTE && epreuve === 'hauteur') {
+      let actif = true;
+      let retirer: (() => void) | undefined;
+      void import('@/game/scene-hauteur.js').then(({ creerSceneHauteur }) => {
+        if (actif) retirer = brancherSautoir(creerSceneHauteur(reduit));
+      });
+      return () => { actif = false; retirer?.(); };
+    }
+    return brancherSautoir(creerSceneSauts(epreuve, reduit));
+  }, [epreuve, reduit]);
+  return null;
+}
 
 // L'ECRAN DU SAUT EN HAUTEUR, A LA DEMANDE. La longueur et le triple sont
 // ouverts a tout le monde depuis le 2/12/2026, et ce morceau part donc en
@@ -20,9 +40,8 @@ const Hauteur = HAUTEUR_OUVERTE
  *
  * Depuis le 9/12/2026 l'accueil de Jumper est celui de Sprinter, dedie aux
  * sauts (TitleScreen.tsx et MenuSauts.tsx ; l'auteur : « je veux le meme menu
- * mais dedie a Jumpers »). Ce composant ne pose plus que le concours lance
- * depuis ce menu (game/sauts-partie.ts), et ramene a Sprinter par la touche
- * retour du telephone.
+ * mais dedie a Jumpers »). Le fond animé laisse la place au concours lancé
+ * depuis ce menu (game/sauts-partie.ts).
  */
 export function Jumper() {
   const partie = usePartieSaut();
@@ -34,9 +53,9 @@ export function Jumper() {
   // en quittant le monde, un concours ouvert se ferme avec lui
   useEffect(() => () => finirSaut(), []);
 
-  if (!partie) return null;
+  if (!partie) return <FondJumper />;
   const props = {
-    key: partie.n, etape: partie.etape, carriere: partie.carriere, onQuitter: finirSaut,
+    key: partie.n, duel: partie.duel, etape: partie.etape, carriere: partie.carriere, onQuitter: finirSaut,
     onSuivant: () => lancerSaut(partie.etape + 1, partie.carriere, partie.epreuve),
     onRejouer: () => lancerSaut(partie.etape, partie.carriere, partie.epreuve),
     onCarriere: () => lancerSaut(0, true, partie.epreuve),

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { MascotteFin } from '@/components/MascotteFin';
+import { publierSaut, type DuelSaut } from '@/game/sauts-classement';
+import { CibleDuel, FinDuel } from './DuelSaut';
 import { SprinterApp } from '@/game/engine';
 import '@/game/sauts-mots.js'; // les mots des sauts, hors de la table commune
 import { EST_TEST } from '@/game/canal';
@@ -58,15 +60,16 @@ function Essai({ c }: { c: string }) {
 }
 
 type Proprietes = {
+  duel?: DuelSaut;
   etape: number; carriere: boolean;
   onQuitter: () => void; onSuivant: () => void; onRejouer: () => void; onCarriere: () => void;
 };
 
 /** Un concours de hauteur, lance depuis l'accueil de Jumper. */
-export function Hauteur({ etape, carriere, onQuitter, onSuivant, onRejouer, onCarriere }: Proprietes) {
+export function Hauteur({ duel, etape, carriere, onQuitter, onSuivant, onRejouer, onCarriere }: Proprietes) {
   const [memoire, setMemoire] = useState<Memoire>(() => lireMemoire(CLE));
   return (
-    <Concours etape={etape} carriere={carriere} accent="rgb(var(--primaire-rgb))" memoire={memoire}
+    <Concours duel={duel} etape={etape} carriere={carriere} accent="rgb(var(--primaire-rgb))" memoire={memoire}
               onMemoire={(m) => { setMemoire(m); ecrireMemoire(CLE, m); }}
               onSuivant={onSuivant} onRejouer={onRejouer} onCarriere={onCarriere} onQuitter={onQuitter} />
   );
@@ -78,13 +81,15 @@ type Temps = 'carte' | 'autres' | 'decision' | 'toi' | 'partage' | 'fin';
 type Fait = { index: number; nom: string; h: number; essai: string; barrage?: boolean };
 type Annonce = { sorte: string; texte: string; sous?: string; couleur: string; drapeau?: boolean };
 
-function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRejouer, onCarriere, onQuitter }: {
+function Concours({ duel, etape, carriere, accent, memoire, onMemoire, onSuivant, onRejouer, onCarriere, onQuitter }: {
   etape: number; carriere: boolean; accent: string; memoire: Memoire;
+  duel?: DuelSaut;
   onMemoire: (m: Memoire) => void; onSuivant: () => void; onRejouer: () => void; onCarriere: () => void;
   onQuitter: () => void;
 }) {
   const { N } = SprinterApp;
-  const c = useRef<any>(nouveauConcours({ etape, noms: nomsDe(etape), joueur: N.t('you') }));
+  const c = useRef<any>(nouveauConcours({ etape, noms: duel ? [] : nomsDe(etape), joueur: N.t('you') }));
+  if (duel) c.current.h = (duel.cible + 1) / 100;
   // La carte d'etape d'abord, comme dans Sprinter.
   const [temps, setTemps] = useState<Temps>('carte');
   const carte = useRef<null | { rival: string; annonce: string; lignes: string[] }>(null);
@@ -119,6 +124,12 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
   const avancer = useCallback(() => avancerRef.current(), []);
   avancerRef.current = () => {
     const K = c.current;
+    if (duel) {
+      if (K.fini) { finir(); return; }
+      mettreAuRepos(K.h);
+      setTemps('decision');
+      return;
+    }
     if (K.partage) { mettreAuRepos(K.h); setTemps('partage'); return; }
     const faits = avancerJusquAuJoueur(K, Math.random) as Fait[];
     if (faits.length) {
@@ -155,10 +166,14 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
     mettreAuRepos(c.current.h);
     const place = placeDuJoueur(c.current) || 99;
     const moi = meilleur(c.current.athletes[joueur]);
-    onMemoire(apresConcours(memoireRef.current, { marque: moi, etape, podium: moi > 0 && place <= 3, carriere }));
+    if (!duel) onMemoire(apresConcours(memoireRef.current, { marque: moi, etape, podium: moi > 0 && place <= 3, carriere }));
   };
 
   /* --- le deroule des autres, un par un --- */
+  useEffect(() => {
+    if (duel) avancer();
+  }, [duel, avancer]);
+
   useEffect(() => {
     if (temps !== 'autres') return;
     if (vus >= file.length) {
@@ -194,6 +209,7 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
         const notes = [N.t('haut_cambre_' + r.cambre), N.t('haut_jambes_' + r.jambes)].join(' · ');
         setAnnonce({ sorte: 'marque', drapeau: true, texte: `${hauteur(h)} · ${N.t('haut_franchi')}`,
           sous: (r.tremble ? N.t('haut_tremble') + ' · ' : '') + notes, couleur: accent });
+        if (!duel) void publierSaut('hauteur', h).catch(() => {});
         const mem = memoireRef.current;
         if (!mem.pb || cm(h) > cm(mem.pb.m)) { setRecord(true); onMemoire({ ...mem, pb: { m: h } }); }
       } else if (r.raison === 'barre') {
@@ -207,7 +223,10 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
     }
     if (evt.type === 'fin') {
       const r = evt.resultat;
-      inscrireJoueur(c.current, r.franchi ? 'o' : 'x');
+      if (duel) {
+        inscrire(c.current, joueur, r.franchi ? 'o' : 'x');
+        c.current.fini = r.franchi || c.current.athletes[joueur].suite >= 3;
+      } else inscrireJoueur(c.current, r.franchi ? 'o' : 'x');
       rafraichir(x => x + 1);
       setTimeout(() => { setAnnonce(null); setRecord(false); avancer(); }, 250);
     }
@@ -240,6 +259,7 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
   const feuille = Object.keys(moi.feuille).map(Number).sort((x, y) => x - y).slice(-4);
   const essaiNo = C.barrage ? 1 : aMaBarre.replace('-', '').length + 1;
 
+  if (temps === 'carte' && duel) return null;
   if (temps === 'carte') {
     const K = carte.current!;
     return <CarteEtape etape={etape} rival={K.rival} annonce={K.annonce} lignes={K.lignes}
@@ -257,7 +277,7 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
             <span className="font-display font-black tracking-tight text-base leading-none" style={{ color: accent }}>
               {N.t('disc_hauteur')}
             </span>
-            <span className="text-[9px] tracking-widest uppercase text-white/50 truncate">{N.levelName(etape)}</span>
+            <span className="text-[9px] tracking-widest uppercase text-white/50 truncate">{duel ? N.t('saut_duel') : N.levelName(etape)}</span>
           </div>
           <div className="mt-1.5 flex items-center gap-1 flex-wrap">
             <span className="px-2 h-6 rounded-md border border-white/40 bg-black/45 flex items-center font-mono text-[11px] font-bold text-white tabular-nums">
@@ -295,7 +315,7 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
               comme a la longueur : a gauche, il couvrait le sautoir. */}
           {temps !== 'fin' && (
             <div className="mt-1">
-              <Tableau lignes={cl} accent={accent} h={C.h} court />
+              {duel ? <CibleDuel duel={duel} /> : <Tableau lignes={cl} accent={accent} h={C.h} court />}
             </div>
           )}
         </div>
@@ -382,7 +402,7 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
                         style={{ backgroundColor: accent }}>
                   {N.t('haut_sauter')}
                 </button>
-                {!C.barrage && !libre && (
+                {!duel && !C.barrage && !libre && (
                   <button onClick={passer}
                           className="flex-1 py-2.5 rounded-xl font-black font-display tracking-widest text-sm border border-white/25 text-white">
                     {N.t('haut_passer')}
@@ -476,11 +496,12 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
         {temps === 'fin' && (
           <motion.div key="fin" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
             className="absolute inset-0 flex items-center justify-center pointer-events-auto bg-black/40">
-            <Fin C={C} etape={etape} carriere={carriere} accent={accent}
+            {duel ? <FinDuel duel={duel} epreuve="hauteur" quitter={quitter}
+                 essais={[0, 1, 2].map(i => aMaBarre[i] === 'o' ? cm(C.h) : 0)} /> : <Fin C={C} etape={etape} carriere={carriere} accent={accent}
                  onRejouer={() => { quitte.current = true; onRejouer(); }}
                  onSuivant={() => { quitte.current = true; onSuivant(); }}
                  onCarriere={() => { quitte.current = true; onCarriere(); }}
-                 onQuitter={quitter} />
+                 onQuitter={quitter} />}
           </motion.div>
         )}
       </AnimatePresence>

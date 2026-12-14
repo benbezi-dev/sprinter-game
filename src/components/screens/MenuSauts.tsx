@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useRetour } from '@/hooks/use-retour';
 import { motion } from 'framer-motion';
-import { Lock, Swords } from 'lucide-react';
+import { ChevronRight, Globe2, Loader2, Lock, Swords, X } from 'lucide-react';
 import { SprinterApp, useGameStore } from '@/game/engine';
 import '@/game/sauts-mots.js'; // les mots des sauts, hors de la table commune
 import { LONGUEUR_OUVERTE, TRIPLE_OUVERT, HAUTEUR_OUVERTE } from '@/game/canal';
@@ -8,6 +10,8 @@ import { lireHauteur } from '@/game/hauteur.js';
 import { PLATEAU as PLATEAU_LONGUEUR } from '@/game/longueur-jeu.js';
 import { PLATEAU_TRIPLE } from '@/game/triple-jeu.js';
 import { PLATEAU as PLATEAU_HAUTEUR } from '@/game/hauteur-jeu.js';
+import { DUELS_OUVERTS } from '@/game/duels';
+import { lireTableau, publierSaut, defierSauteur, type ClassementSaut, type LigneSaut, type TableauSaut } from '@/game/sauts-classement';
 import { lireMemoire, type MemoireSaut } from './sauts-commun';
 import {
   choisirEpreuveSaut, lancerSaut, ouvrirAideSaut, useAideSaut, useEpreuveSaut, usePartieSaut,
@@ -85,13 +89,13 @@ function LigneSauts() {
             whileTap={x.ouverte ? { scale: 0.93 } : undefined}
             animate={{ scale: oui ? 1 : 0.98 }}
             transition={{ type: 'spring', stiffness: 600, damping: 28, delay: i * 0.01 }}
-            className={`h-10 md:h-14 rounded-xl font-bold tracking-wider border-b-2 text-[11px] md:text-sm transition-colors
+            className={`h-10 md:h-14 rounded-xl font-bold tracking-wider border-b-2 text-[11px] max-[359px]:text-[9px] max-[359px]:tracking-normal md:text-sm transition-colors
               flex items-center justify-center gap-1
               ${oui
                 ? 'bg-primary/20 text-primary border-primary shadow-[0_0_15px_rgb(var(--primaire-rgb)/0.2)]'
                 : x.ouverte ? 'bg-card/80 text-muted-foreground border-transparent hover:bg-white/10'
                             : 'bg-card/50 text-muted-foreground/40 border-transparent'}`}>
-            {!x.ouverte && <Lock className="w-3 h-3" />}
+            {!x.ouverte && <Lock className="w-3 h-3 shrink-0" />}
             {N.t(x.nom)}
           </motion.button>
         );
@@ -101,7 +105,7 @@ function LigneSauts() {
 }
 
 /** L'onglet CARRIERE : les meilleurs sauts, puis les sauts et COMMENCER colles au bas. */
-export function CarriereSauts() {
+export function CarriereSauts({ ouvrir }: { ouvrir: () => void }) {
   const { N } = SprinterApp;
   const e = useEpreuveSaut();
   const memoire = useMemoire(e);
@@ -113,12 +117,13 @@ export function CarriereSauts() {
         <h2 className="flex-1 min-w-0 font-bold tracking-widest text-primary text-[11px] md:text-sm leading-tight">
           {N.t('saut_meilleurs')}
         </h2>
-        {memoire.pb && (
-          <span className="shrink-0 px-2.5 py-1.5 rounded-lg bg-primary/10 border border-primary/30 text-primary font-bold tracking-widest text-[9px] md:text-[11px]">
-            {N.t('saut_rp')} {marque(memoire.pb.m, e)} m
-          </span>
-        )}
+        <button onClick={ouvrir} className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-primary/10 border border-primary/30 text-primary font-bold tracking-widest text-[9px] md:text-[11px] hover:bg-primary/20">
+          <Globe2 className="w-3 h-3" />{N.t('top500_court')}
+        </button>
       </div>
+      {memoire.pb && <p className="text-[10px] tracking-widest text-primary">
+        {N.t('saut_record_perso')} <strong className="ml-1 font-mono text-white text-xs">{marque(memoire.pb.m, e)} m</strong>
+      </p>}
       {!memoire.marques.length ? (
         <p className="text-[11px] md:text-sm text-center leading-snug text-muted-foreground">
           {N.t('saut_aucun')}{' — '}
@@ -195,19 +200,134 @@ export function OneShotSauts() {
   );
 }
 
-/** L'onglet DEFI : les sauts n'ont pas encore de duels. */
-export function DefiSauts() {
+export function AccesAreneSauts({ ouvrir }: { ouvrir: () => void }) {
   const { N } = SprinterApp;
-  return (
-    <div className="bg-card/70 backdrop-blur-xl border border-primary/30 rounded-2xl p-4 shadow-2xl flex flex-col items-center gap-2 text-center">
-      <Swords className="w-6 h-6 text-primary" />
-      <p className="font-bold tracking-widest text-primary text-sm">{N.t('jumper_versus_titre')}</p>
-      <p className="text-[11px] leading-snug text-foreground/70">{N.t('jumper_versus_txt')}</p>
-      <span className="mt-1 flex items-center gap-1.5 text-[9px] tracking-widest text-white/40">
-        <Lock className="w-3 h-3" /> {N.t('monde_bientot')}
+  const e = useEpreuveSaut();
+  return <button onClick={ouvrir} className="flex items-stretch overflow-hidden rounded-xl border border-primary/60 bg-neutral-950/95 text-left text-primary">
+    <span className="bg-primary -skew-x-12 -ml-2 pl-5 pr-3 flex items-center text-background"><Swords className="w-5 h-5 skew-x-12" /></span>
+    <span className="flex-1 min-w-0 px-3 py-1.5">
+      <span className="block font-display font-black italic text-[11px] tracking-wider">{N.t('pouls_titre')}</span>
+      <span className="block text-[10px] text-white/85 font-bold tracking-wide">{N.t(TITRES_SAUT[e])}</span>
+    </span>
+    <span className="flex items-center bg-primary text-background -skew-x-12 -mr-2 pl-3 pr-4">
+      <span className="flex items-center gap-1 skew-x-12 font-black italic font-display text-xs tracking-wider">
+        {N.t('challenge_them')} <ChevronRight className="w-4 h-4 motion-safe:animate-pulse" />
       </span>
-    </div>
-  );
+    </span>
+  </button>;
+}
+
+const boutonPrincipal = 'w-full rounded-xl bg-primary text-background font-display font-black text-sm tracking-wider py-3 disabled:opacity-50';
+
+export function DefiSauts({ ouvrir }: { ouvrir: () => void }) {
+  const { N } = SprinterApp;
+  const e = useEpreuveSaut();
+  return <div className="flex flex-col gap-3 bg-card/90 rounded-2xl p-3 border border-white/10">
+    <LigneSauts />
+    <p className="text-xs text-white/85 text-center">{N.t(e === 'hauteur' ? 'saut_duel_haut' : 'saut_defi_txt')}</p>
+    {DUELS_OUVERTS && <button className={boutonPrincipal} onClick={ouvrir}>{N.t('saut_defier')}</button>}
+  </div>;
+}
+
+export function TableauSauts({ tableau, ouvrir }: { tableau: TableauSaut; ouvrir: (t: TableauSaut | null) => void }) {
+  const { N } = SprinterApp;
+  const e = useEpreuveSaut();
+  useRetour(() => ouvrir(null));
+  return createPortal(<div className="fixed inset-0 z-[60] pointer-events-auto flex items-center justify-center bg-black/70 backdrop-blur-sm p-3"
+              onClick={() => ouvrir(null)}>
+    <section role="dialog" aria-modal="true" aria-label={N.t(TITRES_SAUT[e])}
+      onClick={ev => ev.stopPropagation()}
+      className="flex flex-col gap-3 p-3 w-full max-w-md max-h-[90dvh] rounded-2xl bg-[#090e18] border border-primary/30 shadow-2xl">
+      <header className="flex items-center justify-between">
+        <h2 className="font-display font-black italic text-primary text-base max-[359px]:text-sm sm:text-lg">JUMPER <span className="text-white">· {N.t(TITRES_SAUT[e])}</span></h2>
+        <button className="p-2 rounded-full bg-white/10" aria-label={N.t('close')} onClick={() => ouvrir(null)}><X size={16} /></button>
+      </header>
+      <LigneSauts />
+      <div className="flex rounded-xl bg-black/60 p-1 gap-1">
+        {(['top', 'arene'] as const).map(t => (t === 'top' || DUELS_OUVERTS) &&
+          <button key={t} onClick={() => ouvrir(t)} aria-pressed={t === tableau}
+            className={'flex-1 flex justify-center items-center gap-1.5 py-2 rounded-lg text-[10px] font-bold tracking-wide ' +
+              (t === tableau ? 'bg-primary text-background' : 'text-white/70')}>
+            {t === 'top' ? <Globe2 size={14} /> : <Swords size={14} />}
+            {N.t(t === 'top' ? 'top500_court' : 'pouls_titre')}
+          </button>)}
+      </div>
+      <ListeSauts key={e + tableau} e={e} tableau={tableau} />
+    </section>
+  </div>, document.body);
+}
+
+function ListeSauts({ e, tableau }: { e: EpreuveSaut; tableau: TableauSaut }) {
+  const { N } = SprinterApp;
+  const { pb } = useMemoire(e);
+  const [data, setData] = useState<ClassementSaut | null>(null);
+  const [erreur, setErreur] = useState('');
+  const [version, actualiser] = useState(0);
+  const [attente, patienter] = useState(false);
+  const [rival, choisir] = useState<LigneSaut | null>(null);
+  useRetour(() => choisir(null), !!rival);
+  const actif = React.useRef(false);
+  const arene = tableau === 'arene';
+  const distance = (cm: number) => marque(cm / 100, e) + ' m';
+  useEffect(() => {
+    const ctl = new AbortController();
+    actif.current = true;
+    setErreur(''); setData(null); choisir(null);
+    lireTableau(e, tableau, ctl.signal).then(setData).catch(() => {
+      if (!ctl.signal.aborted) setErreur('saut_indisponible');
+    });
+    return () => { actif.current = false; ctl.abort(); };
+  }, [e, tableau, version]);
+  async function confirmer() {
+    patienter(true);
+    try {
+      if (rival) {
+        const duel = await defierSauteur(e, rival);
+        if (actif.current) lancerSaut(5, false, e, duel);
+      } else if (pb) {
+        await publierSaut(e, pb.m, pb.vent);
+        actualiser(v => v + 1);
+      }
+    } catch (err) {
+      setErreur(err instanceof Error && err.message.startsWith('saut_') ? err.message : 'saut_indisponible');
+    } finally { patienter(false); }
+  }
+  if (erreur) return <div className="text-center text-sm py-4">
+    <p role="alert">{N.t(erreur)}</p>
+    <button className="mt-3 p-2 text-primary font-bold" onClick={() => actualiser(v => v + 1)}>{N.t('saut_reessayer')}</button>
+  </div>;
+  if (!data) return <Loader2 className="mx-auto my-6 animate-spin text-primary" />;
+  if (rival) return <div className="text-center flex flex-col gap-3 py-2">
+    <p className="font-bold text-base truncate">{rival.name}</p>
+    <p className="text-4xl font-display font-black text-primary">{distance(rival.cm)}</p>
+    <p className="text-sm text-white/80">{N.t(e === 'hauteur' ? 'saut_duel_haut' : 'saut_defi_txt')}</p>
+    <button disabled={attente} onClick={confirmer} className={boutonPrincipal}>{N.t('challenge_them')}</button>
+    <button disabled={attente} onClick={() => choisir(null)} className="text-[11px] tracking-wide py-2 text-white/70">{N.t('saut_defier')}</button>
+  </div>;
+  const moi = data.moi;
+  return <>
+    <p className="text-[11px] leading-snug text-white/70">{N.t(arene ? 'saut_arene_tri' : 'saut_top_txt')}</p>
+    {moi && <div className="flex justify-between items-center rounded-xl bg-primary/10 px-3 py-2 text-primary text-xs font-bold">
+      <span>#{moi.place} · {N.t('you')}</span>
+      {arene && <span className="flex items-center gap-1"><Swords size={13} />{moi.victoires}</span>}
+      <span className="font-mono">{distance(moi.cm)}</span>
+    </div>}
+    {pb && Math.round(pb.m * 100) > (moi?.cm ?? 0) && (e === 'hauteur' || (pb.vent != null && pb.vent <= 2)) &&
+      <button disabled={attente} className="text-xs font-bold text-primary py-2" onClick={confirmer}>{N.t('saut_publier')} · {marque(pb.m, e)} m</button>}
+    {(!data.lignes.length || (arene && data.lignes.every(l => l.moi))) &&
+      <p className="text-sm text-center my-4 text-white/80">{N.t(moi ? 'saut_seul' : 'saut_vide')}</p>}
+    <ol className="min-h-0 overflow-y-auto overscroll-contain space-y-1 touch-pan-y">
+      {data.lignes.map(l => <li key={l.id} className={'flex gap-2 items-center px-2 py-2 rounded-lg text-xs ' + (l.moi ? 'bg-primary/10 text-primary' : 'bg-white/5')}>
+        <span className="w-6 font-mono text-white/60">{l.place}</span>
+        <span className="flex-1 truncate font-bold">{l.name}</span>
+        {arene && <span className="text-primary flex items-center gap-1 font-bold" title={N.t('saut_victoires')}><Swords size={12}/>{l.victoires}</span>}
+        <span className="font-mono font-bold">{distance(l.cm)}</span>
+        {DUELS_OUVERTS && !!l.moi && <span className={'text-center text-[10px] font-bold ' + (arene ? 'w-[51px]' : 'w-[30px]')}>{N.t('you')}</span>}
+        {DUELS_OUVERTS && !l.moi && <button disabled={attente} onClick={() => choisir(l)} aria-label={N.t('challenge_them') + ' ' + l.name}
+          className="p-2 text-[10px] bg-primary/10 rounded-lg text-primary font-bold">{arene ? N.t('challenge_them') : <Swords size={14} />}</button>}
+      </li>)}
+    </ol>
+  </>;
 }
 
 /** Le reglement et « comment on saute », ouverts depuis le pied de l'accueil. */
