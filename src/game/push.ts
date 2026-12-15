@@ -117,7 +117,7 @@ async function poserEcouteurs(FM: Awaited<ReturnType<typeof greffon>>['FM']) {
     const t = n && n.data && (n.data as any).t;
     // Le feu de camp se relit deja tout seul. Seul un appui doit changer de salon.
     if (!appui && (t === 'treve_clan' || t === 'treve_tous')) return;
-    if (t) signalerCourrier(String(t) as Courrier);
+    if (t) signalerCourrier(String(t) as Courrier, appui);
   };
 
   FM.addListener('notificationActionPerformed', e => relayer(e.notification, true))

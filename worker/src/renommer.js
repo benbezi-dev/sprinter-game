@@ -35,6 +35,8 @@ export const REGISTRE = [
   { table: 'player_pays', paires: [['name_key', null]] },
   { table: 'profils', paires: [['name_key', null]] },
   { table: 'sauts_fantomes', paires: [['name_key', 'name']] },
+  // les adversaires vises par un fantome de Jumper (fantome-sauts.js)
+  { table: 'sauts_fantomes_cibles', paires: [['name_key', 'name']] },
   { table: 'sauts_records', paires: [['name_key', 'name']] },
   { table: 'sauts_duels', paires: [['name_key', null]] },
   { table: 'athletes_records', paires: [['name_key', 'nom']] },

@@ -45,6 +45,11 @@ const MESSAGES = {
     fr: ['Un défi pour toi', 'Quelqu\u2019un t\u2019a défié. À toi de courir.'],
     en: ['A challenge for you', 'Someone challenged you. Your turn to run.'],
   },
+  // Un fantome de Jumper envoye a soi (fantome-sauts.js, 15/12/2026).
+  defi_saut: {
+    fr: ['Un fantôme pour toi', 'Quelqu\u2019un t\u2019a envoyé ses sauts. À toi de sauter.'],
+    en: ['A ghost for you', 'Someone sent you their jumps. Your turn to jump.'],
+  },
   direct: {
     fr: ['Un duel, maintenant', 'On t\u2019attend sur la piste. L\u2019invitation tient dix minutes.'],
     en: ['A duel, right now', 'You are expected on the track. The invitation lasts ten minutes.'],

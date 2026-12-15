@@ -16,8 +16,10 @@ export function CibleDuel({ duel }: { duel: DuelSaut }) {
   </div>;
 }
 
-export function FinDuel({ duel, epreuve, essais, quitter }: {
+export function FinDuel({ duel, epreuve, essais, quitter, children }: {
   duel: DuelSaut; epreuve: EpreuveSaut; essais: number[]; quitter: () => void;
+  /** Le fantome du duel, a envoyer au rival (FantomeConcours) : Sprinter le fait. */
+  children?: React.ReactNode;
 }) {
   const { N } = SprinterApp;
   const [etat, sauver] = useState<'envoi' | 'ok' | 'erreur'>('envoi');
@@ -44,6 +46,7 @@ export function FinDuel({ duel, epreuve, essais, quitter }: {
         ? <button className="p-2" onClick={() => reessayer(t => t + 1)}>{N.t('saut_indisponible')} <strong className="text-primary">{N.t('saut_reessayer')}</strong></button>
         : N.t(etat === 'ok' ? 'saut_resultat_ok' : 'saut_envoi')}
     </div>
+    {children}
     <button className="bg-primary text-background font-bold rounded-xl py-3" onClick={quitter}>{N.t('close')}</button>
   </div>;
 }
