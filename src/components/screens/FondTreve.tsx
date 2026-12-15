@@ -230,11 +230,11 @@ function GrandeOuverture({ fr, onFin }: { fr: boolean; onFin: () => void }) {
 }
 
 /** Les quatre champions : en grand une fois par jour, puis un bandeau fin a quatre visages qui la rejoue. */
-export function BandeauTreve({ fr, pause = false }: { fr: boolean; pause?: boolean }) {
+export function BandeauTreve({ fr, pause = false, auto = true }: { fr: boolean; pause?: boolean; auto?: boolean }) {
   const reduit = useAnimationsReduites();
   const cle = `sprinter_treve_ouverture_${new Date().toISOString().slice(0, 10)}`;
   const [grand, setGrand] = useState(() => {
-    if (reduit) return false;
+    if (reduit || !auto) return false;
     try { return !localStorage.getItem(cle); } catch { return false; }
   });
   // `pause` : un episode du drama passe d'abord (NoelEquipes, l'ordre des ouvertures) ; la journee n'est

@@ -18,7 +18,7 @@ import {
   type TableauEq, type EquipeNoel, type VerdictEq, type FilEq,
 } from '@/game/noel-equipes';
 import { FeuDeCamp } from '@/components/screens/FeuDeCamp';
-import { posterFeu, REACTIONS } from '@/game/feu-de-camp';
+import { posterFeu, REACTIONS, type OuvertureFeu } from '@/game/feu-de-camp';
 import { CLANS, clanDe, LEGENDE, MOMENTS, HEROS, PAROLES, RENCONTRE, ATTERRISSAGE, urlBanniere, type Ligne } from '@/game/noel-clans';
 
 /* ---------------------------------------------------------------------------
@@ -92,7 +92,7 @@ function resume(t: TableauEq, fr: boolean): { titre: string; ligne: string } {
 
 /* ============================================================== la banniere */
 
-export function BanderoleNoelEquipes() {
+export function BanderoleNoelEquipes({ feu, fermerFeu }: { feu: OuvertureFeu | null; fermerFeu: () => void }) {
   const fr = useFr();
   const reduit = useAnimationsReduites();
   const [ouvert, setOuvert] = useState(retourTreveAttendu);
@@ -123,7 +123,7 @@ export function BanderoleNoelEquipes() {
         </span>
       </motion.button>
       <AnimatePresence>
-        {ouvert && <EcranNoelEquipes onClose={() => setOuvert(false)} />}
+        {(ouvert || feu) && <EcranNoelEquipes feu={feu} onClose={() => { setOuvert(false); fermerFeu(); }} />}
       </AnimatePresence>
     </motion.div>
   );
@@ -131,7 +131,7 @@ export function BanderoleNoelEquipes() {
 
 /* ============================================================== l'ecran */
 
-export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
+export function EcranNoelEquipes({ onClose, feu }: { onClose: () => void; feu: OuvertureFeu | null }) {
   useRetour(onClose);
   const fr = useFr();
   const { t, erreur, relire } = useTableau();
@@ -141,7 +141,7 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
   // L'ORDRE DES OUVERTURES (l'auteur, 10/12 : « la premiere video du drama doit se lancer pour lancer l'intrigue »).
   // Une seule chose s'impose a la fois : d'abord l'episode 1 s'il est ouvert et jamais vu, puis, a sa fermeture,
   // la legende (premiere visite), puis l'ouverture des quatre champions (une fois par jour).
-  const [ordre, setOrdre] = useState<'attente' | 'film' | 'libre'>(() => (episodeVu(1) ? 'libre' : 'attente'));
+  const [ordre, setOrdre] = useState<'attente' | 'film' | 'libre'>(() => (feu || episodeVu(1) ? 'libre' : 'attente'));
   useEffect(() => {
     if (ordre !== 'attente') return;
     // l'episode n'existe pas encore (avant la manche 1) ou le tableau ne repond pas : on n'attend pas
@@ -152,7 +152,7 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
   const libre = ordre === 'libre';
   // la legende s'ouvre d'elle-meme a la premiere visite, une fois la voie libre
   // ...sauf si l'episode 1 vient de passer : la legende attend la visite suivante, pour ne pas enchainer deux recits
-  const [legende, setLegende] = useState(() => { try { return !localStorage.getItem('sprinter_legende_treve'); } catch { return false; } });
+  const [legende, setLegende] = useState(() => { try { return !feu && !localStorage.getItem('sprinter_legende_treve'); } catch { return false; } });
   useEffect(() => { if (ordre === 'film') setLegende(false); }, [ordre]);
   useEffect(() => { if (legende && libre) { try { localStorage.setItem('sprinter_legende_treve', '1'); } catch { /* */ } } }, [legende, libre]);
   useEffect(() => { oublierVerdict(); }, []);
@@ -192,7 +192,7 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
             <img src={`${BASE}/icons/cross.png`} alt="" className="w-4 h-4 opacity-80" />
           </button>
         </div>
-        <BandeauTreve fr={fr} pause={!libre || legende} />
+        <BandeauTreve fr={fr} pause={!libre || legende} auto={!feu} />
 
         <LesBannieres t={t} fr={fr} />
         {t && (
@@ -233,7 +233,7 @@ export function EcranNoelEquipes({ onClose }: { onClose: () => void }) {
           <VueDepartage t={t} fr={fr} moiKey={(nom || '').trim().toLowerCase()} courir={() => partir(courirDepartage)} />
         )}
         {t && (t.phase === 'manche' || t.phase === 'fini' || t.serment) && (
-          <VueManche t={t} fr={fr} nom={nom} enRoute={enRoute}
+          <VueManche t={t} fr={fr} nom={nom} enRoute={enRoute} feu={feu}
             courir={ep => partir(() => courir(ep))} attaquer={attaquer} entrer={n => agir(entrer(n))}
             direct={ep => { onClose(); demanderDuelDirect(ep); }}
             demander={() => agir(pretendre())} pourLaPlace={pourLaPlace} />
@@ -630,7 +630,8 @@ function VueDepartage({ t, fr, moiKey, courir }: { t: TableauEq; fr: boolean; mo
 
 /* ---------------------------------------------------------------- manches */
 
-function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer, direct, demander, pourLaPlace }: {
+function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer, direct, demander, pourLaPlace, feu }: {
+  feu: OuvertureFeu | null;
   t: TableauEq; fr: boolean; nom: string | null; enRoute: string | null;
   courir: (epreuve: string) => void; attaquer: (k: string, epreuve: string) => void; entrer: (n: number) => void;
   direct: (epreuve: string) => void;
@@ -755,7 +756,7 @@ function VueManche({ t, fr, nom, enRoute, courir, attaquer, entrer, direct, dema
         )
       )}
       <Fil fil={t.fil} couronnes={t.couronnes || []} equipes={t.equipes} fr={fr} />
-      <FeuDeCamp t={t} fr={fr} couleurs={COULEURS} phraseFil={f => phraseDuFil(f, fr)} />
+      <FeuDeCamp t={t} fr={fr} couleurs={COULEURS} phraseFil={f => phraseDuFil(f, fr)} ouverture={feu} />
     </div>
   );
 }

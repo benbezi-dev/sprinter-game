@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Flame, Send, Flag, Loader2 } from 'lucide-react';
-import { lireFeu, reserverPourLire, posterFeu, signalerFeu, ecouterFeu, phraseRefus, REACTIONS, type MessageFeu, type Salon } from '@/game/feu-de-camp';
+import { lireFeu, reserverPourLire, posterFeu, signalerFeu, ecouterFeu, phraseRefus, REACTIONS, type MessageFeu, type Salon, type OuvertureFeu } from '@/game/feu-de-camp';
 import { clanDe } from '@/game/noel-clans';
 import type { TableauEq, FilEq } from '@/game/noel-equipes';
 import { getSavedName } from '@/game/leaderboard';
@@ -25,14 +25,18 @@ const GARDER = 120;
 
 type Ligne = { cle: string; quand: number; m?: MessageFeu; f?: FilEq };
 
-export function FeuDeCamp({ t, fr, couleurs, phraseFil }: {
+export function FeuDeCamp({ t, fr, couleurs, phraseFil, ouverture }: {
+  ouverture: OuvertureFeu | null;
   t: TableauEq; fr: boolean; couleurs: string[]; phraseFil: (f: FilEq) => string;
 }) {
   const moi = t.moi;
   const [salon, setSalon] = useState<Salon>('tous');
   const [tous, setTous] = useState<MessageFeu[]>([]);
   const [clan, setClan] = useState<MessageFeu[]>([]);
-  const [texte, setTexte] = useState('');
+  // Une notification du commun ne doit pas y transporter un brouillon prive.
+  const [brouillons, setBrouillons] = useState({ tous: '', clan: '' });
+  const texte = brouillons[salon];
+  const setTexte = (s: string) => setBrouillons(b => ({ ...b, [salon]: s }));
   const [envoi, setEnvoi] = useState(false);
   const [refus, setRefus] = useState<string | null>(null);
   const [signales, setSignales] = useState<Set<number>>(() => new Set());
@@ -40,6 +44,7 @@ export function FeuDeCamp({ t, fr, couleurs, phraseFil }: {
   const dernierClan = useRef(0);   // ... et de celui du clan
   const equipeLue = useRef<number | null>(null);
   const boite = useRef<HTMLDivElement>(null);
+  const section = useRef<HTMLElement>(null);
   const enBas = useRef(true);
 
   const ajouter = useCallback((r: { tous: MessageFeu[]; clan: MessageFeu[] }) => {
@@ -77,6 +82,18 @@ export function FeuDeCamp({ t, fr, couleurs, phraseFil }: {
   }, [relire]);
 
   useEffect(() => { if (!moi && salon === 'clan') setSalon('tous'); }, [moi, salon]);
+
+  useEffect(() => {
+    if (!ouverture) return;
+    enBas.current = true;
+    setSalon(ouverture.salon);
+    setRefus(null);
+    const id = requestAnimationFrame(() => {
+      section.current?.scrollIntoView({ block: 'center' });
+      if (boite.current) boite.current.scrollTop = boite.current.scrollHeight;
+    });
+    return () => cancelAnimationFrame(id);
+  }, [ouverture]);
 
   const lignes: Ligne[] = useMemo(() => {
     if (salon === 'clan') return clan.map(m => ({ cle: `m${m.id}`, quand: m.quand, m }));
@@ -124,7 +141,7 @@ export function FeuDeCamp({ t, fr, couleurs, phraseFil }: {
   const nomClan = moi ? (fr ? clanDe(moi.equipe).nom[0] : clanDe(moi.equipe).nom[1]) : '';
 
   return (
-    <section className="w-full rounded-2xl border px-3 py-3 flex flex-col gap-2" data-feu-de-camp
+    <section ref={section} className="w-full rounded-2xl border px-3 py-3 flex flex-col gap-2" data-feu-de-camp
       style={{ borderColor: maCouleur + '66', background: 'rgba(0,0,0,0.35)' }}>
       <div className="flex items-center gap-2">
         <Flame className="w-4 h-4" style={{ color: '#ff9a3c' }} aria-hidden />

@@ -7,6 +7,8 @@ import { CarteObjectif } from './Revanche';
 import { lireObjectif, lancerObjectif, useObjectif, accueilMontre } from '@/game/objectif';
 import { OneShotPanel, ChallengePanel } from './ModePanels';
 import { DEMANDE_DIRECT_NOEL, demandeDirect, retourTreveAttendu } from '@/game/noel-equipes';
+import { reprendreTouchee, surCourrier } from '@/game/boite';
+import type { OuvertureFeu } from '@/game/feu-de-camp';
 import type { TableauSaut } from '@/game/sauts-classement';
 import { DuelRanking } from './DuelRanking';
 import { DUELS_OUVERTS } from '@/game/duels';
@@ -206,6 +208,18 @@ export function TitleScreen() {
     ? epreuvesDuLieu(jeu, lieuCarriere)
     : epreuves) as readonly RaceKey[];
   const [showTop500, setShowTop500] = useState(false);
+  const [feu, setFeu] = useState<OuvertureFeu | null>(null);
+  useEffect(() => {
+    if (!NOEL_EQUIPES_OUVERT) return;
+    const ouvrirFeu = () => {
+      const q = reprendreTouchee(['treve_clan', 'treve_tous']);
+      if (!q) return;
+      setFeu({ salon: q === 'treve_clan' ? 'clan' : 'tous' });
+      allerAu('sprinter');
+    };
+    ouvrirFeu();
+    return surCourrier(ouvrirFeu);
+  }, []);
   // LA LEGENDE EST IMBRIQUEE DANS LA CARRIERE (l'auteur, 07/10/2026) :
   // ouvrir l'onglet montre d'abord le choix entre les deux, la Legende fermee
   // avant les 30. Canal de test seulement, et Sprinter seulement.
@@ -512,7 +526,7 @@ export function TitleScreen() {
 
             {/* NOEL 2026, un 60 m : Sprinter seulement. */}
             {!autre && NOEL_OUVERT && <Suspense fallback={null}><BanderoleAvent /></Suspense>}
-            {!autre && NOEL_EQUIPES_OUVERT && <Suspense fallback={null}><BanderoleNoel /></Suspense>}
+            {!autre && NOEL_EQUIPES_OUVERT && <Suspense fallback={null}><BanderoleNoel feu={feu} fermerFeu={() => setFeu(null)} /></Suspense>}
 
             {/* LE DUEL DES MARQUES, un 100 m : Sprinter seulement. */}
             {!autre && DUEL_MARQUES_OUVERT && <Suspense fallback={null}><BanderoleMarques /></Suspense>}
