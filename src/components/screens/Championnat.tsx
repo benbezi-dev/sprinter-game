@@ -18,7 +18,7 @@ import { CartePhotoFinish } from './PhotoFinish';
 import { EPREUVE } from '@/game/trace-affiche';
 import { ReviewVideo } from './ReviewVideo';
 import { CarteDefiDemie } from './DefiDemie';
-import { CeremonieNeon } from './CeremonieNeon';
+import { CeremonieNeon, prechargerLeSacre } from './CeremonieNeon';
 import {
   etatEdition, fluxDirect, prochain, grille, arrivee, telephoneRelie,
   bossVu, marquerBossVu,
@@ -1020,6 +1020,14 @@ function PodiumSurLaPiste({ e, onFerme }: { e: Edition; onFerme: () => void }) {
 }
 
 /**
+ * LE SACRE EN LUMIERE ET EN 3D (CeremonieNeon.tsx, ceremonie-3d.ts) : sur le canal de test, et dans le jeu public au
+ * Championnat de France (CDF_OUVERT, l'edition nationale FR, comme champ-direct.ts pose G.champFrance).
+ */
+function sacreEnLumiere(e: Edition): boolean {
+  return EST_TEST || (CDF_OUVERT && e.echelon === 'national' && e.zone === 'FR');
+}
+
+/**
  * La ceremonie, montee par App et non par le panneau.
  *
  * Elle ne rend rien tant que personne ne l'a declaree ; c'est ce qui permet de
@@ -1029,9 +1037,8 @@ export function CeremonieChampionnat() {
   const c = useCeremonieChampionnat();
   return (
     <AnimatePresence>
-      {/* Le sacre en lumiere (CeremonieNeon.tsx) : sur le canal de test, et dans le jeu public au Championnat de France
-          (CDF_OUVERT, comme champ-direct.ts pose G.champFrance) ; ailleurs, le podium d'avant. */}
-      {c && (EST_TEST || (CDF_OUVERT && c.edition.echelon === 'national' && c.edition.zone === 'FR')
+      {/* Le sacre en lumiere (CeremonieNeon.tsx) : voir sacreEnLumiere ; ailleurs, le podium d'avant. */}
+      {c && (sacreEnLumiere(c.edition)
         ? <CeremonieNeon key={c.edition.id} e={c.edition} onFerme={c.onFini} />
         : <PodiumSurLaPiste key={c.edition.id} e={c.edition} onFerme={c.onFini} />)}
     </AnimatePresence>
@@ -1301,6 +1308,10 @@ export function Championnat({ edition, onQuitter }: {
    * joue dans le panneau, plus bas, comme il l'a toujours fait.
    */
   const declaree = useRef(false);
+  // (le sacre en 3D charge ses corps des que le podium est annonce, pendant la revelation qui le precede)
+  useEffect(() => {
+    if (e && sacreEnLumiere(e) && podium && e.etat === 'terminee') prechargerLeSacre(e);
+  }, [e, podium]);
   useEffect(() => {
     if (!e || boss || revelation || !podium || e.etat !== 'terminee') return;
     if (!ceremonieSurLaPiste() || declaree.current) return;

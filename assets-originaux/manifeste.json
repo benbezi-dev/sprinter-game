@@ -275,6 +275,17 @@
    },
    "controle": "3/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
   },
+  "public/modeles/danses/meshy-danses.glb": {
+   "avant": {
+    "octets": 4932368,
+    "sha256": "986534e8ec3ee9c82e3c00930160e498b22e41447de7a0fc317fc7d074cb7a89"
+   },
+   "apres": {
+    "octets": 2686988,
+    "sha256": "9fb0d1467a441d1f11d40cb9168d8c19ef3e9f805581d8521e0e08e1f9259128"
+   },
+   "controle": "2076/2104 vues compressees (1 vue(s) decoupee(s) en 2104), chaque accesseur identique octet pour octet, JSON d'origine hors vue des accesseurs decoupes"
+  },
   "public/modeles/maillots/vrac-logo.png": {
    "avant": {
     "octets": 122546,
