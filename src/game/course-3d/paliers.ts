@@ -5,6 +5,7 @@ import { gpuDeLAppareil, gpuHautDeGamme } from './gpu';
 import { renderer, soleil, dimensionner, toile } from './scene';
 import { TELEPHONE } from './telephone';
 import { PETITE_MEMOIRE } from './memoire-appareil';
+import { EchelleAdaptative } from '../echelle-adaptative';
 
 // LES PALIERS DE QUALITE (23/10 : « ca rame beaucoup, ca manque de fluidite sur mon Galaxy
 // Flip »). 3 = l'ULTRA (jusqu'a 3 pixels par point, ombres 2048 adoucies, pieces et boss
@@ -50,6 +51,21 @@ export let ULTRA = palier >= 3;
 // du halo, anticrenele en quatre echantillons) sur des appareils qui saturent. 1,5 est le plancher voulu pour les
 // lignes de couloir (plus haut) : on ne descend pas en dessous.
 export const RATIO = PETITE_MEMOIRE ? [1.5, 1.5, 1.5, 1.5] : TELEPHONE ? [1.5, 1.5, 2, 3] : [1, 1.5, 2, 3];
+// LA RESOLUTION AVANT LES REGLAGES, AU TELEPHONE (etape 4 de la fluidite, 15/12/2026 : « un systeme d'adaptation
+// dynamique temps reel doit ajuster proprement l'echelle de resolution interne sans jamais alterer le contenu du jeu »).
+// Sous 60 images par seconde, la course se dessine d'abord avec moins de pixels par point (game/echelle-adaptative.ts) :
+// du plafond du palier jusqu'a 1,5 (jamais en dessous : le crenelage, voir plus haut). Les ombres, le halo, la foule
+// et les pieces ne bougent pas. Le palier ne descend plus que si moins de pixels n'y peut plus rien (deja au plancher,
+// ou une baisse qui n'a pas aide : processeur lent, iPhone plafonne a 30). Un telephone qui tient 60 images reste au
+// plafond ; a petite memoire (RATIO a 1,5 partout), il n'a rien a baisser et garde l'algorithme d'avant. L'ordinateur
+// garde sa propre baisse de densite (10/12, plus bas). ?echelle=0 rend le comportement d'avant (comparaison).
+const ECHELLE = TELEPHONE && Q.get('echelle') !== '0';
+export const echelle = new EchelleAdaptative({
+  plafond: () => densiteDuPalier(),
+  plancher: () => Math.min(densiteDuPalier(), 1.5),
+  appliquer: (r) => { if (!renderer) return; renderer.setPixelRatio(r); dimensionner(); },
+});
+(globalThis as any).__echelle3d = () => ({ ratio: echelle.ratio, changements: echelle.changements, peutBaisser: echelle.peutBaisser(), palier, actif: ECHELLE });
 let intervalles: number[] = [], mesure = 0, fluide = 0, aBaisse = false;
 let qualiteApres = 0;
 // UNE IMAGE LENTE SE JUGE CONTRE LA CADENCE DE L'ECRAN, pas contre un seuil fixe. Un iPhone en
@@ -60,7 +76,7 @@ let qualiteApres = 0;
 // palier 2 ; 22 ms le faisait tomber) et 39 ms (sous 26 images/s, c'est lent quelle que soit la base).
 const IMAGE_LENTE_MIN = 0.034, IMAGE_LENTE_MAX = 0.039;
 /** La mesure de cadence repart de zero (la scene vient d'etre cachee). */
-export function oublierLaMesure() { mesure = 0; intervalles = []; }
+export function oublierLaMesure() { mesure = 0; intervalles = []; echelle.oublier(); }
 /** Un stade neuf compile ses shaders : une seconde sans juger la cadence. C'est aussi ici que le palier
  *  des programmes (halo, ombres du soleil) prend effet : la precompilation du stade le couvre (10/12). */
 export function laisserCompiler() { appliquerLesProgrammes(); qualiteApres = performance.now() + 1000; oublierLaMesure(); }
@@ -99,7 +115,8 @@ function densiteDuPalier() { return Math.min(RATIO[palier], window.devicePixelRa
 // taille de la carte d'ombre (la carte se refait sans recompiler, les programmes restent).
 function appliquerLePalier() {
   if (!renderer) return;
-  renderer.setPixelRatio(densiteDuPalier());
+  // (au telephone, un nouveau palier repart de son plafond : l'echelle le reprend de la)
+  renderer.setPixelRatio(ECHELLE ? echelle.reprendre() : densiteDuPalier());
   const t = tailleDOmbre(palier);
   if (soleil && soleil.shadow.mapSize.x !== t) {
     soleil.shadow.mapSize.set(t, t);
@@ -114,6 +131,7 @@ export function tenirLaCadence(dt: number, enCourse: boolean) {
   // qui tient le palier 2 en course. La premiere seconde d'un stade laisse aussi ses shaders se
   // compiler. Un retour d'onglet (> 1 s) ne compte pas comme une cadence perdue.
   if (!renderer || !dt || dt > 1 || QUALITE === 'ultra' || PALIER_FORCE != null || !enCourse || performance.now() < qualiteApres) return;
+  if (ECHELLE) echelle.image(dt * 1000);
   mesure += dt; intervalles.push(dt);
   if (mesure < 2.5) return;
   const dureeMesuree = mesure, seuil = seuilImageLente(intervalles);
@@ -132,7 +150,8 @@ export function tenirLaCadence(dt: number, enCourse: boolean) {
       // SUR ORDINATEUR (10/12) : la densite remonte d'un quart avant qu'un palier de plus ne soit tente
       if (!TELEPHONE && renderer.getPixelRatio() < densiteDuPalier()) {
         renderer.setPixelRatio(Math.min(densiteDuPalier(), renderer.getPixelRatio() + 0.25)); dimensionner(); fluide = 0;
-      } else if (!aBaisse && palier < PALIER_MAX) {
+      // (au telephone, seulement a pleine resolution : un palier de plus n'a de sens que si l'echelle n'a plus rien a rendre)
+      } else if (!aBaisse && palier < PALIER_MAX && (!ECHELLE || echelle.auPlafond())) {
         palier++; fluide = 0;
         appliquerLePalier();
         try { localStorage.setItem(PALIER_CLE, String(palier)); } catch { /* le palier vaut pour la visite */ }
@@ -140,7 +159,10 @@ export function tenirLaCadence(dt: number, enCourse: boolean) {
     }
     return;
   }
-  aBaisse = true; fluide = 0;
+  fluide = 0;
+  // au telephone, moins de pixels d'abord : l'echelle s'en charge tant qu'elle le peut, le palier attend
+  if (ECHELLE && echelle.peutBaisser()) return;
+  aBaisse = true;
   // SUR ORDINATEUR (10/12) : la densite de pixels baisse la premiere, par quarts de point, sans descendre sous le
   // plancher du palier inferieur. Le palier ne baisse qu'une fois ce plancher atteint (sinon, on ne gagnerait rien).
   // Au telephone, on passe directement au palier, comme avant.
@@ -174,7 +196,8 @@ export function compterLesImages() {
   // lui, on ne savait pas quel palier le reglage automatique avait choisi pendant la course.
   if (t - ipsT0 >= 1000) {
     const r = renderer ? renderer.getPixelRatio() : 0;
-    const qui = PALIER_FORCE != null ? 'force' : QUALITE === 'ultra' ? 'ultra' : TELEPHONE_FORT ? 'auto, ultra permis' : 'auto';
+    const qui = (PALIER_FORCE != null ? 'force' : QUALITE === 'ultra' ? 'ultra' : TELEPHONE_FORT ? 'auto, ultra permis' : 'auto')
+      + (ECHELLE && PALIER_FORCE == null && QUALITE !== 'ultra' ? `, echelle ${echelle.changements}` : '');
     ipsBoite.textContent = `${Math.round(ipsN * 1000 / (t - ipsT0))} i/s · pire ${Math.round(ipsPire)} ms · niveau ${palier} ${qui} · ${String(+r.toFixed(2)).replace('.', ',')} px`
       + (toile ? ` · ${toile.width}×${toile.height}` : '');
     ipsN = 0; ipsT0 = t; ipsPire = 0;
