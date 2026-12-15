@@ -58,6 +58,10 @@ import {
 } from './longueur-rendu.js';
 import { creerVue, PROFIL } from './sauts-vue.js';
 import {
+  creerPresentation, avancerPresentation, presentationFinie, cameraPresentation,
+  piecesPresentation, dessinerEchauffement,
+} from './sauts-presentation.js';
+import {
   FRAPPES, CELEBRATION, celebrationDe, plusGrande, gestesCelebration,
   fabriquerApplaudissement, tailleDuPublic,
 } from './sauts-gestes.js';
@@ -284,8 +288,20 @@ export function armerConcoursSaut(etape, epreuve = 'longueur') {
         if (e.fantome?.lecture) dessinerFantome(ctx, repere, e, A, SprinterCore);
       });
     },
-    pieces(api) { return e ? local(() => piecesDebout(e, vue.api(api), e.pieces)) : []; },
-    dessiner(ctx, api, pc) { if (e) local(() => dessinerPiece(ctx, vue.api(api), e, pc, e.theme, SprinterApp)); },
+    pieces(api) {
+      return e ? local(() => {
+        const out = piecesDebout(e, vue.api(api), e.pieces);
+        // les adversaires qui s'echauffent, pendant la presentation du stade
+        if (e.tour) piecesPresentation(e.tour, vue.api(api), out);
+        return out;
+      }) : [];
+    },
+    dessiner(ctx, api, pc) {
+      if (!e) return;
+      local(() => pc.sorte === 'echauffement'
+        ? dessinerEchauffement(ctx, vue.api(api), pc, SprinterApp)
+        : dessinerPiece(ctx, vue.api(api), e, pc, e.theme, SprinterApp));
+    },
   };
   // Tous les chemins de sortie passent par l'accueil — le bouton de l'ecran,
   // la pause, le retour du telephone. C'est la qu'on range, et la seulement.
@@ -302,6 +318,35 @@ export function armerConcoursSaut(etape, epreuve = 'longueur') {
   e.phase = 'repos';
   placerCamera(true);
 }
+
+/**
+ * LA PRESENTATION DU STADE (sauts-presentation.js) : pendant la carte de
+ * l'etape, la camera part du bout de la ligne droite, remonte jusqu'au sable,
+ * longe la piste d'elan ou les adversaires s'echauffent, et se pose sur la
+ * marque du joueur. `duree` est celle de la carte.
+ */
+export function presenterStade({ noms = [], duree = 10 } = {}) {
+  if (!e || !vue) return;
+  const L = SprinterApp.LEVELS[e.etape];
+  e.tour = creerPresentation({
+    noms, duree, depart: e.depart, ligne: e.ligne, fosseX: e.fosseX, pisteY: e.pisteY, pool: L && L.pool,
+  });
+  // la premiere image est deja le plan large : pas de glissade depuis la marque
+  const G = SprinterApp.G;
+  const j = G.player;
+  const { vise, zoom } = vue.avec(j, () => cameraPresentation(e.tour, viseRepos(j), SENSATIONS.camera.repos.zoom));
+  const p = vue.monde(vise[0], vise[1]);
+  G.camX = p[0]; G.camY = p[1];
+  G.zoomMode = zoom; e.cam.base = zoom; e.cam.coup = 0;
+}
+
+/** La carte se ferme (ou on la passe) : les adversaires s'effacent, la camera rejoint la marque. */
+export function finirPresentation() {
+  if (e && e.tour && e.tour.fin == null) e.tour.fin = 0;
+}
+
+/** Le cadre du concours sur la marque, celui ou la presentation arrive. */
+function viseRepos(j) { return [j.d + SENSATIONS.camera.repos.devant, PISTE_Y + 1.0]; }
 
 /** Un athlete neuf sur sa marque : la vitesse, la transition, tout repart. */
 function nouveauSauteur() {
@@ -646,6 +691,10 @@ function pas(j, dt, elapsed) {
   if (!e) { j.stepPlayer(dt, elapsed); return; }
   e.t += dt;
   e.horlogeT += dt;
+  if (e.tour) {
+    avancerPresentation(e.tour, dt);
+    if (presentationFinie(e.tour)) e.tour = null;
+  }
   if (e.empreinte) e.empreinte.age += dt;
   if (e.gerbes && e.gerbes.length) {
     for (const g of e.gerbes) g.t += dt;
@@ -1075,6 +1124,7 @@ function viseCamera() {
  * sable, et un peu vers la tribune, pour que le public reste dans le cadre.
  */
 function viseLeLong(j) {
+  if (e.tour && e.tour.fin == null) return cameraPresentation(e.tour, viseRepos(j), SENSATIONS.camera.repos.zoom).vise;
   // L'avance reste courte : dans cette vue, devant l'athlete c'est vers le
   // haut de l'ecran, et plus la camera vise loin, plus il descend sous les
   // paves — la ou se trouve justement la planche qu'il doit voir. Elle
@@ -1112,6 +1162,7 @@ const mix = (a, b, t) => a + (b - a) * t;
  */
 function cadreLeLong() {
   const K = SENSATIONS.camera, j = SprinterApp.G.player;
+  if (e.tour && e.tour.fin == null) return [cameraPresentation(e.tour, viseRepos(j), K.repos.zoom).zoom, 12];
   switch (e.phase) {
     case 'repos': case 'attente': return [K.repos.zoom, K.repos.amorti];
     case 'elan': case 'traverse': case 'casse': {

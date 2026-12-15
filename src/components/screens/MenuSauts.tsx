@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRetour } from '@/hooks/use-retour';
-import { motion } from 'framer-motion';
-import { ChevronRight, Ghost, Globe2, Loader2, Lock, Radio, Swords, X } from 'lucide-react';
-import { SprinterApp, useGameStore } from '@/game/engine';
+import { motion, AnimatePresence } from 'motion/react';
+import { ArrowUp, ChevronRight, Globe2, Loader2, Lock, Radio, Swords } from 'lucide-react';
+import { SprinterApp, useGameStore, buzz } from '@/game/engine';
+import { sonArene, sonDefi } from '@/game/ui-son';
+import { DUREE, COURBE, RESSORT, useAnimationsReduites } from '@/lib/mouvement';
 import '@/game/sauts-mots.js'; // les mots des sauts, hors de la table commune
 import { LONGUEUR_OUVERTE, TRIPLE_OUVERT, HAUTEUR_OUVERTE } from '@/game/canal';
 import { lireHauteur } from '@/game/hauteur.js';
@@ -164,102 +166,366 @@ export function CarriereSauts({ ouvrir }: { ouvrir: () => void }) {
   </>;
 }
 
-/** L'onglet ONE SHOT : un concours, a l'etape de son choix parmi celles qu'on a ouvertes. */
+/**
+ * L'onglet ONE SHOT, comme celui de Sprinter (ModePanels, OneShotPanel) : les
+ * epreuves, le NIVEAU dans une liste, puis LANCER. Une etape se choisit parmi
+ * celles qu'un podium a ouvertes ; les autres restent dans la liste, fermees.
+ */
 export function OneShotSauts() {
   const { N } = SprinterApp;
   const e = useEpreuveSaut();
   const memoire = useMemoire(e);
   const ouverte = EPREUVES_SAUT.find(x => x.cle === e)!.ouverte;
+  const plateau = plateauDe(e);
+  const [etape, setEtape] = useState(() => Math.min(memoire.debloque, plateau.length - 1));
+  useEffect(() => { setEtape(x => Math.min(x, memoire.debloque)); }, [e, memoire.debloque]);
+  const possible = ouverte && etape <= memoire.debloque;
   return (
-    <div className="flex flex-col gap-3">
-      <LigneSauts />
-      <div className="bg-card/70 backdrop-blur-xl border border-white/10 rounded-2xl p-3 md:p-4 shadow-2xl flex flex-col gap-2">
-        <p className="text-[10px] tracking-widest uppercase text-muted-foreground">{N.t('jumper_oneshot_choix')}</p>
-        {plateauDe(e).map(([lo, hi], i) => {
-          const ok = ouverte && i <= memoire.debloque;
-          return (
-            <button key={i} disabled={!ok} onClick={() => lancerSaut(i, false)}
-              className={`w-full px-3 py-2.5 rounded-xl border flex items-center gap-3 text-left transition-colors
-                ${ok ? 'border-white/15 bg-black/30 hover:bg-white/10' : 'border-white/5 bg-black/20'}`}>
-              <span className="w-5 font-mono text-[11px] text-primary">{i + 1}</span>
-              <span className="flex-1 min-w-0 flex flex-col">
-                <span className={`font-bold tracking-widest text-[11px] md:text-sm ${ok ? 'text-foreground' : 'text-foreground/35'}`}>
-                  {N.levelName(i)}
-                </span>
-                <span className="font-mono text-[9px] text-muted-foreground/70">
-                  {marque(lo, e)} – {marque(hi, e)} m
-                </span>
-              </span>
-              {ok ? <span className="text-[9px] tracking-widest text-primary">{N.t('monde_jouer')}</span>
-                  : <Lock className="w-3.5 h-3.5 text-white/30" />}
-            </button>
-          );
-        })}
-        <p className="text-center text-[9px] text-muted-foreground/60">{N.t('saut_verrou')}</p>
+    <div className="flex flex-col gap-3 md:gap-4 serre:gap-2">
+      <div className="bg-card/70 backdrop-blur-xl border border-white/10 rounded-2xl p-4 md:p-6 serre:p-3 shadow-2xl flex flex-col gap-4 serre:gap-2.5">
+        <div>
+          <h3 className="text-[10px] md:text-xs font-bold tracking-widest text-primary mb-2">{N.t('pick_events')}</h3>
+          <LigneSauts />
+        </div>
+        <div>
+          <h3 className="text-[10px] md:text-xs font-bold tracking-widest text-primary mb-2">{N.t('pick_level')}</h3>
+          <select value={etape} onChange={ev => setEtape(Number(ev.target.value))} aria-label={N.t('jumper_oneshot_choix')}
+            className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary/50">
+            {plateau.map(([lo, hi], i) => (
+              <option key={i} value={i} disabled={i > memoire.debloque} className="bg-neutral-900">
+                {i > memoire.debloque ? '🔒 ' : ''}{i + 1}. {N.levelName(i)} · {marque(lo, e)} – {marque(hi, e)} m
+              </option>
+            ))}
+          </select>
+          <p className="mt-1.5 text-[9px] md:text-[10px] text-muted-foreground/70">{N.t('saut_verrou')}</p>
+        </div>
       </div>
+      <button onClick={() => lancerSaut(etape, false)} disabled={!possible}
+        className="w-full py-3 md:py-5 serre:py-2.5 rounded-xl font-black font-display text-xl md:text-2xl tracking-widest text-background bg-primary hover:bg-primary/90 transition-all border-b-4 border-[var(--primaire-fonce)] active:border-b-0 active:translate-y-1 shadow-[0_0_30px_rgb(var(--primaire-rgb)/0.4)] disabled:opacity-40 disabled:pointer-events-none disabled:shadow-none">
+        {N.t('launch_oneshot')}
+      </button>
     </div>
   );
 }
 
-export function AccesAreneSauts({ ouvrir }: { ouvrir: () => void }) {
+const distanceDe = (cm: number, e: EpreuveSaut) => marque(cm / 100, e) + ' m';
+
+/**
+ * LE POULS DE L'ARENE DES SAUTS — le meme bloc que celui de Sprinter
+ * (arene/PoulsDuels) : le rang dans son etiquette inclinee, le titre, un fil
+ * qui tourne, l'epee a droite et la jauge en liseré. Les donnees sont celles
+ * de l'arene des sauts (/sauts/arene) : sa place, ses adversaires battus, celui
+ * qui est juste devant. Toucher le bloc ouvre l'arene ; l'epee part en duel
+ * contre le sauteur du dessus (ou le premier classe, si l'on n'y est pas).
+ */
+export function PoulsSauts({ ouvrir }: { ouvrir: () => void }) {
   const { N } = SprinterApp;
   const e = useEpreuveSaut();
-  return <button onClick={ouvrir} className="flex items-stretch overflow-hidden rounded-xl border border-primary/60 bg-neutral-950/95 text-left text-primary">
-    <span className="bg-primary -skew-x-12 -ml-2 pl-5 pr-3 flex items-center text-background"><Swords className="w-5 h-5 skew-x-12" /></span>
-    <span className="flex-1 min-w-0 px-3 py-1.5">
-      <span className="block font-display font-black italic text-[11px] tracking-wider">{N.t('pouls_titre')}</span>
-      <span className="block text-[10px] text-white/85 font-bold tracking-wide">{N.t(TITRES_SAUT[e])}</span>
-    </span>
-    <span className="flex items-center bg-primary text-background -skew-x-12 -mr-2 pl-3 pr-4">
-      <span className="flex items-center gap-1 skew-x-12 font-black italic font-display text-xs tracking-wider">
-        {N.t('challenge_them')} <ChevronRight className="w-4 h-4 motion-safe:animate-pulse" />
+  const reduit = useAnimationsReduites();
+  const [data, setData] = useState<ClassementSaut | null>(null);
+  const [charge, setCharge] = useState(true);
+  const [defiEnCours, setDefiEnCours] = useState(false);
+  const [clignote, setClignote] = useState(false);
+  const [flash, setFlash] = useState(0);
+
+  useEffect(() => {
+    let vivant = true;
+    const ctl = new AbortController();
+    const lire = () => lireTableau(e, 'arene', ctl.signal)
+      .then(d => { if (vivant) { setData(d); setCharge(false); } })
+      .catch(() => { if (vivant) setCharge(false); });
+    setData(null); setCharge(true);
+    void lire();
+    const id = setInterval(() => { void lire(); }, 30000);
+    return () => { vivant = false; ctl.abort(); clearInterval(id); };
+  }, [e]);
+
+  const lignes = data?.lignes || [];
+  const moi = data?.moi || null;
+  const dessus = moi ? lignes.find(l => !l.moi && l.place === moi.place - 1) || null : null;
+  const cible = moi ? (dessus || lignes.find(l => !l.moi && l.place === moi.place + 1) || null)
+    : lignes.find(l => !l.moi) || null;
+  const part = moi && lignes.length ? Math.max(0.08, (lignes.length - moi.place + 1) / lignes.length) : 0;
+
+  const fil: { cle: string; contenu: React.ReactNode }[] = [];
+  if (moi && dessus) fil.push({ cle: 'rival' + dessus.id, contenu: <span className="text-foreground"><ArrowUp className="inline w-3 h-3 -mt-0.5 mr-0.5 text-primary" aria-hidden />
+    {N.t('sp_pouls_rival', { nom: dessus.name, m: distanceDe(dessus.cm, e) })}</span> });
+  if (moi && !dessus) fil.push({ cle: 'tete', contenu: <span className="text-primary">{N.t('pouls_tete')}</span> });
+  if (!moi) fil.push({ cle: 'entrer', contenu: <span className="text-foreground">{N.t('pouls_entrer')}</span> });
+  if (moi) fil.push({ cle: 'vict' + moi.victoires, contenu: <span>{N.t('sp_pouls_victoires', { n: String(moi.victoires), e: N.t(TITRES_SAUT[e]) })}</span> });
+  if (moi) fil.push({ cle: 'rec' + moi.cm, contenu: <span>{N.t('sp_pouls_record', { m: distanceDe(moi.cm, e) })}</span> });
+  if (!moi) fil.push({ cle: 'ep' + e, contenu: <span>{N.t(TITRES_SAUT[e])}</span> });
+
+  const [tour, setTour] = useState(0);
+  useEffect(() => {
+    if (reduit || fil.length < 2) return;
+    const id = setInterval(() => setTour(t => t + 1), 3600);
+    return () => clearInterval(id);
+  }, [reduit, fil.length]);
+  const courant = fil.length ? fil[tour % fil.length] : null;
+
+  const toucher = () => { sonArene(); buzz(12); setFlash(f => f + 1); ouvrir(); };
+  const defier = async () => {
+    if (!cible || defiEnCours) return;
+    sonDefi(); buzz(22); setFlash(f => f + 1);
+    setDefiEnCours(true); setClignote(true);
+    await new Promise(r => setTimeout(r, reduit ? 0 : 420));
+    setClignote(false);
+    try {
+      const duel = await defierSauteur(e, cible);
+      lancerSaut(5, false, e, duel);
+    } catch {
+      // sans nom, ou sans reseau : l'arene s'ouvre, elle dit ce qui manque
+      setDefiEnCours(false);
+      ouvrir();
+    }
+  };
+
+  return (
+    <motion.div
+      initial={reduit ? false : { opacity: 0, x: -24 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ duration: DUREE.base, ease: COURBE.elan }}
+      whileTap={reduit ? undefined : { scale: 0.985 }}
+      className="relative w-full h-14 serre:h-12 flex items-stretch rounded-xl bg-black/80 backdrop-blur-md
+                 border border-primary/55 overflow-hidden
+                 shadow-[0_0_22px_rgb(var(--primaire-rgb)/0.18)]">
+      {!reduit && (
+        <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+          <motion.span className="absolute inset-y-0 -left-0 w-[calc(100%+80px)]
+                                  bg-[repeating-linear-gradient(115deg,transparent_0_14px,rgb(var(--primaire-rgb)/0.07)_14px_16px)]"
+                       animate={{ x: [0, -70.6] }}
+                       transition={{ duration: 1.6, ease: 'linear', repeat: Infinity }} />
+        </span>
+      )}
+      {!reduit && (
+        <motion.span aria-hidden className="pointer-events-none absolute inset-0 rounded-xl ring-2 ring-inset ring-primary"
+                     initial={{ opacity: 0 }} animate={{ opacity: [0, 0.9, 0] }}
+                     transition={{ duration: 1.1, ease: COURBE.respiration, repeat: Infinity, repeatDelay: 5, delay: 2 }} />
+      )}
+      {flash > 0 && (
+        <motion.span key={flash} aria-hidden className="pointer-events-none absolute inset-0 z-10 bg-white"
+                     initial={{ opacity: 0.45 }} animate={{ opacity: 0 }}
+                     transition={{ duration: 0.28, ease: COURBE.sortie }} />
+      )}
+      <button onClick={toucher} aria-label={N.t('pouls_titre')} data-son="propre"
+              className="relative flex-1 min-w-0 flex items-stretch text-left
+                         hover:bg-white/[0.03] active:bg-white/[0.06] transition-colors">
+        <motion.span className="relative shrink-0 -ml-2 pl-4 pr-3.5 flex items-center bg-primary text-background"
+                     style={{ skewX: -12 }}
+                     initial={reduit ? false : { scale: 1.25, opacity: 0 }}
+                     animate={{ scale: 1, opacity: 1 }}
+                     transition={reduit ? { duration: 0 } : { ...RESSORT.panneau, delay: 0.12 }}>
+          <span className="skew-x-12 relative overflow-hidden h-8 flex items-center">
+            {charge && !data ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : (
+              <AnimatePresence initial={false} mode="popLayout">
+                <motion.span key={moi?.place ?? 'non'}
+                             initial={reduit ? false : { y: '100%', opacity: 0 }}
+                             animate={{ y: 0, opacity: 1 }}
+                             exit={reduit ? { opacity: 0 } : { y: '-100%', opacity: 0 }}
+                             transition={{ duration: DUREE.base, ease: COURBE.elan }}
+                             className="font-display font-black text-2xl serre:text-xl leading-none tabular-nums">
+                  {moi ? N.ord(moi.place) : '—'}
+                </motion.span>
+              </AnimatePresence>
+            )}
+          </span>
+        </motion.span>
+        <span className="flex-1 min-w-0 flex flex-col justify-center gap-0.5 pl-3 pr-2">
+          <span className="flex items-center gap-1.5 min-w-0">
+            <motion.span className="shrink-0 text-primary"
+                         animate={reduit ? undefined : { rotate: [0, -16, 0] }}
+                         transition={{ duration: 0.45, ease: COURBE.elan, repeat: Infinity, repeatDelay: 7.6, delay: 1.2 }}>
+              <Swords className="w-3.5 h-3.5" aria-hidden />
+            </motion.span>
+            <span className="font-display font-black italic tracking-wider text-primary text-[11px] serre:text-[10px] whitespace-nowrap">
+              {N.t('pouls_titre')}
+            </span>
+          </span>
+          <span className="relative h-4 overflow-hidden" aria-live="polite">
+            <AnimatePresence initial={false} mode="wait">
+              {courant && (
+                <motion.span key={courant.cle}
+                             initial={reduit ? { opacity: 0 } : { y: 10, opacity: 0 }}
+                             animate={{ y: 0, opacity: 1, transition: { duration: DUREE.rapide, ease: COURBE.elan } }}
+                             exit={reduit ? { opacity: 0 } : { y: -10, opacity: 0, transition: { duration: DUREE.instant, ease: [0.4, 0, 1, 1] } }}
+                             className="absolute inset-0 flex items-center font-mono text-[10px] font-bold
+                                        tracking-wide tabular-nums text-foreground/80 whitespace-nowrap overflow-hidden">
+                  {courant.contenu}
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </span>
+        </span>
+      </button>
+
+      {cible ? (
+        <motion.button onClick={() => void defier()} disabled={defiEnCours} data-son="propre"
+                aria-label={`${N.t('challenge_them')} ${cible.name}`}
+                style={{ skewX: -12 }}
+                initial={reduit ? false : { x: 40, opacity: 0 }}
+                animate={{ x: 0, opacity: 1 }}
+                transition={reduit ? { duration: 0 } : { duration: DUREE.base, ease: COURBE.elan, delay: 0.18 }}
+                className={`relative shrink-0 -mr-2 pl-3.5 pr-5 flex items-center overflow-hidden ${clignote ? 'clignote-arcade' : ''}
+                           bg-primary text-background
+                           hover:bg-primary/90 active:brightness-95 transition-[background-color,filter] disabled:opacity-70`}>
+          {!reduit && (
+            <motion.span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-1/2
+                                                bg-[linear-gradient(90deg,transparent,rgb(255_255_255/0.45),transparent)]"
+                         initial={{ x: '-120%' }} animate={{ x: '260%' }}
+                         transition={{ duration: 0.7, ease: COURBE.sortie, repeat: Infinity, repeatDelay: 6.5, delay: 1.6 }} />
+          )}
+          <span className="skew-x-12 relative flex items-center gap-1.5">
+            {defiEnCours && !clignote ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Swords className="w-4 h-4" aria-hidden />}
+            <span className="font-display font-black italic text-sm serre:text-xs tracking-wider">{N.t('challenge_them')}</span>
+            <span className="flex -ml-0.5" aria-hidden>
+              {[0, 1, 2].map(i => (
+                <motion.span key={i} className="-mx-[3px]"
+                             animate={reduit ? { opacity: 0.8 } : { opacity: [0.25, 1, 0.25] }}
+                             transition={reduit ? { duration: 0 } : { duration: 0.9, ease: 'linear', repeat: Infinity, delay: i * 0.15 }}>
+                  <ChevronRight className="w-3.5 h-3.5" strokeWidth={3} />
+                </motion.span>
+              ))}
+            </span>
+          </span>
+        </motion.button>
+      ) : (
+        <span className="relative shrink-0 w-8 flex items-center justify-center text-primary/60" aria-hidden>
+          <ChevronRight className="w-4 h-4" />
+        </span>
+      )}
+
+      <span className="pointer-events-none absolute left-0 right-0 bottom-0 h-[3px] bg-white/10" aria-hidden>
+        <motion.span className="block h-full w-full bg-primary origin-left"
+                     initial={reduit ? false : { scaleX: 0 }}
+                     animate={{ scaleX: part }}
+                     transition={reduit ? { duration: 0 } : { ...RESSORT.jauge, delay: 0.3 }} />
       </span>
-    </span>
-  </button>;
+    </motion.div>
+  );
 }
 
-const boutonPrincipal = 'w-full rounded-xl bg-primary text-background font-display font-black text-sm tracking-wider py-3 disabled:opacity-50';
-
-export function DefiSauts({ ouvrir }: { ouvrir: () => void }) {
+/**
+ * L'onglet DEFI, dans l'ordre de Sprinter (ModePanels, ChallengePanel) : le
+ * direct d'abord, puis le CODE DU DEFI — ou l'on charge le fantome d'un autre
+ * et ou l'on envoie le sien, sur 1 saut ou sur 3. Choisir un adversaire passe,
+ * comme chez Sprinter, par l'arene juste au-dessus (son bloc et son epee).
+ */
+export function DefiSauts() {
   const { N } = SprinterApp;
-  const e = useEpreuveSaut();
-  return <div className="flex flex-col gap-2">
-    <LigneSauts />
+  return <div className="flex flex-col gap-3 md:gap-4">
     <CartePage titre={N.t('sj_titre')} sous={N.t('sj_desc')} icone={<Radio size={17} />}
-      couleur="text-primary" ouverte={false} onOuvrir={ouvrirConcoursDirect} />
-    <CartePage titre={N.t('sf_titre')} sous={N.t('sf_desc')} icone={<Ghost size={17} />}
-      couleur="text-cyan-300" ouverte={false} onOuvrir={ouvrirFantomeSaut} />
-    {DUELS_OUVERTS && <CartePage titre={N.t('saut_defier')} sous={N.t(e === 'hauteur' ? 'saut_duel_haut' : 'saut_defi_txt')}
-      icone={<Swords size={17} />} couleur="text-yellow-300" ouverte={false} onOuvrir={ouvrir} />}
+      couleur="text-primary" ouverte={false} onOuvrir={() => ouvrirConcoursDirect()} />
+    <CartePage titre={N.t('challenge_code')} sous={N.t('sf_code_sous')} icone={<Swords size={17} />}
+      couleur="text-primary" ouverte={false} onOuvrir={() => ouvrirFantomeSaut()} />
   </div>;
 }
 
+const PUCE = 'shrink-0 min-w-[3.75rem] flex-1 px-3 py-2 rounded-xl font-bold tracking-wider whitespace-nowrap transition-all flex items-center justify-center gap-1 leading-tight text-xs md:text-sm';
+const PUCE_ON = 'bg-primary text-background shadow-[0_0_15px_rgb(var(--primaire-rgb)/0.25)]';
+const PUCE_OFF = 'text-muted-foreground hover:text-foreground hover:bg-white/5';
+
+/** Les sauts, en pastilles : la rangee des epreuves du TOP 500 de Sprinter. */
+function PucesSauts() {
+  const { N } = SprinterApp;
+  const e = useEpreuveSaut();
+  return (
+    <div className="flex gap-1 p-1 w-full overflow-x-auto rounded-2xl bg-black/30 border border-white/10 [scrollbar-width:none]">
+      {EPREUVES_SAUT.map(x => (
+        <button key={x.cle} disabled={!x.ouverte} aria-pressed={e === x.cle}
+          onClick={() => { if (e !== x.cle) choisirEpreuveSaut(x.cle); }}
+          className={`${PUCE} ${e === x.cle ? PUCE_ON : PUCE_OFF} disabled:opacity-40 disabled:pointer-events-none`}>
+          {!x.ouverte && <Lock className="w-3 h-3 shrink-0" />}{N.t(x.nom)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * LE TOP 500 ET L'ARENE DES SAUTS, EN PLEIN ECRAN, comme ceux de Sprinter
+ * (LeaderboardScreen et DuelRanking) : le meme en-tete, la meme croix, les
+ * memes pastilles d'epreuve et les memes lignes. Le TOP 500 a, comme celui de
+ * Sprinter, ses marques a soi a cote du classement (MES SAUTS).
+ */
 export function TableauSauts({ tableau, ouvrir }: { tableau: TableauSaut; ouvrir: (t: TableauSaut | null) => void }) {
   const { N } = SprinterApp;
   const e = useEpreuveSaut();
+  const [cat, setCat] = useState<'concours' | 'mes'>('concours');
   useRetour(() => ouvrir(null));
-  return createPortal(<div className="fixed inset-0 z-[60] pointer-events-auto flex items-center justify-center bg-black/70 backdrop-blur-sm p-3"
-              onClick={() => ouvrir(null)}>
-    <section role="dialog" aria-modal="true" aria-label={N.t(TITRES_SAUT[e])}
-      onClick={ev => ev.stopPropagation()}
-      className="flex flex-col gap-3 p-3 w-full max-w-md max-h-[90dvh] rounded-2xl bg-[#090e18] border border-primary/30 shadow-2xl">
-      <header className="flex items-center justify-between">
-        <h2 className="font-display font-black italic text-primary text-base max-[359px]:text-sm sm:text-lg">JUMPER <span className="text-white">· {N.t(TITRES_SAUT[e])}</span></h2>
-        <button className="p-2 rounded-full bg-white/10" aria-label={N.t('close')} onClick={() => ouvrir(null)}><X size={16} /></button>
-      </header>
-      <LigneSauts />
-      <div className="flex rounded-xl bg-black/60 p-1 gap-1">
-        {(['top', 'arene'] as const).map(t => (t === 'top' || DUELS_OUVERTS) &&
-          <button key={t} onClick={() => ouvrir(t)} aria-pressed={t === tableau}
-            className={'flex-1 flex justify-center items-center gap-1.5 py-2 rounded-lg text-[10px] font-bold tracking-wide ' +
-              (t === tableau ? 'bg-primary text-background' : 'text-white/70')}>
-            {t === 'top' ? <Globe2 size={14} /> : <Swords size={14} />}
-            {N.t(t === 'top' ? 'top500_court' : 'pouls_titre')}
-          </button>)}
+  const arene = tableau === 'arene';
+  return createPortal(
+    <div className="fixed inset-0 z-[60] bg-black/85 backdrop-blur-sm flex flex-col items-center pointer-events-auto overflow-y-auto overflow-x-hidden
+                    px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)]
+                    pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)]"
+         role="dialog" aria-modal="true" aria-label={N.t(arene ? 'duel_title' : 'top500')}>
+      <div className="w-full max-w-lg mx-auto flex flex-col items-center py-6 md:py-8 gap-4">
+        <div className="w-full flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {arene ? <Swords className="w-5 h-5 text-primary shrink-0" /> : <img src={`${BASE}/icons/trophy.png`} alt="" className="w-5 h-5" />}
+            <div className="flex flex-col min-w-0">
+              <h2 className="font-black font-display tracking-tight text-primary text-xl md:text-2xl leading-tight">
+                {N.t(arene ? 'duel_title' : 'top500')}
+              </h2>
+              <span className="text-[9px] md:text-[10px] text-muted-foreground tracking-wide">
+                {N.t(arene ? 'duel_sub' : cat === 'mes' ? 'sp_mes_sub' : 'sp_top_sub')}
+              </span>
+            </div>
+          </div>
+          <button onClick={() => ouvrir(null)} aria-label={N.t('close')}
+            className="shrink-0 p-2 rounded-xl bg-card/80 border border-white/10 hover:bg-white/10 transition-colors">
+            <img src={`${BASE}/icons/cross.png`} alt="" className="w-4 h-4 opacity-80" />
+          </button>
+        </div>
+
+        {(arene || cat === 'concours') && <p className="w-full text-[9px] md:text-[10px] text-muted-foreground/80 text-center leading-snug px-2">{N.t(arene ? 'saut_arene_tri' : 'saut_top_txt')}</p>}
+
+        <div className="w-full flex flex-col gap-1.5">
+          {arene && <span className="text-[9px] md:text-[10px] font-bold tracking-widest text-muted-foreground text-center">{N.t('sp_duel_sur')}</span>}
+          <PucesSauts />
+        </div>
+
+        {!arene && (
+          <div className="flex gap-1 p-1 rounded-2xl bg-black/30 border border-white/10 w-full">
+            {([['concours', 'sp_cat_concours'], ['mes', 'sp_cat_mes']] as const).map(([id, cle]) => (
+              <button key={id} onClick={() => setCat(id)} aria-pressed={cat === id}
+                className={`flex-1 min-w-0 px-1 py-2 rounded-xl font-bold tracking-wide md:tracking-wider text-center text-[10px] md:text-[11px] leading-tight transition-all
+                  ${cat === id ? 'bg-primary text-background shadow-[0_0_15px_rgb(var(--primaire-rgb)/0.25)]' : 'text-muted-foreground hover:text-foreground hover:bg-white/5'}`}>
+                {N.t(cle)}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {!arene && cat === 'mes' ? <MesSauts e={e} /> : <ListeSauts key={e + tableau} e={e} tableau={tableau} />}
       </div>
-      <ListeSauts key={e + tableau} e={e} tableau={tableau} />
-    </section>
-  </div>, document.body);
+    </div>, document.body);
+}
+
+/** MES SAUTS : les meilleurs concours gardes sur l'appareil, comme MES COURSES. */
+function MesSauts({ e }: { e: EpreuveSaut }) {
+  const { N } = SprinterApp;
+  const memoire = useMemoire(e);
+  return (
+    <div className="w-full bg-card/70 border border-white/10 rounded-2xl p-3 md:p-4 shadow-2xl">
+      {!memoire.marques.length ? (
+        <p className="text-center text-sm text-muted-foreground py-6">{N.t('sp_mes_vide')}</p>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          {memoire.pb && <div className="flex items-baseline justify-between px-1 pb-2 mb-1 border-b border-white/10">
+            <span className="text-[10px] md:text-xs font-bold tracking-widest text-muted-foreground">{N.t('saut_record_perso')}</span>
+            <span className="font-mono font-bold text-sm text-primary">{marque(memoire.pb.m, e)} m</span>
+          </div>}
+          {memoire.marques.map((r, i) => (
+            <div key={i} className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${i === 0 ? 'bg-primary/10 border-primary/30' : 'border-white/5 bg-black/20'}`}>
+              <span className="text-[10px] md:text-xs text-muted-foreground truncate">{i + 1}. {N.levelName(r.etape)}</span>
+              <span className={`font-mono font-bold text-sm md:text-base shrink-0 tabular-nums ${i === 0 ? 'text-primary' : 'text-foreground'}`}>{marque(r.m, e)} m</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function ListeSauts({ e, tableau }: { e: EpreuveSaut; tableau: TableauSaut }) {
@@ -273,7 +539,7 @@ function ListeSauts({ e, tableau }: { e: EpreuveSaut; tableau: TableauSaut }) {
   useRetour(() => choisir(null), !!rival);
   const actif = React.useRef(false);
   const arene = tableau === 'arene';
-  const distance = (cm: number) => marque(cm / 100, e) + ' m';
+  const distance = (cm: number) => distanceDe(cm, e);
   useEffect(() => {
     const ctl = new AbortController();
     actif.current = true;
@@ -297,41 +563,61 @@ function ListeSauts({ e, tableau }: { e: EpreuveSaut; tableau: TableauSaut }) {
       setErreur(err instanceof Error && err.message.startsWith('saut_') ? err.message : 'saut_indisponible');
     } finally { patienter(false); }
   }
-  if (erreur) return <div className="text-center text-sm py-4">
-    <p role="alert">{N.t(erreur)}</p>
-    <button className="mt-3 p-2 text-primary font-bold" onClick={() => actualiser(v => v + 1)}>{N.t('saut_reessayer')}</button>
+  const cadre = 'w-full bg-card/70 border border-white/10 rounded-2xl p-3 md:p-4 shadow-2xl';
+  if (erreur) return <div className={cadre + ' text-center py-6'}>
+    <p role="alert" className="text-sm text-muted-foreground">{N.t(erreur)}</p>
+    <button className="mt-3 px-4 py-2 rounded-xl bg-card/80 border border-white/10 text-xs font-bold tracking-widest text-primary" onClick={() => actualiser(v => v + 1)}>{N.t('saut_reessayer')}</button>
   </div>;
-  if (!data) return <Loader2 className="mx-auto my-6 animate-spin text-primary" />;
-  if (rival) return <div className="text-center flex flex-col gap-3 py-2">
+  if (!data) return <div className={cadre}><p className="text-center text-sm text-muted-foreground py-6">{N.t('loading_ranks')}</p></div>;
+  if (rival) return <div className={cadre + ' text-center flex flex-col gap-3'}>
     <p className="font-bold text-base truncate">{rival.name}</p>
     <p className="text-4xl font-display font-black text-primary">{distance(rival.cm)}</p>
     <p className="text-sm text-white/80">{N.t(e === 'hauteur' ? 'saut_duel_haut' : 'saut_defi_txt')}</p>
-    <button disabled={attente} onClick={confirmer} className={boutonPrincipal}>{N.t('challenge_them')}</button>
+    <button disabled={attente} onClick={confirmer}
+      className="w-full py-3 rounded-xl font-black font-display text-lg tracking-widest text-background bg-primary hover:bg-primary/90 border-b-4 border-[var(--primaire-fonce)] active:border-b-0 active:translate-y-1 disabled:opacity-50">
+      {N.t('challenge_them')}
+    </button>
     <button disabled={attente} onClick={() => choisir(null)} className="text-[11px] tracking-wide py-2 text-white/70">{N.t('saut_defier')}</button>
   </div>;
   const moi = data.moi;
   return <>
-    <p className="text-[11px] leading-snug text-white/70">{N.t(arene ? 'saut_arene_tri' : 'saut_top_txt')}</p>
-    {moi && <div className="flex justify-between items-center rounded-xl bg-primary/10 px-3 py-2 text-primary text-xs font-bold">
-      <span>#{moi.place} · {N.t('you')}</span>
-      {arene && <span className="flex items-center gap-1"><Swords size={13} />{moi.victoires}</span>}
-      <span className="font-mono">{distance(moi.cm)}</span>
+    {moi && <div className="w-full bg-primary/10 border border-primary/30 rounded-xl px-4 py-2 flex items-center justify-between gap-2">
+      <span className="font-bold text-primary tracking-widest text-sm">{N.t('your_rank', { r: String(moi.place) })}</span>
+      {arene && <span className="flex items-center gap-1 text-primary text-xs font-bold"><Swords size={13} />{moi.victoires}</span>}
+      <span className="font-mono font-bold text-primary text-sm">{distance(moi.cm)}</span>
     </div>}
     {pb && Math.round(pb.m * 100) > (moi?.cm ?? 0) && (e === 'hauteur' || (pb.vent != null && pb.vent <= 2)) &&
-      <button disabled={attente} className="text-xs font-bold text-primary py-2" onClick={confirmer}>{N.t('saut_publier')} · {marque(pb.m, e)} m</button>}
-    {(!data.lignes.length || (arene && data.lignes.every(l => l.moi))) &&
-      <p className="text-sm text-center my-4 text-white/80">{N.t(moi ? 'saut_seul' : 'saut_vide')}</p>}
-    <ol className="min-h-0 overflow-y-auto overscroll-contain space-y-1 touch-pan-y">
-      {data.lignes.map(l => <li key={l.id} className={'flex gap-2 items-center px-2 py-2 rounded-lg text-xs ' + (l.moi ? 'bg-primary/10 text-primary' : 'bg-white/5')}>
-        <span className="w-6 font-mono text-white/60">{l.place}</span>
-        <span className="flex-1 truncate font-bold">{l.name}</span>
-        {arene && <span className="text-primary flex items-center gap-1 font-bold" title={N.t('saut_victoires')}><Swords size={12}/>{l.victoires}</span>}
-        <span className="font-mono font-bold">{distance(l.cm)}</span>
-        {DUELS_OUVERTS && !!l.moi && <span className={'text-center text-[10px] font-bold ' + (arene ? 'w-[51px]' : 'w-[30px]')}>{N.t('you')}</span>}
-        {DUELS_OUVERTS && !l.moi && <button disabled={attente} onClick={() => choisir(l)} aria-label={N.t('challenge_them') + ' ' + l.name}
-          className="p-2 text-[10px] bg-primary/10 rounded-lg text-primary font-bold">{arene ? N.t('challenge_them') : <Swords size={14} />}</button>}
-      </li>)}
-    </ol>
+      <button disabled={attente} className="text-xs font-bold tracking-widest text-primary py-1" onClick={confirmer}>{N.t('saut_publier')} · {marque(pb.m, e)} m</button>}
+    <div className={cadre}>
+      {(!data.lignes.length || (arene && data.lignes.every(l => l.moi))) ? (
+        <p className="text-sm text-center py-6 text-muted-foreground">{N.t(moi ? 'saut_seul' : 'saut_vide')}</p>
+      ) : <>
+        <div className="flex items-baseline justify-between px-1 pb-2 mb-1 border-b border-white/10">
+          <span className="text-[10px] md:text-xs font-bold tracking-widest text-muted-foreground">{N.t('sp_compte', { n: String(data.lignes.length) })}</span>
+          <span className="text-[9px] md:text-[10px] text-muted-foreground/70 text-right">{N.t(arene ? 'saut_victoires' : TITRES_SAUT[e])}</span>
+        </div>
+        <ol className="flex flex-col gap-1.5 max-h-[calc(100dvh-22rem)] min-h-[40vh] overflow-y-auto overscroll-contain pr-1 touch-pan-y">
+          {data.lignes.map(l => {
+            const r = l.place;
+            return <li key={l.id} className={`flex items-center justify-between px-3 py-2 rounded-xl border ${l.moi ? 'bg-primary/15 border-primary/40' : 'border-white/5 bg-black/20'}`}>
+              <div className="flex items-center gap-2 md:gap-3 flex-1 min-w-0 pr-2">
+                <span className={`font-bold w-6 md:w-8 shrink-0 text-xs md:text-sm ${r === 1 ? 'text-primary' : r === 2 ? 'text-slate-300' : r === 3 ? 'text-amber-600' : 'text-muted-foreground'}`}>{r}.</span>
+                <span className={`font-bold tracking-wide truncate text-xs md:text-sm ${l.moi ? 'text-primary' : 'text-foreground'}`}>{l.name}</span>
+              </div>
+              {arene && <span className="shrink-0 mr-2 text-primary flex items-center gap-1 text-xs font-bold" title={N.t('saut_victoires')}><Swords size={12} />{l.victoires}</span>}
+              {DUELS_OUVERTS && !l.moi && (
+                <button disabled={attente} onClick={() => choisir(l)}
+                  title={`${N.t('challenge_them')} — ${l.name}`} aria-label={`${N.t('challenge_them')} ${l.name}`}
+                  className="shrink-0 mr-2 w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center text-primary/70 border border-primary/30 hover:bg-primary/15 hover:text-primary transition-colors">
+                  <Swords className="w-3.5 h-3.5 md:w-4 md:h-4" />
+                </button>
+              )}
+              <span className={`font-mono font-bold text-sm md:text-base whitespace-nowrap tabular-nums ${r === 1 ? 'text-primary' : 'text-foreground'}`}>{distance(l.cm)}</span>
+            </li>;
+          })}
+        </ol>
+      </>}
+    </div>
   </>;
 }
 

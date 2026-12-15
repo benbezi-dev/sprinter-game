@@ -4,6 +4,7 @@ import { MONTEE, FONDU } from '@/lib/mouvement';
 import { useGameStore, passerLOuverture } from '@/game/engine';
 import { estHalloween } from '@/game/theme-accueil';
 import { codeFromUrl } from '@/game/challenge';
+import { codeFantomeUrl } from '@/game/sauts-partie';
 
 export function OpenScreen() {
   const openT = useGameStore(s => s.openT);
@@ -20,7 +21,7 @@ export function OpenScreen() {
   // (chargement.ts) : la course du defi ne doit pas partir sans elles.
   // Le code est encore dans l'adresse ici : le panneau du defi ne le retire
   // qu'une fois l'accueil monte, apres cet ecran.
-  useEffect(() => { if (codeFromUrl()) passerLOuverture(); }, []);
+  useEffect(() => { if (codeFromUrl() || codeFantomeUrl()) passerLOuverture(); }, []);
 
   return (
     // Toucher l'ecran saute l'animation : « Tap to start » ne promettait rien

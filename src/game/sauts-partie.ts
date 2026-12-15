@@ -41,9 +41,32 @@ export function ouvrirConcoursDirect() {
   partie = { epreuve, etape: 5, carriere: false, direct: true, n: 1 };
   prevenir();
 }
-export function ouvrirFantomeSaut() {
+/** Le code d'un fantome a charger en ouvrant la page (lien recu, ou saisi). */
+let codeFantome = '';
+export function ouvrirFantomeSaut(code = '') {
+  codeFantome = code;
   partie = { epreuve, etape: 5, carriere: false, fantome: true, n: 1 };
   prevenir();
+}
+/** Le code en attente, pris une seule fois par la page du fantome. */
+export function prendreCodeFantome() { const c = codeFantome; codeFantome = ''; return c; }
+
+/**
+ * LE LIEN D'UN FANTOME DE SAUT (?fantome=CODE), comme ?defi=CODE pour une
+ * course : il ouvre Jumper sur le fantome a battre.
+ */
+export function codeFantomeUrl(): string {
+  try {
+    const c = new URLSearchParams(window.location.search).get('fantome') || '';
+    return c.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  } catch { return ''; }
+}
+export function effacerCodeFantomeUrl() {
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('fantome');
+    window.history.replaceState(window.history.state, '', url.toString());
+  } catch { /* sans History API, le code reste dans l'adresse */ }
 }
 export function finirSaut() { partie = null; prevenir(); }
 export function ouvrirAideSaut(a: AideSaut) { aide = a; prevenir(); }

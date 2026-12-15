@@ -7,6 +7,8 @@
 .acces-thrower { --teinte: 251 146 60; --sens: -2px, 0; --delai: 0s; }
 .acces-hurdlers { --teinte: 34 211 238; --sens: 0, 2px; --delai: .55s; }
 .acces-jumper { --teinte: 43 255 110; --sens: 2px, 0; --delai: 1.1s; }
+/* Depuis Jumper (15/12/2026) : Sprinter et le lanceur sont a gauche, les haies en bas. */
+.acces-sprinter { --teinte: 255 212 38; --sens: -2px, 0; --delai: 0s; }
 
 .acces-monde {
   position: relative;
