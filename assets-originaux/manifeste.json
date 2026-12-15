@@ -1,0 +1,213 @@
+{
+ "fichiers": {
+  "public/icons/audio-off.png": {
+   "avant": {
+    "octets": 5895,
+    "sha256": "162412d67949649add7f2e6c06368796b83095f533fbd2813ab0e2f1516f30db"
+   },
+   "apres": {
+    "octets": 5216,
+    "sha256": "9cc71322facdb3356e0dabcceb52b3debe47a5bdaa8b3a2267c7f543d8d7877b"
+   },
+   "controle": "256x256, 4 canaux, pixels identiques, 0 morceaux annexes recopies"
+  },
+  "public/icons/audio-on.png": {
+   "avant": {
+    "octets": 8035,
+    "sha256": "a366916f1ffe7e4d38f1a7ec7e42fb295e30787630b5dcd508f3f0d1ee34139b"
+   },
+   "apres": {
+    "octets": 6986,
+    "sha256": "e3e5314af0741b0aa2cf11e5cc5dbb7f6df79f6656561315bc4500933ca5e82f"
+   },
+   "controle": "256x256, 4 canaux, pixels identiques, 0 morceaux annexes recopies"
+  },
+  "public/icons/cross.png": {
+   "avant": {
+    "octets": 5059,
+    "sha256": "4f85342f2aa55b74c5d1383714c90202c8aceab6b7abe24055fa4c82292a7777"
+   },
+   "apres": {
+    "octets": 4321,
+    "sha256": "b9c376191c83b630d8dba6b92fdee894e89cc56153cddd3266c5eb00cef3b8ff"
+   },
+   "controle": "256x256, 4 canaux, pixels identiques, 0 morceaux annexes recopies"
+  },
+  "public/icons/medal1.png": {
+   "avant": {
+    "octets": 13675,
+    "sha256": "7e5cb6be6c26220786960e384b4f3711d3e59ff8d55befcbaa2c7b76c042cde9"
+   },
+   "apres": {
+    "octets": 10732,
+    "sha256": "4052c124a639fa4d9652aea8da57de514cd0e0c20d038f0c4e7f17ad7d2a220b"
+   },
+   "controle": "256x256, 4 canaux, pixels identiques, 0 morceaux annexes recopies"
+  },
+  "public/icons/medal2.png": {
+   "avant": {
+    "octets": 14903,
+    "sha256": "dbf68221314e2ef7d4dacc2cc6d36d22267d35b486fab4f35a9c40805e78f227"
+   },
+   "apres": {
+    "octets": 12350,
+    "sha256": "60d5dfcbb3711dacb820fbc8f3080142aeca09e5092da3dba496c93cc546f068"
+   },
+   "controle": "256x256, 4 canaux, pixels identiques, 0 morceaux annexes recopies"
+  },
+  "public/icons/star.png": {
+   "avant": {
+    "octets": 16056,
+    "sha256": "83fa12f643548166686b9037562ebb399ae936b988444ba4ded9ebdf5c6d45e9"
+   },
+   "apres": {
+    "octets": 13241,
+    "sha256": "46f31e5adaaa392e921ed56fc1c7dee2bcd3d9d3361c2b80a45f2909c8a9d4b6"
+   },
+   "controle": "256x256, 4 canaux, pixels identiques, 0 morceaux annexes recopies"
+  },
+  "public/icons/trophy.png": {
+   "avant": {
+    "octets": 9765,
+    "sha256": "2b8f85b30a846ba80b5885c703ab4079b477b6617847036e3073e47a26d3eb69"
+   },
+   "apres": {
+    "octets": 9001,
+    "sha256": "5796071a48176a675c1cbaf6f037073f66fb3cc546323d5781036e53824ae97a"
+   },
+   "controle": "256x256, 4 canaux, pixels identiques, 0 morceaux annexes recopies"
+  },
+  "public/modeles/boss-plein/manga-corps.glb": {
+   "avant": {
+    "octets": 939392,
+    "sha256": "dabb2045c6144c9e981f1c9a9cdd95cb25aaa0b315433162959abacc09213ba3"
+   },
+   "apres": {
+    "octets": 729740,
+    "sha256": "e8d65e10cbf91a4d9660ebae2606c52d9dea34a3a6b56dc3257ce37195d30eae"
+   },
+   "controle": "3/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/boss-plein/meba.glb": {
+   "avant": {
+    "octets": 1118996,
+    "sha256": "62fd975c5a7dab558bc73e5127825d2b0aa1cc7edc7258e84b98dafefabbfdc9"
+   },
+   "apres": {
+    "octets": 843892,
+    "sha256": "21a2571a69043045a5032f98a674a1f1b0c93224870416f53e046034da7f3e0a"
+   },
+   "controle": "3/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/boss-plein/molosse.glb": {
+   "avant": {
+    "octets": 4389172,
+    "sha256": "3bf4ba90dd31b57c6cccd9317d081092c1d3595da25a7e1435ebeab7b644a437"
+   },
+   "apres": {
+    "octets": 3084680,
+    "sha256": "818cc409e4dc7d885e30e2af2929337741b05e42a69c239fcf6e9d17d654900d"
+   },
+   "controle": "4/6 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/danses/meshy-danses.glb": {
+   "avant": {
+    "octets": 4932368,
+    "sha256": "986534e8ec3ee9c82e3c00930160e498b22e41447de7a0fc317fc7d074cb7a89"
+   },
+   "apres": {
+    "octets": 2686988,
+    "sha256": "9fb0d1467a441d1f11d40cb9168d8c19ef3e9f805581d8521e0e08e1f9259128"
+   },
+   "controle": "2076/2104 vues compressees (1 vue(s) decoupee(s) en 2104), chaque accesseur identique octet pour octet, JSON d'origine hors vue des accesseurs decoupes"
+  },
+  "public/modeles/legende/entrees-mixamo.glb": {
+   "avant": {
+    "octets": 2094432,
+    "sha256": "71ce9d1b3ad91421b3ad58936f37fe9c1f8f3f9da01d3f40b2f5b9cf7c93381e"
+   },
+   "apres": {
+    "octets": 1943996,
+    "sha256": "62603aee8aa8734ca9580f67647ca195bb7964d2c62dd06c4547142ae9cb2783"
+   },
+   "controle": "1410/2332 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/maillots/vrac-logo.png": {
+   "avant": {
+    "octets": 122546,
+    "sha256": "5b8fa6092ed3965f2c2f5773ef36b697ba0e8641a58ea659354519663169b386"
+   },
+   "apres": {
+    "octets": 106195,
+    "sha256": "696e0ece00094832dbb360a3f9146a9401128bfe8b0abdc9deebbd1728939153"
+   },
+   "controle": "512x190, 4 canaux, pixels identiques, 5 morceaux annexes recopies"
+  },
+  "public/modeles/pointes-femme.glb": {
+   "avant": {
+    "octets": 1157056,
+    "sha256": "281f540d9897064f26c6bd3dd80a4a54f49f087d7e7822e1cfb18dce3cd11e93"
+   },
+   "apres": {
+    "octets": 1074852,
+    "sha256": "a1e6540305e07563e5f8ec2bb3f10d7a6cbb9cebc64ee387c5ea527873dbc038"
+   },
+   "controle": "3/6 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/pointes-homme.glb": {
+   "avant": {
+    "octets": 1157048,
+    "sha256": "eb9650ba134d5b93fd8bc07853daa9cc8abdcac245e54afad565ec08921b0bba"
+   },
+   "apres": {
+    "octets": 1075956,
+    "sha256": "4fdafe94c9ef1cd138fe4c4bddce0f50945ab8087d1e33777c12884e0367407d"
+   },
+   "controle": "3/6 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/stades/public-cartes.png": {
+   "avant": {
+    "octets": 1673605,
+    "sha256": "df10e0efb6e252105435600546a4716fe72a795be7754b53ac2680c6dad1fc3f"
+   },
+   "apres": {
+    "octets": 511658,
+    "sha256": "06c4f4a7c7867287bcb0cd639576833b945b5e5eeffbe357c3f900794ae21aca"
+   },
+   "controle": "3840x1280, 4 canaux, pixels identiques, 6 morceaux annexes recopies"
+  },
+  "public/modeles/stades/public-plage-cartes.png": {
+   "avant": {
+    "octets": 1623168,
+    "sha256": "ddc0d432b88937e730e750c43d7f45ba879c049468a75bcbbf31a96d1f0ea279"
+   },
+   "apres": {
+    "octets": 497335,
+    "sha256": "73ab5dcc40c66fc75ff69948c14ed9e82efa42453d6969191ee0ca61417d6460"
+   },
+   "controle": "3840x1280, 4 canaux, pixels identiques, 6 morceaux annexes recopies"
+  },
+  "public/og-1200x630.png": {
+   "avant": {
+    "octets": 466739,
+    "sha256": "d8d434481d32da97a119f5b693b3a6ef07a28ca9f0e10839800d73d4e76c9c1e"
+   },
+   "apres": {
+    "octets": 407795,
+    "sha256": "6c1e5c96181bd82a5e17ec55e0446dacd50036de6043ea5d97260a5f5d79f0a0"
+   },
+   "controle": "1200x630, 3 canaux, pixels identiques, 0 morceaux annexes recopies"
+  },
+  "public/vedettes/meba-plein.glb": {
+   "avant": {
+    "octets": 5494288,
+    "sha256": "2396cc22ca9d56b2c97788b334e4dd71983005e7ee9099e7ea2361bd03589730"
+   },
+   "apres": {
+    "octets": 4708932,
+    "sha256": "472be4e05cdd74c5a73dcc32350fc3045c31d74a1cd05712243dcea9f9fadca8"
+   },
+   "controle": "2/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  }
+ }
+}
