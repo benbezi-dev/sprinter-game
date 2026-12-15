@@ -12,13 +12,16 @@
 //   un silence ; l'or — un eclair, deux faisceaux qui tombent sur la plus haute marche, une gerbe d'etincelles — et le
 //   nom du champion qui s'ecrit en grand, puis qu'un reflet traverse. Alors seulement, de quoi continuer.
 // Sur un ecran qui refuse le mouvement, tout est deja pose.
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { SprinterApp, buzz } from '@/game/engine';
+import { SprinterApp, SprinterCore, buzz } from '@/game/engine';
 import { arrivee, type Edition } from '@/game/championnats';
 import { nomEnLigne } from '@/game/jeux';
 import { getSavedName } from '@/game/leaderboard';
+import { avatarPose } from '@/game/vestiaire';
+import { niveauDuLieu } from '@/game/champ-rejeu';
 import { Drapeau } from '@/components/Insignes';
+import type { Horaire, Podium3D, Rang, Reperes } from '@/game/ceremonie-3d';
 
 const OR = '#F8CD4A';
 const ROUGE = '#ff2433';
@@ -69,13 +72,13 @@ function MotNeon({ texte, couleur, taille, a, duree, doux, poids = 900, espace =
 }
 
 /** La plus grande taille de fonte qui tienne `texte` dans `large` pixels, sans jamais deformer les lettres. */
-function tailleQuiTient(texte: string, large: number, max: number, poids = 900, espace = 0): number {
+function tailleQuiTient(texte: string, large: number, max: number, poids = 900, espace = 0, min = 12): number {
   try {
     const c = document.createElement('canvas').getContext('2d');
     if (!c) return max;
     c.font = `${poids} 100px ${POLICE}`;
     const w = c.measureText(texte).width + espace * 100 / max * Math.max(0, [...texte].length - 1);
-    return Math.max(12, Math.min(max, (large / Math.max(1, w)) * 100));
+    return Math.max(min, Math.min(max, (large / Math.max(1, w)) * 100));
   } catch { return max; }
 }
 
@@ -140,7 +143,7 @@ function Faisceau({ de, vers, a, couleur, doux, fort = 1 }: { de: number; vers: 
 }
 
 /** La gerbe d'etincelles de l'or : une fois, de la marche du champion, puis quelques braises. */
-function Etincelles({ origine, a, doux }: { origine: React.RefObject<HTMLElement | null>; a: number; doux: boolean }) {
+function Etincelles({ origine, a, doux }: { origine: () => { x: number; y: number } | null; a: number; doux: boolean }) {
   const toile = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     if (doux) return;
@@ -153,8 +156,8 @@ function Etincelles({ origine, a, doux }: { origine: React.RefObject<HTMLElement
     const taille = () => { const d = Math.min(2, devicePixelRatio || 1); cv.width = cv.clientWidth * d; cv.height = cv.clientHeight * d; x.setTransform(d, 0, 0, d, 0, 0); };
     taille();
     const lancer = () => {
-      const o = origine.current?.getBoundingClientRect(), c = cv.getBoundingClientRect();
-      const ox = o ? o.left + o.width / 2 - c.left : c.width / 2, oy = o ? o.top - c.top : c.height * 0.6;
+      const o = origine(), c = cv.getBoundingClientRect();
+      const ox = o ? o.x - c.left : c.width / 2, oy = o ? o.y - c.top : c.height * 0.6;
       for (let i = 0; i < 260; i++) {
         const ang = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 0.95, v = 220 + Math.random() * 520;
         parts.push({ x: ox + (Math.random() - 0.5) * 60, y: oy, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, vie: 1.2 + Math.random() * 1.6, age: 0,
@@ -204,7 +207,8 @@ function useLargeur(): [(el: HTMLDivElement | null) => void, number] {
   return [setEl, l];
 }
 
-export function CeremonieNeon({ e, onFerme }: { e: Edition; onFerme: () => void }) {
+/** Le sacre dessine, sans corps : celui d'avant le podium en 3D, garde quand le WebGL manque ou que les corps tardent. */
+function SacreDessine({ e, onFerme }: { e: Edition; onFerme: () => void }) {
   const { N } = SprinterApp;
   const doux = !!useReducedMotion();
   const trois = arrivee(e, 'finale', 1).slice(0, 3);
@@ -213,6 +217,10 @@ export function CeremonieNeon({ e, onFerme }: { e: Edition; onFerme: () => void 
   const ordre = [trois[1], trois[0], trois[2]].filter(Boolean);
   const [rangee, large] = useLargeur();
   const or = useRef<HTMLDivElement>(null);
+  const origineOr = useCallback(() => {
+    const o = or.current?.getBoundingClientRect();
+    return o ? { x: o.left + o.width / 2, y: o.top } : null;
+  }, []);
 
   // La hauteur de l'ecran regle tout : un telephone couche n'a que 390 px pour la ceremonie entiere.
   const [vh, setVh] = useState(() => innerHeight);
@@ -274,7 +282,7 @@ export function CeremonieNeon({ e, onFerme }: { e: Edition; onFerme: () => void 
       <Faisceau de={0.2} vers={0.5} a={T.or} couleur={OR} doux={doux} fort={2} />
       <Faisceau de={0.8} vers={0.5} a={T.or + 0.08} couleur={OR} doux={doux} fort={2} />
 
-      <Etincelles origine={or} a={T.or + 0.05} doux={doux} />
+      <Etincelles origine={origineOr} a={T.or + 0.05} doux={doux} />
 
       <div className="relative h-full w-full flex flex-col items-center justify-center px-5
                       pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)]">
@@ -357,6 +365,242 @@ export function CeremonieNeon({ e, onFerme }: { e: Edition; onFerme: () => void 
           </motion.button>
         </div>
       </div>
+    </motion.div>
+  );
+}
+
+/* ------------------------------------------------------------------ le podium en 3D */
+
+// LES ATHLETES MONTENT SUR LE PODIUM (15/12/2026, canal de test). L'auteur : « Est-ce qu'il y a du motion design sur la
+// ceremonie ? Les assets doivent monter sur le podium et lever les bras. » Les trois medailles ont leur corps du jeu
+// (game/ceremonie-3d.ts) : le bronze sort du noir derriere le podium, marche jusqu'a sa marche, y monte face au public,
+// et leve les bras quand son projecteur s'allume ; puis l'argent ; puis un silence, et l'or. Le reste du sacre — le
+// titre, le nom du champion qui s'ecrit en grand, les etincelles — est celui du sacre en lumiere, recale sur eux.
+
+/** Les instants du sacre en 3D (s). Chacun : il sort du noir, il monte, sa lumiere s'allume. */
+const T3 = {
+  titre: 0.3, trace: 0.55, filet: 1.4, silence: 4.75, nom: 6.95, reflet: 8.4, fin: 9.0,
+  passages: {
+    3: { entree: 1.2, monte: 2.45, revele: 3.05 },
+    2: { entree: 2.4, monte: 3.65, revele: 4.25 },
+    1: { entree: 4.55, monte: 5.85, revele: 6.45 },
+  },
+} as const satisfies Horaire & Record<string, unknown>;
+const OR3 = T3.passages[1].revele;
+/** Au-dela, les corps ne sont pas venus : le sacre se joue dessine. */
+const ATTENTE_MAX = 9000;
+const FOND = 'radial-gradient(90% 60% at 50% 78%, #0b1230 0%, #04060f 55%, #020309 100%)';
+
+/** Le corps de chaque medaille, comme la course l'a montre : le joueur avec son avatar, les autres par leur nom. */
+function lookDe(e: Edition, r: { name_key: string; nom: string }, moi: string): any {
+  const C = SprinterCore as any;
+  if (r.name_key === moi && C.PLAYER_LOOK) { try { avatarPose(); } catch { /* le look par defaut */ } return C.PLAYER_LOOK; }
+  const pool = (SprinterApp as any).LEVELS?.[niveauDuLieu(e.lieu)]?.pool || 'divers';
+  return C.lookFor(r.nom || r.name_key, pool);
+}
+
+/** Le panneau annonce le sacre : les corps et les clips commencent a venir pendant ce qui le precede. Une fois par edition. */
+const prechargees = new Set<string>();
+export function prechargerLeSacre(e: Edition) {
+  if (prechargees.has(e.id)) return;
+  const trois = arrivee(e, 'finale', 1).slice(0, 3);
+  if (trois.length < 3) return;
+  prechargees.add(e.id);
+  const moi = (getSavedName() || '').trim().toLowerCase();
+  import('@/game/ceremonie-3d').then((M) => M.prechargerPodium3D(trois.map((r) => lookDe(e, r, moi)))).catch(() => { /* le sacre attendra */ });
+}
+
+export function CeremonieNeon({ e, onFerme }: { e: Edition; onFerme: () => void }) {
+  const doux = !!useReducedMotion();
+  const trois = arrivee(e, 'finale', 1).slice(0, 3);
+  const [mode, setMode] = useState<'attente' | '3d' | '2d'>(() => (trois.length === 3 ? 'attente' : '2d'));
+  const podium = useRef<Podium3D | null>(null);
+
+  useEffect(() => {
+    if (mode !== 'attente') return;
+    let fini = false, minuteur = 0;
+    const debut = performance.now();
+    const moi = (getSavedName() || '').trim().toLowerCase();
+    const repli = () => { if (fini) return; podium.current?.detruire(); podium.current = null; setMode('2d'); };
+    // la fonte d'abord : les chiffres des marches sont dessines avec elle
+    const fonte = Promise.race([document.fonts.load(`900 40px ${POLICE}`), new Promise((r) => setTimeout(r, 1200))]).catch(() => null);
+    Promise.all([fonte, import('@/game/ceremonie-3d')]).then(([, M]) => {
+      if (fini) return;
+      const medailles = trois.map((r, i) => ({ rang: (i + 1) as Rang, look: lookDe(e, r, moi) }));
+      const p = M.creerPodium3D(medailles, T3, doux);
+      if (!p) { repli(); return; }
+      podium.current = p;
+      const essai = () => {
+        if (fini) return;
+        let ok = false;
+        try { ok = p.pret(); } catch { repli(); return; }
+        if (ok) { setMode('3d'); return; }
+        if (performance.now() - debut > ATTENTE_MAX) { repli(); return; }
+        minuteur = window.setTimeout(essai, 100);
+      };
+      essai();
+    }).catch(repli);
+    return () => { fini = true; clearTimeout(minuteur); };
+  }, []);   // (une fois : le sacre ne recommence pas)
+  useEffect(() => () => { podium.current?.detruire(); podium.current = null; }, []);
+
+  if (mode === '2d') return <SacreDessine e={e} onFerme={onFerme} />;
+  if (mode === 'attente' || !podium.current) return <div className="fixed inset-0 z-50" style={{ background: FOND }} />;
+  return <Sacre3D e={e} onFerme={onFerme} podium={podium.current} doux={doux} />;
+}
+
+function Sacre3D({ e, onFerme, podium, doux }: { e: Edition; onFerme: () => void; podium: Podium3D; doux: boolean }) {
+  const { N } = SprinterApp;
+  const trois = arrivee(e, 'finale', 1).slice(0, 3);
+  const moi = (getSavedName() || '').trim().toLowerCase();
+  const paysDe = (cle: string) => e.partants.find(p => p.name_key === cle)?.pays || null;
+  const racine = useRef<HTMLDivElement>(null);
+  const zone = useRef<HTMLDivElement>(null);
+  const [rep, setRep] = useState<Reperes | null>(null);
+  const repRef = useRef<Reperes | null>(null);
+  const [dim, setDim] = useState(() => ({ l: innerWidth, h: innerHeight }));
+  const k = Math.max(0.42, Math.min(1, (dim.h - 300) / 540));
+
+  // la toile du podium, sous tout le reste, cadree sur la zone que la mise en page lui laisse
+  useLayoutEffect(() => {
+    const el = racine.current, z = zone.current;
+    if (!el || !z) return;
+    el.prepend(podium.toile);
+    const maj = () => {
+      const r = el.getBoundingClientRect(), q = z.getBoundingClientRect();
+      podium.cadrer(r.width, r.height, q.left - r.left, q.top - r.top, q.width, q.height);
+      const rp = podium.reperes();
+      repRef.current = rp; setRep(rp);
+      setDim({ l: r.width, h: r.height });
+    };
+    const o = new ResizeObserver(maj);
+    o.observe(el); o.observe(z);
+    maj();
+    podium.demarrer();
+    return () => o.disconnect();
+  }, [podium]);
+
+  // le son et ce qu'on sent dans la main : un coup a chaque marche, le silence, puis l'or
+  useEffect(() => {
+    if (doux) { try { SprinterApp.Audio_.sfx('win'); } catch { /* muet */ } return; }
+    const P = T3.passages;
+    const rdv: [number, () => void][] = [
+      [P[3].revele, () => buzz(12)], [P[2].revele, () => buzz(16)], [T3.silence, () => buzz(8)],
+      [P[1].revele, () => { buzz(40); try { SprinterApp.Audio_.sfx('win'); } catch { /* muet */ } }],
+    ];
+    const t = rdv.map(([s, f]) => setTimeout(f, s * 1000));
+    return () => t.forEach(clearTimeout);
+  }, [doux]);
+
+  const origineOr = useCallback(() => repRef.current ? repRef.current[1].sommet : null, []);
+  const champion = trois[0];
+  const nomChampion = String(e.champion || champion?.nom || '').toUpperCase();
+  const couche = dim.l > dim.h * 1.15;
+  const tailleChampion = useMemo(() => tailleQuiTient(nomChampion, Math.min((dim.l - 40) / (couche ? 2 : 1), 560) * 0.96, 64 * Math.max(0.7, k)),
+    [nomChampion, dim.l, k, couche]);
+  const titre = `${N.titreEdition(e)} · ${nomEnLigne(e.epreuve)}`.toUpperCase();
+
+  const pied = (
+    <>
+      <motion.p className="text-center" style={{ fontFamily: POLICE, fontSize: 11, color: 'rgba(223,231,255,0.55)', letterSpacing: 1 }}
+        initial={doux ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: T3.fin, duration: 0.5 }}>
+        {N.t('champ_titre_duree')}
+      </motion.p>
+      <motion.button onClick={onFerme}
+        className="mt-3 px-7 py-2.5 rounded-xl tracking-widest text-sm"
+        style={{ fontFamily: POLICE, fontWeight: 900, color: coeur(OR), border: `1.5px solid ${OR}`,
+                 boxShadow: `0 0 10px ${OR}88, inset 0 0 12px ${OR}44`, textShadow: halo(OR, 0.4), background: 'rgba(248,205,74,0.06)' }}
+        initial={doux ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: T3.fin + 0.15, duration: 0.4 }}>
+        {N.t('champ_continue')}
+      </motion.button>
+    </>
+  );
+
+  return (
+    <motion.div ref={racine} className="fixed inset-0 z-50 overflow-hidden select-none" style={{ background: FOND }}
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: doux ? 0 : 0.4 }}>
+
+      {/* le silence avant l'or : la salle baisse d'un cran, puis l'eclair */}
+      {!doux && (
+        <motion.div aria-hidden className="absolute inset-0 pointer-events-none bg-black"
+          initial={{ opacity: 0 }} animate={{ opacity: [0, 0, 0.35, 0.35, 0] }}
+          transition={{ duration: OR3 + 0.1, times: [0, T3.silence / (OR3 + 0.1), (T3.silence + 0.3) / (OR3 + 0.1), 0.98, 1] }} />
+      )}
+      {!doux && (
+        <motion.div aria-hidden className="absolute inset-0 pointer-events-none"
+          style={{ background: `radial-gradient(70% 45% at 50% 58%, #fff8e0, ${OR}55 40%, transparent 75%)`, mixBlendMode: 'screen' }}
+          initial={{ opacity: 0 }} animate={{ opacity: [0, 0.85, 0] }}
+          transition={{ delay: OR3, duration: 0.7, times: [0, 0.12, 1] }} />
+      )}
+      <Etincelles origine={origineOr} a={OR3 + 0.05} doux={doux} />
+
+      {/* (debout : tout en colonne ; couche, le titre et le nom du champion a gauche, le podium a droite sur toute la
+          hauteur — en colonne, il ne lui restait que 140 px et les noms ne tenaient plus sous les marches) */}
+      <div className={`relative h-full w-full flex ${couche ? 'flex-row gap-4' : 'flex-col'} items-center px-5
+                      pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)]`}>
+        <div className={couche ? 'flex-1 min-w-0 h-full flex flex-col items-center justify-center' : 'contents'}>
+          {/* le titre de l'edition */}
+          <MotNeon texte={titre} couleur="#9fb6ff" taille={Math.max(11, 13 * k)} poids={700} espace={2.5}
+            a={T3.titre} duree={0.35} doux={doux} className="text-center mt-[2vh]" />
+
+          {/* le champion : son nom s'ecrit en grand, en or, une fois l'or sur sa marche */}
+          <div className="relative mt-[2.5vh] flex flex-col items-center" style={{ minHeight: tailleChampion * 1.15 + 34 * k }}>
+            <div className="relative">
+              <MotNeon texte={nomChampion} couleur={OR} taille={tailleChampion} a={T3.nom} duree={0.9} doux={doux} />
+              {!doux && (
+                <motion.span aria-hidden className="absolute inset-y-0 w-1/4 pointer-events-none"
+                  style={{ background: 'linear-gradient(100deg, transparent, rgba(255,255,255,0.75), transparent)', mixBlendMode: 'overlay', filter: 'blur(2px)' }}
+                  initial={{ left: '-30%', opacity: 0 }} animate={{ left: '110%', opacity: [0, 1, 1, 0] }}
+                  transition={{ delay: T3.reflet, duration: 0.8, ease: 'easeInOut' }} />
+              )}
+            </div>
+            <motion.div className="flex items-center gap-2 mt-1"
+              initial={doux ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: T3.nom + 1.0, duration: 0.5 }}>
+              <Drapeau pays={champion ? paysDe(champion.name_key) : null} className="text-lg" />
+              <MotNeon texte={N.getLang() === 'en' ? 'CHAMPION OF FRANCE' : 'CHAMPION DE FRANCE'} couleur={ROUGE} taille={Math.max(12, 15 * k)}
+                poids={700} espace={2} a={T3.nom + 1.0} duree={0.4} doux={doux} />
+            </motion.div>
+          </div>
+
+          {couche && pied}
+        </div>
+        <div className={couche ? 'flex-1 min-w-0 h-full flex flex-col' : 'contents'}>
+          {/* la zone du podium : la toile 3D y cadre les marches et l'or bras leves */}
+          <div ref={zone} className="w-full flex-1" style={{ minHeight: 90 + 90 * k }} />
+          {/* la place des noms, sous les marches */}
+          <div className="w-full shrink-0" style={{ height: 50 + 44 * k }} />
+        </div>
+        {!couche && pied}
+      </div>
+
+      {/* les noms et les chronos, au pied de chaque marche, qui s'allument quand la marche s'allume. Le prenom, puis le
+          nom : sur une ligne, trois noms ne tenaient pas sous trois marches serrees et se mordaient. */}
+      {rep && trois.map((r, i) => {
+        const rang = (i + 1) as Rang, R = rep[rang], a = T3.passages[rang].revele;
+        const estMoi = r.name_key === moi;
+        const large = Math.max(40, rep[1].pied.x - rep[2].pied.x - 6);
+        const mots = String(r.nom).toUpperCase().trim().split(/\s+/);
+        const lignes = mots.length > 1 ? [mots[0], mots.slice(1).join(' ')] : mots;
+        const max = (rang === 1 ? 19 : 16) * Math.max(0.8, k);
+        // (0,84 et non 0,94 : lettre a lettre, MotNeon perd le crenage de la fonte et s'ecrit un peu plus large que mesure)
+        const t = Math.min(...lignes.map(l => tailleQuiTient(l, large * 0.84, max, 900, 0, 8)));
+        return (
+          <div key={r.name_key} className="absolute flex flex-col items-center pointer-events-none"
+            style={{ left: R.pied.x - large / 2, top: R.pied.y + 9, width: large }}>
+            {lignes.map((l, j) => (
+              <MotNeon key={j} texte={l} couleur={estMoi ? OR : ROUGE} taille={t} a={a + 0.15 + j * 0.2} duree={0.3} doux={doux}
+                className="max-w-full justify-center" />
+            ))}
+            {/* (sous des marches etroites — un telephone couche — le chrono rapetisse et le drapeau s'efface) */}
+            <motion.span className="flex items-center gap-1 font-mono tabular-nums mt-1 whitespace-nowrap"
+              style={{ fontSize: Math.max(8, Math.min(12 * Math.max(k, 0.85), large / 7.4)), color: '#dfe7ff', textShadow: halo('#5b7cff', 0.5) }}
+              initial={doux ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: a + 0.6, duration: 0.4 }}>
+              {large >= 90 && <Drapeau pays={paysDe(r.name_key)} className="text-[11px]" />}
+              {chrono(r.ms)}
+            </motion.span>
+          </div>
+        );
+      })}
     </motion.div>
   );
 }

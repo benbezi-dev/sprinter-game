@@ -16,7 +16,7 @@ import { getSavedName } from '@/game/leaderboard';
 import { useFilmDeLaCourse, partagerLeFilm } from '@/game/film-course';
 import { ReviewVideo } from './ReviewVideo';
 import { CarteDefiDemie } from './DefiDemie';
-import { CeremonieNeon } from './CeremonieNeon';
+import { CeremonieNeon, prechargerLeSacre } from './CeremonieNeon';
 import {
   etatEdition, fluxDirect, prochain, grille, arrivee, telephoneRelie,
   bossVu, marquerBossVu,
@@ -1293,6 +1293,10 @@ export function Championnat({ edition, onQuitter }: {
    * joue dans le panneau, plus bas, comme il l'a toujours fait.
    */
   const declaree = useRef(false);
+  // (canal de test : le sacre en 3D charge ses corps des que le podium est annonce, pendant la revelation qui le precede)
+  useEffect(() => {
+    if (EST_TEST && e && podium && e.etat === 'terminee') prechargerLeSacre(e);
+  }, [e, podium]);
   useEffect(() => {
     if (!e || boss || revelation || !podium || e.etat !== 'terminee') return;
     if (!ceremonieSurLaPiste() || declaree.current) return;
