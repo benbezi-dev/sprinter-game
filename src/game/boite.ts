@@ -21,6 +21,7 @@ const WS_BASE = API_BASE.replace(/^http/, 'ws');
 /** Ce que la boite annonce. Le genre suffit : le jeu sait ou aller ensuite. */
 // 'direct' : quelqu'un invite a courir en direct, maintenant. Perissable —
 // voir InvitationDirecte.tsx, qui la lit autrement qu'un defi differe.
+// 'direct_saut' : la meme, pour un concours en direct de Jumper.
 // 'relais' : on veut de toi dans une equipe. Le contraire du direct — elle
 // attend, et se releve sur l'ecran des equipes.
 // 'annonce_dispo' : la boite dit qu'un message a tous les joueurs vient de
@@ -31,7 +32,8 @@ const WS_BASE = API_BASE.replace(/^http/, 'ws');
 // le tchat du duel des marques, une invitation au duel. Voir DuelMarques.tsx.
 export type Courrier = 'defi' | 'duel' | 'mot' | 'reponse' | 'ouverte' | 'direct' | 'relais' | 'relais_defi'
                      | 'objectif' | 'annonce' | 'annonce_dispo' | 'marques_tchat' | 'marques_invit'
-                     | 'noel_etoile' | 'noel_neige' | 'treve_clan' | 'treve_tous' | 'defi_saut';
+                     | 'noel_etoile' | 'noel_neige' | 'treve_clan' | 'treve_tous' | 'defi_saut'
+                     | 'direct_saut';
 
 const ecouteurs = new Set<(quoi: Courrier) => void>();
 let ws: WebSocket | null = null;

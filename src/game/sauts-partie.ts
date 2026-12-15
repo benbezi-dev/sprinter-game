@@ -37,10 +37,15 @@ export function lancerSaut(etape: number, carriere: boolean, e: EpreuveSaut = ep
   partie = { epreuve: e, etape, carriere, duel, n: (partie ? partie.n : 0) + 1 };
   prevenir();
 }
-export function ouvrirConcoursDirect() {
-  partie = { epreuve, etape: 5, carriere: false, direct: true, n: 1 };
+/** Le code d'une salle a rejoindre en ouvrant le direct (invitation acceptee). */
+let codeDirect = '';
+export function ouvrirConcoursDirect(code = '') {
+  codeDirect = code;
+  partie = { epreuve, etape: 5, carriere: false, direct: true, n: (partie ? partie.n : 0) + 1 };
   prevenir();
 }
+/** Le code en attente, pris une seule fois par la page du direct. */
+export function prendreCodeDirect() { const c = codeDirect; codeDirect = ''; return c; }
 /** Le code d'un fantome a charger en ouvrant la page (lien recu, ou saisi). */
 let codeFantome = '';
 export function ouvrirFantomeSaut(code = '') {

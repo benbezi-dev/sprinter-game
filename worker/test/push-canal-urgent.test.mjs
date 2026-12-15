@@ -16,11 +16,12 @@ globalThis.fetch = async (url, o) => {
   return new Response('{}');
 };
 
-for (const t of ['direct', 'relais_defi', 'defi']) await notifierAppareil(db, 'd', t, env);
-const [direct, relais, defi] = envoyes.map(m => m.android.notification);
+for (const t of ['direct', 'relais_defi', 'defi', 'direct_saut']) await notifierAppareil(db, 'd', t, env);
+const [direct, relais, defi, saut] = envoyes.map(m => m.android.notification);
 assert.equal(direct.channel_id, 'invitations');
 assert.equal(direct.notification_priority, 'PRIORITY_MAX');
 assert.equal(relais.channel_id, 'invitations');
 assert.equal(defi.channel_id, undefined);
+assert.equal(saut.channel_id, 'invitations');
 assert.equal(defi.visibility, 'PUBLIC');
 console.log('ok', JSON.stringify(direct));

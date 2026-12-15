@@ -1,16 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, Loader2, Radio, Trophy, UserRound } from 'lucide-react';
+import { Check, Copy, ListOrdered, Loader2, Radio, Trophy, UserRound } from 'lucide-react';
 import { SprinterApp } from '@/game/engine';
 import { nomPourLeDirect } from '@/game/identity';
 import { getSavedName } from '@/game/leaderboard';
 import { TOURNOI_MIN } from '@/game/live';
 import { nomDeManche } from '@/game/tournoi-direct';
-import { choisirEpreuveSaut, useEpreuveSaut } from '@/game/sauts-partie';
+import { choisirEpreuveSaut, prendreCodeDirect, useEpreuveSaut } from '@/game/sauts-partie';
+import { inviterEnDirect } from '@/game/invitations-directes';
+import { noterDefi } from '@/game/journal-defis';
+import type { TableauSaut } from '@/game/sauts-classement';
 import { useConcoursDirect, type Discipline, type Feuille, type Inscription, type Sauteur } from '@/game/concours-direct';
 import { PagePleinEcran } from './Repliable';
 import { OptionTournoi } from './OptionTournoi';
 import { PanneauIdentite } from './NameChip';
 import { Longueur } from './Longueur';
+import { TableauSauts } from './MenuSauts';
 
 const bouton = 'w-full py-3 rounded-xl font-black font-display tracking-widest text-background bg-primary disabled:opacity-40';
 const petit = 'text-[10px] font-bold tracking-widest uppercase';
@@ -134,7 +138,15 @@ function Tableau({ s, moi }: { s: Feuille; moi: Sauteur }) {
 
 export default function ConcoursDirect({ onQuitter }: { onQuitter: () => void }) {
   const { N } = SprinterApp;
-  const [entree, entrer] = useState<Inscription | null>(null);
+  // Une invitation acceptee (InvitationDirecte.tsx) ouvre la page sur sa salle.
+  const [entree, entrer] = useState<Inscription | null>(() => {
+    const code = prendreCodeDirect();
+    return code ? { code } : null;
+  });
+  /** Le classement ouvert par-dessus le salon, pour y choisir qui convier. */
+  const [classement, ouvrirClassement] = useState<TableauSaut | null>(null);
+  const [convies, convier] = useState<string[]>([]);
+  const [injoignable, signaler] = useState<string | null>(null);
   const { etat, erreur, reprise, envoyer } = useConcoursDirect(entree);
   const [, horloge] = useState(0);
   const s = etat?.salle;
@@ -183,6 +195,21 @@ export default function ConcoursDirect({ onQuitter }: { onQuitter: () => void })
     {salon ? <>
       <Code code={s.code} />
       <p className="text-xs text-center text-white/75">{N.t(s.tournoi ? (s.places === 16 ? 'sj_16' : 'tournoi_option') : 'sj_regle')}</p>
+      {/* Choisir ses adversaires dans le classement, comme dans le salon de
+          Sprinter (LivePanel) : le code suppose qu'on a deja la personne
+          quelque part ; ceci s'adresse a ceux qu'on ne connait que par leur
+          pseudonyme. L'invitation arrive chez eux dans la seconde. */}
+      {s.joueurs.length < s.places && <div className="flex flex-col items-center gap-1">
+        <button onClick={() => ouvrirClassement('arene')}
+          className="px-4 py-2 rounded-xl font-bold tracking-wide text-[10px] md:text-xs text-emerald-300 bg-emerald-400/10
+                     border border-emerald-400/30 hover:bg-emerald-400/20 transition-colors flex items-center gap-2">
+          <ListOrdered className="w-3.5 h-3.5" />{N.t('live_choisir')}
+        </button>
+        <p role="status" className="text-[9px] md:text-[10px] text-muted-foreground text-center leading-snug">
+          {injoignable ? N.t('live_injoignable', { n: injoignable })
+            : convies.length ? N.t('live_convies', { n: String(convies.length) }) : N.t('live_choisir_sub')}
+        </p>
+      </div>}
     </> : <div className="rounded-xl bg-primary/10 p-3 text-center space-y-1">
       <p className={petit + ' text-primary'}>{fin ? N.t('sj_final') : qualifie ? N.t('tournoi_qualifie') + ' · ' + titre : titre}</p>
       {fin ? <div className="flex items-center justify-center gap-2 font-bold text-lg">
@@ -208,5 +235,26 @@ export default function ConcoursDirect({ onQuitter }: { onQuitter: () => void })
         {N.t(fin ? 'sj_terminer' : 'sj_fermer')}
       </button>
     </div>
+    {/* Par-dessus le salon, qui reste ouvert derriere : choisir un adversaire
+        ne fait perdre ni le code ni les sauteurs deja arrives. */}
+    {salon && classement && <TableauSauts tableau={classement} ouvrir={ouvrirClassement}
+      epreuve={s.epreuve} convies={convies}
+      surInviter={async nom => {
+        const r = await inviterEnDirect([nom], s.code, 'saut-' + s.epreuve);
+        if (r.invites.length) {
+          convier(c => [...c, nom]);
+          signaler(null);
+          // Au journal, comme Sprinter : seulement ceux qui ont ete joints.
+          noterDefi({
+            cle: `direct:${s.code}:${nom.trim().toLowerCase()}`,
+            genre: 'direct', sens: 'lance', etat: 'attente', nom, salle: s.code, epreuves: ['saut-' + s.epreuve],
+          });
+          return true;
+        }
+        // Injoignable n'est pas une panne : beaucoup figurent au classement
+        // sans avoir reserve leur nom. On le dit plutot que de feindre un envoi.
+        signaler(nom);
+        return false;
+      }} />}
   </>);
 }

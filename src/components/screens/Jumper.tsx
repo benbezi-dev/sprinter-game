@@ -59,7 +59,7 @@ export function Jumper() {
 
   if (!partie) return <FondJumper />;
   if (partie.fantome) return <Suspense fallback={null}><FantomeSaut onQuitter={finirSaut} /></Suspense>;
-  if (partie.direct) return <Suspense fallback={null}><ConcoursDirect onQuitter={finirSaut} /></Suspense>;
+  if (partie.direct) return <Suspense fallback={null}><ConcoursDirect key={partie.n} onQuitter={finirSaut} /></Suspense>;
   const props = {
     key: partie.n, duel: partie.duel, etape: partie.etape, carriere: partie.carriere, onQuitter: finirSaut,
     onSuivant: () => lancerSaut(partie.etape + 1, partie.carriere, partie.epreuve),

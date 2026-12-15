@@ -10,6 +10,14 @@ export class SalleSauts {
 
   async fetch(request) {
     const q = new URL(request.url).searchParams;
+    // Une salle qui attend encore des joueurs ? Lu par /direct/invitations,
+    // sans s'y connecter : une invitation n'est proposee que si la salle
+    // l'accueillerait (15/12/2026, l'invitation en direct de Jumper).
+    if (q.get('etat') === '1') {
+      const s = this.s;
+      return Response.json({ ouverte: !!s && s.phase === 'salon' && s.joueurs.length > 0
+        && s.joueurs.length < s.places });
+    }
     const maintenant = Date.now();
     const [client, ws] = Object.values(new WebSocketPair());
     const refuser = erreur => {

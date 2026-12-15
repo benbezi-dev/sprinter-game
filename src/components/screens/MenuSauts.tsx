@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRetour } from '@/hooks/use-retour';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowUp, ChevronRight, Globe2, Loader2, Lock, Radio, Swords } from 'lucide-react';
+import { ArrowUp, Check, ChevronRight, Globe2, Loader2, Lock, Radio, Swords } from 'lucide-react';
 import { SprinterApp, useGameStore, buzz } from '@/game/engine';
 import { sonArene, sonDefi } from '@/game/ui-son';
 import { DUREE, COURBE, RESSORT, useAnimationsReduites } from '@/lib/mouvement';
@@ -449,13 +449,23 @@ function PucesSauts() {
  * (LeaderboardScreen et DuelRanking) : le meme en-tete, la meme croix, les
  * memes pastilles d'epreuve et les memes lignes. Le TOP 500 a, comme celui de
  * Sprinter, ses marques a soi a cote du classement (MES SAUTS).
+ *
+ * OUVERT DEPUIS LE SALON D'UN CONCOURS EN DIRECT (`surInviter`), il sert a
+ * convier, comme le classement des duels depuis le salon de Sprinter : chaque
+ * ligne porte INVITER au lieu de defier, l'epreuve est celle de la salle, et
+ * DUELS / TOP 500 se choisissent d'une touche (15/12/2026).
  */
-export function TableauSauts({ tableau, ouvrir }: { tableau: TableauSaut; ouvrir: (t: TableauSaut | null) => void }) {
+export function TableauSauts({ tableau, ouvrir, epreuve, surInviter, convies = [] }: {
+  tableau: TableauSaut; ouvrir: (t: TableauSaut | null) => void;
+  epreuve?: EpreuveSaut; surInviter?: (nom: string) => Promise<boolean>; convies?: string[];
+}) {
   const { N } = SprinterApp;
-  const e = useEpreuveSaut();
+  const choix = useEpreuveSaut();
+  const e = epreuve ?? choix;
   const [cat, setCat] = useState<'concours' | 'mes'>('concours');
   useRetour(() => ouvrir(null));
   const arene = tableau === 'arene';
+  const invite = !!surInviter;
   return createPortal(
     <div className="fixed inset-0 z-[60] bg-black/85 backdrop-blur-sm flex flex-col items-center pointer-events-auto overflow-y-auto overflow-x-hidden
                     px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)]
@@ -480,14 +490,28 @@ export function TableauSauts({ tableau, ouvrir }: { tableau: TableauSaut; ouvrir
           </button>
         </div>
 
+        {invite ? <>
+          <p className="w-full text-[9px] md:text-[10px] text-muted-foreground/80 text-center leading-snug px-2">
+            {N.t('disc_' + e)} · {N.t('live_choisir_sub')}
+          </p>
+          <div className="flex gap-1 p-1 w-full rounded-2xl bg-black/30 border border-white/10">
+            {(['arene', 'top'] as const).map(t => (
+              <button key={t} onClick={() => { if (t !== tableau) ouvrir(t); }} aria-pressed={t === tableau}
+                className={`${PUCE} ${t === tableau ? PUCE_ON : PUCE_OFF}`}>
+                {N.t(t === 'arene' ? 'defi_onglet_duels' : 'defi_onglet_top')}
+              </button>
+            ))}
+          </div>
+        </> : <>
         {(arene || cat === 'concours') && <p className="w-full text-[9px] md:text-[10px] text-muted-foreground/80 text-center leading-snug px-2">{N.t(arene ? 'saut_arene_tri' : 'saut_top_txt')}</p>}
 
         <div className="w-full flex flex-col gap-1.5">
           {arene && <span className="text-[9px] md:text-[10px] font-bold tracking-widest text-muted-foreground text-center">{N.t('sp_duel_sur')}</span>}
           <PucesSauts />
         </div>
+        </>}
 
-        {!arene && (
+        {!arene && !invite && (
           <div className="flex gap-1 p-1 rounded-2xl bg-black/30 border border-white/10 w-full">
             {([['concours', 'sp_cat_concours'], ['mes', 'sp_cat_mes']] as const).map(([id, cle]) => (
               <button key={id} onClick={() => setCat(id)} aria-pressed={cat === id}
@@ -499,7 +523,8 @@ export function TableauSauts({ tableau, ouvrir }: { tableau: TableauSaut; ouvrir
           </div>
         )}
 
-        {!arene && cat === 'mes' ? <MesSauts e={e} /> : <ListeSauts key={e + tableau} e={e} tableau={tableau} />}
+        {!arene && !invite && cat === 'mes' ? <MesSauts e={e} />
+          : <ListeSauts key={e + tableau} e={e} tableau={tableau} surInviter={surInviter} convies={convies} />}
       </div>
     </div>, document.body);
 }
@@ -530,8 +555,12 @@ function MesSauts({ e }: { e: EpreuveSaut }) {
   );
 }
 
-function ListeSauts({ e, tableau }: { e: EpreuveSaut; tableau: TableauSaut }) {
+function ListeSauts({ e, tableau, surInviter, convies = [] }: {
+  e: EpreuveSaut; tableau: TableauSaut; surInviter?: (nom: string) => Promise<boolean>; convies?: string[];
+}) {
   const { N } = SprinterApp;
+  /** La ligne dont l'invitation part : une a la fois, comme dans Sprinter. */
+  const [invitEnCours, inviterEnCours] = useState<string | null>(null);
   const { pb } = useMemoire(e);
   const [data, setData] = useState<ClassementSaut | null>(null);
   const [erreur, setErreur] = useState('');
@@ -565,6 +594,12 @@ function ListeSauts({ e, tableau }: { e: EpreuveSaut; tableau: TableauSaut }) {
       setErreur(err instanceof Error && err.message.startsWith('saut_') ? err.message : 'saut_indisponible');
     } finally { patienter(false); }
   }
+  async function inviter(nom: string) {
+    if (!surInviter || invitEnCours || convies.includes(nom)) return;
+    inviterEnCours(nom);
+    try { await surInviter(nom); } catch { /* le salon dit qui n'a pas ete joint */ }
+    finally { if (actif.current) inviterEnCours(null); }
+  }
   const cadre = 'w-full bg-card/70 border border-white/10 rounded-2xl p-3 md:p-4 shadow-2xl';
   if (erreur) return <div className={cadre + ' text-center py-6'}>
     <p role="alert" className="text-sm text-muted-foreground">{N.t(erreur)}</p>
@@ -588,7 +623,7 @@ function ListeSauts({ e, tableau }: { e: EpreuveSaut; tableau: TableauSaut }) {
       {arene && <span className="flex items-center gap-1 text-primary text-xs font-bold"><Swords size={13} />{moi.victoires}</span>}
       <span className="font-mono font-bold text-primary text-sm">{distance(moi.cm)}</span>
     </div>}
-    {pb && Math.round(pb.m * 100) > (moi?.cm ?? 0) && (e === 'hauteur' || (pb.vent != null && pb.vent <= 2)) &&
+    {!surInviter && pb && Math.round(pb.m * 100) > (moi?.cm ?? 0) && (e === 'hauteur' || (pb.vent != null && pb.vent <= 2)) &&
       <button disabled={attente} className="text-xs font-bold tracking-widest text-primary py-1" onClick={confirmer}>{N.t('saut_publier')} · {marque(pb.m, e)} m</button>}
     <div className={cadre}>
       {(!data.lignes.length || (arene && data.lignes.every(l => l.moi))) ? (
@@ -607,7 +642,20 @@ function ListeSauts({ e, tableau }: { e: EpreuveSaut; tableau: TableauSaut }) {
                 <span className={`font-bold tracking-wide truncate text-xs md:text-sm ${l.moi ? 'text-primary' : 'text-foreground'}`}>{l.name}</span>
               </div>
               {arene && <span className="shrink-0 mr-2 text-primary flex items-center gap-1 text-xs font-bold" title={N.t('saut_victoires')}><Swords size={12} />{l.victoires}</span>}
-              {DUELS_OUVERTS && !l.moi && (
+              {surInviter ? !l.moi && (
+                // Une ligne deja conviee reste allumee et ne se reclique pas
+                // (DuelRanking, la meme regle) : sinon trois invitations
+                // partiraient a la meme personne sans qu'on s'en apercoive.
+                <button disabled={!!invitEnCours || convies.includes(l.name)} onClick={() => inviter(l.name)}
+                  title={`${N.t('live_inviter')} — ${l.name}`} aria-label={`${N.t('live_inviter')} ${l.name}`}
+                  className={`shrink-0 mr-2 w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center border transition-colors disabled:opacity-100 ${
+                    convies.includes(l.name) ? 'text-background bg-emerald-400 border-emerald-400'
+                      : 'text-primary/70 border-primary/30 hover:bg-primary/15 hover:text-primary'}`}>
+                  {invitEnCours === l.name ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    : convies.includes(l.name) ? <Check className="w-3.5 h-3.5 md:w-4 md:h-4" />
+                    : <Radio className="w-3.5 h-3.5 md:w-4 md:h-4" />}
+                </button>
+              ) : DUELS_OUVERTS && !l.moi && (
                 <button disabled={attente} onClick={() => choisir(l)}
                   title={`${N.t('challenge_them')} — ${l.name}`} aria-label={`${N.t('challenge_them')} ${l.name}`}
                   className="shrink-0 mr-2 w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center text-primary/70 border border-primary/30 hover:bg-primary/15 hover:text-primary transition-colors">
