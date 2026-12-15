@@ -32,6 +32,8 @@ import {
   NOM_CHANGE, type RaceKey, type RaisonRefus,
 } from './leaderboard';
 
+import { MIN_60_MS } from '../../worker/src/chrono-60.js';
+
 const CLE = 'sprinter_records_en_attente';
 
 export type RecordEnAttente = {
@@ -55,7 +57,9 @@ function lire(): RecordEnAttente[] {
   try {
     const brut = JSON.parse(localStorage.getItem(CLE) || '[]');
     if (!Array.isArray(brut)) return [];
-    return brut.filter((r): r is RecordEnAttente =>
+    const valides = brut.filter(r => !(r?.race === '60' && r.ms < MIN_60_MS));
+    if (valides.length !== brut.length) ecrire(valides);
+    return valides.filter((r): r is RecordEnAttente =>
       !!r && typeof r.race === 'string' && Number.isFinite(r.ms) && r.ms > 0)
       // Une trace abimee ne rend pas le record invalide : il part sans elle.
       .map(r => (traceLisible(r.trace) ? r : { ...r, trace: undefined }));
@@ -89,7 +93,7 @@ export function garder(
   race: RaceKey, ms: number, nom: string, raison: RaisonRefus,
   trace?: readonly number[] | null,
 ): RecordEnAttente | null {
-  if (!Number.isFinite(ms) || ms <= 0) return null;
+  if (!Number.isFinite(ms) || ms <= 0 || (race === '60' && ms < MIN_60_MS)) return null;
   const liste = lire();
   const autres = liste.filter(r => r.race !== race);
   const deja = liste.find(r => r.race === race);

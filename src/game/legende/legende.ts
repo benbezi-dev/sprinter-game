@@ -18,7 +18,7 @@
 // entre deux etapes dans carte.ts.
 
 import { SprinterApp, SprinterCore } from '../engine';
-import { LEGENDE_OUVERTE, RENDU_3D } from '../canal';
+import { LEGENDE_OUVERTE } from '../canal';
 import { ETAPES, type Lieu } from './etapes';
 import { tirer, lieuDe, type Tirage } from './tirage';
 import { inscrireLesStades, indexDuLieu, DIFFICULTE } from './stades';
@@ -280,12 +280,12 @@ export function rangerLaLegende() {
 
 /**
  * Le chrono que le boss de l'etape court, pour l'annoncer avant la course.
- * EN 3D LE MOTEUR CONVERTIT LES ADVERSAIRES (buildLevel, sprinter-app.js :
+ * LE MOTEUR CONVERTIT LES ADVERSAIRES (buildLevel, sprinter-app.js :
  * cible x CONVERSION_ADVERSAIRES) : l'affiche annoncait 8,99 s a un boss qui
  * en courait 10,79. On applique ici la meme conversion, lue a la meme table.
  */
 export function chronoDuBoss(rang: number): number {
   const base = DIFFICULTE[Math.max(0, Math.min(DIFFICULTE.length - 1, rang))].boss;
-  const table = RENDU_3D && SprinterCore ? SprinterCore.CONVERSION_ADVERSAIRES : null;
+  const table = SprinterCore ? SprinterCore.CONVERSION_ADVERSAIRES : null;
   return base * ((table && table['100']) || 1);
 }

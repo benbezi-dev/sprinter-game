@@ -20,6 +20,8 @@
 //      renvoyer. Un telephone neuf qui vient d'etre relie ne peut donc pas
 //      remplacer une carriere par une page blanche.
 
+import { nettoyerChrono60 } from './chrono-60.js';
+
 export const PROFIL_MAX_OCTETS = 256 * 1024;
 // `sprinter_*`, `sprinter.*` et le carnet `halloween2026.v1` : les noms que le jeu emploie.
 const CLE_VALIDE = /^(sprinter|halloween)[a-z0-9_.]{1,70}$/;
@@ -55,6 +57,16 @@ export async function appareilRelie(db, nameKey, deviceId) {
   return !!d;
 }
 
+// Les anciens appareils peuvent encore fusionner une copie hors ligne.
+function nettoyerProfil(donnees) {
+  if (!donnees) return donnees;
+  const propre = { ...donnees };
+  for (const cle of ['sprinter_web_v1', 'sprinter_history']) {
+    if (cle in propre) propre[cle] = nettoyerChrono60(cle, propre[cle]);
+  }
+  return propre;
+}
+
 /** Le profil garde, ou une revision 0 sans donnees. */
 export async function lireProfil(db, nameKey) {
   await ensureProfils(db);
@@ -63,7 +75,7 @@ export async function lireProfil(db, nameKey) {
   if (!p) return { rev: 0, donnees: null, maj_at: null };
   let donnees = null;
   try { donnees = JSON.parse(p.donnees); } catch { /* illisible : comme absent */ }
-  return { rev: p.rev, donnees, maj_at: p.maj_at };
+  return { rev: p.rev, donnees: nettoyerProfil(donnees), maj_at: p.maj_at };
 }
 
 /**
@@ -72,7 +84,7 @@ export async function lireProfil(db, nameKey) {
  */
 export async function ecrireProfil(db, { nameKey, deviceId, base, donnees, now = Date.now() }) {
   await ensureProfils(db);
-  const texte = JSON.stringify(donnees);
+  const texte = JSON.stringify(nettoyerProfil(donnees));
   // Le premier depot ne passe que s'il n'y a encore rien ; les suivants, que
   // sur la revision attendue. La condition est dans la requete : deux
   // ecritures simultanees ne peuvent pas passer toutes les deux.

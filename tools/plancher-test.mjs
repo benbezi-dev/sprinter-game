@@ -50,6 +50,7 @@ const nom = () => `Coureur${n}`;
 /* ------------------------------------------------------------ les seuils */
 titre('les seuils derives du moteur');
 const P100 = plancherMs('100'), P200 = plancherMs('200'), P400 = plancherMs('400');
+ok('60 m : meme limite que le moteur en 2D et en 3D', plancherMs('60') === 6340);
 ok('100 m : 7,717 s (7,718 arrondi)', P100 === 7717, P100);
 ok('200 m : 15,966 s (15,967 arrondi)', P200 === 15966, P200);
 ok('400 m : 33,276 s', P400 === 33276, P400);
@@ -106,6 +107,10 @@ ok('110 m haies : aucun plancher nouveau (1,5 s passe toujours)', r.status === 2
 r = await soumet({ race_key: '110h', time_ms: 900, best_split_ms: 900 });
 ok('110 m haies : la seconde forfaitaire d\'avant tient toujours', r.status === 400 && r.json.error === 'temps invalide', r);
 const NO_RUN = 20 * 60000;
+for (const ms of [5575, 5580, 6339, 6340]) {
+  const pour60 = await soumet({ race_key: '60', time_ms: NO_RUN, best_split_ms: ms });
+  ok('60 m : controle du meilleur chrono ' + ms, pour60.status === (ms < 6340 ? 400 : 200), pour60);
+}
 r = await soumet({ time_ms: NO_RUN, best_split_ms: 9000 });
 ok('100 m : la sentinelle (cumul NO_RUN) avec un vrai record passe', r.status === 200, r);
 
@@ -126,6 +131,8 @@ titre('POST /race');
 const course = (o) => appeler('/race', {
   device_id: appareil(), name: nom(), race_key: '100', time_ms: 10000, mode: 'campaign', level_idx: 1, ...o,
 });
+r = await course({ race_key: '60', time_ms: 5575, stade: 'salle' });
+ok('60 m : un ancien client ne peut reprendre le record', r.status === 400 && r.json.error === PLANCHER_MSG, r);
 r = await course({ time_ms: P100 - 1 });
 ok('100 m sous le plancher refuse', r.status === 400 && r.json.error === PLANCHER_MSG, r);
 r = await course({ time_ms: P100 });
@@ -269,6 +276,9 @@ const w = faux();
 salle.joueurs.set(w, { id: 'a1', nom: 'Ana', pret: false, d: 0, c: null, fin: null, parti: false, couloir: null, forfait: false });
 salle.joueurs.set(faux(), { id: 'b1', nom: 'Bob', pret: false, d: 0, c: null, fin: null, parti: false, couloir: null, forfait: false });
 const j = () => salle.joueurs.get(w);
+// Le cumul final n'est recevable qu'a la derniere distance.
+salle.etape = 1;
+j().etapes = [P100];
 salle.recu(w, JSON.stringify({ t: 'fini', ms: P100 + P200 - 1 }));
 ok('salle directe 100+200 : fini sous la somme des planchers ignore', j().fin === null, j().fin);
 salle.recu(w, JSON.stringify({ t: 'fini', ms: P100 + P200 }));

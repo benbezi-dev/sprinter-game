@@ -68,7 +68,7 @@ writeFileSync(entree, `
 `);
 await build({
   entryPoints: [entree], outfile: sortie, bundle: true,
-  format: 'esm', platform: 'neutral', logLevel: 'silent',
+  format: 'esm', platform: 'node', logLevel: 'silent',
 });
 const M = await import(sortie);
 
@@ -76,6 +76,11 @@ const RAZ = () => { memoire.clear(); envois.length = 0; };
 const attente = () => M.enAttente();
 
 /* ------------------------------------------------------- nommer le refus */
+
+titre('ANCIEN 60 M EN ATTENTE');
+memoire.set('sprinter_records_en_attente', JSON.stringify([{ race: '60', ms: 5575 }, { race: '60', ms: 6762 }]));
+ok('seule la course valide reste en attente', attente().length === 1 && attente()[0].ms === 6762);
+ok('un 60 m sous le record ne repart pas', M.garder('60', 5575, 'Leo', 'reseau') === null);
 
 titre('NOMMER LE REFUS');
 

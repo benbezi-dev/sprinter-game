@@ -12,9 +12,11 @@
 // personne ne s'en apercoive avant de l'ouvrir sur un telephone.
 //
 // Ce que les deux versions doivent faire : basculer l'accueil de Sprinter sur
-// les haies, rendre les trois epreuves jouables, et courir une course de haies
+// les haies, rendre les cinq epreuves jouables, et courir une course de haies
 // venue d'un lien en suivant l'epreuve.
 
+import assert from 'node:assert/strict';
+import { MIN_60_MS } from '../worker/src/chrono-60.js';
 import { build } from 'esbuild';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -42,16 +44,24 @@ async function jeuDe(canal) {
   const sortie = join(dossier, 'paquet.mjs');
   const src = f => join(process.cwd(), 'src/game', f);
   writeFileSync(entree, [
-    `export { SprinterApp } from '${src('engine.ts')}';`,
+    `export { SprinterApp, SprinterCore } from '${src('engine.ts')}';`,
     `export { jeuDuMonde, jeuCourant } from '${src('jeux.ts')}';`,
     `export { MONDES, mondeCourant } from '${src('mondes.ts')}';`,
-    `export { HAIES_OUVERTES } from '${src('canal.ts')}';`,
+    `export { HAIES_OUVERTES, RENDU_3D } from '${src('canal.ts')}';`,
     `export { haiesEnCours } from '${src('haies-course.js')}';`,
   ].join('\n'));
   await build({
     entryPoints: [entree], outfile: sortie, bundle: true,
     format: 'esm', platform: 'node', logLevel: 'silent',
+    loader: { '.mp3': 'empty' }, plugins: [{
+      name: 'precharge-vide',
+      setup(b) {
+        b.onResolve({ filter: /^virtual:precharge$/ }, () => ({ path: 'liste', namespace: 'precharge' }));
+        b.onLoad({ filter: /.*/, namespace: 'precharge' }, () => ({ contents: 'export default { ordinaire: [], ultra: [] }' }));
+      },
+    }],
     define: {
+      '__LANCEMENT_3D__': '0',
       'import.meta.env.VITE_CANAL': JSON.stringify(canal),
       'import.meta.env.BASE_URL': '"/"',
       'import.meta.env.VITE_ENVELOPPE': 'undefined',
@@ -75,12 +85,67 @@ for (const canal of ['test', 'production']) {
   const M = await jeuDe(canal);
   ok('les haies y sont ouvertes', M.HAIES_OUVERTES === true);
   ok('le monde Hurdlers y joue Hurdlers', M.jeuDuMonde('hurdlers') === 'hurdlers');
-  ok('ses trois epreuves y sont jouables', jouables(M) === 3, `${jouables(M)}/3`);
+  ok('ses cinq epreuves y sont jouables', jouables(M) === 5, `${jouables(M)}/5`);
   courseDeHaies(M);
   ok('une course de haies y arme les haies', M.haiesEnCours());
   ok('et ramene au monde Hurdlers', M.mondeCourant() === 'hurdlers', M.mondeCourant());
   ok('le jeu suit l epreuve le temps de la course', M.jeuCourant() === 'hurdlers', M.jeuCourant());
 }
+
+// Memes tirages, memes appuis, y compris au retour d'un faux depart.
+async function courir(rendu) {
+  globalThis.location = { search: '?rendu=' + rendu };
+  const { SprinterApp: A, SprinterCore: K, RENDU_3D } = await jeuDe('production');
+  assert.equal(RENDU_3D, rendu === '3d');
+  assert.equal(K.RECORDS_DU_MONDE['60'] * 1000, MIN_60_MS);
+  const G = A.G, resultats = {};
+  const mem = new Map([
+    ['sprinter_web_v1', JSON.stringify({ relaisAllure: true, scores: { '60:0': [5.58, 6.9], '400h:5': [45.58] }, runs: { '60': [43.57] } })],
+    ['sprinter_history', JSON.stringify([{ r: '60', t: 5.58 }, { r: '60', t: 6.76 }])],
+  ]);
+  globalThis.localStorage = { getItem: k => mem.get(k), setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  A.load();
+  assert.deepEqual(G.scores, { '60:0': [6.9], '400h:5': [45.58] });
+  assert.deepEqual(G.runs['60'], [43.57]);
+  assert.deepEqual(JSON.parse(mem.get('sprinter_history')), [{ r: '60', t: 6.76 }]);
+  for (const cle of [...Object.keys(K.RECORDS_DU_MONDE), '4x100']) {
+    G.raceKey = cle;
+    G.race = A.RACES[cle];
+    for (const niveau of [0, 4, 5]) {
+      K.semer(12345);
+      A.buildLevel(niveau);
+      const params = G.runners.map(r => [r.allure, r.record, r.target]);
+      assert.equal(G.player.allure, K.ALLURE_DU_JOUEUR[cle]);
+      assert.equal(G.player.record, K.RECORDS_DU_MONDE[cle] || null);
+      const chronos = [];
+      if (cle === '60') {
+        assert.equal(!!G.player.tapis, rendu === '3d');
+        for (const cadence of [17, 30]) {
+          const p = G.player;
+          let appui = 0;
+          for (let i = 0; i < 3600 && !p.finished; i++) {
+            const t = i / 240;
+            if (t >= 0.13 + appui / cadence) p.press(appui++ % 2 ? 'R' : 'L', t);
+            p.stepPlayer(1 / 240, t);
+          }
+          assert.ok(p.finished && p.finishTime >= 6.34);
+          chronos.push(p.finishTime);
+          G.rappel = { sortants: new Set() };
+          A.finRappelChamp();
+          assert.equal(p.record, 6.34);
+          assert.equal(p.allure, K.ALLURE_DU_JOUEUR['60']);
+        }
+      }
+      resultats[cle + ':' + niveau] = { params, chronos };
+      K.desemer();
+    }
+  }
+  return resultats;
+}
+const deux = await courir('2d');
+const trois = await courir('3d');
+assert.deepEqual(deux, trois);
+ok('2D et 3D : memes chronos au 60 m et memes reglages sur les douze epreuves', Object.keys(deux).length === 36);
 
 console.log('\n──────────────────────────────────────────────────────────────');
 console.log(e ? `   ${e} ECHEC(S).` : '   TOUT PASSE.');

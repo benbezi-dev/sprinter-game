@@ -274,8 +274,8 @@ ok('un rang hors echelle reste dans l echelle',
 globalThis.location = { search: '?rendu=2d' };
 const { M: L2 } = await deroule('deroule-2d');
 delete globalThis.location;
-ok('en 2D (?rendu=2d), l affiche garde le chrono de la table',
-   L2.RENDU_3D === false && L2.DIFFICULTE.every((d, i) => pres(L2.chronoDuBoss(i), d.boss)));
+ok('en 2D, le boss annonce le meme chrono qu en 3D',
+   L2.RENDU_3D === false && L2.DIFFICULTE.every((d, i) => pres(L2.chronoDuBoss(i), L.chronoDuBoss(i))));
 
 titre('UN ESSAI NE TOUCHE PAS A LA SAUVEGARDE, UNE VRAIE LEGENDE SI');
 

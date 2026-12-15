@@ -20,16 +20,15 @@
    entre quatre et sept pour cent sous ce que les meilleurs joueurs font
    reellement, sans qu'aucune course jouable ne puisse tomber dessous.
 
-   LES SEULES EPREUVES CONCERNEES SONT LE 100, LE 200 ET LE 400 M. Les haies et
-   le reste n'ont pas de plancher derive : leur moteur n'a pas ete releve, et
-   inventer une borne refuserait peut-etre une course honnete. Elles gardent le
-   comportement d'avant — la seconde forfaitaire de `MIN_TIME_MS`, que les
-   routes appliquent toujours elles-memes.
+   Le 60 m a une limite plus stricte, appliquee directement a l'arrivee
+   par le moteur. Les haies restent au seuil forfaitaire du serveur.
 
    Recopie plutot qu'importee : le worker ne partage pas de module avec le
    client, et une dependance vers `src/` casserait le deploiement. Le prix est
    qu'un reglage du moteur doit etre reporte ici — d'ou le controle
    `tools/verifier-plancher.mjs`, qui relit sprinter-core.js et compare. */
+import { MIN_60_MS } from './chrono-60.js';
+
 export const VMAX_EPREUVE = { '100': 12.435, '200': 12.021, '400': 11.536, '60': 12.435, '200s': 11.9, '400s': 11.45 };
 export const DISTANCE_M = { '100': 100, '200': 200, '400': 400, '60': 60, '200s': 200, '400s': 400 };
 export const TRANS_VMAX_MAX = 1.042;
@@ -50,6 +49,8 @@ export function aUnPlancher(race) {
  * Pour une epreuve sans plancher derive : la seconde forfaitaire.
  */
 export function plancherMs(race) {
+  // Un ancien client 2D pouvait passer sous le record du moteur au 60 m.
+  if (race === '60') return MIN_60_MS;
   if (!aUnPlancher(race)) return PLANCHER_FORFAIT_MS;
   return Math.floor(1000 * DISTANCE_M[race] / (VMAX_EPREUVE[race] * TRANS_VMAX_MAX));
 }

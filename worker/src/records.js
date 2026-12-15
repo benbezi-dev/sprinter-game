@@ -27,6 +27,7 @@
 // a deja derive, en relisant l'historique — et se rejoue sans rien casser,
 // parce qu'il ne remplace jamais un record par une valeur moins bonne.
 
+import { plancherMs } from './plancher.js';
 import { directionDe, estMeilleur, agregatSql, CLES } from './epreuves.js';
 
 /**
@@ -273,9 +274,9 @@ export async function recalculerRecords(db, options = {}) {
                 WHERE r2.device_id = r.device_id AND r2.race_key = r.race_key
                   AND r2.name_key = r.name_key
                 ORDER BY r2.created_at DESC LIMIT 1) AS nom
-         FROM races r WHERE r.race_key = ? AND r.time_ms > 0 AND r.created_at >= ?
+         FROM races r WHERE r.race_key = ? AND r.time_ms >= ? AND r.created_at >= ?
         GROUP BY r.device_id, r.name_key`
-    ).bind(cle, COURSES_ANNULEES_AVANT[cle] || 0).all();
+    ).bind(cle, plancherMs(cle), COURSES_ANNULEES_AVANT[cle] || 0).all();
 
     for (const r of results || []) {
       part.vus++;

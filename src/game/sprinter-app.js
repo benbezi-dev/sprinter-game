@@ -1,6 +1,7 @@
 /* -----------------------------------------------------------------------
    SPRINTER — couche navigateur : rendu, ecrans, tactile, son.
    ----------------------------------------------------------------------- */
+import { nettoyerChrono60 } from '../../worker/src/chrono-60.js';
 import { donnerLesPros } from './athlete/roster-course';
 import { sponsorDeLaCourse } from './panneaux';
 import { chargerLaVoixDuStarter } from './voix-starter';
@@ -1901,6 +1902,14 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
   const REC_STEP = 0.08;
 
   function load() {
+    // Relu aussi apres chaque fusion du profil avec un ancien appareil.
+    for (const cle of [SAVE, HIST]) {
+      try {
+        const avant = localStorage.getItem(cle);
+        const apres = nettoyerChrono60(cle, avant);
+        if (apres !== avant) localStorage.setItem(cle, apres);
+      } catch { /* stockage refuse */ }
+    }
     try {
       const d = JSON.parse(localStorage.getItem(SAVE) || '{}');
       if (d.scores) G.scores = d.scores;
@@ -2022,26 +2031,24 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
    * 43 s dirait n'importe quoi — on renonce alors, et le stade reste celui de
    * la finale.
    */
-  // LA 3D COURT A L'ECHELLE DES RECORDS DU MONDE, LA 2D GARDE SES TEMPS D'AVANT (l'auteur, 29/10) : plafond, allure
-  // du joueur et conversion des adversaires (sprinter-core.js) ne valent qu'en rendu 3D — `?rendu=2d` (GameCanvas) les ote.
-  // (le meme choix que GameCanvas.tsx : la 3D a tout le monde a son heure, canal.ts TROIS_D_OUVERTE)
+  // Le rendu ne regle que la presentation (tapis, rivaux pro).
+  // Les deux vues partagent l'allure, le plafond et les temps des adversaires.
   const TROIS_D = import.meta.env.VITE_CANAL === 'test' || (typeof __LANCEMENT_3D__ === 'number' && Date.now() >= __LANCEMENT_3D__);
   const RENDU_3D = (() => {
     try { const r = new URLSearchParams(location.search).get('rendu'); return r === '3d' || (TROIS_D && r !== '2d'); }
     catch (e) { return false; }
   })();
-  function enTroisD(table, cle) { return RENDU_3D ? table[cle] : undefined; }
 
-  // DIFFICULTE RELEVEE (l'auteur, 07/11 : « trop lent », et la salle n'a pas la base du plein air). En 3D, chaque
+  // DIFFICULTE RELEVEE (l'auteur, 07/11 : « trop lent », et la salle n'a pas la base du plein air). Chaque
   // niveau est le chrono que le joueur fait a une cadence donnee, mesure sur CE moteur et pour CHAQUE epreuve (salle et
   // haies comprises, chacune sa courbe et son record) : niveau 1 battu a 8 appuis/s, 2 a 10, 3 a 13, 4 a 16, 5 a 19,
   // ZEZE a 24 ; l'adversaire le plus lent du niveau est le chrono a la cadence du palier d'en dessous (7 / 8,5 / 10,5 /
-  // 13 / 15 / 20). Chronos 3D finaux, en secondes. Aux haies la courbe plafonne vers 15 appuis/s (l'appel commande) :
+  // 13 / 15 / 20). Chronos finaux, en secondes. Aux haies la courbe plafonne vers 15 appuis/s (l'appel commande) :
   // les niveaux 4 a 6 du 110 m haies et du 60 m haies hommes sont lisses a la main pour garder un ecart entre eux.
   // RETOUCHE DE L'AUTEUR (07/11) : niveaux 1, 3, 5 et ZEZE du 60, 100, 200, 400 et 400 m salle donnes a la main ; le
   // niveau 4 est pose entre le 3 et le 5. Le 200 m salle et les haies gardent la mesure.
   // Remesurer (tools/records-du-monde-test.mjs, fonctions parfait / haiesJouees) si ALLURE_DU_JOUEUR ou la physique change.
-  const PLATEAUX_3D = {
+  const PLATEAUX = {
     '60':   [[8.57, 10.41], [7.76, 8.31], [7.30, 7.67], [7.12, 7.30], [6.99, 7.12], [6.89, 6.99]],
     '100':  [[12.56, 14.95], [11.14, 12.03], [10.64, 11.02], [10.45, 10.64], [10.35, 10.45], [10.05, 10.30]],
     '200':  [[23.75, 27.63], [21.09, 22.59], [20.52, 20.96], [20.40, 20.52], [20.20, 20.40], [19.90, 20.20]],
@@ -2058,12 +2065,12 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     // tenu au-dela de 20 appuis/s : ZEZE est estime juste sous les 39,22 s de 20 appuis/s.
     '4x100': [[48.37, 54.75], [40.90, 45.70], [39.96, 40.29], [39.50, 39.96], [39.25, 39.50], [38.95, 39.22]],
   };
-  // Le reste (2D par ?rendu=2d) : les tables d'origine, -10 % aux niveaux 1 a 5 et -3 % aux ZEZE.
+  // Epreuves sans plateau calibre : les tables d'origine, -10 % aux niveaux 1 a 5 et -3 % aux ZEZE.
   const DURCI = [0.90, 0.90, 0.90, 0.90, 0.90, 0.97];
   function plateauDuNiveau(R, i) {
-    const p3 = RENDU_3D && PLATEAUX_3D[R.key] && PLATEAUX_3D[R.key][i];
-    // buildLevel multiplie le tirage par CONVERSION_ADVERSAIRES en 3D : on la retire ici pour tomber sur le chrono vise.
-    if (p3) { const c = K.CONVERSION_ADVERSAIRES[R.key] || 1; return [p3[0] / c, p3[1] / c]; }
+    const plateau = PLATEAUX[R.key]?.[i];
+    // buildLevel multiplie le tirage par CONVERSION_ADVERSAIRES : on la retire ici pour tomber sur le chrono vise.
+    if (plateau) { const c = K.CONVERSION_ADVERSAIRES[R.key] || 1; return [plateau[0] / c, plateau[1] / c]; }
     const r = R.ranges && R.ranges[i];
     const k = DURCI[i] || 1;
     return r ? [r[0] * k, r[1] * k] : undefined;
@@ -2076,7 +2083,7 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     const precedent = s[s.length - 1];
     const bornes = plateauDuNiveau(R, idx);
     if (precedent == null || !bornes) return false;
-    return precedent > bornes[1] * (enTroisD(K.CONVERSION_ADVERSAIRES, R.key) || 1);
+    return precedent > bornes[1] * (K.CONVERSION_ADVERSAIRES[R.key] || 1);
   }
 
   // --- mise en place d'une course ------------------------------------
@@ -2281,9 +2288,9 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     // LE COULOIR TIRE AU SORT SUR L'ANNEAU COUVERT (« le couloir 6 a plus de montee, le couloir 1 un angle
     // plus serre », l'auteur, 27/10) : chaque couloir s'y court autrement — le joueur n'est plus toujours au 4
     const monCouloir = G.track.salle ? Math.floor(K.alea() * G.track.lanes) : 3;
-    const record = enTroisD(K.RECORDS_DU_MONDE, R.key) || null;   // (le plafond de l'epreuve, sprinter-core.js)
+    const record = K.RECORDS_DU_MONDE[R.key] || null;   // (le plafond de l'epreuve, sprinter-core.js)
     const pl = new Runner('TOI', monCouloir, { isPlayer: true, maxSpeed: R.maxSpeed,
-      best: R.best, total: G.track.total, record, allure: enTroisD(K.ALLURE_DU_JOUEUR, R.key) });
+      best: R.best, total: G.track.total, record, allure: K.ALLURE_DU_JOUEUR[R.key] });
     pl.cadenceLancee = true;   // (C.CADENCE_LANCEE : les haies l'otent, haies-pas.js)
     // la piste couverte : la montee et la descente des virages releves (Track.accelPente)
     if (G.track.salle) { const T = G.track; pl.pente = (s, v) => T.accelPente(s, pl.lane, v); pl.bouscule = bousculade; }
@@ -2312,10 +2319,10 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
       // Le tirage se fait meme pour un chrono fixe : le sauter decalerait la
       // suite, et les autres couloirs d'un defi seme changeraient de temps.
       const tire = lo + K.alea() * (hi - lo);
-      const t = (cibles && cibles[n] ? cibles[n] : tire) * (enTroisD(K.CONVERSION_ADVERSAIRES, R.key) || 1);
+      const t = (cibles && cibles[n] ? cibles[n] : tire) * (K.CONVERSION_ADVERSAIRES[R.key] || 1);
       const lane = i < monCouloir ? i : i + 1;
       const r = new Runner(n, lane, { target: t, maxSpeed: R.maxSpeed,
-        total: G.track.total, pool: lvl.pool, record, allure: 1 / (enTroisD(K.CONVERSION_ADVERSAIRES, R.key) || 1) });
+        total: G.track.total, pool: lvl.pool, record, allure: 1 / (K.CONVERSION_ADVERSAIRES[R.key] || 1) });
       if (r.target < best) { best = r.target; G.champion = n; G.championTime = r.target; }
       G.runners.push(r);
     });
@@ -4493,11 +4500,11 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     const R = G.race;
     const neuf = r.isPlayer
       ? new Runner(r.name, r.lane, { isPlayer: true, maxSpeed: R.maxSpeed,
-                                     best: R.best, total: G.track.total, record: enTroisD(K.RECORDS_DU_MONDE, R.key) || null,
-                                     allure: enTroisD(K.ALLURE_DU_JOUEUR, R.key) })
+                                     best: R.best, total: G.track.total, record: K.RECORDS_DU_MONDE[R.key] || null,
+                                     allure: K.ALLURE_DU_JOUEUR[R.key] })
       : new Runner(r.name, r.lane, { maxSpeed: R.maxSpeed, total: G.track.total,
-                                     pool: LEVELS[G.levelIdx].pool, record: enTroisD(K.RECORDS_DU_MONDE, R.key) || null,
-                                     allure: 1 / (enTroisD(K.CONVERSION_ADVERSAIRES, R.key) || 1) });
+                                     pool: LEVELS[G.levelIdx].pool, record: K.RECORDS_DU_MONDE[R.key] || null,
+                                     allure: 1 / (K.CONVERSION_ADVERSAIRES[R.key] || 1) });
     if (neuf.isPlayer) neuf.cadenceLancee = !r.enHaies;
     if (neuf.isPlayer && G.track.salle) { const T = G.track; neuf.pente = (s, v) => T.accelPente(s, neuf.lane, v); neuf.bouscule = bousculade; }
     const garde = { name: r.name, lane: r.lane, look: r.look, isPlayer: r.isPlayer,
