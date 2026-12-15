@@ -54,6 +54,11 @@ const MESSAGES = {
     fr: ['Un duel, maintenant', 'On t\u2019attend sur la piste. L\u2019invitation tient dix minutes.'],
     en: ['A duel, right now', 'You are expected on the track. The invitation lasts ten minutes.'],
   },
+  // Une invitation au concours en direct de Jumper (epreuve « saut-* »).
+  direct_saut: {
+    fr: ['Un concours, maintenant', 'On t\u2019attend au sautoir. L\u2019invitation tient dix minutes.'],
+    en: ['A contest, right now', 'You are expected on the runway. The invitation lasts ten minutes.'],
+  },
   relais: {
     fr: ['On te veut dans une équipe', 'Un relais se forme, et il manque ta réponse.'],
     en: ['A relay team wants you', 'A relay is forming, and your answer is missing.'],
@@ -136,7 +141,7 @@ const MESSAGES = {
  * icone dans la barre d'etat. Une appli trop ancienne pour avoir ce canal
  * retombe sur le canal par defaut : rien ne se perd.
  */
-export const URGENTS = new Set(['direct', 'relais_defi']);
+export const URGENTS = new Set(['direct', 'direct_saut', 'relais_defi']);
 export const CANAL_URGENT = 'invitations';
 
 const DEFAUT = { fr: ['Sprinter', 'Il y a du nouveau.'], en: ['Sprinter', 'Something new.'] };

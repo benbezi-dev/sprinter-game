@@ -101,7 +101,9 @@ export function nomCourt(cle: string): string {
  */
 export function nomEnLigne(cle: string | readonly string[]): string {
   const l = Array.isArray(cle) ? cle : [cle as string];
-  return l.map(k => (SEXE_60H[k] ? `60 m H ${SEXE_60H[k]}` : k === '60' ? '60 m' : enSalle(k) ? `${k.replace('s', '')} m ${N_SALLE().toLowerCase()}` : estUneCourseDeHaies(k) ? `${k.slice(0, -1)} m H` : `${k} m`)).join(' + ');
+  // Un concours en direct de Jumper : « saut-longueur », « saut-triple ».
+  return l.map(k => k.startsWith('saut-') ? String((SprinterApp as any).N?.t?.('disc_' + k.slice(5)) || k)
+    : (SEXE_60H[k] ? `60 m H ${SEXE_60H[k]}` : k === '60' ? '60 m' : enSalle(k) ? `${k.replace('s', '')} m ${N_SALLE().toLowerCase()}` : estUneCourseDeHaies(k) ? `${k.slice(0, -1)} m H` : `${k} m`)).join(' + ');
 }
 
 // --- les trois epreuves dans la table du moteur ------------------------------

@@ -3382,9 +3382,11 @@ async function servir(request, env, ctx, porteur) {
           deNom: cleanName(nom), versNoms: cibles, code: salle, epreuve,
         });
         // La sonnerie part apres la reponse : l'hote n'a pas a attendre que
-        // sept boites aient repondu pour voir sa salle s'ouvrir.
+        // sept boites aient repondu pour voir sa salle s'ouvrir. Un concours
+        // de Jumper (« saut-* ») a son propre texte : on n'y court pas.
+        const genre = String(epreuve || '').startsWith('saut-') ? 'direct_saut' : 'direct';
         for (const appareil of r.appareils) {
-          ctx.waitUntil(sonnerEtPush(env, appareil, 'direct', canal.test));
+          ctx.waitUntil(sonnerEtPush(env, appareil, genre, canal.test));
         }
         return json({ invites: r.invites, injoignables: r.injoignables });
       }
@@ -3413,6 +3415,14 @@ async function servir(request, env, ctx, porteur) {
         // (salle injoignable), l'invitation reste.
         const ouvertes = await Promise.all(toutes.map(async inv => {
           try {
+            // Un concours en direct de Jumper (epreuve « saut-* ») vit dans
+            // SALLES_SAUTS, sous le nom que lui donne /sauts/direct.
+            if (String(inv.epreuve || '').startsWith('saut-')) {
+              if (!env.SALLES_SAUTS) return true;
+              const id = env.SALLES_SAUTS.idFromName((canal.test ? 'test-' : 'prod-') + inv.code);
+              const e = await (await env.SALLES_SAUTS.get(id).fetch(new Request('https://salle/etat?etat=1'))).json();
+              return !!e.ouverte;
+            }
             const id = env.SALLES.idFromName(canal.test ? 'T-' + inv.code : inv.code);
             const cible = `https://salle/etat?code=${encodeURIComponent(inv.code)}`
               + (canal.test ? '&canal=test' : '');

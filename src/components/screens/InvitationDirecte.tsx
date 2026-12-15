@@ -15,6 +15,8 @@ import { surCourrier } from '@/game/boite';
 import { HALLOWEEN_OUVERT } from '@/game/canal';
 import { demanderLaMeute } from '@/game/halloween-meute';
 import { mot as motDeLaNuit } from '@/game/halloween-mots';
+import { allerAu } from '@/game/mondes';
+import { ouvrirConcoursDirect, usePartieSaut } from '@/game/sauts-partie';
 
 /**
  * Quelqu'un vous invite a courir, maintenant.
@@ -42,6 +44,9 @@ export function InvitationDirecte() {
   useGameStore(s => s.state);
   // Un relais se court sans changer l'etat du jeu : on ne sonne pas par-dessus.
   const piste = usePiste();
+  // Un saut se joue sans changer l'etat du jeu non plus : pas de carte au
+  // milieu d'un concours de Jumper. Elle attend le retour au menu (15/12/2026).
+  const saut = usePartieSaut();
   /** Ce qu'il restait a la premiere vue : la barre se vide depuis la. */
   const dureeDe = useRef<Map<number, number>>(new Map());
   const [invitations, setInvitations] = useState<InvitationRecue[]>([]);
@@ -79,7 +84,7 @@ export function InvitationDirecte() {
   // exactement l'instant ou une invitation ne doit pas se perdre.
   useSondageAuRepos(() => interroger.current(), 5000);
   useEffect(() => surCourrier(quoi => {
-    if (quoi === 'direct') interroger.current();
+    if (quoi === 'direct' || quoi === 'direct_saut') interroger.current();
   }), []);
 
   // Le decompte. Il ne sert pas a decorer : il dit combien de temps il reste
@@ -101,7 +106,7 @@ export function InvitationDirecte() {
   // La plus recente, et elle seule. Deux invitations empilees dans un coin de
   // l'ecran ne se lisent pas : on prend la derniere arrivee, les autres
   // restent en attente derriere, et on dit combien.
-  const inv = !piste && estAuCalme() ? vivantes[0] : undefined;
+  const inv = !piste && !saut && estAuCalme() ? vivantes[0] : undefined;
 
   // Une sonnerie a l'arrivee, un rappel vingt secondes apres, jamais davantage.
   const sonnees = useRef<Map<number, number>>(new Map());
@@ -123,6 +128,8 @@ export function InvitationDirecte() {
 
   if (!inv) return null;
   const meute = String(inv.epreuve || '').startsWith('nuit-');
+  // Un concours en direct de Jumper : sa salle vit dans Jumper, pas sous DEFI.
+  const sautoir = String(inv.epreuve || '').startsWith('saut-');
   const resteMs = resteDe(inv);
   // Une invitation renvoyee est prolongee : le total suit.
   const total = Math.max(resteMs, dureeDe.current.get(inv.id) ?? 0);
@@ -158,6 +165,8 @@ export function InvitationDirecte() {
     if (versLaMeute) { demanderLaMeute(inv.code); return; }
     // Le panneau ne vit qu'a l'accueil, dans l'onglet DEFI (voir TitleScreen).
     if (SprinterApp.G.state !== 'title') SprinterApp.goHome();
+    // Le concours de Jumper s'ouvre dans Jumper, sur la salle de l'invitation.
+    if (sautoir) { allerAu('jumper'); ouvrirConcoursDirect(inv.code); return; }
     demanderRejoindre(inv.code);
   };
 
@@ -225,7 +234,7 @@ export function InvitationDirecte() {
                 </p>
                 <p className="text-base md:text-lg font-black text-foreground leading-tight
                               line-clamp-2 break-words">
-                  {N.t('live_invit_recue', { n: inv.de })}
+                  {N.t(sautoir ? 'live_invit_saut' : 'live_invit_recue', { n: inv.de })}
                 </p>
               </div>
               <p className="text-xs md:text-sm text-muted-foreground font-mono truncate">

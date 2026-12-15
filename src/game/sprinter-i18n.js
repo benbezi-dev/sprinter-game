@@ -2322,6 +2322,8 @@
     live_injoignable:['{n} n\u2019a pas r\u00e9serv\u00e9 son nom : impossible de le joindre',
                       '{n} hasn\u2019t reserved their name: can\u2019t reach them'],
     live_invit_recue:['{n} t\u2019invite \u00e0 courir', '{n} invites you to race'],
+    // un concours en direct de Jumper (InvitationDirecte, epreuve « saut-* »)
+    live_invit_saut: ['{n} t\u2019invite \u00e0 sauter', '{n} invites you to jump'],
     live_invit_ok:   ['REJOINDRE', 'JOIN'],
     live_invit_non:  ['plus tard', 'later'],
     live_invit_titre:['DÉFI EN DIRECT', 'LIVE CHALLENGE'],
