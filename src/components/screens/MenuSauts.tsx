@@ -13,6 +13,7 @@ import { PLATEAU as PLATEAU_LONGUEUR } from '@/game/longueur-jeu.js';
 import { PLATEAU_TRIPLE } from '@/game/triple-jeu.js';
 import { PLATEAU as PLATEAU_HAUTEUR } from '@/game/hauteur-jeu.js';
 import { CartePage } from './Repliable';
+import { DefisRecusSauts } from './FantomeConcours';
 import { DUELS_OUVERTS } from '@/game/duels';
 import { lireTableau, publierSaut, defierSauteur, type ClassementSaut, type LigneSaut, type TableauSaut } from '@/game/sauts-classement';
 import { lireMemoire, type MemoireSaut } from './sauts-commun';
@@ -414,6 +415,7 @@ export function PoulsSauts({ ouvrir }: { ouvrir: () => void }) {
 export function DefiSauts() {
   const { N } = SprinterApp;
   return <div className="flex flex-col gap-3 md:gap-4">
+    <DefisRecusSauts ouvrir={code => ouvrirFantomeSaut(code)} />
     <CartePage titre={N.t('sj_titre')} sous={N.t('sj_desc')} icone={<Radio size={17} />}
       couleur="text-primary" ouverte={false} onOuvrir={() => ouvrirConcoursDirect()} />
     <CartePage titre={N.t('challenge_code')} sous={N.t('sf_code_sous')} icone={<Swords size={17} />}

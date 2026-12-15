@@ -46,11 +46,26 @@ export type DefiFantome = {
   code: string; nom: string; createur: boolean; format: 1 | 3; epreuve: 'longueur' | 'triple';
   trace: number[][] | null; cible: number; marques: number[];
   resultats: { name: string; cm: number; moi: number; essais: number[] }[];
+  /** A la creation : les adversaires vises, et ceux qu'un appareil a recus. */
+  cibles?: string[]; prevenus?: string[];
 };
 
 export function defiFantome(epreuve: DefiFantome['epreuve'], action:
-  | { operation: 'creer'; requete: string; essais: number[]; trace: number[][] }
+  | { operation: 'creer'; requete: string; essais: number[]; trace: number[][]; cibles?: string[] }
   | { operation: 'lire'; code: string }
   | { operation: 'repondre'; code: string; essais: number[] }) {
   return envoyer<DefiFantome>('fantome', epreuve, action);
+}
+
+/** Un fantome qu'un adversaire m'a envoye (fantome-sauts.js, operation recus). */
+export type FantomeRecu = {
+  code: string; nom: string; epreuve: 'longueur' | 'triple'; format: 1 | 3;
+  cible: number; at: number; fait: boolean; moi: number | null;
+};
+
+/** Mes defis recus, toutes epreuves : vide sans pseudonyme enregistre. */
+export async function fantomesRecus(): Promise<FantomeRecu[]> {
+  if (!getSavedName()) return [];
+  const { recus } = await envoyer<{ recus: FantomeRecu[] }>('fantome', 'longueur', { operation: 'recus' });
+  return recus || [];
 }

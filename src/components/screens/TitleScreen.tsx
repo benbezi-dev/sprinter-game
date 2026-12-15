@@ -7,7 +7,9 @@ import { CarteObjectif } from './Revanche';
 import { lireObjectif, lancerObjectif, useObjectif, accueilMontre } from '@/game/objectif';
 import { OneShotPanel, ChallengePanel } from './ModePanels';
 import { DEMANDE_DIRECT_NOEL, demandeDirect, retourTreveAttendu } from '@/game/noel-equipes';
-import { reprendreTouchee, surCourrier } from '@/game/boite';
+import { reprendreAppui, reprendreTouchee, surCourrier } from '@/game/boite';
+import { fantomesRecus } from '@/game/sauts-classement';
+import { toast } from '@/hooks/use-toast';
 import type { OuvertureFeu } from '@/game/feu-de-camp';
 import type { TableauSaut } from '@/game/sauts-classement';
 import { DuelRanking } from './DuelRanking';
@@ -281,6 +283,30 @@ export function TitleScreen() {
     effacerCodeFantomeUrl();
     allerAu('jumper');
     ouvrirFantomeSaut(code);
+  }, []);
+  // UN FANTOME DE JUMPER RECU (fantome-sauts.js, 15/12/2026). La notification
+  // TOUCHEE ouvre Jumper sur le dernier fantome a relever, comme un defi de
+  // Sprinter s'ouvre depuis la sienne ; recu pendant qu'on est la, un bandeau
+  // le dit, sans arracher le joueur a l'ecran ou il est.
+  useEffect(() => {
+    if (!MONDES_OUVERTS) return;
+    let dernier = 0;
+    const voir = () => {
+      if (!reprendreAppui(['defi_saut'])) return false;
+      allerAu('jumper');
+      fantomesRecus().then(r => { const a = r.find(x => !x.fait); if (a) ouvrirFantomeSaut(a.code); })
+        .catch(() => { /* l'onglet DEFI de Jumper les montre */ });
+      return true;
+    };
+    voir();
+    return surCourrier(q => {
+      if (q !== 'defi_saut' || voir() || Date.now() - dernier < 8000) return;
+      dernier = Date.now();
+      // Les mots des sauts (sauts-mots.js) ne sont pas charges a l'accueil : deux phrases ici.
+      const fr = N.getLang() === 'fr';
+      toast({ title: fr ? 'Un adversaire t\u2019a envoyé son fantôme' : 'A rival sent you their ghost',
+        description: fr ? 'Va dans Jumper, onglet DÉFI.' : 'Open Jumper, CHALLENGE tab.' });
+    });
   }, []);
   // NOEL 2026 : « DUEL EN DIRECT » de l'evenement ouvre le salon, qui vit sous DEFI.
   useEffect(() => {

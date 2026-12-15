@@ -2421,6 +2421,25 @@ async function servir(request, env, ctx, porteur) {
       const { corps, status } = action === 'fantome'
         ? await fantomeSauts(env.DB, name, body, makeCode)
         : await sauts(env.DB, action, body.epreuve, name, body, canal.test);
+      // Le fantome envoye a des adversaires (15/12/2026) : comme le defi de
+      // Sprinter, on dit qui a vraiment ete joint, et on les previent — la
+      // boite si le jeu est ouvert, la notification sinon. Un nom qu'aucun
+      // appareil ne reclame est garde dans ses defis recus, sans sonnerie.
+      if (action === 'fantome' && status === 200 && Array.isArray(corps.cibles) && corps.cibles.length) {
+        const cles = corps.cibles.map(n => n.toLowerCase());
+        let lignes = [];
+        try {
+          ({ results: lignes } = await env.DB.prepare(`SELECT name_key, device_id FROM player_devices
+            WHERE name_key IN (${cles.map(() => '?').join(',')})`).bind(...cles).all());
+        } catch { /* personne de joignable : le defi reste dans leurs defis recus */ }
+        const joints = new Set((lignes || []).map(l => l.name_key));
+        const appareils = (lignes || []).map(l => l.device_id).filter(Boolean);
+        corps.prevenus = corps.cibles.filter(n => joints.has(n.toLowerCase()));
+        if (appareils.length) {
+          ctx.waitUntil(Promise.allSettled([...new Set(appareils)]
+            .map(d => sonnerEtPush(env, d, 'defi_saut', canal.test))));
+        }
+      }
       return json(corps, status);
     }
 

@@ -5,6 +5,7 @@ import { RESSORT, SURGISSEMENT, useAnimationsReduites } from '@/lib/mouvement';
 import { publierSaut, type DuelSaut } from '@/game/sauts-classement';
 import { traceSaut } from '@/game/fantome-saut.js';
 import { CibleDuel, FinDuel } from './DuelSaut';
+import { EnvoiFantomeConcours } from './FantomeConcours';
 import { SprinterApp } from '@/game/engine';
 import '@/game/sauts-mots.js'; // les mots des sauts, hors de la table commune
 import { EST_TEST } from '@/game/canal';
@@ -208,8 +209,12 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
     const moi = direct ? Math.max(0, ...direct.marques) / 100 : meilleur(C.athletes[joueur]);
     if (moi > 0) lignes.push({ m: moi, couleur: 'rgba(255,255,255,0.85)', texte: virgule(moi) });
     if (!direct && !fantome && !duel && etape >= 3) lignes.push({ m: cfg.record.m, couleur: 'rgb(248,113,113)', texte: N.t('saut_rm') + ' ' + virgule(cfg.record.m) });
+    // Chaque saut du joueur est enregistre (15/12/2026), pas seulement en mode
+    // fantome : a la fin, le concours qu'on vient de faire peut partir en
+    // fantome chez ses adversaires, comme une course de Sprinter. Le direct a
+    // sa propre feuille, il n'enregistre rien.
     appelerSauteur({ vent: duel || direct || fantome ? 0 : tirerVent(Math.random), lignes: lignes as any,
-      fantome: fantome ? traceSaut(fantome.trace) : null });
+      fantome: fantome ? traceSaut(fantome.trace) : direct ? null : traceSaut(null) });
     setAnnonce(null);
     setTemps('toi');
   };
@@ -333,7 +338,7 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
         direct.noter(r.mordu || !r.marque ? 0 : Math.round(r.marque * 100));
         return;
       }
-      if (fantome && !fantome.trace && !r.mordu && r.marque && r.marque > meilleur(c.current.athletes[joueur])) {
+      if (!fantome?.trace && !r.mordu && r.marque && r.marque > meilleur(c.current.athletes[joueur])) {
         meilleureTrace.current = etatSaut()?.fantome?.images || [];
       }
       inscrire(c.current, {
@@ -386,6 +391,7 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
   const essais: Essai[] = direct ? direct.marques.map(cm => ({
     mordu: cm === 0, marque: cm / 100, metres: cm / 100, vent: 0,
   })) : C.athletes[joueur].essais;
+  const marquesFin = essais.map(e => e.mordu || !e.marque ? 0 : Math.round(e.marque * 100));
 
   if (temps === 'carte' && (duel || direct || fantome)) return null;
   if (temps === 'carte') {
@@ -607,13 +613,17 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
       <AnimatePresence>
         {temps === 'fin' && (
           <motion.div key="fin" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-            className="absolute inset-0 flex items-center justify-center pointer-events-auto bg-black/40">
-            {duel ? <FinDuel duel={duel} epreuve={epreuve} quitter={quitter}
-                 essais={essais.map(e => e.mordu || !e.marque ? 0 : Math.round(e.marque * 100))} /> : <Fin C={C} epreuve={epreuve} etape={etape} carriere={carriere} accent={accent}
+            className="absolute inset-0 flex justify-center overflow-y-auto overscroll-contain py-3 pointer-events-auto bg-black/40">
+            <div className="my-auto">
+            {duel ? <FinDuel duel={duel} epreuve={epreuve} quitter={quitter} essais={marquesFin}>
+                 <EnvoiFantomeConcours epreuve={epreuve} essais={marquesFin} trace={meilleureTrace.current} rival={duel.rival} />
+               </FinDuel> : <Fin C={C} epreuve={epreuve} etape={etape} carriere={carriere} accent={accent}
+                 envoi={<EnvoiFantomeConcours epreuve={epreuve} essais={marquesFin} trace={meilleureTrace.current} />}
                  onRejouer={() => { quitte.current = true; onRejouer(); }}
                  onSuivant={() => { quitte.current = true; onSuivant(); }}
                  onCarriere={() => { quitte.current = true; onCarriere(); }}
                  onQuitter={quitter} />}
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -653,8 +663,10 @@ function Tableau({ lignes, accent, court = false }: { lignes: any[]; accent: str
   );
 }
 
-function Fin({ C, epreuve, etape, carriere, accent, onRejouer, onSuivant, onCarriere, onQuitter }: {
+function Fin({ C, epreuve, etape, carriere, accent, envoi, onRejouer, onSuivant, onCarriere, onQuitter }: {
   C: any; epreuve: Epreuve; etape: number; carriere: boolean; accent: string;
+  /** Le fantome du concours, a envoyer a ses adversaires (FantomeConcours). */
+  envoi?: React.ReactNode;
   onRejouer: () => void; onSuivant: () => void; onCarriere: () => void; onQuitter: () => void;
 }) {
   const { N } = SprinterApp;
@@ -690,6 +702,7 @@ function Fin({ C, epreuve, etape, carriere, accent, onRejouer, onSuivant, onCarr
       <p className="text-center text-[8px] tracking-wide text-white/35">
         {N.t('saut_record', { m: virgule(r.m), n: r.qui, a: String(r.an) })}
       </p>
+      {envoi}
       <BoutonsFin carriere={carriere} podium={podium} etape={etape} derniere={derniere}
                   onSuivant={onSuivant} onRejouer={onRejouer} onCarriere={onCarriere} onQuitter={onQuitter} />
     </div>

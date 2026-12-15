@@ -54,4 +54,28 @@ for (const [epreuve, essais, reponse] of [
   assert.equal(bilan.resultats[0].name, 'Max');
   assert.equal(bilan.resultats[0].moi, 0);
 }
+// Viser des adversaires : seuls les vrais noms, jamais soi, cinquante au plus ; le
+// rejeu ne vise personne deux fois ; chacun le retrouve dans ses défis reçus.
+assert.deepEqual((await appel('Max', { operation: 'recus' })).recus.length, 0);
+const vise = { ...creer, requete: crypto.randomUUID(), essais: [700, 0, 712],
+  cibles: ['max', 'Lucie', 'Inconnu', 'MAX', 42, '', 'x'.repeat(30)] };
+const envoi = await appel('Lucie', vise);
+assert.deepEqual(envoi.cibles, ['max', 'Inconnu']);
+assert.deepEqual(envoi.prevenus, ['max']);
+assert.deepEqual((await appel('Lucie', vise)).cibles, []);
+const recus = (await appel('Max', { operation: 'recus' })).recus;
+assert.equal(recus.length, 1);
+assert.equal(recus[0].code, envoi.code);
+assert.equal(recus[0].nom, 'Lucie');
+assert.equal(recus[0].format, 3);
+assert.equal(recus[0].cible, 712);
+assert.equal(recus[0].fait, false);
+await appel('Max', { operation: 'repondre', code: envoi.code, essais: [720, 0, 0] });
+const apres = (await appel('Max', { operation: 'recus' })).recus[0];
+assert.equal(apres.fait, true);
+assert.equal(apres.moi, 720);
+assert.equal((await appel('Lucie', { operation: 'recus' })).recus.length, 0);
+const neuf = Array.from({ length: 60 }, (_, i) => 'Joueur' + i);
+assert.equal((await appel('Lucie', { ...creer, requete: crypto.randomUUID(), cibles: neuf })).cibles.length, 50);
 console.log('OK · fantômes, codes, 1 et 3 essais, meilleur saut, nul, égalité, rejeu et contrôle des traces');
+console.log('OK · fantômes envoyés à des adversaires : cibles, défis reçus, réponse, rejeu sans doublon');

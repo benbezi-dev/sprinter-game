@@ -31,7 +31,7 @@ const WS_BASE = API_BASE.replace(/^http/, 'ws');
 // le tchat du duel des marques, une invitation au duel. Voir DuelMarques.tsx.
 export type Courrier = 'defi' | 'duel' | 'mot' | 'reponse' | 'ouverte' | 'direct' | 'relais' | 'relais_defi'
                      | 'objectif' | 'annonce' | 'annonce_dispo' | 'marques_tchat' | 'marques_invit'
-                     | 'noel_etoile' | 'noel_neige' | 'treve_clan' | 'treve_tous';
+                     | 'noel_etoile' | 'noel_neige' | 'treve_clan' | 'treve_tous' | 'defi_saut';
 
 const ecouteurs = new Set<(quoi: Courrier) => void>();
 let ws: WebSocket | null = null;
@@ -150,8 +150,8 @@ export function fermerBoite() {
  * doit rentrer par la meme porte, sinon chaque ecran aurait deux chemins a
  * gerer au lieu d'un. C'est `push.ts` qui appelle, et lui seul.
  */
-export function signalerCourrier(quoi: Courrier) {
-  touchee = { quoi, quand: Date.now() };
+export function signalerCourrier(quoi: Courrier, appui = true) {
+  touchee = { quoi, quand: Date.now(), appui };
   prevenir(quoi);
 }
 
@@ -163,12 +163,23 @@ export function signalerCourrier(quoi: Courrier) {
  * dans le vide. L'ecran la reprend ici, une seule fois, si elle a moins de
  * deux minutes et qu'elle est de son genre.
  */
-let touchee: { quoi: Courrier; quand: number } | null = null;
+let touchee: { quoi: Courrier; quand: number; appui: boolean } | null = null;
 export function reprendreTouchee(genres: Courrier[]): Courrier | null {
   if (!touchee || Date.now() - touchee.quand > 120_000 || !genres.includes(touchee.quoi)) return null;
   const q = touchee.quoi;
   touchee = null;
   return q;
+}
+
+/**
+ * Comme `reprendreTouchee`, mais seulement pour une notification que le joueur
+ * a vraiment TOUCHEE — pas pour celle qui arrive pendant qu'il joue. Sert a
+ * l'ecran qui change de monde (le fantome de Jumper recu, voir TitleScreen) :
+ * on n'arrache personne a son ecran sans qu'il l'ait demande.
+ */
+export function reprendreAppui(genres: Courrier[]): Courrier | null {
+  if (!touchee || !touchee.appui) return null;
+  return reprendreTouchee(genres);
 }
 
 /** S'abonner au courrier. Rend de quoi se desabonner. */
