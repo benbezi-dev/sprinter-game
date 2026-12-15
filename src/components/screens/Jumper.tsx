@@ -8,6 +8,9 @@ import { brancherSautoir } from '@/game/scene-accueil';
 import { creerSceneSauts } from '@/game/scene-sauts.js';
 import { useAnimationsReduites } from '@/lib/mouvement';
 
+const FantomeSaut = lazy(() => import('./FantomeSaut'));
+const ConcoursDirect = lazy(() => import('./ConcoursDirect'));
+
 function FondJumper() {
   const epreuve = useEpreuveSaut();
   const reduit = useAnimationsReduites();
@@ -46,6 +49,7 @@ const Hauteur = HAUTEUR_OUVERTE
 export function Jumper() {
   const partie = usePartieSaut();
   useEffect(() => {
+    if (partie?.direct || partie?.fantome) return;
     const sortir = () => { if (partie) finirSaut(); else allerAu('sprinter'); };
     window.addEventListener('popstate', sortir);
     return () => window.removeEventListener('popstate', sortir);
@@ -54,6 +58,8 @@ export function Jumper() {
   useEffect(() => () => finirSaut(), []);
 
   if (!partie) return <FondJumper />;
+  if (partie.fantome) return <Suspense fallback={null}><FantomeSaut onQuitter={finirSaut} /></Suspense>;
+  if (partie.direct) return <Suspense fallback={null}><ConcoursDirect onQuitter={finirSaut} /></Suspense>;
   const props = {
     key: partie.n, duel: partie.duel, etape: partie.etape, carriere: partie.carriere, onQuitter: finirSaut,
     onSuivant: () => lancerSaut(partie.etape + 1, partie.carriere, partie.epreuve),

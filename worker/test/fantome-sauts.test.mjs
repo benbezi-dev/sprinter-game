@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import { baseD1 } from './d1-sqlite.mjs';
+import worker from '../src/index.js';
+
+const DB = baseD1();
+DB.sqlite.exec(`CREATE TABLE player_devices(name_key TEXT, device_id TEXT, added_at INTEGER);
+  INSERT INTO player_devices VALUES ('lucie', 'test-lucie', 0), ('max', 'test-max', 0)`);
+async function appel(name, body, status = 200) {
+  const request = new Request('https://test.local/sauts/fantome', {
+    method: 'POST', headers: { 'Content-Type': 'application/json',
+      'CF-Connecting-IP': name === 'Lucie' ? '192.0.2.1' : '192.0.2.2' },
+    body: JSON.stringify({ name, device_id: 'test-' + name.toLowerCase(), epreuve: 'longueur', ...body }),
+  });
+  const res = await worker.fetch(request, { DB, ADMIN_CLE: 'local' }, { waitUntil() {} });
+  assert.equal(res.status, status);
+  return res.json();
+}
+const trace = [10, 60, 110].map(t => [t, t * 5, ...Array(19).fill(0)]);
+const creer = { operation: 'creer', requete: crypto.randomUUID(), essais: [740], trace };
+await appel('Lucie', { ...creer, device_id: 'test-max' }, 403);
+for (const essais of [[0], [-1], [1101], [740, 730], [770, 0, '790']])
+  await appel('Lucie', { ...creer, essais }, 400);
+for (const mauvais of [null, [], [1, 2], [...trace].reverse(), [trace[0], Array(21).fill(1e9)]])
+  await appel('Lucie', { ...creer, trace: mauvais }, 400);
+await appel('Max', { operation: 'lire', code: 'ZZZZZZ' }, 404);
+for (const [epreuve, essais, reponse] of [
+  ['longueur', [740], [741]], ['triple', [1540, 0, 1480], [1200, 1540, 0]], ['longueur', [820], [0]],
+]) {
+  const demande = { ...creer, epreuve, essais, requete: crypto.randomUUID() };
+  const h = await appel('Lucie', demande);
+  assert.equal(h.createur, true);
+  assert.equal(h.trace, null);
+  assert.equal((await appel('Lucie', demande)).code, h.code);
+  const lecture = { operation: 'lire', code: h.code };
+  const d = await appel('Max', lecture);
+  assert.deepEqual(d.trace, trace);
+  assert.equal(d.epreuve, epreuve);
+  assert.equal(d.format, essais.length);
+  assert.deepEqual(d.marques, essais);
+  assert.equal(d.cible, Math.max(...essais));
+  assert.equal(d.requete, undefined);
+  const r = { operation: 'repondre', code: h.code, epreuve, essais: reponse };
+  await appel('Lucie', r, 400);
+  await appel('Max', { ...r, essais: reponse.length === 1 ? [740, 750, 760] : [740] }, 400);
+  await appel('Max', { ...r, epreuve: 'hauteur' }, 400);
+  const verdict = await appel('Max', r);
+  assert.equal(verdict.trace, null);
+  assert.deepEqual(verdict.resultats[0].essais, reponse);
+  assert.equal(verdict.resultats[0].cm, Math.max(...reponse));
+  assert.deepEqual(await appel('Max', r), verdict);
+  await appel('Max', { ...r, essais: reponse.map(() => 790) }, 409);
+  assert.deepEqual(await appel('Max', lecture), verdict);
+  const bilan = await appel('Lucie', lecture);
+  assert.equal(bilan.resultats[0].name, 'Max');
+  assert.equal(bilan.resultats[0].moi, 0);
+}
+console.log('OK · fantômes, codes, 1 et 3 essais, meilleur saut, nul, égalité, rejeu et contrôle des traces');

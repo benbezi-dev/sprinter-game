@@ -1,0 +1,150 @@
+// Le serveur tient la feuille des essais. Un saut nul vaut zéro, un essai
+// absent reste vide jusqu'à l'expiration de la fenêtre commune.
+import { MAX_CM } from './sauts.js';
+
+export function concours(code, epreuve, places, tournoi, maintenant) {
+  if (!['longueur', 'triple'].includes(epreuve) || !Number.isInteger(places) || places < 2 || places > 16) return null;
+  return { code, epreuve, places, tournoi: places >= 3 && tournoi, phase: 'salon',
+    joueurs: [], manche: 0, essai: 0, depart: 0, limite: maintenant + 20 * 60_000,
+    barrage: [], qualifies: 0, precedente: [], prochainId: 1 };
+}
+
+export function entrer(s, nom) {
+  const connu = s.joueurs.find(j => j.nom.toLowerCase() === nom.toLowerCase());
+  if (connu) {
+    connu.absent = null;
+    return connu;
+  }
+  if (s.phase !== 'salon' || s.joueurs.length >= s.places) return null;
+  const j = { id: String(s.prochainId++), nom, pret: false, absent: null, forfait: false,
+    marques: [], tirs: [], place: null, sorti: null };
+  s.joueurs.push(j);
+  return j;
+}
+
+const enLice = s => s.joueurs.filter(j => j.place === null && !j.forfait);
+const attendus = s => enLice(s).filter(j => !s.barrage.length || s.barrage.includes(j.id));
+const notes = j => [...j.marques].sort((a, b) => b - a);
+export function comparer(a, b) {
+  const x = notes(a), y = notes(b);
+  // Les trois meilleures marques dans l'ordre, puis les sauts de barrage.
+  for (let i = 0; i < 3; i++) {
+    const d = (y[i] || 0) - (x[i] || 0);
+    if (d) return d;
+  }
+  for (let i = 0; i < a.tirs.length; i++) {
+    const d = (b.tirs[i] || 0) - a.tirs[i];
+    if (d) return d;
+  }
+  return 0;
+}
+
+function ouvrirEssai(s, maintenant, pause) {
+  s.essai++;
+  s.depart = maintenant + pause;
+  // 60 s pour partir, plus la course, la réception et l'annonce du juge.
+  s.limite = s.depart + 90_000;
+}
+
+function manche(s, maintenant) {
+  s.phase = 'jeu';
+  s.manche++;
+  s.essai = 0;
+  s.barrage = [];
+  const n = enLice(s).length;
+  s.qualifies = s.tournoi && n === 16 && s.manche === 1 ? 8 : n - 1;
+  for (const j of enLice(s)) {
+    j.marques = [];
+    j.tirs = [];
+  }
+  ouvrirEssai(s, maintenant, s.manche === 1 ? 4000 : 9000);
+}
+
+function terminer(s, maintenant) {
+  const ordre = enLice(s).sort(comparer);
+  for (const j of ordre) j.place = 1 + ordre.filter(k => comparer(k, j) < 0).length;
+  s.phase = 'fin';
+  s.limite = maintenant + 10 * 60_000;
+}
+
+function avancer(s, maintenant) {
+  const ordre = enLice(s).sort(comparer);
+  if (ordre.length <= 1) return terminer(s, maintenant);
+  if (attendus(s).some(j => j.valide !== s.essai)) return;
+  if (s.essai < 3) return ouvrirEssai(s, maintenant, 3000);
+  if (!s.tournoi) return terminer(s, maintenant);
+
+  // Un forfait consomme une place éliminatoire. À la coupure, seuls les
+  // ex aequo parfaits rejouent, sans déloger les sauteurs déjà qualifiés.
+  const k = s.qualifies;
+  if (ordre.length > k && comparer(ordre[k - 1], ordre[k]) === 0) {
+    s.barrage = ordre.filter(j => comparer(j, ordre[k]) === 0).map(j => j.id);
+    return ouvrirEssai(s, maintenant, 5000);
+  }
+  s.precedente = ordre.map(j => ({ id: j.id, cm: Math.max(0, ...j.marques) }));
+  for (const j of ordre.slice(k)) {
+    j.place = 1 + ordre.filter(x => comparer(x, j) < 0).length;
+    j.sorti = s.manche;
+  }
+  if (enLice(s).length < 2) return terminer(s, maintenant);
+  for (const j of enLice(s)) j.valide = 0;
+  manche(s, maintenant);
+}
+
+export function quitter(s, j, maintenant) {
+  if (s.phase === 'salon') {
+    s.joueurs = s.joueurs.filter(x => x !== j);
+    return;
+  }
+  if (s.phase !== 'jeu' || j.place !== null) return;
+  j.place = enLice(s).length;
+  j.forfait = true;
+  j.sorti = s.manche;
+  avancer(s, maintenant);
+}
+
+export function jouer(s, j, m, maintenant) {
+  if (!j || j.absent || j.place !== null) return false;
+  if (s.phase === 'salon') {
+    if (m.t === 'pret') j.pret = !!m.pret;
+    else if (m.t === 'partir' && j === s.joueurs[0] && s.joueurs.length >= 2 &&
+      s.joueurs.every(x => !x.absent && x.pret)) {
+      s.places = s.joueurs.length;
+      s.tournoi = s.tournoi && s.places >= 3;
+    } else return false;
+    if (s.joueurs.length === s.places && s.joueurs.every(x => !x.absent && x.pret)) manche(s, maintenant);
+    return true;
+  }
+  if (s.phase !== 'jeu' || m.t !== 'essai' || m.manche !== s.manche || m.essai !== s.essai ||
+      maintenant < s.depart || maintenant >= s.limite || j.valide === s.essai ||
+      !attendus(s).includes(j) || !Number.isInteger(m.cm) || m.cm < 0 || m.cm > MAX_CM[s.epreuve]) return false;
+  (s.essai <= 3 ? j.marques : j.tirs).push(m.cm);
+  j.valide = s.essai;
+  avancer(s, maintenant);
+  return true;
+}
+
+export function echeance(s, maintenant) {
+  for (const j of s.joueurs.slice()) {
+    if (j.absent && j.absent <= maintenant) {
+      j.absent = null;
+      quitter(s, j, maintenant);
+    }
+  }
+  if (maintenant < s.limite) return;
+  if (s.phase !== 'jeu') { s.phase = 'ferme'; return; }
+  const retard = attendus(s).filter(j => j.valide !== s.essai);
+  for (const j of retard) {
+    (s.essai <= 3 ? j.marques : j.tirs).push(0);
+    j.valide = s.essai;
+  }
+  // Aucun téléphone ne peut immobiliser le tournoi en laissant le chrono filer.
+  if (s.essai >= 3) {
+    for (const j of retard) {
+      j.place = enLice(s).length;
+      j.forfait = true;
+      j.sorti = s.manche;
+    }
+  }
+  avancer(s, maintenant);
+}

@@ -11,7 +11,7 @@ import { useSyncExternalStore } from 'react';
  * l'accueil s'efface tant qu'une partie est en cours.
  */
 export type EpreuveSaut = 'longueur' | 'triple' | 'hauteur' | 'perche';
-export type PartieSaut = { epreuve: EpreuveSaut; etape: number; carriere: boolean; duel?: DuelSaut; n: number };
+export type PartieSaut = { epreuve: EpreuveSaut; etape: number; carriere: boolean; duel?: DuelSaut; direct?: boolean; fantome?: boolean; n: number };
 export type AideSaut = null | 'jeu' | 'regle';
 
 const CLE_EPREUVE = 'sprinter.jumper.epreuve';
@@ -35,6 +35,14 @@ export function choisirEpreuveSaut(e: EpreuveSaut) {
 }
 export function lancerSaut(etape: number, carriere: boolean, e: EpreuveSaut = epreuve, duel?: DuelSaut) {
   partie = { epreuve: e, etape, carriere, duel, n: (partie ? partie.n : 0) + 1 };
+  prevenir();
+}
+export function ouvrirConcoursDirect() {
+  partie = { epreuve, etape: 5, carriere: false, direct: true, n: 1 };
+  prevenir();
+}
+export function ouvrirFantomeSaut() {
+  partie = { epreuve, etape: 5, carriere: false, fantome: true, n: 1 };
   prevenir();
 }
 export function finirSaut() { partie = null; prevenir(); }

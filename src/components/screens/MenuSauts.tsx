@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRetour } from '@/hooks/use-retour';
 import { motion } from 'framer-motion';
-import { ChevronRight, Globe2, Loader2, Lock, Swords, X } from 'lucide-react';
+import { ChevronRight, Ghost, Globe2, Loader2, Lock, Radio, Swords, X } from 'lucide-react';
 import { SprinterApp, useGameStore } from '@/game/engine';
 import '@/game/sauts-mots.js'; // les mots des sauts, hors de la table commune
 import { LONGUEUR_OUVERTE, TRIPLE_OUVERT, HAUTEUR_OUVERTE } from '@/game/canal';
@@ -10,11 +10,12 @@ import { lireHauteur } from '@/game/hauteur.js';
 import { PLATEAU as PLATEAU_LONGUEUR } from '@/game/longueur-jeu.js';
 import { PLATEAU_TRIPLE } from '@/game/triple-jeu.js';
 import { PLATEAU as PLATEAU_HAUTEUR } from '@/game/hauteur-jeu.js';
+import { CartePage } from './Repliable';
 import { DUELS_OUVERTS } from '@/game/duels';
 import { lireTableau, publierSaut, defierSauteur, type ClassementSaut, type LigneSaut, type TableauSaut } from '@/game/sauts-classement';
 import { lireMemoire, type MemoireSaut } from './sauts-commun';
 import {
-  choisirEpreuveSaut, lancerSaut, ouvrirAideSaut, useAideSaut, useEpreuveSaut, usePartieSaut,
+  choisirEpreuveSaut, lancerSaut, ouvrirAideSaut, ouvrirConcoursDirect, ouvrirFantomeSaut, useAideSaut, useEpreuveSaut, usePartieSaut,
   type EpreuveSaut,
 } from '@/game/sauts-partie';
 
@@ -222,10 +223,14 @@ const boutonPrincipal = 'w-full rounded-xl bg-primary text-background font-displ
 export function DefiSauts({ ouvrir }: { ouvrir: () => void }) {
   const { N } = SprinterApp;
   const e = useEpreuveSaut();
-  return <div className="flex flex-col gap-3 bg-card/90 rounded-2xl p-3 border border-white/10">
+  return <div className="flex flex-col gap-2">
     <LigneSauts />
-    <p className="text-xs text-white/85 text-center">{N.t(e === 'hauteur' ? 'saut_duel_haut' : 'saut_defi_txt')}</p>
-    {DUELS_OUVERTS && <button className={boutonPrincipal} onClick={ouvrir}>{N.t('saut_defier')}</button>}
+    <CartePage titre={N.t('sj_titre')} sous={N.t('sj_desc')} icone={<Radio size={17} />}
+      couleur="text-primary" ouverte={false} onOuvrir={ouvrirConcoursDirect} />
+    <CartePage titre={N.t('sf_titre')} sous={N.t('sf_desc')} icone={<Ghost size={17} />}
+      couleur="text-cyan-300" ouverte={false} onOuvrir={ouvrirFantomeSaut} />
+    {DUELS_OUVERTS && <CartePage titre={N.t('saut_defier')} sous={N.t(e === 'hauteur' ? 'saut_duel_haut' : 'saut_defi_txt')}
+      icone={<Swords size={17} />} couleur="text-yellow-300" ouverte={false} onOuvrir={ouvrir} />}
   </div>;
 }
 
