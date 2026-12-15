@@ -13,6 +13,13 @@ const DEMANDE = (() => {
   } catch { return false; }
 })();
 
+/**
+ * L'ENTREE DU STARTER EN 3D (course-3d/starter.ts), comptee a rebours depuis « a vos marques » : il monte ses trois
+ * marches (`montee`), puis, en haut, degaine, fait tourner son pistolet et leve le bras (`ouverture`). La musique s'y
+ * cale (musique-championnat.ts) : elle se tait quand il est sur l'estrade.
+ */
+export const ENTREE_DU_STARTER = { montee: 3.65, ouverture: 5.2 } as const;
+
 /** Vrai si c'est le starter seul qui donne ce depart : pose par champ-direct.ts et champ-rejeu.ts (G.champFrance). */
 export function auStarter(G: any): boolean {
   return CDF_OUVERT && !!G && !G.departDebout && !G.echauffementChamp && (!!G.champFrance || (EST_TEST && DEMANDE));

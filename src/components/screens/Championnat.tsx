@@ -11,13 +11,14 @@ import { saluerALAccueil } from '@/game/scene-accueil';
 import { Drapeau, drapeauDe } from '@/components/Insignes';
 import { rejouerCourse, niveauDuLieu } from '@/game/champ-rejeu';
 import { entrerEnDirect } from '@/game/champ-direct';
-import { EST_TEST } from '@/game/canal';
+import { CDF_OUVERT, EST_TEST } from '@/game/canal';
 import { getSavedName } from '@/game/leaderboard';
 import { useFilmDeLaCourse, partagerLeFilm } from '@/game/film-course';
 import { CartePhotoFinish } from './PhotoFinish';
 import { EPREUVE } from '@/game/trace-affiche';
 import { ReviewVideo } from './ReviewVideo';
 import { CarteDefiDemie } from './DefiDemie';
+import { CeremonieNeon, prechargerLeSacre } from './CeremonieNeon';
 import {
   etatEdition, fluxDirect, prochain, grille, arrivee, telephoneRelie,
   bossVu, marquerBossVu,
@@ -1019,6 +1020,14 @@ function PodiumSurLaPiste({ e, onFerme }: { e: Edition; onFerme: () => void }) {
 }
 
 /**
+ * LE SACRE EN LUMIERE ET EN 3D (CeremonieNeon.tsx, ceremonie-3d.ts) : sur le canal de test, et dans le jeu public au
+ * Championnat de France (CDF_OUVERT, l'edition nationale FR, comme champ-direct.ts pose G.champFrance).
+ */
+function sacreEnLumiere(e: Edition): boolean {
+  return EST_TEST || (CDF_OUVERT && e.echelon === 'national' && e.zone === 'FR');
+}
+
+/**
  * La ceremonie, montee par App et non par le panneau.
  *
  * Elle ne rend rien tant que personne ne l'a declaree ; c'est ce qui permet de
@@ -1028,7 +1037,10 @@ export function CeremonieChampionnat() {
   const c = useCeremonieChampionnat();
   return (
     <AnimatePresence>
-      {c && <PodiumSurLaPiste key={c.edition.id} e={c.edition} onFerme={c.onFini} />}
+      {/* Le sacre en lumiere (CeremonieNeon.tsx) : voir sacreEnLumiere ; ailleurs, le podium d'avant. */}
+      {c && (sacreEnLumiere(c.edition)
+        ? <CeremonieNeon key={c.edition.id} e={c.edition} onFerme={c.onFini} />
+        : <PodiumSurLaPiste key={c.edition.id} e={c.edition} onFerme={c.onFini} />)}
     </AnimatePresence>
   );
 }
@@ -1296,6 +1308,10 @@ export function Championnat({ edition, onQuitter }: {
    * joue dans le panneau, plus bas, comme il l'a toujours fait.
    */
   const declaree = useRef(false);
+  // (le sacre en 3D charge ses corps des que le podium est annonce, pendant la revelation qui le precede)
+  useEffect(() => {
+    if (e && sacreEnLumiere(e) && podium && e.etat === 'terminee') prechargerLeSacre(e);
+  }, [e, podium]);
   useEffect(() => {
     if (!e || boss || revelation || !podium || e.etat !== 'terminee') return;
     if (!ceremonieSurLaPiste() || declaree.current) return;

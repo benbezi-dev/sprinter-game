@@ -92,24 +92,10 @@ export const sonDeSalle = {
       n.connect(f).connect(g).connect(A.sortie); n.start(t);
     }
   },
-  /** L'ovation d'un nom : des applaudissements serres (un bruit haché) et la clameur qui monte, plus fort pour toi. */
-  ovation(moi = false) {
-    const A = this.audio(); if (!A) return;
-    const ctx: AudioContext = A.ctx, t = ctx.currentTime + 0.02, d = 2.4, f = moi ? 1.5 : 1;
-    const n = this.bruit(ctx, d), ch = (n.buffer as AudioBuffer).getChannelData(0), sr = ctx.sampleRate;
-    // des centaines de mains : chaque claquement, 4 ms de bruit, place au hasard (plus dense au milieu)
-    for (let i = 0; i < ch.length; i++) ch[i] *= 0.15;
-    for (let c = 0; c < 900 * d; c++) {
-      const u = Math.random(), at = (u * u * (3 - 2 * u)) * (ch.length - 200) | 0, a = 0.4 + Math.random() * 0.6;
-      for (let j = 0; j < 180; j++) ch[at + j] += (Math.random() * 2 - 1) * a * Math.exp(-j / 30);
-    }
-    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900;
-    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.09 * f, t + 0.25); g.gain.setValueAtTime(0.09 * f, t + 1.2); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    n.connect(hp).connect(g).connect(A.sortie); n.start(t);
-    const cl = this.bruit(ctx, d), bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 650; bp.Q.value = 0.9;
-    const gc = this.enveloppe(ctx, t, 0.12 * f, 0.4, d - 0.4); cl.connect(bp).connect(gc).connect(A.sortie); cl.start(t);
-  },
+  // L'OVATION D'UN NOM EST RETIREE (14/12, l'auteur, sur telephone : « un son un peu grisonnant […] on dirait un
+  // gresillement. Si tu veux le faire, fais-le, mais de bonne qualite »). Elle etait faite de bruit blanc : mesuree
+  // dans le mixage de la presentation, +12 dB au-dessus de 4 kHz et +19 dB au-dessus de 8 kHz, toutes les trois
+  // secondes, sans saturer. Rien de synthetise ne l'a remplacee : seule une vraie foule enregistree le pourra.
   /** Un tube neon qui s'amorce : un ping, puis le bourdon du ballast. */
   neon(dur = 0.12) {
     const A = this.audio(); if (!A) return;
@@ -314,11 +300,10 @@ export function laPresentationAuSol(T: any, groupe: THREE.Group, fleches?: (k: n
     const lui = ordre[i];
     // prototype : le pistolet attend la fin de la presentation (le vrai championnat suspend countT, voir engine.ts)
     const avD = G.avantDepart; if (G.state === 'count' && avD?.attitudes) avD.reste = Math.max(avD.reste, ordre.length * PRES_PAS + 0.5 - e);
-    const avantP = presente; presenteDepuis = dans;
+    presenteDepuis = dans;
     presente = lui ? (lui.lane | 0) : -1;
     presenteMoi = !!lui?.isPlayer;
     presenteTexte = lui ? (lui.isPlayer ? toi() : String(lui.name || '').toUpperCase()) : '';
-    if (presente >= 0 && presente !== avantP) sonDeSalle.ovation(!!lui?.isPlayer);   // le public salue chaque nom
     lisser(t, lui ? 1 : 0);
     if (lui) { const q = ici(T.posDemi(D_NOM, presente, milieu(T, presente))); presenteOu.set(q[0], q[1], 0); }
     else lignes?.(-1, 0, drapeau);

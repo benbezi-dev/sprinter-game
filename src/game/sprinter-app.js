@@ -2752,7 +2752,7 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     // le chrono annonce `autres: []` : lui armer l'adversaire du vieux chemin
     // posait sur la piste un coureur immobile etiquete ADVERSAIRE, contre qui
     // personne ne courait.
-    if (opts.autres) armLives(opts.autres);
+    if (opts.autres) armLives(opts.autres, opts.spectateur);
     else armLive(G.liveNom);
     // Une piste en direct ne se remplit pas : voir retirerOrdinateur.
     if (opts.sansOrdinateur) retirerOrdinateur();
@@ -3133,7 +3133,7 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
    * montre donc celui contre qui on se bat vraiment a cet instant, ce qui a
    * plus de sens a huit que de suivre toujours le meme.
    */
-  function armLives(autres) {
+  function armLives(autres, sansJoueur) {
     G.ghost = null;
     G.lives = new Map();
     G.fictifs = new Map();
@@ -3144,7 +3144,9 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     // Le joueur occupe toujours le meme couloir chez lui ; les adversaires se
     // repartissent sur les autres. On tient la liste de ce qui est pris, sinon
     // deux adversaires finissent superposes et l'un des deux devient invisible.
-    const pris = new Set([monCouloir]);
+    // EN SPECTATEUR, AUCUN COULOIR N'EST A MOI (14/12) : mon coureur est retire juste apres. En le reservant, un des huit
+    // athletes prenait la place d'un autre et disparaissait — celui que la camera suivait, parfois.
+    const pris = new Set(sansJoueur ? [] : [monCouloir]);
     const [bas, haut] = bornesDesCouloirs();
     const suivantLibre = () => {
       for (let l = bas; l <= haut; l++) if (!pris.has(l)) return l;
