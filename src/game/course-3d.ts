@@ -68,6 +68,7 @@ import { avancerLeSpectacle, cameraTenue, estLeGeant, pasEncoreNe, poserLeGeant 
 import { presente } from './course-3d/salle-noire';
 import { indicesPOV, poserSaLigne } from './course-3d/pov-indices';
 import { dessinerLaCourse, precompilerLeHalo } from './course-3d/rendu-final';
+import { compilerEnFond } from './compiler-en-fond';
 
 let imagePrecedente3D: number | null = null;
 const _camLocale = new THREE.Vector3(), _camCap = new THREE.Vector3();
@@ -85,7 +86,8 @@ function precompiler() {
   if (!renderer) return;
   const R = renderer;
   try {
-    Promise.race([R.compileAsync(scene, camera), new Promise<void>(ok => setTimeout(ok, 4000))])
+    // (compilerEnFond et non compileAsync : le stade peut etre rebati pendant l'attente, voir compiler-en-fond.ts)
+    Promise.race([compilerEnFond(R, scene, camera), new Promise<void>(ok => setTimeout(ok, 4000))])
       .then(() => precompilerLeHalo(R, scene, camera))
       .catch(() => { /* le premier vrai dessin fera le reste, comme avant */ });
   } catch { /* pas de compileAsync sur ce moteur : rien a precompiler */ }
