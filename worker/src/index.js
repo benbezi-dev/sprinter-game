@@ -9,6 +9,8 @@ import {
   poserMot, poserReponse, cleDuPerdant, MAX_TEXTE, idDeDuel, DUEL_DIRECT, purgerVoixDuDirect,
 } from './mot.js';
 import { nettoyerInsta } from './insta.js';
+import { fantomeSauts } from './fantome-sauts.js';
+export { SalleSauts } from './salle-sauts.js';
 export { SalleDirecte } from './salle.js';
 export { SalleRelais } from './salle-relais.js';
 export { SalleConfrontation } from './salle-confrontation.js';
@@ -357,7 +359,7 @@ const ROUTES_JEU = new Set([
   '/athlete/record',
 ]);
 const PREFIXES_JEU = ['/sauts/', '/marques/', '/noel', '/relay/', '/champ/'];
-const PREFIXES_SALLES = ['/live/', '/relay/', '/champ/salle/'];
+const PREFIXES_SALLES = ['/sauts/direct', '/live/', '/relay/', '/champ/salle/'];
 
 /** Les classements publics, ou un pseudo interdit est masque. */
 const ROUTES_MASQUEES = new Set([
@@ -2386,6 +2388,23 @@ async function servir(request, env, ctx, porteur) {
                     best_split_ms: bestSplit, entries });
     }
 
+    if (url.pathname === '/sauts/direct' && request.headers.get('Upgrade') === 'websocket') {
+      const q = url.searchParams;
+      const name = cleanName(q.get('name'));
+      if (name.toLowerCase() === 'anonyme' || !await nomReserveIci(env.DB, name.toLowerCase(), q.get('device'))) {
+        return json({ error: 'pseudo non associé' }, 403);
+      }
+      const creer = !q.has('code');
+      const code = creer ? makeCode() : q.get('code').toUpperCase();
+      if (!/^[A-Z0-9]{6}$/.test(code)) return json({ error: 'code invalide' }, 400);
+      if (!env.SALLES_SAUTS) return json({ error: 'direct indisponible' }, 503);
+      const id = env.SALLES_SAUTS.idFromName((canal.test ? 'test-' : 'prod-') + code);
+      const cible = new URL(request.url);
+      cible.search = new URLSearchParams({ code, nom: name, creer: creer ? '1' : '0',
+        epreuve: q.get('epreuve') || '', places: q.get('places') || '', tournoi: q.get('tournoi') || '' });
+      return env.SALLES_SAUTS.get(id).fetch(new Request(cible, request));
+    }
+
     if (url.pathname.startsWith('/sauts/')) {
       const action = url.pathname.slice('/sauts/'.length);
       const lecture = action === 'top' || action === 'arene';
@@ -2399,7 +2418,9 @@ async function servir(request, env, ctx, porteur) {
           || !await nomReserveIci(env.DB, name.toLowerCase(), body.device_id))) {
         return json({ error: 'pseudo non associé' }, 403);
       }
-      const { corps, status } = await sauts(env.DB, action, body.epreuve, name, body, canal.test);
+      const { corps, status } = action === 'fantome'
+        ? await fantomeSauts(env.DB, name, body, makeCode)
+        : await sauts(env.DB, action, body.epreuve, name, body, canal.test);
       return json(corps, status);
     }
 

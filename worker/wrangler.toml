@@ -62,6 +62,14 @@ new_sqlite_classes = ["SalleChampionnat"]
 tag = "v6"
 new_sqlite_classes = ["Presence"]
 
+[[migrations]]
+tag = "v7"
+new_sqlite_classes = ["SalleSauts"]
+
+[[durable_objects.bindings]]
+name = "SALLES_SAUTS"
+class_name = "SalleSauts"
+
 # Une salle de relais par equipe : quatre joueurs et un temoin partagent le
 # meme objet, comme les deux joueurs d'un duel partagent le leur.
 [[durable_objects.bindings]]

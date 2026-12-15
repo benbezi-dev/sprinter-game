@@ -14,6 +14,7 @@ import {
   regarderLaManche, recalerLeRegard, mancheRegardee, oublierLeRegard,
   remettreLeRegard, veutRegarder, regardSur, nomDeManche,
 } from '@/game/tournoi-direct';
+import { OptionTournoi } from './OptionTournoi';
 import { TableauTournoi, PretTournoi } from './TournoiDirect';
 import {
   poserSalon, salonCourant, quitterSalon, surDemandeRejoindre, useSalonDirect,
@@ -1050,38 +1051,8 @@ export function LivePanel() {
                 : 'live_lanes_course', { n: places })}
         </p>
 
-        {/* LE TOURNOI A ELIMINATION. Un interrupteur plutot qu'un mode de
-            plus : c'est la meme piste, le meme code, les memes couloirs —
-            seulement, au lieu d'une course, une suite de manches ou le
-            dernier sort. Il n'existe qu'a partir de trois : a deux, c'est
-            deja la finale. */}
-        <button
-          onClick={() => setTournoi(v => !v)}
-          disabled={!tournoiPossible}
-          aria-pressed={tournoi && tournoiPossible}
-          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl border text-left transition-colors
-            disabled:opacity-40 disabled:pointer-events-none
-            ${tournoi && tournoiPossible
-              ? 'bg-primary/10 border-primary/50'
-              : 'bg-black/30 border-white/10 hover:bg-white/5'}`}
-        >
-          <Trophy className={`w-4 h-4 shrink-0 ${tournoi && tournoiPossible ? 'text-primary' : 'text-muted-foreground'}`} />
-          <span className="flex-1 min-w-0 flex flex-col">
-            <span className={`text-[10px] font-bold tracking-widest
-              ${tournoi && tournoiPossible ? 'text-primary' : 'text-foreground'}`}>
-              {N.t('tournoi_titre')}
-            </span>
-            <span className="text-[9px] text-muted-foreground leading-snug">
-              {N.t(tournoiPossible ? 'tournoi_option' : 'tournoi_min')}
-            </span>
-          </span>
-          {/* L'interrupteur lui-meme : il dit l'etat sans qu'on ait a lire. */}
-          <span className={`relative shrink-0 w-8 h-[18px] rounded-full transition-colors
-            ${tournoi && tournoiPossible ? 'bg-primary' : 'bg-white/15'}`}>
-            <span className={`absolute top-[2px] w-[14px] h-[14px] rounded-full bg-white transition-all
-              ${tournoi && tournoiPossible ? 'left-[16px]' : 'left-[2px]'}`} />
-          </span>
-        </button>
+        <OptionTournoi tournoi={tournoi} tournoiPossible={tournoiPossible} changer={setTournoi}
+          aide={N.t('tournoi_option')} minimum={N.t('tournoi_min')} />
 
         <input
           value={nom}

@@ -9,6 +9,7 @@ export type DuelSaut = { id: string; rival: string; cible: number };
 
 async function requete<T>(route: string, init?: RequestInit): Promise<T> {
   const reponse = await fetch(API + '/' + route, init);
+  if (route === 'fantome' && reponse.status === 404) throw new Error('sj_invalide');
   if (!reponse.ok) throw new Error(reponse.status === 403 ? 'saut_identite'
     : reponse.status === 409 ? 'saut_actualiser' : 'saut_indisponible');
   return reponse.json();
@@ -39,4 +40,17 @@ export async function defierSauteur(epreuve: EpreuveSaut, ligne: LigneSaut): Pro
 
 export function conclureDuel(epreuve: EpreuveSaut, duel: DuelSaut, essais: number[]) {
   return envoyer('resultat', epreuve, { id: duel.id, essais });
+}
+
+export type DefiFantome = {
+  code: string; nom: string; createur: boolean; format: 1 | 3; epreuve: 'longueur' | 'triple';
+  trace: number[][] | null; cible: number; marques: number[];
+  resultats: { name: string; cm: number; moi: number; essais: number[] }[];
+};
+
+export function defiFantome(epreuve: DefiFantome['epreuve'], action:
+  | { operation: 'creer'; requete: string; essais: number[]; trace: number[][] }
+  | { operation: 'lire'; code: string }
+  | { operation: 'repondre'; code: string; essais: number[] }) {
+  return envoyer<DefiFantome>('fantome', epreuve, action);
 }

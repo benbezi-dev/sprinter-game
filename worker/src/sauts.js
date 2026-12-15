@@ -1,5 +1,5 @@
 // Les distances sont des centimètres entiers. Aucun chrono ni classement de piste ici.
-const MAX_CM = { longueur: 1100, triple: 2300, hauteur: 300 };
+export const MAX_CM = { longueur: 1100, triple: 2300, hauteur: 300 };
 
 async function tables(db) {
   await db.batch([

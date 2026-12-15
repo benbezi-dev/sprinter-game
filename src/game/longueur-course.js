@@ -32,6 +32,7 @@
 --------------------------------------------------------------------------- */
 
 import { SprinterApp, SprinterCore, resetInputRhythm } from './engine';
+import { suivreSaut, dessinerFantome } from './fantome-saut.js';
 import './sauts-mots.js'; // les mots des sauts, hors de la table commune
 import { poserLeTempo as tempoBrut, rendreLeTempo as rendreBrut, tempoDuMonde } from './tempo';
 import {
@@ -255,7 +256,10 @@ export function armerConcoursSaut(etape, epreuve = 'longueur') {
   // coureur y revient le temps de la reponse, et retourne au monde apres.
   const local = (fn) => vue.avec(G.player, fn);
   G.sautEnCours = true;
-  G.pasSauteur = (j, dt, el) => local(() => pas(j, dt, el));
+  G.pasSauteur = (j, dt, el) => local(() => {
+    pas(j, dt, el);
+    if (e?.fantome) suivreSaut(e.fantome, e, j, dt, C.MODEL_H);
+  });
   G.appuiSaut = (cote) => local(() => appui(cote));
   G.relacheSaut = (cote) => local(() => relache(cote));
   G.viseCamera = () => { const p = local(viseCamera); return vue.monde(p[0], p[1]); };
@@ -273,7 +277,13 @@ export function armerConcoursSaut(etape, epreuve = 'longueur') {
       r.posture = local(() => postureDe(e, r, C.MODEL_H / r.look.h));
     },
     oublier(r) { r.posture = null; },
-    sol(ctx, api) { if (e) local(() => dessinerSol(ctx, vue.api(api), e, e.theme)); },
+    sol(ctx, api) {
+      if (e) local(() => {
+        const repere = vue.api(api);
+        dessinerSol(ctx, repere, e, e.theme);
+        if (e.fantome?.lecture) dessinerFantome(ctx, repere, e, A, SprinterCore);
+      });
+    },
     pieces(api) { return e ? local(() => piecesDebout(e, vue.api(api), e.pieces)) : []; },
     dessiner(ctx, api, pc) { if (e) local(() => dessinerPiece(ctx, vue.api(api), e, pc, e.theme, SprinterApp)); },
   };
@@ -368,13 +378,14 @@ function lePublicFrappe(k) {
 /**
  * Appeler le joueur sur la piste : c'est a lui. La minute part, le vent de
  * cet essai est tire, les lignes de la television sont tracees.
+ * @param {{ vent?: number, lignes?: object[], fantome?: ReturnType<typeof import('./fantome-saut.js').traceSaut> | null }} [options]
  */
-export function appelerSauteur({ vent = 0, lignes = [] } = {}) {
+export function appelerSauteur({ vent = 0, lignes = [], fantome = null } = {}) {
   if (!e) return;
   const G = SprinterApp.G;
   nouveauSauteur();
   rendreLeTempo();
-  Object.assign(e, essaiNeuf(), { phase: 'attente', horloge: TEMPS_ESSAI, vent, lignes });
+  Object.assign(e, essaiNeuf(), { phase: 'attente', horloge: TEMPS_ESSAI, vent, lignes, fantome });
   G.state = 'race';
   placerCamera(true);
 }
@@ -384,7 +395,7 @@ export function mettreAuRepos() {
   if (!e) return;
   nouveauSauteur();
   rendreLeTempo();
-  Object.assign(e, essaiNeuf(), { phase: 'repos' });
+  Object.assign(e, essaiNeuf(), { phase: 'repos', fantome: null });
   placerCamera(true);
 }
 
