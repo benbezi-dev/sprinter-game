@@ -24,6 +24,9 @@ let champStarter = 0, champOuverture = 0;
 // de test, a tout championnat ; dans le jeu public, au seul Championnat de France (CDF_OUVERT, G.champFrance). Les autres
 // plans restent la pour ?plan=... (spectacle, 2d, rail ; pov, bord et tribune sur le canal de test seulement).
 const courseDeChampionnat = (G: any) => !!G && (EST_TEST || (CDF_OUVERT && !!G.champFrance)) && !!(G.champDirect || G.rejeu);
+/** De combien la camera se rapproche a l'arrivee d'une course de championnat (un cinquieme ; a 0,28, sur un telephone
+ *  droit, un couloir proche d'elle sortait de l'image). */
+const ARRIVEE_PRES = 0.2;
 
 // LA VUE DU COUREUR (l'auteur, 8/12 : « les joueurs voient en POV, premiere personne [...] ils voient quand on les
 // depasse, ils voient quand ils sont devant, ils voient personne. Vraiment sensation course » ; les spectateurs, eux,
@@ -188,6 +191,18 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     if (b > 0 && !DOS && !plan2D && !rail && !fixe && !nuitDuMolosse) {
       let dMin = pl.d, dMax = pl.d;
       for (const r of G.runners) if (r && r.look && !r.retour) { dMin = Math.min(dMin, r.d); dMax = Math.max(dMax, r.d); }
+      // L'ARRIVEE DE PLUS PRES (l'auteur, 14/12 : « ajoute le rapprochement » — sur un telephone, une arrivee serree se
+      // lisait mal). Au championnat, en ligne droite, quand le premier aborde les treize derniers metres, la camera se
+      // rapproche et descend d'autant (le meme angle, de plus pres) ; a cinq metres de la ligne, elle y est. Le coureur
+      // ne s'en approche que s'il est dans la lutte : a plus de deux metres du premier elle s'en garde de moins en moins,
+      // et a cinq plus du tout — de pres, le vainqueur sortait de son image. Le spectateur est porte sur la tete de course.
+      let pres = 0;
+      if (courseDeChampionnat(G) && !T.curved) {
+        const q = Math.min(1, Math.max(0, (dMax - (total - 13)) / 8));
+        const loin = G.spectateur ? 0 : Math.min(1, Math.max(0, (dMax - pl.d - 2) / 3));
+        pres = q * q * (3 - 2 * q) * (1 - loin * loin * (3 - 2 * loin));
+      }
+      const tete = Math.min(total, dMax);
       dMin = Math.max(dMin, pl.d - 7); dMax = Math.min(dMax, pl.d + 7);
       // le joueur d'abord : le cadre ne va qu'a mi-chemin vers le milieu de ses voisins
       // le recentrage et le recul se font lentement : un voisin qui entre dans le cadre
@@ -196,7 +211,8 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       const decalVoulu = 1.5 + ((dMin + dMax) / 2 - pl.d) * 0.5, ecartVoulu = dMax - dMin + 4;
       if (!profilPret) { profilDecal = decalVoulu; profilEcart = ecartVoulu; profilPret = true; }
       profilDecal += (decalVoulu - profilDecal) * k; profilEcart += (ecartVoulu - profilEcart) * k;
-      const centre = pl.d + profilDecal, ecart = profilEcart;
+      let centre = pl.d + profilDecal; const ecart = profilEcart;
+      if (G.spectateur) centre += (tete - 1 - centre) * pres;
       const milieu = (nCouloirs - 1) / 2;
       const f = ici(T.pos(centre, milieu)), hf = capIci(T.heading(centre, milieu));
       const fx = Math.sin(hf), fy = -Math.cos(hf);                 // vers la pelouse
@@ -210,11 +226,11 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       const arriere = camera.aspect >= 1 ? 0 : P_ARRIERE;
       const demiChamp = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect);
       // « trop loin » a 11-22 m (l'auteur, 22/10) : 8 a 14 m en portrait, 8 a 18 m en large
-      const D = P_LOIN * (arriere ? Math.min(14, Math.max(8, 5 + ecart * 0.5))
+      const D = (1 - ARRIVEE_PRES * pres) * P_LOIN * (arriere ? Math.min(14, Math.max(8, 5 + ecart * 0.5))
         : Math.min(18, Math.max(8, ecart / (2 * Math.tan(demiChamp)) + nCouloirs * LANE_W / 2)));
       const ax2 = Math.cos(hf), ay2 = Math.sin(hf);
       const lat = Math.sqrt(1 - arriere * arriere);
-      voulu.lerp(_c3.set(f[0] + (fx * lat - ax2 * arriere) * D, -(f[1] + (fy * lat - ay2 * arriere) * D), camera.aspect >= 1 ? 4.2 : profilBas ? 3.4 : P_HAUT), b);
+      voulu.lerp(_c3.set(f[0] + (fx * lat - ax2 * arriere) * D, -(f[1] + (fy * lat - ay2 * arriere) * D), (camera.aspect >= 1 ? 4.2 : profilBas ? 3.4 : P_HAUT) * (1 - ARRIVEE_PRES * pres)), b);
       // visant sous les coureurs : ils montent dans l'image, au-dessus des touches
       vise.lerp(_d3.set(f[0] + ax2 * arriere * 3, -(f[1] + ay2 * arriere * 3), camera.aspect >= 1 ? -0.6 : profilBas ? 1.3 : 0), b);
     }
