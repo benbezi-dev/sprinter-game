@@ -26,6 +26,7 @@
 
 import * as THREE from 'three';
 import { chargeurGLTF, brancherKTX2 } from './chargeur-gltf';
+import { compilerEnFond } from './compiler-en-fond';
 import { habiller, teindre, type Teinte } from './athlete/corps-gens';
 
 type Squelette = {
@@ -336,7 +337,7 @@ async function prechauffer(m: Modele) {
   try {
     // (une carte qui ne repond plus — contexte perdu — ne finit jamais de
     // compiler : on n'attend pas le maillage pour toujours)
-    const compile = R.compileAsync(m.racine, camera, scene);
+    const compile = compilerEnFond(R, m.racine, camera, scene);   // (et non compileAsync : voir compiler-en-fond.ts)
     nePasJuger();
     await Promise.race([compile, attendre(4000)]);
     await apresUneImage();
