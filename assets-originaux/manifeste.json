@@ -1,0 +1,356 @@
+{
+ "fichiers": {
+  "public/icons/audio-off.png": {
+   "avant": {
+    "octets": 5895,
+    "sha256": "162412d67949649add7f2e6c06368796b83095f533fbd2813ab0e2f1516f30db"
+   },
+   "apres": {
+    "octets": 5216,
+    "sha256": "9cc71322facdb3356e0dabcceb52b3debe47a5bdaa8b3a2267c7f543d8d7877b"
+   },
+   "controle": "256x256, 4 canaux, pixels identiques, 0 morceaux annexes recopies"
+  },
+  "public/icons/audio-on.png": {
+   "avant": {
+    "octets": 8035,
+    "sha256": "a366916f1ffe7e4d38f1a7ec7e42fb295e30787630b5dcd508f3f0d1ee34139b"
+   },
+   "apres": {
+    "octets": 6986,
+    "sha256": "e3e5314af0741b0aa2cf11e5cc5dbb7f6df79f6656561315bc4500933ca5e82f"
+   },
+   "controle": "256x256, 4 canaux, pixels identiques, 0 morceaux annexes recopies"
+  },
+  "public/icons/cross.png": {
+   "avant": {
+    "octets": 5059,
+    "sha256": "4f85342f2aa55b74c5d1383714c90202c8aceab6b7abe24055fa4c82292a7777"
+   },
+   "apres": {
+    "octets": 4321,
+    "sha256": "b9c376191c83b630d8dba6b92fdee894e89cc56153cddd3266c5eb00cef3b8ff"
+   },
+   "controle": "256x256, 4 canaux, pixels identiques, 0 morceaux annexes recopies"
+  },
+  "public/icons/medal1.png": {
+   "avant": {
+    "octets": 13675,
+    "sha256": "7e5cb6be6c26220786960e384b4f3711d3e59ff8d55befcbaa2c7b76c042cde9"
+   },
+   "apres": {
+    "octets": 10732,
+    "sha256": "4052c124a639fa4d9652aea8da57de514cd0e0c20d038f0c4e7f17ad7d2a220b"
+   },
+   "controle": "256x256, 4 canaux, pixels identiques, 0 morceaux annexes recopies"
+  },
+  "public/icons/medal2.png": {
+   "avant": {
+    "octets": 14903,
+    "sha256": "dbf68221314e2ef7d4dacc2cc6d36d22267d35b486fab4f35a9c40805e78f227"
+   },
+   "apres": {
+    "octets": 12350,
+    "sha256": "60d5dfcbb3711dacb820fbc8f3080142aeca09e5092da3dba496c93cc546f068"
+   },
+   "controle": "256x256, 4 canaux, pixels identiques, 0 morceaux annexes recopies"
+  },
+  "public/icons/star.png": {
+   "avant": {
+    "octets": 16056,
+    "sha256": "83fa12f643548166686b9037562ebb399ae936b988444ba4ded9ebdf5c6d45e9"
+   },
+   "apres": {
+    "octets": 13241,
+    "sha256": "46f31e5adaaa392e921ed56fc1c7dee2bcd3d9d3361c2b80a45f2909c8a9d4b6"
+   },
+   "controle": "256x256, 4 canaux, pixels identiques, 0 morceaux annexes recopies"
+  },
+  "public/icons/trophy.png": {
+   "avant": {
+    "octets": 9765,
+    "sha256": "2b8f85b30a846ba80b5885c703ab4079b477b6617847036e3073e47a26d3eb69"
+   },
+   "apres": {
+    "octets": 9001,
+    "sha256": "5796071a48176a675c1cbaf6f037073f66fb3cc546323d5781036e53824ae97a"
+   },
+   "controle": "256x256, 4 canaux, pixels identiques, 0 morceaux annexes recopies"
+  },
+  "public/modeles/boss-plein/anansi.glb": {
+   "avant": {
+    "octets": 2635348,
+    "sha256": "b329f0c2efa0ea07a7625cbf9cbfd85e7033f58f883d26029408b5f0e8431f96"
+   },
+   "apres": {
+    "octets": 2404716,
+    "sha256": "01fee779645b2f9f08904c3b09f36b11eef9757e8383ce067d040d6d5caac4c7"
+   },
+   "controle": "3/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/boss-plein/chidi.glb": {
+   "avant": {
+    "octets": 3022036,
+    "sha256": "1c8c7ff2fe2df9ab826192ca30f3f3509311adaef3e44594d193c5a9ad676028"
+   },
+   "apres": {
+    "octets": 2826884,
+    "sha256": "1f9aa84fe438d776bad69026982c57fa610a9326936c44c3b1b4a876b17a5eb8"
+   },
+   "controle": "3/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/boss-plein/damion.glb": {
+   "avant": {
+    "octets": 1988664,
+    "sha256": "0ba7e85a49ba50c153c65da6aee6c403689559b2a6a403bb422efc34c1c8d99c"
+   },
+   "apres": {
+    "octets": 1767192,
+    "sha256": "637c4464221860185becef9072379f34f238c35e081c5762e804e0d08952d1e7"
+   },
+   "controle": "3/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/boss-plein/hermes.glb": {
+   "avant": {
+    "octets": 2207780,
+    "sha256": "997ea9560155f72ba99c1b6d7e3da84f4026b59259256a260c1ba3f07bcd0f3a"
+   },
+   "apres": {
+    "octets": 1961996,
+    "sha256": "0f6a2bc51c4adbe7c2c047d2dd5aacc2671ef7f082970fab41abf8297a588e1d"
+   },
+   "controle": "3/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/boss-plein/inti.glb": {
+   "avant": {
+    "octets": 2365148,
+    "sha256": "892f6f87ca0422898f1504c18c30eb104f47814ec6ac0842b0a646d18c9a8a59"
+   },
+   "apres": {
+    "octets": 2137632,
+    "sha256": "2ea4ae52afb8bfe99a1bce30112ec76f659675c7f306b2c48b5a9dfc09cfdf07"
+   },
+   "controle": "3/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/boss-plein/jayden.glb": {
+   "avant": {
+    "octets": 2274492,
+    "sha256": "c73a6a668cab8178aa86b364142de59bdefd605c6fa45315953cdd7c874253dd"
+   },
+   "apres": {
+    "octets": 2030640,
+    "sha256": "ec8a72e5e18a9a164dc449f529ebe8e510a696f97f7cc123f3a7732dff6967d3"
+   },
+   "controle": "3/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/boss-plein/kerem.glb": {
+   "avant": {
+    "octets": 1933504,
+    "sha256": "49b587aeb3e4be0bb0d5916817e576ccb4161637e86585e607c5ec7aed222d49"
+   },
+   "apres": {
+    "octets": 1704140,
+    "sha256": "addef6ec7bca3423235935fc41b52d60fa171cb195b94772834bf53f090d9f3c"
+   },
+   "controle": "3/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/boss-plein/kouassi.glb": {
+   "avant": {
+    "octets": 2189480,
+    "sha256": "e73ca500f64fa70783903ead7bfc17dd0b6e1ab5eea095d3cc4fffc2b9b5c483"
+   },
+   "apres": {
+    "octets": 1922780,
+    "sha256": "54a687832cddc83e0b1bd4121575cdc6b3bbd3daeb47e77ae1cef75c719f5a88"
+   },
+   "controle": "3/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/boss-plein/manga-corps.glb": {
+   "avant": {
+    "octets": 939392,
+    "sha256": "dabb2045c6144c9e981f1c9a9cdd95cb25aaa0b315433162959abacc09213ba3"
+   },
+   "apres": {
+    "octets": 729740,
+    "sha256": "e8d65e10cbf91a4d9660ebae2606c52d9dea34a3a6b56dc3257ce37195d30eae"
+   },
+   "controle": "3/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/boss-plein/marc.glb": {
+   "avant": {
+    "octets": 2458728,
+    "sha256": "f356a38a18484ac3ab07365a484f0e1e6504da8f0633353e6cff28a23e5bdd80"
+   },
+   "apres": {
+    "octets": 2231096,
+    "sha256": "481c5bf6e8c8712c300001bf4d4a10ad37b339852bd99b5a87f77f772f76a718"
+   },
+   "controle": "3/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/boss-plein/meba.glb": {
+   "avant": {
+    "octets": 1118996,
+    "sha256": "62fd975c5a7dab558bc73e5127825d2b0aa1cc7edc7258e84b98dafefabbfdc9"
+   },
+   "apres": {
+    "octets": 843892,
+    "sha256": "21a2571a69043045a5032f98a674a1f1b0c93224870416f53e046034da7f3e0a"
+   },
+   "controle": "3/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/boss-plein/molosse.glb": {
+   "avant": {
+    "octets": 4389172,
+    "sha256": "3bf4ba90dd31b57c6cccd9317d081092c1d3595da25a7e1435ebeab7b644a437"
+   },
+   "apres": {
+    "octets": 3084680,
+    "sha256": "818cc409e4dc7d885e30e2af2929337741b05e42a69c239fcf6e9d17d654900d"
+   },
+   "controle": "4/6 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/boss-plein/oliver.glb": {
+   "avant": {
+    "octets": 1890540,
+    "sha256": "e9519521f995ee3f864da267e08c03a5a8eb5bb92457140dc57c756f5ac5834d"
+   },
+   "apres": {
+    "octets": 1646488,
+    "sha256": "0e364ba7bc8e9d9ffefbf339a00e05ea96987c85d6fb6adcfa59727b15c89770"
+   },
+   "controle": "3/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/boss-plein/sora.glb": {
+   "avant": {
+    "octets": 2314528,
+    "sha256": "5ad9da2f1e87b3eebf6f8250da098bca54c609524d7253de8c98404383d95ec8"
+   },
+   "apres": {
+    "octets": 2075220,
+    "sha256": "7326cf50e823309b4c65406e79beef43e6f86658338b8d083ace9fcd30fca37b"
+   },
+   "controle": "3/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/boss-plein/theo.glb": {
+   "avant": {
+    "octets": 2253744,
+    "sha256": "daf86d2a7f131c8efdf76c8528069e78decce50c8a72087a96747c58e19efd09"
+   },
+   "apres": {
+    "octets": 2021336,
+    "sha256": "5a3f83e805537e259043567dbae00a176fdcb2a025392aab7f2c176fc5e21f8e"
+   },
+   "controle": "3/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/boss-plein/wukong.glb": {
+   "avant": {
+    "octets": 2232908,
+    "sha256": "2daecbd5c5e28d1f66009d3b3c90b0cbaed6dfec9e189bc2dbd6f5c4693cefc2"
+   },
+   "apres": {
+    "octets": 1989932,
+    "sha256": "3a1b11803f1dd96012051ff18743de6e13e398c26b09962ce7d4c40367d4f428"
+   },
+   "controle": "3/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/boss-plein/yassine.glb": {
+   "avant": {
+    "octets": 1894216,
+    "sha256": "7d19de6ea8179c35fb1af0c44a482172a9229d1ceaac360b52682bad5b839682"
+   },
+   "apres": {
+    "octets": 1688872,
+    "sha256": "2d16d0dec8d3f0ba7f16b8afd0528f7ff61768f6a45191cd3a6470e303fbee66"
+   },
+   "controle": "3/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/boss-plein/zenith.glb": {
+   "avant": {
+    "octets": 3145308,
+    "sha256": "d29328361e578053d587028a2668a00739e8209d55a3528633eb2af9d468f5b5"
+   },
+   "apres": {
+    "octets": 2946544,
+    "sha256": "211906580c30c6018f13d6856fad109094cb8ec6503761da6c2589c3960d2af5"
+   },
+   "controle": "3/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/maillots/vrac-logo.png": {
+   "avant": {
+    "octets": 122546,
+    "sha256": "5b8fa6092ed3965f2c2f5773ef36b697ba0e8641a58ea659354519663169b386"
+   },
+   "apres": {
+    "octets": 106195,
+    "sha256": "696e0ece00094832dbb360a3f9146a9401128bfe8b0abdc9deebbd1728939153"
+   },
+   "controle": "512x190, 4 canaux, pixels identiques, 5 morceaux annexes recopies"
+  },
+  "public/modeles/pointes-femme.glb": {
+   "avant": {
+    "octets": 1157056,
+    "sha256": "281f540d9897064f26c6bd3dd80a4a54f49f087d7e7822e1cfb18dce3cd11e93"
+   },
+   "apres": {
+    "octets": 1074852,
+    "sha256": "a1e6540305e07563e5f8ec2bb3f10d7a6cbb9cebc64ee387c5ea527873dbc038"
+   },
+   "controle": "3/6 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/pointes-homme.glb": {
+   "avant": {
+    "octets": 1157048,
+    "sha256": "eb9650ba134d5b93fd8bc07853daa9cc8abdcac245e54afad565ec08921b0bba"
+   },
+   "apres": {
+    "octets": 1075956,
+    "sha256": "4fdafe94c9ef1cd138fe4c4bddce0f50945ab8087d1e33777c12884e0367407d"
+   },
+   "controle": "3/6 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  },
+  "public/modeles/stades/public-cartes.png": {
+   "avant": {
+    "octets": 1673605,
+    "sha256": "df10e0efb6e252105435600546a4716fe72a795be7754b53ac2680c6dad1fc3f"
+   },
+   "apres": {
+    "octets": 511658,
+    "sha256": "06c4f4a7c7867287bcb0cd639576833b945b5e5eeffbe357c3f900794ae21aca"
+   },
+   "controle": "3840x1280, 4 canaux, pixels identiques, 6 morceaux annexes recopies"
+  },
+  "public/modeles/stades/public-plage-cartes.png": {
+   "avant": {
+    "octets": 1623168,
+    "sha256": "ddc0d432b88937e730e750c43d7f45ba879c049468a75bcbbf31a96d1f0ea279"
+   },
+   "apres": {
+    "octets": 497335,
+    "sha256": "73ab5dcc40c66fc75ff69948c14ed9e82efa42453d6969191ee0ca61417d6460"
+   },
+   "controle": "3840x1280, 4 canaux, pixels identiques, 6 morceaux annexes recopies"
+  },
+  "public/og-1200x630.png": {
+   "avant": {
+    "octets": 466739,
+    "sha256": "d8d434481d32da97a119f5b693b3a6ef07a28ca9f0e10839800d73d4e76c9c1e"
+   },
+   "apres": {
+    "octets": 407795,
+    "sha256": "6c1e5c96181bd82a5e17ec55e0446dacd50036de6043ea5d97260a5f5d79f0a0"
+   },
+   "controle": "1200x630, 3 canaux, pixels identiques, 0 morceaux annexes recopies"
+  },
+  "public/vedettes/meba-plein.glb": {
+   "avant": {
+    "octets": 5494288,
+    "sha256": "2396cc22ca9d56b2c97788b334e4dd71983005e7ee9099e7ea2361bd03589730"
+   },
+   "apres": {
+    "octets": 4708932,
+    "sha256": "472be4e05cdd74c5a73dcc32350fc3045c31d74a1cd05712243dcea9f9fadca8"
+   },
+   "controle": "2/4 vues compressees, chaque accesseur identique octet pour octet, JSON d'origine"
+  }
+ }
+}
