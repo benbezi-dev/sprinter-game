@@ -78,6 +78,9 @@ export function apresConcours(m: MemoireSaut, { marque, etape, podium, carriere 
  * moteur lui donne a partir de son nom (lookFor), ou la sienne s'il est un
  * ZEZE — et son ombre de course.
  */
+/** La duree de la carte, en secondes : ses lignes arrivent une a une (la presentation du stade la suit). */
+export const dureeCarte = (lignes: number) => 1.3 + lignes * 2.6 + 2.2;
+
 export function CarteEtape({ etape, rival, annonce, lignes, onFin }: {
   etape: number; rival: string; annonce: string; lignes: string[]; onFin: () => void;
 }) {
@@ -86,7 +89,7 @@ export function CarteEtape({ etape, rival, annonce, lignes, onFin }: {
   const [arme, setArme] = useState(false);
   const fini = useRef(false);
   const finir = () => { if (!fini.current) { fini.current = true; onFin(); } };
-  const duree = 1.3 + lignes.length * 2.6 + 2.2;
+  const duree = dureeCarte(lignes.length);
   const toile = useRef<HTMLCanvasElement>(null);
   const favori = useRef<any>(null);
   if (!favori.current && rival) {

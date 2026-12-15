@@ -60,7 +60,7 @@ const TchatDuJeu = /* @__PURE__ */ lazy(() => import('./TchatMarques')
   .then(m => ({ default: m.TchatDuJeu })));
 // JUMPER DANS CET ACCUEIL (9/12/2026, « le meme menu mais dedie a Jumpers ») :
 // ses panneaux, charges quand on y entre (MenuSauts.tsx).
-const AccesAreneSauts = lazy(() => import('./MenuSauts').then(m => ({ default: m.AccesAreneSauts })));
+const PoulsSauts = lazy(() => import('./MenuSauts').then(m => ({ default: m.PoulsSauts })));
 const TableauSauts = lazy(() => import('./MenuSauts').then(m => ({ default: m.TableauSauts })));
 const CarriereSauts = /* @__PURE__ */ lazy(() => import('./MenuSauts').then(m => ({ default: m.CarriereSauts })));
 const OneShotSauts = /* @__PURE__ */ lazy(() => import('./MenuSauts').then(m => ({ default: m.OneShotSauts })));
@@ -106,9 +106,9 @@ import { usePassage } from '@/game/passage';
 import { gererConsentement } from '@/game/pub';
 import { accueilPose } from '@/game/scene-accueil';
 import type { Direction } from '@/game/mondes';
-import { ChevronUp, ChevronLeft as FlecheG, ChevronsLeft, ChevronsDown, ChevronsRight } from 'lucide-react';
+import { ChevronUp, ChevronsLeft, ChevronsDown, ChevronsRight } from 'lucide-react';
 import './acces-mondes.css';
-import { usePartieSaut, ouvrirAideSaut } from '@/game/sauts-partie';
+import { usePartieSaut, ouvrirAideSaut, ouvrirFantomeSaut, codeFantomeUrl, effacerCodeFantomeUrl } from '@/game/sauts-partie';
 import { venuPourLeDefi } from '@/game/defi-demie';
 import { usePresences } from '@/game/presence';
 
@@ -249,7 +249,7 @@ export function TitleScreen() {
   // neuf, qui ne se devine pas et qu'il faudra montrer.
   // Le lien des cartes du championnat (`?championnat`) tombe lui aussi sur
   // l'onglet du defi, ou la carte du defi de la demi attend.
-  const venuPourUnDuel = !!(codeFromUrl() || codeDirectUrl()) || venuPourLeDefi();
+  const venuPourUnDuel = !!(codeFromUrl() || codeDirectUrl() || codeFantomeUrl()) || venuPourLeDefi();
   // LES PREMIERS PAS (game/premiers-pas.ts) : au tout premier lancement, pas
   // de visite ici — l'accueil passe la main a la course, plus bas. La visite
   // revient APRES la premiere arrivee, en version courte, une fois le nom
@@ -273,6 +273,15 @@ export function TitleScreen() {
     (venuPourUnDuel || (DUELS_OUVERTS && (!!salonCourant() || demandeRejoindreEnAttente() || !!demandeDirect() || ongletDefiEnAttente()))
       ? 'versus' : 'career'));
   useEffect(() => surDemandePourAccueil(() => { if (DUELS_OUVERTS) { ongletDefiEnAttente(); setTab('versus'); } }), []);
+  // UN LIEN ?fantome=CODE (le fantome d'un sauteur, envoye depuis le CODE DU DEFI de Jumper) :
+  // on passe a Jumper et la page du code s'ouvre sur ce fantome, comme ?defi=CODE pour une course.
+  useEffect(() => {
+    const code = codeFantomeUrl();
+    if (!code || !MONDES_OUVERTS) return;
+    effacerCodeFantomeUrl();
+    allerAu('jumper');
+    ouvrirFantomeSaut(code);
+  }, []);
   // NOEL 2026 : « DUEL EN DIRECT » de l'evenement ouvre le salon, qui vit sous DEFI.
   useEffect(() => {
     const f = () => { if (DUELS_OUVERTS) setTab('versus'); };
@@ -590,7 +599,7 @@ export function TitleScreen() {
                 ta place, le rival a passer, ce qui bouge — et l'epee pour y aller. Toucher le
                 bloc ouvre l'arene. Voir screens/arene/PoulsDuels. */}
             {DUELS_OUVERTS && (sauts
-              ? <Suspense fallback={null}><AccesAreneSauts ouvrir={() => setTableauSauts('arene')} /></Suspense>
+              ? <Suspense fallback={null}><PoulsSauts ouvrir={() => setTableauSauts('arene')} /></Suspense>
               : <PoulsDuels jeu={jeu} presences={presences} onOuvrir={() => setShowDuels(true)} />)}
 
             {/* Les chevrons indiquent aussi le sens du geste pour changer de monde. */}
@@ -603,12 +612,18 @@ export function TitleScreen() {
                 </button>
               </div>
             )}
+            {/* LES MONDES DEPUIS JUMPER (15/12/2026, « il faut que ca ressemble ») : la meme
+                rangee que sur Sprinter, avec Sprinter en premier — il est a gauche, comme le geste. */}
             {MONDES_OUVERTS && sauts && (
-              <div className="flex items-center justify-start gap-2 px-1 pt-1 pb-0.5">
-                <button onClick={() => allerAu('sprinter')}
-                        className="flex items-center gap-1 text-[9px] tracking-widest
-                                   text-white/40 hover:text-white/80 transition-colors">
-                  <FlecheG className="w-3 h-3" /> SPRINTER
+              <div className="acces-mondes">
+                <button type="button" className="acces-monde acces-sprinter" onClick={() => allerAu('sprinter')}>
+                  <ChevronsLeft aria-hidden="true" /> SPRINTER
+                </button>
+                <button type="button" className="acces-monde acces-thrower" onClick={() => allerAu('thrower')}>
+                  <ChevronsLeft aria-hidden="true" /> THROWER
+                </button>
+                <button type="button" className="acces-monde acces-hurdlers" onClick={() => allerAu('hurdlers')}>
+                  HURDLERS <ChevronsDown aria-hidden="true" />
                 </button>
               </div>
             )}
@@ -627,7 +642,7 @@ export function TitleScreen() {
             )}
 
             {tab === 'oneshot' && (sauts ? <Suspense fallback={null}><OneShotSauts /></Suspense> : <OneShotPanel />)}
-            {tab === 'versus' && (sauts ? <Suspense fallback={null}><DefiSauts ouvrir={() => setTableauSauts('arene')} /></Suspense> : <ChallengePanel />)}
+            {tab === 'versus' && (sauts ? <Suspense fallback={null}><DefiSauts /></Suspense> : <ChallengePanel />)}
             {tab === 'career' && sauts && <Suspense fallback={null}><CarriereSauts ouvrir={() => setTableauSauts('top')} /></Suspense>}
 
             {/* LE CHOIX DE LA CARRIERE, a l'ouverture de l'onglet : deux cartes,

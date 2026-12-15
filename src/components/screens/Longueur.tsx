@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Trophy } from 'lucide-react';
-import { RESSORT, SURGISSEMENT } from '@/lib/mouvement';
+import { RESSORT, SURGISSEMENT, useAnimationsReduites } from '@/lib/mouvement';
 import { publierSaut, type DuelSaut } from '@/game/sauts-classement';
 import { traceSaut } from '@/game/fantome-saut.js';
 import { CibleDuel, FinDuel } from './DuelSaut';
@@ -14,7 +14,7 @@ import { RECORDS as RECORDS_TRIPLE } from '@/game/triple.js';
 import { PLATEAU_TRIPLE } from '@/game/triple-jeu.js';
 import { recitDe } from '@/game/sauts-recits.js';
 import {
-  lireMemoire, ecrireMemoire, apresConcours, CarteEtape, Drapeau, BoutonsFin, prenom,
+  lireMemoire, ecrireMemoire, apresConcours, CarteEtape, Drapeau, BoutonsFin, prenom, dureeCarte,
   type MemoireSaut,
 } from './sauts-commun';
 import { Cartouche, Insigne, VITRE } from './sauts-habillage';
@@ -24,6 +24,7 @@ import {
 } from '@/game/longueur-jeu.js';
 import {
   armerConcoursSaut, appelerSauteur, mettreAuRepos, rangerConcoursSaut, ecouterSaut, etatSaut, celebrer,
+  presenterStade, finirPresentation,
 } from '@/game/longueur-course.js';
 
 /**
@@ -160,9 +161,17 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
   const cl = classement(c.current);
 
   /* --- l'armement du stade, et son rangement --- */
+  const reduit = useAnimationsReduites();
   useEffect(() => {
     quitte.current = false;
     armerConcoursSaut(etape, epreuve);
+    // LE TOUR DU STADE, le temps de la carte (sauts-presentation.js) : le stade
+    // apparait, la camera remonte jusqu'au sautoir et passe devant les
+    // adversaires qui s'echauffent. Seulement quand la carte se montre.
+    if (!duel && !direct && !fantome && !reduit) {
+      const noms = c.current.athletes.filter((a: any) => !a.joueur).map((a: any) => a.nom);
+      presenterStade({ noms, duree: dureeCarte(carte.current?.lignes.length ?? 0) });
+    }
     return () => { if (!quitte.current) { quitte.current = true; rangerConcoursSaut(); } };
   }, [etape, epreuve]);
 
@@ -382,7 +391,7 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
   if (temps === 'carte') {
     const K = carte.current!;
     return <CarteEtape etape={etape} rival={K.rival} annonce={K.annonce} lignes={K.lignes}
-                       onFin={() => { setTemps('autres'); avancer(); }} />;
+                       onFin={() => { finirPresentation(); setTemps('autres'); avancer(); }} />;
   }
 
   return (
