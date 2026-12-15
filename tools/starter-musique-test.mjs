@@ -71,14 +71,16 @@ for (const phase of ['series', 'demies', 'finale']) {
   M.entrerDansLeTour(phase, true); await new Promise(r => setTimeout(r, 0)); blocs = [];
   const o = M.rythmeDuStarter(Infinity, 1_800_000_900_000, M.tempsDuTour(phase, true)), t = ctx.currentTime;
   M.presentationAnnoncee(1500, 8); M.pistoletAnnonce(1500 + 24000 + 13000, o);
-  const finPres = t + 25.5, estrade = t + 38.5 - o.duree - 5.2;
-  const tenue = blocs.filter(b => b.boucle && proche(b.t, finPres));
-  verif(tenue.length === 1 && proche(tenue[0].s.fin, estrade + 0.02), `${phase} : la musique ne tient pas du dernier athlete a l'arrivee du starter sur l'estrade`);
+  // la musique se tait des son premier pas (15/12) : il monte moins d'une seconde apres le dernier athlete, rien n'est tenu
+  const finPres = t + 25.5, premierPas = t + 38.5 - o.duree - 5.2 - 3.65;
+  verif(premierPas - finPres > 0 && premierPas - finPres < 1, `${phase} : le starter monte ${(premierPas - finPres).toFixed(2)} s apres le dernier athlete`);
+  const marques = t + 38.5 - o.duree;
+  verif(!blocs.some(b => b.boucle && b.t < marques), `${phase} : de la musique tient encore pendant que le starter monte`);
   // Apres un faux depart, le starter est deja en haut : rien ne se rejoue avant les ordres.
   M.rappelSiffle(); blocs = []; M.pistoletAnnonce(8000, o);
   verif(!blocs.some(b => b.boucle && b.t < ctx.currentTime + 8 - 1e-6), `${phase} : la musique d'installation rejoue apres un rappel`);
 }
-if (!process.argv.includes('--plans')) console.log("installation du starter : musique tenue jusqu'a son arrivee sur l'estrade");
+if (!process.argv.includes('--plans')) console.log("installation du starter : la musique se tait des son premier pas sur l'estrade");
 rmSync(dossier, { recursive: true, force: true });
 if (process.argv.includes('--plans')) console.log(JSON.stringify(plans));
 else { for (const r of rate.slice(0, 10)) console.log('RATE', r); console.log(rate.length ? `${rate.length} controles rates` : 'tout passe'); }
