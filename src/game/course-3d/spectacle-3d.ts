@@ -503,7 +503,7 @@ export function monterLeSpectacle(groupe: THREE.Group, eteindre: (lumiere: numbe
     auPassage('impact', s, TS.impact, () => buzz(80));
     auPassage('geant', s, TS.geant, () => buzz(110));
     for (let k = 0; k <= TS.nPas; k++) auPassage('p' + k, s, TS.sol + k * TS.pas, () => { if (k === 0 || k === TS.nPas) buzz(45); else buzz(22); });
-    auPassage('eclat', s, TS.eclat, () => { buzz(120); sonDeSalle.ovation(true); });
+    auPassage('eclat', s, TS.eclat, () => buzz(120));   // (sans l'ovation de bruit blanc : salle-noire.ts)
     for (const p of places) if (p.moi) auPassage('moi', s, p.nait, () => buzz(40));
     auPassage('fin', s, TS.fin, () => buzz(80));
 

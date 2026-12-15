@@ -11,13 +11,14 @@ import { saluerALAccueil } from '@/game/scene-accueil';
 import { Drapeau, drapeauDe } from '@/components/Insignes';
 import { rejouerCourse, niveauDuLieu } from '@/game/champ-rejeu';
 import { entrerEnDirect } from '@/game/champ-direct';
-import { EST_TEST } from '@/game/canal';
+import { CDF_OUVERT, EST_TEST } from '@/game/canal';
 import { getSavedName } from '@/game/leaderboard';
 import { useFilmDeLaCourse, partagerLeFilm } from '@/game/film-course';
 import { CartePhotoFinish } from './PhotoFinish';
 import { EPREUVE } from '@/game/trace-affiche';
 import { ReviewVideo } from './ReviewVideo';
 import { CarteDefiDemie } from './DefiDemie';
+import { CeremonieNeon } from './CeremonieNeon';
 import {
   etatEdition, fluxDirect, prochain, grille, arrivee, telephoneRelie,
   bossVu, marquerBossVu,
@@ -1028,7 +1029,11 @@ export function CeremonieChampionnat() {
   const c = useCeremonieChampionnat();
   return (
     <AnimatePresence>
-      {c && <PodiumSurLaPiste key={c.edition.id} e={c.edition} onFerme={c.onFini} />}
+      {/* Le sacre en lumiere (CeremonieNeon.tsx) : sur le canal de test, et dans le jeu public au Championnat de France
+          (CDF_OUVERT, comme champ-direct.ts pose G.champFrance) ; ailleurs, le podium d'avant. */}
+      {c && (EST_TEST || (CDF_OUVERT && c.edition.echelon === 'national' && c.edition.zone === 'FR')
+        ? <CeremonieNeon key={c.edition.id} e={c.edition} onFerme={c.onFini} />
+        : <PodiumSurLaPiste key={c.edition.id} e={c.edition} onFerme={c.onFini} />)}
     </AnimatePresence>
   );
 }
