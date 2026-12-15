@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { Personne, SOL, lookDePassant, type Habitant, type Lieu } from './ville';
 import { POSTURES } from './postures';
+import { cadence60 } from '../cadence-ecran';
 
 // TOUS LES BATIMENTS (29/10, l'auteur : « on ne peut toujours pas entrer dans les batiments comme dans les Sims »,
 // avec un bureau de Lagos Life ou les collegues travaillent). La meme piece en vue coupee, amenagee selon le lieu :
@@ -571,8 +572,10 @@ export class Interieur {
     this.camera.updateProjectionMatrix();
   }
 
+  private cadence = cadence60();   // (60 images par seconde sur un ecran a 120 Hz : game/cadence-ecran.ts)
   private boucle = (ms: number) => {
     if (this.fini) return;
+    if (!this.cadence(ms)) { this.id = this.enPause ? 0 : requestAnimationFrame(this.boucle); return; }
     const dt = Math.min(0.05, this.avant ? (ms - this.avant) / 1000 : 0); this.avant = ms;
     const arrive = this.moi.avancer(dt, 2.2);
     if (!this.moi.route.length) this.moi.marche = false;

@@ -36,6 +36,7 @@ import { poser, type Modele } from '../vedette-3d';
 import { tenueDeVilleDe } from './garde-robe';
 import { cheminDe, habiller, teindre, origineDe, type Teinte } from './corps-gens';
 import { POSTURES } from './postures';
+import { cadence60 } from '../cadence-ecran';
 const DEBOUT = POSTURES.debout();
 
 export type Lieu =
@@ -1406,8 +1407,10 @@ export class Ville {
     if (best >= 0) moi.route = [[this.pietons.xs[best], this.pietons.zs[best]]];
   }
 
+  private cadence = cadence60();   // (60 images par seconde sur un ecran a 120 Hz : game/cadence-ecran.ts)
   private boucle = (t: number) => {
     if (this.arrete) return;
+    if (!this.cadence(t)) { this.id = this.enPause ? 0 : requestAnimationFrame(this.boucle); return; }
     if (this.sonde && this.dernier) this.sonde.push(t - this.dernier);
     const dt = Math.min(0.05, this.dernier ? (t - this.dernier) / 1000 : 0);
     this.dernier = t;
