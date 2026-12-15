@@ -46,6 +46,7 @@
 import table from './musique-championnat.json';
 import tableSalle from './musique-championnat-salle.json';
 import { CDF_OUVERT } from './canal';
+import { ENTREE_DU_STARTER } from './depart-starter';
 
 const app = (): any => (globalThis as any).SprinterApp;
 
@@ -312,10 +313,15 @@ function programmerLesOrdres(p: number, de: number, o: Ordres) {
  * que la musique continue […] ça fait un blanc, ça casse avec le rythme de la musique qui reprend ensuite »). La salle
  * recule le pistolet de treize secondes pour lui, et le morceau de presentation finit avec le dernier athlete : il
  * restait neuf secondes de silence avant « a vos marques ». Les deux derniers blocs d'athletes (quatre mesures a 160)
- * tournent en boucle, sur leur grille, et s'effacent juste avant l'ordre. Aucun coup, rien qui annonce le depart.
+ * tournent en boucle, sur leur grille. Aucun coup, rien qui annonce le depart.
+ * ELLE SE TAIT QUAND IL EST SUR L'ESTRADE (14/12 au soir, l'auteur : « on coupe le son lorsque le juge monte sur
+ * l'estrade », apres « cette musique risque de lui voler la vedette »). Il commence a monter une demi-seconde apres le
+ * dernier nom : couper des le premier pas rendait tout le blanc. Elle porte donc ses trois marches, et s'eteint en un
+ * court fondu quand il pose le pied sur le plateau ; il degaine, fait tourner son pistolet et leve le bras dans le
+ * silence, et « a vos marques » tombe dedans.
  */
 const BLOCS_TENUS = 2;
-const FONDU_DE_TENUE = 1.2;
+const FONDU_DE_TENUE = 0.6;
 function tenirLaMusique(jusquaMs: number) {
   const A = moteur();
   const b = plan && tampons[plan.tour];
@@ -349,7 +355,7 @@ function programmerLeDepart() {
   // Le silence et le 3-2-1 : la fin du bloc de presentation.
   const de = APPEL + 8 * BLOC_ATHLETE;
   if (plan.ordres) {
-    tenirLaMusique(p - plan.ordres.duree * 1000);       // jusqu'a « a vos marques »
+    tenirLaMusique(p - (plan.ordres.duree + ENTREE_DU_STARTER.ouverture) * 1000);   // jusqu'a son arrivee sur l'estrade
     programmerLesOrdres(p, de, plan.ordres);
   } else poser('presentation', p - AVANT_PISTOLET * 1000, 'course', { de, duree: AVANT_PISTOLET });
   poser('depart', p, 'course');
