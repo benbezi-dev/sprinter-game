@@ -7,7 +7,7 @@ import { dessinerMateriel, dessinerLesHaies } from '@/game/materiel';
 import { mondeCourant } from '@/game/mondes';
 import { jeuCourant } from '@/game/jeux';
 import { cameraPour } from '@/game/cadrage';
-import { POUSSEE_OUVERTE, RENDU_3D, lieuParDefaut, relais2D } from '@/game/canal';
+import { POUSSEE_OUVERTE, RENDU_3D, lieuParDefaut, relais2D, suivreRendu, repliEn2D } from '@/game/canal';
 import { guetteurDePoussee } from '@/game/poussee-gestes';
 import { placerLaCameraDeLAccueil, dessinerLesCoureursDeLAccueil, brancherLeRedessin, profondeurDeLaMeute, mesurerScene, sautoirAccueil } from '@/game/scene-accueil';
 import { appliquerAmbiance } from '@/game/sauts-stades.js';
@@ -22,7 +22,17 @@ import { dessinSuspendu } from '@/game/dessin-suspendu';
 // les autres (relais, concours) restent en 2D. Les haies y sont depuis le 29/10 (« on passe Hurdlers en 3D aussi »).
 // le relais aussi, depuis le 14/11 (course-3d/relais.ts : zones, marques d'elan, temoin, camera)
 const EPREUVES_3D = new Set(['100', '200', '400', '60', '200s', '400s', '100h', '110h', '400h', '60h', '60hf', '4x100']);
-let rendu3D: any = null;
+// Une seule scene pour tous les allers-retours. Le dessin 2D reste actif
+// pendant le chargement, meme si le joueur lance deja sa course.
+let rendu3D: typeof import('@/game/course-3d') | undefined;
+function adapterLeRendu() {
+  (globalThis as any).RenduPremium?.modePerformance(!RENDU_3D);
+  if (!RENDU_3D) {
+    rendu3D?.afficher(false);
+  } else if (!rendu3D) {
+    import('@/game/course-3d').then(m => { rendu3D = m; }).catch(repliEn2D);
+  }
+}
 // LE REPERE DU JOUEUR EN 3D : un chevron jaune et « TOI » au-dessus de sa tete — le seul nom
 // ecrit sur la piste, comme en championnat
 // Le fantome d'un duel porte aussi son nom, en cyan comme dans le HUD : savoir qui l'on bat
@@ -42,7 +52,6 @@ function marquerLeJoueur(ctx: CanvasRenderingContext2D, e: { x: number; y: numbe
   ctx.strokeText(texte, e.x, y - 12); ctx.fillText(texte, e.x, y - 12);
   ctx.restore();
 }
-if (RENDU_3D) import('@/game/course-3d').then(m => { rendu3D = m; }).catch(() => { /* reste en 2D */ });
 
 /** Ou se tient le personnage d'une cinematique ordinaire : ses pieds, a l'ecran. */
 function pointDuPersonnage(G: any): [number, number] {
@@ -153,8 +162,9 @@ export function GameCanvas() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    // Transparente sous ?rendu=3d seulement : la course 3D se voit dessous.
-    const ctx = canvas.getContext('2d', { alpha: RENDU_3D });
+    // L'alpha est immuable sur une toile. Il faut aussi le garder en 2D
+    // pour pouvoir afficher la scene 3D dessous sans remonter le jeu.
+    const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return;
 
     // Add roundRect fallback if needed
@@ -166,6 +176,8 @@ export function GameCanvas() {
       };
     }
 
+    adapterLeRendu();
+    const nePlusSuivreRendu = suivreRendu(adapterLeRendu);
     SprinterApp.G.cv = canvas;
     SprinterApp.load();
     // load() fixe la langue (sauvegardee ou detectee) : on aligne le
@@ -335,9 +347,10 @@ export function GameCanvas() {
       // ... sauf dans la salle Jesse Owens, ou le generique se joue dans la halle en 3D (l'auteur, 3/11 ; poserLeTourDHonneur)
       const generique3D = G.state === 'cut' && G.cut && G.cut.kind === 'ending' && !!G.race && !!(G.race.salle || G.race.salleDroite);
       // (au canal de test, le relais peut rester en 2D : canal.ts, relais2D)
-      const en3D = !!rendu3D && ((EPREUVES_3D.has(G.raceKey) && !(G.raceKey === '4x100' && relais2D())) || /^nuit-/.test(G.raceKey)) && jeuCourant() !== 'jumper'
+      const scene = RENDU_3D ? rendu3D : undefined;
+      let en3D = !!scene && ((EPREUVES_3D.has(G.raceKey) && !(G.raceKey === '4x100' && relais2D())) || /^nuit-/.test(G.raceKey)) && jeuCourant() !== 'jumper'
         && (G.state === 'race' || G.state === 'count' || G.state === 'falseout' || scenette || generique3D);
-      if (rendu3D && !en3D) rendu3D.afficher(false);
+      if (scene && !en3D) scene.afficher(false);
       if (G.state === 'open' || accueilSansScene) {
         const g = ctx.createLinearGradient(0, 0, 0, G.VH);
         g.addColorStop(0, '#0a0f1c'); g.addColorStop(1, '#05070d');
@@ -413,9 +426,18 @@ export function GameCanvas() {
           else placerLaCameraDeLaScenette(G.cut);
         }
         // En 3D, la course se dessine dans sa propre toile, sous celle-ci laissee transparente.
-        if (rendu3D) rendu3D.afficher(en3D);
-        if (en3D) rendu3D.rendre(SprinterApp, dt);
-        else drawWorld(ctx, theme);
+        if (scene && en3D) {
+          try {
+            scene.afficher(true);
+            scene.rendre(SprinterApp, dt);
+          } catch (erreur) {
+            // WebGL indisponible : continuer cette meme course sur la toile 2D.
+            console.warn('Sprinter : retour en 2D', erreur);
+            repliEn2D();
+            en3D = false;
+          }
+        }
+        if (!en3D) drawWorld(ctx, theme);
 
         // LES HAIES VIVENT SUR LA PISTE TANT QUE LE MONDE EST HURDLERS,
         // passage ou non : un accueil de Hurdlers sans haies dans les couloirs
@@ -441,24 +463,24 @@ export function GameCanvas() {
         // qu'ils avaient disparu ; sous le voile allege, on voyait des blocs
         // vides.
         if (G.state === 'race' || G.state === 'count' || G.state === 'falseout') {
-          if (!en3D) drawAthletes(ctx);
+          if (!scene || !en3D) drawAthletes(ctx);
           else {
             // en 3D, la bulle de l'entree se pose sur la toile du jeu, au-dessus de sa tete
-            if (G.presBulle && G.presente && rendu3D.ecranDe) {
-              const e = rendu3D.ecranDe(SprinterApp, G.presente);
+            if (G.presBulle && G.presente && scene.ecranDe) {
+              const e = scene.ecranDe(SprinterApp, G.presente);
               if (e) SprinterApp.drawBulle3D(ctx, e);
             }
             // et le joueur se reconnait parmi huit (« un indicateur pour que le joueur sache qui
             // il est sur la piste », l'auteur, 24/10)
-            if (G.player && rendu3D.ecranDe) {
+            if (G.player && scene.ecranDe) {
               // juste au-dessus de la tete : plus haut, de loin, il semblait pose sur le coureur du fond
-              const e = rendu3D.ecranDe(SprinterApp, G.player, 1.1);
+              const e = scene.ecranDe(SprinterApp, G.player, 1.1);
               if (e) marquerLeJoueur(ctx, e);
             }
             const fantome = G.ghost && G.ghost.runner;
             if (fantome && fantome.repere && fantome.repere.nom && !G.champDirect && !G.rejeu && !G.echauffementChamp
-                && G.raceKey !== '4x100' && rendu3D.ecranDe) {
-              const e = rendu3D.ecranDe(SprinterApp, fantome, 1.1);
+                && G.raceKey !== '4x100' && scene.ecranDe) {
+              const e = scene.ecranDe(SprinterApp, fantome, 1.1);
               if (e) marquerLeJoueur(ctx, e, fantome.repere.nom, '#67e8f9');
             }
           }
@@ -580,6 +602,8 @@ export function GameCanvas() {
 
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      nePlusSuivreRendu();
+      rendu3D?.afficher(false);
       brancherLeRedessin(null);
       observateur.disconnect();
       window.removeEventListener('orientationchange', orienter);

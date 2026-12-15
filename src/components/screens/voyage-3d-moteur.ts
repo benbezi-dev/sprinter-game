@@ -4,6 +4,7 @@
 // cinematique reste celle d'avant.
 
 import * as THREE from 'three';
+import { RENDU_3D } from '@/game/canal';
 
 const TELEPHONE = (() => {
   try { return matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent); } catch { return false; }
@@ -11,9 +12,9 @@ const TELEPHONE = (() => {
 
 let moteurVoyage: { r: THREE.WebGLRenderer; cv: HTMLCanvasElement } | null | false = null;
 export function moteur3D() {
+  if (!RENDU_3D) return null;
   if (moteurVoyage === null) {
     try {
-      if (/[?&]rendu=2d/.test(location.search)) throw new Error('2d');
       const cv = document.createElement('canvas');
       const r = new THREE.WebGLRenderer({ canvas: cv, alpha: true, antialias: true, powerPreference: 'high-performance' });
       r.setClearColor(0x000000, 0);

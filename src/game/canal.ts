@@ -260,11 +260,54 @@ export const TROIS_D_OUVERTE = EST_TEST || (typeof __LANCEMENT_3D__ === 'number'
  *  saison en salle, et sur le plein air a partir du 1er mars 2027 (heure de l'appareil). */
 export const lieuParDefaut = (): 'dehors' | 'salle' =>
   (TROIS_D_OUVERTE && Date.now() < new Date(2027, 2, 1).getTime() ? 'salle' : 'dehors');
-/** Ce joueur court-il en 3D ? L'heure de sortie, et `?rendu=` pour forcer l'un ou l'autre (GameCanvas.tsx, game/vestiaire.ts). */
-export const RENDU_3D = (() => {
-  try { const r = new URLSearchParams(location.search).get('rendu'); return r === '3d' || (TROIS_D_OUVERTE && r !== '2d'); }
-  catch { return TROIS_D_OUVERTE; }
-})();
+// Un lien explicite reste prioritaire pour cette visite. Seul un choix dans
+// les parametres est memorise, localement (independant du profil du joueur).
+const CLE_RENDU = 'sprinter.rendu';
+type Rendu = '2d' | '3d';
+function renduInitial(): boolean {
+  try {
+    const lien = new URLSearchParams(location.search).get('rendu');
+    if (lien === '2d' || lien === '3d') return lien === '3d';
+  } catch { /* hors navigateur */ }
+  try {
+    const choix = localStorage.getItem(CLE_RENDU);
+    if (choix === '2d' || choix === '3d') return choix === '3d';
+  } catch { /* navigation privee */ }
+  return TROIS_D_OUVERTE;
+}
+
+// Import vivant pour le moteur et le vestiaire, abonnement pour React et la toile.
+export let RENDU_3D = renduInitial();
+let secours = false;
+export const renduCourant = () => secours ? 'secours' : RENDU_3D ? '3d' : '2d';
+const abonnesRendu = new Set<() => void>();
+export function suivreRendu(f: () => void) {
+  abonnesRendu.add(f);
+  return () => { abonnesRendu.delete(f); };
+}
+function appliquerRendu(troisD: boolean, repli: boolean) {
+  if (troisD === RENDU_3D && secours === repli) return;
+  RENDU_3D = troisD;
+  secours = repli;
+  for (const f of abonnesRendu) f();
+}
+export function choisirRendu(choix: Rendu) {
+  try { localStorage.setItem(CLE_RENDU, choix); } catch { /* garde pour la session */ }
+  try {
+    const url = new URL(location.href);
+    if (url.searchParams.has('rendu')) {
+      url.searchParams.set('rendu', choix);
+      history.replaceState(history.state, '', url.href);
+    }
+  } catch { /* URL non modifiable dans certaines vues natives */ }
+  appliquerRendu(choix === '3d', false);
+}
+// Un chargement interrompu ne doit ni annuler un choix plus recent ni
+// remplacer la preference de l'appareil pour la prochaine visite.
+export function repliEn2D() {
+  if (RENDU_3D) appliquerRendu(false, true);
+}
+
 export const LANCEMENT_DUEL_MARQUES: number =
   typeof __LANCEMENT_DUEL_MARQUES__ === 'number' ? __LANCEMENT_DUEL_MARQUES__ : Infinity;
 declare const __DUREE_DUEL_MARQUES_MS__: number;

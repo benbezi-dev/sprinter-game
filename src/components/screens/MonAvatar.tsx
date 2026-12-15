@@ -74,7 +74,7 @@ function Choix({ actif, onClick, children, large }: { actif: boolean; onClick: (
 
 export function MonAvatar() {
   const { avatar, pro } = useVestiaire();
-  const ap = pro ? athletePro(pro) : undefined;
+  const ap = RENDU_3D && pro ? athletePro(pro) : undefined;
   // sans avatar choisi, on part du corps d'origine du joueur
   const av: Avatar = avatar || { corps: 'm', peau: 'ebene', coiffure: 'crop', cheveux: 'noir' };
   // (retoucher son avatar, c'est le reprendre : on quitte la peau de l'athlete pro)

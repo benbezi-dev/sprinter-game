@@ -1,6 +1,7 @@
 /* -----------------------------------------------------------------------
    SPRINTER — couche navigateur : rendu, ecrans, tactile, son.
    ----------------------------------------------------------------------- */
+import { RENDU_3D } from './canal';
 import { nettoyerChrono60 } from '../../worker/src/chrono-60.js';
 import { donnerLesPros } from './athlete/roster-course';
 import { sponsorDeLaCourse } from './panneaux';
@@ -2031,14 +2032,6 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
    * 43 s dirait n'importe quoi — on renonce alors, et le stade reste celui de
    * la finale.
    */
-  // Le rendu ne regle que la presentation (tapis, rivaux pro).
-  // Les deux vues partagent l'allure, le plafond et les temps des adversaires.
-  const TROIS_D = import.meta.env.VITE_CANAL === 'test' || (typeof __LANCEMENT_3D__ === 'number' && Date.now() >= __LANCEMENT_3D__);
-  const RENDU_3D = (() => {
-    try { const r = new URLSearchParams(location.search).get('rendu'); return r === '3d' || (TROIS_D && r !== '2d'); }
-    catch (e) { return false; }
-  })();
-
   // DIFFICULTE RELEVEE (l'auteur, 07/11 : « trop lent », et la salle n'a pas la base du plein air). Chaque
   // niveau est le chrono que le joueur fait a une cadence donnee, mesure sur CE moteur et pour CHAQUE epreuve (salle et
   // haies comprises, chacune sa courbe et son record) : niveau 1 battu a 8 appuis/s, 2 a 10, 3 a 13, 4 a 16, 5 a 19,

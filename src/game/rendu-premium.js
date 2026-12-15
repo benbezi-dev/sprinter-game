@@ -119,6 +119,20 @@
   // desarme la mesure : entre le jugement du joueur et celui d'une moyenne
   // glissante, c'est le joueur qui gagne.
   let verrou = false;
+  // En mode Performance, garder la baisse automatique vers SOBRE sous charge.
+  // Restaurer le palier precedent en quittant la 2D, sans marquer l'ultra perdu.
+  let niveauAvant2D = null;
+  function modePerformance(actif) {
+    if (actif === (niveauAvant2D !== null)) return;
+    if (actif) {
+      niveauAvant2D = niveau;
+      niveau = Math.min(niveau, MOYEN);
+    } else {
+      niveau = niveauAvant2D;
+      niveauAvant2D = null;
+    }
+    lent = rapide = budget = 0;
+  }
 
   /** Les images de l'ultra sont la : on y montera au prochain passage a l'accueil. */
   function apporterUltra() {
@@ -159,7 +173,7 @@
     if (auDepart() || performance.now() < composeDAvance) { lent = 0; rapide = 0; return; }
     // Moyenne glissante du temps d'image, en millisecondes.
     budget += ((dt * 1000) - budget) * 0.08;
-    if (ultraPret && aLAccueil()) {
+    if (niveauAvant2D === null && ultraPret && aLAccueil()) {
       ultraPret = false;
       if (!ultraPerdu && niveau === PLEIN) {
         niveau = ULTRA; lent = 0; rapide = 0;
@@ -170,7 +184,7 @@
       }
     }
     if (performance.now() < graceJusqua) { lent = 0; rapide = 0; return; }
-    const plafond = ultraPerdu || ultraAttendu ? PLEIN : ULTRA;
+    const plafond = niveauAvant2D !== null ? MOYEN : (ultraPerdu || ultraAttendu ? PLEIN : ULTRA);
     const ultra = niveau === ULTRA;
     if (budget > (ultra ? SEUIL_ULTRA_MS : 26) && niveau > SOBRE) {
       lent += dt; rapide = 0;
@@ -1313,7 +1327,7 @@
     set composeDAvance(t) { composeDAvance = +t || 0; },
     set auto(v) { verrou = !v; },
     ULTRA, PLEIN, MOYEN, SOBRE, DENSE,
-    mesurer, apporterUltra, dpr, brume, tonte, herbe, grain, occlusion, nappes, ombre,
+    modePerformance, mesurer, apporterUltra, dpr, brume, tonte, herbe, grain, occlusion, nappes, ombre,
     appui, depart, avancerPoussiere, dessinerPoussiere, viderPoussiere,
     avancerFlashs, dessinerFlashs, viderFlashs, rafale,
     vignette, poussee, partPoussee, agePoussee, partEchos, echosCopies,

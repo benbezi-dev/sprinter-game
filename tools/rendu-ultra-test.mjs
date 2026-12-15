@@ -38,8 +38,19 @@ const titre = t => console.log(`\n── ${t} ${'─'.repeat(Math.max(0, 58 - t.
 const SOURCE = readFileSync(new URL('../src/game/rendu-premium.js', import.meta.url), 'utf8');
 function couche(densite = 3) {
   globalThis.window = { devicePixelRatio: densite };
-  new Function(SOURCE)();
-  return globalThis.RenduPremium;
+  // Sur ecran dense le jeu attend les textures puis laisse 3 s a la compilation.
+  // Simuler cette arrivee a l'accueil avant de mesurer le palier stable.
+  let maintenant = 1;
+  globalThis.SprinterApp = { G: { state: 'title' } };
+  new Function('performance', SOURCE)({ now: () => maintenant });
+  const P = globalThis.RenduPremium;
+  if (P.DENSE) {
+    ok('le plein attend les textures ultra', P.niveau === P.PLEIN && P.ultraAttendu);
+    P.apporterUltra();
+    P.mesurer(1 / 60);
+    maintenant += 3100;
+  }
+  return P;
 }
 /** Fait passer `s` secondes d'images de `ms` millisecondes ; rend le temps
  *  ecoule au moment ou `quand` devient vrai, ou null. */
@@ -50,6 +61,19 @@ function images(P, ms, s, quand) {
     if (quand && quand()) return t;
   }
   return null;
+}
+
+titre('LE MODE PERFORMANCE RESTE ADAPTATIF');
+{
+  const P = couche();
+  P.modePerformance(true);
+  images(P, 8, 15);
+  ok('en 2D le rendu plafonne a 1,5 pixel par point', P.dpr() === 1.5 && P.niveau === P.MOYEN);
+  images(P, 40, 3);
+  ok('un appareil lent peut descendre au palier sobre', P.niveau === P.SOBRE);
+  P.modePerformance(true);
+  P.modePerformance(false);
+  ok('la sortie restitue le palier initial', P.niveau === P.ULTRA && !P.ultraPerdu && P.dpr() === 3);
 }
 
 titre('L ULTRA TIENT A PLEINE CADENCE');

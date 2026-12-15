@@ -1,11 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Settings, Check, Loader2 } from 'lucide-react';
+import { Settings, Check, Loader2, Box, Zap } from 'lucide-react';
 import { SprinterApp, useGameStore, toggleLang, toggleAudio, HAS_VIBRATION } from '@/game/engine';
 import { vibrationActive, poserVibration } from '@/game/reglages';
 import { gererConsentement } from '@/game/pub';
 import { sansPubs, prixSansPubs, acheterSansPubs, restaurerAchats, boutiquePossible, SANS_PUBS_CHANGE } from '@/game/achats';
-import { EST_NATIF } from '@/game/canal';
+import { EST_NATIF, choisirRendu, renduCourant, suivreRendu } from '@/game/canal';
 import { tousLesBloques, debloquer } from '@/game/moderation';
 import { VOILE, PANNEAU } from '@/lib/mouvement';
 
@@ -34,10 +34,35 @@ function Ligne({ titre, note, children }: { titre: string; note?: string; childr
   );
 }
 
-/**
- * La roue dentee de l'accueil et la fenetre qu'elle ouvre : son, vibration,
- * langue, consentement pub et liens legaux, au meme endroit.
- */
+function AffichageCourse() {
+  const { N } = SprinterApp;
+  const mode = useSyncExternalStore(suivreRendu, renduCourant);
+  return (
+    <fieldset className="w-full min-w-0">
+      <legend className="font-bold text-sm text-foreground/90">{N.t('reg_affichage')}</legend>
+      <div className="mt-2 grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1">
+        {(['3d', '2d'] as const).map(choix => {
+          const actif = choix === (mode === 'secours' ? '2d' : mode);
+          const Icone = choix === '3d' ? Box : Zap;
+          return (
+            <button type="button" key={choix} aria-pressed={actif} onClick={() => choisirRendu(choix)}
+                    className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-lg transition-colors
+                                ${actif ? 'bg-primary text-background' : 'text-foreground/80 hover:bg-white/10'}`}>
+              <span className="flex items-center gap-1.5 font-display font-black text-base leading-tight">
+                <Icone className="w-4 h-4" aria-hidden="true" />{choix.toUpperCase()}
+              </span>
+              <span className="text-[11px] font-bold">{N.t(choix === '3d' ? 'reg_classique' : 'reg_performance')}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p role="status" className="mt-2 text-[11px] leading-snug text-muted-foreground">
+        {N.t(mode === 'secours' ? 'reg_secours_2d' : mode === '2d' ? 'reg_actif_2d' : 'reg_conseil_2d')}
+      </p>
+    </fieldset>
+  );
+}
+
 /** L'offre « Sans pubs » : prix du store, achat, restauration (appli seulement). */
 function BlocSansPubs() {
   const { N } = SprinterApp;
@@ -146,6 +171,8 @@ export function Parametres() {
               <h2 className="font-black font-display tracking-tight text-primary text-xl text-center">
                 {N.t('reg_titre')}
               </h2>
+
+              <AffichageCourse />
 
               <div className="w-full">
                 <Ligne titre={N.t('reg_son')}>

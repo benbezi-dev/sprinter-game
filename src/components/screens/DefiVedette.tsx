@@ -604,8 +604,8 @@ export function SkinsMesCourses({ onPartir }: { onPartir: () => void }) {
   if (!montres.length && !RENDU_3D) return null;
   const porte = montres.find(v => v.skin === vest.porte) || null;
   const aGagner = montres.filter(v => !vest.gagnes.includes(v.skin)).length;
-  const club = vest.porte && MAILLOTS[vest.porte] ? vest.porte : null;
-  const maillotPorte = !vest.porte;
+  const club = RENDU_3D && vest.porte && MAILLOTS[vest.porte] ? vest.porte : null;
+  const maillotPorte = !porte && !club;
 
   return (
     <div className="w-full">

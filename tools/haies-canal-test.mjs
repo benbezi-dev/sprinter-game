@@ -47,7 +47,7 @@ async function jeuDe(canal) {
     `export { SprinterApp, SprinterCore } from '${src('engine.ts')}';`,
     `export { jeuDuMonde, jeuCourant } from '${src('jeux.ts')}';`,
     `export { MONDES, mondeCourant } from '${src('mondes.ts')}';`,
-    `export { HAIES_OUVERTES, RENDU_3D } from '${src('canal.ts')}';`,
+    `export { HAIES_OUVERTES, RENDU_3D, choisirRendu, renduCourant, repliEn2D, suivreRendu } from '${src('canal.ts')}';`,
     `export { haiesEnCours } from '${src('haies-course.js')}';`,
   ].join('\n'));
   await build({
@@ -146,6 +146,58 @@ const deux = await courir('2d');
 const trois = await courir('3d');
 assert.deepEqual(deux, trois);
 ok('2D et 3D : memes chronos au 60 m et memes reglages sur les douze epreuves', Object.keys(deux).length === 36);
+
+titre('CHANGER DE RENDU ET REPRENDRE APRES UN FAUX DEPART');
+const sauvegarde = new Map([['sprinter.rendu', '2d']]);
+globalThis.localStorage = { getItem: k => sauvegarde.get(k), setItem: (k, v) => sauvegarde.set(k, v) };
+globalThis.location = { search: '' };
+const jeu = await jeuDe('production');
+assert.equal(jeu.renduCourant(), '2d');
+const A = jeu.SprinterApp, G = A.G;
+const changements = [];
+const retirer = jeu.suivreRendu(() => changements.push(jeu.renduCourant()));
+for (const mode of ['3d', '2d']) {
+  jeu.choisirRendu(mode);
+  assert.equal(jeu.RENDU_3D, mode === '3d');
+  assert.equal(sauvegarde.get('sprinter.rendu'), mode);
+  for (const pub of [false, true]) {
+    G.raceKey = '60'; G.race = A.RACES['60'];
+    A.startRun();
+    const id = G.runId;
+    A.buildLevel(2);
+    assert.equal(!!G.player.tapis, mode === '3d');
+    assert.equal(A.falseStartOut(), true);
+    G.state = 'over';
+    assert.equal(A.continuerCarriere(pub), true);
+    assert.equal(G.runId, id);
+    assert.equal(G.levelIdx, 2);
+    assert.deepEqual([G.runContinues, G.runPubs], pub ? [0, 1] : [1, 0]);
+
+    A.startOneShot(['100', '60']);
+    G.runSplits = [10.5]; G.shotTraces = [[0, 1]]; G.shotIdx = 1;
+    A.startShotRace();
+    assert.equal(A.falseStartOut(), true);
+    G.champDirect = true;
+    assert.equal(A.reprendreOneShot(pub), false);
+    G.champDirect = false;
+    assert.equal(A.reprendreOneShot(pub), true);
+    assert.deepEqual([G.shotRepAchats, G.shotRepPubs], pub ? [0, 1] : [1, 0]);
+    assert.deepEqual(G.runSplits, [10.5]);
+    assert.equal(G.shotIdx, 1);
+    assert.equal(G.player.record, 6.34);
+  }
+}
+jeu.repliEn2D();
+assert.deepEqual(changements, ['3d', '2d']);
+jeu.choisirRendu('3d');
+jeu.repliEn2D();
+assert.equal(jeu.renduCourant(), 'secours');
+assert.equal(sauvegarde.get('sprinter.rendu'), '3d');
+retirer();
+globalThis.localStorage = { setItem() { throw Error('prive'); } };
+jeu.choisirRendu('2d');
+assert.equal(jeu.renduCourant(), '2d');
+ok('reprises en pieces ou pub, refus en championnat, repli sans perte de preference', changements.length === 4);
 
 console.log('\n──────────────────────────────────────────────────────────────');
 console.log(e ? `   ${e} ECHEC(S).` : '   TOUT PASSE.');
