@@ -14,7 +14,9 @@ import { Q } from './reglages';
 
 const ACTIF = Q.get('rig2') !== '0';
 type Torsion = { os: THREE.Bone; seg: THREE.Bone; bout: THREE.Bone; repos: THREE.Quaternion; reposSeg: THREE.Quaternion; reposBout: THREE.Quaternion; axe: THREE.Vector3; aRebours: boolean };
-type Meche = { os: THREE.Bone[]; pts: THREE.Vector3[]; prec: THREE.Vector3[]; longueurs: number[]; init: boolean };
+type Meche = { os: THREE.Bone[]; pts: THREE.Vector3[]; prec: THREE.Vector3[]; longueurs: number[]; init: boolean;
+  /** la pose animee de cette image (les trois bouts) et l'ancre : gardees d'une image a l'autre, rien de neuf a chaque image */
+  cible?: THREE.Vector3[]; ancre?: THREE.Vector3 };
 type Rig = { torsions: Torsion[]; meches: Meche[]; tete?: THREE.Bone; epaules: THREE.Bone[]; reposLocal: Map<THREE.Bone, THREE.Quaternion> };
 const rigs = new WeakMap<object, Rig | null>();
 
@@ -77,6 +79,7 @@ const R_TETE = 0.115, R_EPAULE = 0.075;   // metres du modele (avant l'echelle d
 const _inv = new THREE.Matrix4(), _p = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(),
   _qm = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _s = new THREE.Vector3(), _m = new THREE.Matrix4();
 
+const pos = (o: THREE.Object3D, v: THREE.Vector3) => v.setFromMatrixPosition(o.matrixWorld);
 /** Les meches : apres la pose ET le placement du corps dans le monde (matrice de la racine a jour). */
 export function animerMeches(m: any, dt: number, haut: THREE.Vector3 = Z_HAUT) {
   if (!ACTIF) return;
@@ -86,14 +89,14 @@ export function animerMeches(m: any, dt: number, haut: THREE.Vector3 = Z_HAUT) {
   m.racine.updateMatrixWorld(true);
   const modele: THREE.Object3D = m.racine.children[0];
   const echelle = _s.setFromMatrixScale(modele.matrixWorld).x;
-  const pos = (o: THREE.Object3D, v: THREE.Vector3) => v.setFromMatrixPosition(o.matrixWorld);
   for (const me of r.meches) {
     // la pose animee : les trois bouts de la chaine (le dernier prolonge l'avant-dernier)
     for (const b of me.os) { b.quaternion.copy(r.reposLocal.get(b)!); }
     me.os[0].updateMatrixWorld(true);
-    const cible = [pos(me.os[1], new THREE.Vector3()), pos(me.os[2], new THREE.Vector3())];
-    cible.push(cible[1].clone().multiplyScalar(2).sub(cible[0]));
-    const ancre = pos(me.os[0], new THREE.Vector3());
+    const cible = me.cible || (me.cible = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]);
+    pos(me.os[1], cible[0]); pos(me.os[2], cible[1]);
+    cible[2].copy(cible[1]).multiplyScalar(2).sub(cible[0]);
+    const ancre = pos(me.os[0], me.ancre || (me.ancre = new THREE.Vector3()));
     if (!me.init) {
       me.pts = cible.map((c) => c.clone()); me.prec = cible.map((c) => c.clone());
       me.longueurs = [ancre.distanceTo(cible[0]), cible[0].distanceTo(cible[1]), cible[1].distanceTo(cible[2])];

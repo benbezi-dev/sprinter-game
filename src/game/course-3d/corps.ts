@@ -1049,6 +1049,7 @@ const TISSU: Record<string, { k: number; amort: number; vent: number; claque: nu
   tissu_dossard_dos: { k: 35, amort: 5, vent: 0.22, claque: 0.08, inertie: 0.3, borne: 0.3 },
 };
 const _qw = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _ax = new THREE.Vector3(), _dir = new THREE.Vector3(), _bas = new THREE.Vector3();
+const _crx = new THREE.Vector3(), _qt = new THREE.Quaternion();   // (de travail : plus d'objet neuf par pan de tissu et par image)
 const LATERAL_MODELE = new THREE.Vector3(0, 0, -1);   // l'axe y du jeu (le cote), dans le repere du modele (Qi)
 function faireFlotter(c: Corps, v: number, dt: number, t: number) {
   if (!c.tissu) { c.tissu = new Map(); for (const [n, b] of c.m.os) if (TISSU[n]) c.tissu.set(b, { a: 0, w: 0, p: null }); }
@@ -1063,7 +1064,7 @@ function faireFlotter(c: Corps, v: number, dt: number, t: number) {
     parent.getWorldQuaternion(_qp);
     _dir.set(0, 1, 0).applyQuaternion(_qp);
     _bas.set(0, -1, 0).applyQuaternion(_qw);
-    const ap = Math.atan2(_bas.clone().cross(_dir).dot(lat), _bas.dot(_dir));
+    const ap = Math.atan2(_crx.copy(_bas).cross(_dir).dot(lat), _bas.dot(_dir));
     if (e.p !== null) e.a -= (ap - e.p) * r.inertie;           // l'inertie : le tissu garde (en partie) son orientation
     e.p = ap;
     const cible = r.vent * vite * vite + r.claque * vite * Math.sin(t * 17 + b.id);
@@ -1071,7 +1072,7 @@ function faireFlotter(c: Corps, v: number, dt: number, t: number) {
     e.a = Math.max(-r.borne, Math.min(r.borne, e.a + e.w * h));
     // la rotation, autour de l'axe lateral exprime dans le repere du parent
     const axe = _dir.copy(lat).applyQuaternion(_qp.invert()).normalize();
-    b.quaternion.copy(c.m.reposLocal.get(b)!).premultiply(new THREE.Quaternion().setFromAxisAngle(axe, e.a));
+    b.quaternion.copy(c.m.reposLocal.get(b)!).premultiply(_qt.setFromAxisAngle(axe, e.a));
   }
 }
 

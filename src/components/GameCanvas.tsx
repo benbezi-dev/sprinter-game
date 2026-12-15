@@ -13,6 +13,7 @@ import { placerLaCameraDeLAccueil, dessinerLesCoureursDeLAccueil, brancherLeRede
 import { appliquerAmbiance } from '@/game/sauts-stades.js';
 import { chargementFini, partChargee } from '@/game/chargement';
 import { dessinSuspendu } from '@/game/dessin-suspendu';
+import { cadence60 } from '@/game/cadence-ecran';
 
 // LA COURSE EN VRAIE 3D (22/10/2026). Sur la branche de test ferme test-ferme/course-3d,
 // elle est la par defaut (`?rendu=2d` revient au dessin du jeu) ; chargee a part pour
@@ -259,7 +260,11 @@ export function GameCanvas() {
     // `redessin` : refaire l'image de cet instant sans faire avancer le jeu.
     // L'accueil le demande au moment ou il apparait — voir accueilPose dans
     // game/scene-accueil.ts.
+    const cadence = cadence60();
     const frame = (now: number, redessin = false) => {
+      // UNE IMAGE SUR DEUX SUR UN ECRAN A 120 HZ : soixante par seconde, calees sur l'ecran (game/cadence-ecran.ts).
+      // Le temps du jeu n'en depend pas : `lastTime` ne bouge qu'aux images dessinees, le pas suivant couvre l'ecart.
+      if (!redessin && !cadence(now)) { rafRef.current = requestAnimationFrame(frame); return; }
       // une scene plein ecran (la ville de la carriere) couvre l'accueil : on ne le dessine pas
       if (!redessin && dessinSuspendu() && SprinterApp.G.state === 'title') { lastTime = now; rafRef.current = requestAnimationFrame(frame); return; }
       // LE TEMPO DU MONDE MULTIPLIE LE PAS, ET APRES LE PLAFOND. Plafonner

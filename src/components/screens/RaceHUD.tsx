@@ -340,10 +340,12 @@ export function RaceHUD() {
             {/* Transition section */}
             <div className="h-full bg-cyan-400/20" style={{ width: `${((C.TRANS_END - C.DRIVE_END) / total) * 100}%` }} />
             
-            {/* Player marker */}
+            {/* Player marker. (15/12, fluidite : la meme barre, etiree par une transformation plutot que
+                par sa largeur — le navigateur ne refait plus la mise en page de la barre a chaque image, et la
+                transition de 75 ms se joue sur la carte graphique. Le cadre arrondi la coupe comme avant.) */}
             <div 
-              className="absolute top-0 left-0 h-full bg-primary transition-all duration-75"
-              style={{ width: `${(Math.min(player?.d || 0, total) / total) * 100}%` }}
+              className="absolute top-0 left-0 h-full w-full origin-left bg-primary transition-transform duration-75"
+              style={{ transform: `scaleX(${Math.min(player?.d || 0, total) / total || 0})` }}
             />
           </div>
         </div>

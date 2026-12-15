@@ -8559,7 +8559,17 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
   }
 
   function personCapsules(person, headAng, lean, mirror, applyCurve, lod) {
-    const parts = pose(person, lod === undefined ? 0 : lod);
+    return capsulesDesOs(pose(person, lod === undefined ? 0 : lod), person, headAng, lean, mirror, applyCurve);
+  }
+
+  /**
+   * LES TRONCS D'UNE POSE DEJA CALCULEE (15/12, fluidite). La course en 3D pose chaque coureur
+   * a chaque image — pose() remplit son squelette — mais un coureur en maillage n'a pas besoin de
+   * ses troncs : elle appelle pose() seule et ne demande les troncs qu'a qui les dessine (le temoin,
+   * le tapis de la hauteur, un corps pas encore charge). Le calcul est exactement celui de
+   * personCapsules, qui passe par ici.
+   */
+  function capsulesDesOs(parts, person, headAng, lean, mirror, applyCurve) {
     const sgn = mirror ? -1 : 1;
     const hc = Math.cos(headAng || 0), hs = Math.sin(headAng || 0);
     // La chute ajoute son propre deport lateral par-dessus l'inclinaison
@@ -9733,6 +9743,8 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     // profil, et surtout EN VIRAGE, ou la course elle-meme ne se laisse pas
     // arreter sur l'image qu'on veut regarder.
     personCapsules, drawFacetFigure, niveauDetail, repereDuCoureur,
+    // (la pose seule et ses troncs a part : la course en 3D, game/course-3d.ts)
+    poseDuCoureur: pose, capsulesDesOs,
     // la posture des blocs, que la course en 3D (game/course-3d.ts) pose elle-meme
     phaseBlocs,
     // les tenues des starters, pour tools/apercu-starter.html
