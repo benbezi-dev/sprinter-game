@@ -315,10 +315,12 @@ function programmerLesOrdres(p: number, de: number, o: Ordres) {
  * restait neuf secondes de silence avant « a vos marques ». Les deux derniers blocs d'athletes (quatre mesures a 160)
  * tournent en boucle, sur leur grille. Aucun coup, rien qui annonce le depart.
  * ELLE SE TAIT QUAND IL EST SUR L'ESTRADE (14/12 au soir, l'auteur : « on coupe le son lorsque le juge monte sur
- * l'estrade », apres « cette musique risque de lui voler la vedette »). Il commence a monter une demi-seconde apres le
- * dernier nom : couper des le premier pas rendait tout le blanc. Elle porte donc ses trois marches, et s'eteint en un
- * court fondu quand il pose le pied sur le plateau ; il degaine, fait tourner son pistolet et leve le bras dans le
- * silence, et « a vos marques » tombe dedans.
+ * l'estrade », apres « cette musique risque de lui voler la vedette »).
+ * PUIS DES SON PREMIER PAS (15/12, l'auteur, a qui l'on demandait « en haut ou des qu'il monte ? » en le prevenant que
+ * cela rendait le blanc : « oui pour augmenter le niveau de pression »). Il commence a monter 0,35 a 0,75 s apres le
+ * dernier nom, moins que le seuil d'une seconde de `tenirLaMusique` : la presentation finit sur le dernier athlete et
+ * rien n'est tenu. Il monte, degaine, fait tourner son pistolet et leve le bras dans le silence (8,85 s), et
+ * « a vos marques » tombe dedans. La tenue reste pour une entree qui commencerait plus tard.
  */
 const BLOCS_TENUS = 2;
 const FONDU_DE_TENUE = 0.6;
@@ -355,7 +357,8 @@ function programmerLeDepart() {
   // Le silence et le 3-2-1 : la fin du bloc de presentation.
   const de = APPEL + 8 * BLOC_ATHLETE;
   if (plan.ordres) {
-    tenirLaMusique(p - (plan.ordres.duree + ENTREE_DU_STARTER.ouverture) * 1000);   // jusqu'a son arrivee sur l'estrade
+    const { montee, ouverture } = ENTREE_DU_STARTER;
+    tenirLaMusique(p - (plan.ordres.duree + ouverture + montee) * 1000);   // jusqu'a son premier pas sur l'estrade
     programmerLesOrdres(p, de, plan.ordres);
   } else poser('presentation', p - AVANT_PISTOLET * 1000, 'course', { de, duree: AVANT_PISTOLET });
   poser('depart', p, 'course');
