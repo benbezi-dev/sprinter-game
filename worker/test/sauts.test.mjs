@@ -11,7 +11,8 @@ sql.exec(`CREATE TABLE player_devices(name_key TEXT, device_id TEXT, added_at IN
 async function appel(route, body, status = 200) {
   const request = new Request('https://test.local/sauts/' + route, body ? {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'Max', device_id: 'test-max', epreuve: 'longueur', ...body }),
+    // la règle des records du monde (sauts.js), ouverte à tous le 16/12/2026
+    body: JSON.stringify({ name: 'Max', device_id: 'test-max', epreuve: 'longueur', regle: 'records-du-monde', ...body }),
   } : {});
   const res = await worker.fetch(request, { DB, ADMIN_CLE: 'local' }, { waitUntil() {} });
   const result = await res.json();
@@ -26,6 +27,8 @@ assert.deepEqual((await appel(top)).lignes, []);
 await appel('record', { name: 'Lucie', cm: 740, vent: 0 }, 403);
 await appel('record', { cm: 740, vent: 2.1 }, 400);
 await appel('record', { cm: 1700, vent: 0 }, 400);
+await appel('record', { cm: 896, vent: 0 }, 400);                  // au-dessus du record du monde
+await appel('record', { cm: 700, vent: 0, regle: undefined }, 426); // une ancienne appli, sans la règle
 await appel('record', { cm: 740, vent: 0, epreuve: '100' }, 400);
 await appel('record', { cm: 220, epreuve: 'hauteur' }, 400);
 await appel('record', { cm: 720, vent: 2 });
@@ -53,7 +56,7 @@ assert.equal((await appel(arene)).moi.victoires, 0);
 sql.exec('DROP TRIGGER panne');
 await appel('resultat', duel);
 await appel('resultat', duel);
-await appel('resultat', { id, essais: [900, 0, 0] }, 409);
+await appel('resultat', { id, essais: [890, 0, 0] }, 409);
 assert.equal((await appel(top)).moi.cm, 750);
 assert.equal((await appel(arene)).moi.place, 1);
 assert.equal((await appel(arene)).moi.victoires, 1);
@@ -106,8 +109,9 @@ assert.deepEqual(tab.nationaux.map(n => [n.pays, n.cm]), [['FR', 895], ['BE', 88
 assert.deepEqual(tab.continentaux.map(c => [c.continent, c.cm, c.pays]), [[tab.nationaux[0].continent, 895, 'FR']]);
 assert.deepEqual(tab.stades.map(s => [s.stade, s.cm, s.nom]), [['danube', 895, 'Max']]);
 assert.deepEqual((await test('records', 'triple', 'Max', {})).corps.stades.map(s => [s.stade, s.cm]), [['riviera', 1829]]);
-// hors canal de test, tant que la règle n'est pas ouverte à tous : rien ne change
-assert.equal((await sauts(DB, 'records', 'longueur', 'Max', {}, false)).status, 404);
-assert.equal((await sauts(DB, 'record', 'longueur', 'Max', { cm: 1000, vent: 0 }, false)).status, 200);
+// hors canal de test aussi, depuis l'ouverture à tous (PLAFOND_SAUTS_PUBLIC)
+assert.equal((await sauts(DB, 'records', 'longueur', 'Max', {}, false)).status, 200);
+assert.equal((await sauts(DB, 'record', 'longueur', 'Max', { cm: 1000, vent: 0 }, false)).status, 426);
+assert.equal((await sauts(DB, 'record', 'longueur', 'Max', { ...REGLE, cm: 1000, vent: 0 }, false)).status, 400);
 sql.close();
 console.log('OK · Top 500, égalités, record homologué, identité, duels et séparation des épreuves');

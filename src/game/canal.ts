@@ -447,11 +447,11 @@ export const GESTES_SAUT_OUVERTS = true;
  *    REGLE_SAUTS) : on repart de zero, sans toucher aux etapes debloquees ;
  *  - l'onglet RECORDS du Top 500 de Jumper : monde, continents, pays, stades.
  *
- * Sur le canal de test d'abord. Pour ouvrir a tout le monde : `true` en dur ici,
- * PLAFOND_SAUTS_PUBLIC a true dans worker/src/sauts.js, et vider sauts_records
- * et sauts_duels en production au meme moment.
+ * Ouverte a tout le monde le 16/12/2026, directement (l'auteur : « ouvre direct
+ * au public »), avec PLAFOND_SAUTS_PUBLIC dans worker/src/sauts.js ;
+ * sauts_records et sauts_duels ont ete vides en production au meme moment.
  */
-export const SAUTS_RECORDS_DU_MONDE = EST_TEST;
+export const SAUTS_RECORDS_DU_MONDE = true;
 
 /**
  * JUMPER EST UN JEU — la ou au moins un saut est ouvert.

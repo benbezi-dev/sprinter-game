@@ -13,12 +13,12 @@ export const MAX_CM = { longueur: 1100, triple: 2300, hauteur: 300 };
    n'entre au classement que s'il dit avoir été sauté sous elle (`regle`) : une
    ancienne version de l'appli saute encore sans plafond, avec un saut parfait
    à 10,44 m en longueur, et ses marques ne valent pas celles d'aujourd'hui.
-   Elle s'applique au canal de test (sa propre base) ; pour tout le monde quand
-   PLAFOND_SAUTS_PUBLIC passe à true — et ce jour-là, vider sauts_records et
-   sauts_duels en production, pour repartir d'une base propre. */
+   Ouverte à tout le monde le 16/12/2026 (« ouvre direct au public ») :
+   sauts_records et sauts_duels ont été vidés en production au même moment,
+   pour repartir d'une base propre. */
 export const RECORDS_DU_MONDE_CM = { longueur: 895, triple: 1829, hauteur: 245 };
 export const REGLE_SAUTS = 'records-du-monde';
-export const PLAFOND_SAUTS_PUBLIC = false;
+export const PLAFOND_SAUTS_PUBLIC = true;
 /** La règle des records s'applique-t-elle à cette requête ? */
 export const sousLaRegle = (test = false) => PLAFOND_SAUTS_PUBLIC || !!test;
 /** La marque la plus longue acceptée, en centimètres. */
