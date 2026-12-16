@@ -158,17 +158,13 @@ export const DEPART_STARTER = EST_TEST;
 export const CDF_OUVERT = EST_TEST || true;
 
 /**
- * LE STARTER IMPREVISIBLE EN SOLO (16/12/2026, l'auteur : « accentuer le jeu sur les faux departs pour engranger un
- * maximum d'argent avec des pubs […] le rendre beaucoup plus aleatoire »).
- *
- * La pub « 2e chance » ne se montre qu'apres un faux depart en carriere, en one shot et a la Legende (Reprises.tsx), et
- * ces trois-la partaient au 3, 2, 1 : un depart qu'on connait par coeur, et presque personne ne partait avant. Ici, le
- * starter du Championnat de France donne leur depart, sans chiffre, avec une tenue de « prets » qu'on ne peut pas
- * apprendre (depart-starter.ts, rythmeEnSolo). Le direct, le relais, le championnat et la premiere course ne changent pas.
+ * LE 3, 2, 1 ALEATOIRE (16/12/2026, l'auteur : « accentuer le jeu sur les faux departs »). En carriere (apres la
+ * premiere course), en one shot et a la Legende, le 1 tient un temps tire au sort avant le GO : decompte-aleatoire.ts.
+ * Le decompte garde son allure ; le starter reste au seul Championnat de France.
  *
  * Canal de test d'abord, comme toute nouveaute : `true` a la place de `EST_TEST` l'ouvre a tout le monde.
  */
-export const STARTER_SOLO = EST_TEST;
+export const DECOMPTE_ALEATOIRE = EST_TEST;
 
 /**
  * L'ARÈNE DES DUELS (30/11/2026, « remplace DuelRanking par ArenaDuels partout, lance-le
