@@ -28,7 +28,7 @@
    un saut ; mais il equilibre le vol, et la fenetre du ramene s'en elargit.
 --------------------------------------------------------------------------- */
 
-import { G, FOSSE, ESSAIS, marque } from './longueur.js';
+import { G, FOSSE, ESSAIS, RECORDS, marque } from './longueur.js';
 import { RAMENE, jugerRamene, receptionRamene } from './sauts-ramene.js';
 
 /* ------------------------------------------------------------- l'appel */
@@ -233,7 +233,7 @@ export function tirerVent(alea) {
  * Rend toujours le meme objet, mordu ou non : un essai mordu reste un essai,
  * il compte dans les six, et l'ecran doit pouvoir le montrer.
  */
-export function sauter({ vElan, ecart, angle, avance = null, ciseau = false, vent = 0, decalage = null }) {
+export function sauter({ vElan, ecart, angle, avance = null, ciseau = false, vent = 0, decalage = null, plafond = /** @type {number | null} */ (null) }) {
   const planche = jugerPlanche(ecart);
   const v = vol(vElan, angle);
   // L'axe du saut : un appel pose sur la planche ou tout pres, sans dernier
@@ -245,7 +245,9 @@ export function sauter({ vElan, ecart, angle, avance = null, ciseau = false, ven
   const brut = DISTANCE_ENVOL + v.longueur + r.gain;
   const porte = VENT_PAR_MS * vent * (brut / 8.5);
   // La mesure part de la ligne, pas de la pointe : l'ecart est perdu.
-  const metres = Math.max(0.5, brut + porte - Math.max(0, ecart));
+  // `plafond` : le record du monde, sous la regle des records (PLATEAU_RECORDS) — jamais plus loin.
+  const loin = Math.max(0.5, brut + porte - Math.max(0, ecart));
+  const metres = plafond ? Math.min(loin, plafond) : loin;
   const mordu = planche === 'mordu';
   return {
     mordu, planche, ecart, angle, vElan, vent,
@@ -289,6 +291,38 @@ export const PLATEAU = [
   [8.15, 8.65], [8.40, 8.95], [9.50, 10.05],
 ];
 
+/**
+ * LA REGLE DES RECORDS DU MONDE (l'auteur, 16/12/2026 : « sur Jumper applique
+ * les memes regles que Sprinter en terme de records et l'impossibilite de
+ * passer au-dessus des records du monde. On prend pour reference les records
+ * du monde homme »). Canal de test d'abord : canal.ts, SAUTS_RECORDS_DU_MONDE.
+ *
+ * Ce sont les trois regles de Sprinter (sprinter-core.js, RECORDS_DU_MONDE,
+ * ALLURE_DU_JOUEUR, CONVERSION_ADVERSAIRES) :
+ *
+ *  - PERSONNE NE SAUTE PLUS LOIN QUE 8,95 M (Powell, 1991) : ni le joueur, ni
+ *    un adversaire. Une marque plus longue est ramenee au record, comme un
+ *    chrono de Sprinter plus rapide que le sien (`plafond` de sauter() et
+ *    d'essaiAdversaire()).
+ *  - LE SAUT PARFAIT TOMBE SUR LE RECORD : elan au plafond releve par une
+ *    transition parfaite (x1,042), pointe sur la ligne, angle et ramene
+ *    justes, et le plus fort vent que le concours tire (+3,1 m/s). L'elan
+ *    maximal passe de 11,6 a 10,51 m/s : avant, ce saut-la valait 10,44 m.
+ *  - LES ADVERSAIRES SUIVENT, pour que chaque etape garde sa difficulte. Le
+ *    niveau d'un adversaire est le saut parfait d'une certaine vitesse ; il
+ *    devient le saut parfait de cette vitesse ramenee dans la meme proportion
+ *    (10,51 / 11,6). Il faut donc le meme elan qu'avant pour le battre.
+ *
+ * tools/longueur-test.mjs recalcule les trois. A refaire si le vol, le ramene,
+ * le vent ou la transition changent.
+ */
+export const RECORD_LONGUEUR = RECORDS.hommes.m;
+export const VITESSE_ELAN_RECORDS = 10.51;
+export const PLATEAU_RECORDS = [
+  [4.09, 5.18], [5.35, 6.18], [6.39, 6.88],
+  [7.05, 7.46], [7.26, 7.71], [8.17, 8.62],
+];
+
 /** La part d'essais mordus, par etape. */
 export const MORDUS = [0.18, 0.20, 0.22, 0.25, 0.25, 0.20];
 
@@ -299,8 +333,8 @@ export const MORDUS = [0.18, 0.20, 0.22, 0.25, 0.25, 0.20];
  */
 export const CONCURRENTS = [8, 8, 8, 12, 12, 8];
 
-/** Un essai d'adversaire. */
-export function essaiAdversaire(niveau, etape, alea) {
+/** Un essai d'adversaire. `plafond` : le record du monde, que personne ne passe (PLATEAU_RECORDS). */
+export function essaiAdversaire(niveau, etape, alea, plafond = /** @type {number | null} */ (null)) {
   const vent = tirerVent(alea);
   if (alea() < MORDUS[Math.max(0, Math.min(5, etape))]) {
     return { mordu: true, metres: 0, marque: null, vent };
@@ -308,7 +342,8 @@ export function essaiAdversaire(niveau, etape, alea) {
   // Le plus souvent pres de son niveau, parfois nettement en dessous : un
   // saut rate en longueur l'est d'un demi-metre, pas d'un centimetre.
   const perte = 0.075 * Math.pow(alea(), 1.6);
-  const metres = niveau * (1 - perte) + VENT_PAR_MS * vent * (niveau / 8.5) * 0.5;
+  const loin = niveau * (1 - perte) + VENT_PAR_MS * vent * (niveau / 8.5) * 0.5;
+  const metres = plafond ? Math.min(loin, plafond) : loin;
   return { mordu: false, metres, marque: marque(metres), vent };
 }
 
@@ -319,7 +354,7 @@ export function essaiAdversaire(niveau, etape, alea) {
  * tirage, seme ou non. L'ordre de passage est tire au sort, comme sur une
  * vraie feuille de concours.
  */
-export function nouveauConcours({ etape, noms, alea = Math.random, joueur = 'TOI', plateau = PLATEAU }) {
+export function nouveauConcours({ etape, noms, alea = Math.random, joueur = 'TOI', plateau = PLATEAU, plafond = /** @type {number | null} */ (null) }) {
   const e = Math.max(0, Math.min(5, etape | 0));
   // Le plateau de l'epreuve : celui de la longueur par defaut, celui du
   // triple saut (triple-jeu.js) quand c'est lui qu'on saute. Le reste du
@@ -335,7 +370,7 @@ export function nouveauConcours({ etape, noms, alea = Math.random, joueur = 'TOI
     const j = Math.floor(alea() * (i + 1));
     [ordre[i], ordre[j]] = [ordre[j], ordre[i]];
   }
-  return { etape: e, athletes, ordre, tour: 1, rang: 0, fini: false, coupe: null };
+  return { etape: e, athletes, ordre, tour: 1, rang: 0, fini: false, coupe: null, plafond };
 }
 
 /** Le nombre total de tours. */
@@ -448,7 +483,7 @@ export function avancerJusquAuJoueur(c, alea) {
     if (i === null) break;
     const a = c.athletes[i];
     if (a.joueur) break;
-    const e = essaiAdversaire(a.niveau, c.etape, alea);
+    const e = essaiAdversaire(a.niveau, c.etape, alea, c.plafond || null);
     faits.push({ index: i, nom: a.nom, tour: c.tour, essai: e });
     inscrire(c, e);
   }

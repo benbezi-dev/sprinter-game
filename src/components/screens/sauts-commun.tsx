@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { SprinterApp } from '@/game/engine';
 import '@/game/sauts-mots.js'; // les mots des sauts, hors de la table commune
-import { EST_TEST } from '@/game/canal';
+import { EST_TEST, SAUTS_RECORDS_DU_MONDE } from '@/game/canal';
+import { REGLE_SAUTS, sousLaRegle } from '@/game/sauts-records.js';
 
 /**
  * CE QUE LES CONCOURS DE SAUT PARTAGENT A L'ECRAN : la memoire du joueur,
@@ -28,23 +29,29 @@ export type MemoireSaut = {
   debloque: number; plusLoin: number;
   pb: { m: number; vent?: number } | null;
   marques: { m: number; etape: number }[];
+  /** La regle sous laquelle elle a ete ecrite (sauts-records.js) : absente, c'est celle d'avant. */
+  regle?: string;
 };
 
 export function lireMemoire(cle: string): MemoireSaut {
   try {
     const m = JSON.parse(localStorage.getItem(cle) || 'null');
     if (m && typeof m.debloque === 'number') {
-      return {
+      const lue: MemoireSaut = {
         debloque: m.debloque, plusLoin: typeof m.plusLoin === 'number' ? m.plusLoin : m.debloque,
         pb: m.pb || null, marques: Array.isArray(m.marques) ? m.marques : [],
+        ...(typeof m.regle === 'string' ? { regle: m.regle } : {}),
       };
+      // Sous la regle des records, une memoire d'avant repart sans record ni marques (sauts-records.js).
+      return SAUTS_RECORDS_DU_MONDE ? sousLaRegle(lue) : lue;
     }
   } catch { /* stockage indisponible : on repart de zero */ }
-  return { debloque: 0, plusLoin: 0, pb: null, marques: [] };
+  return { debloque: 0, plusLoin: 0, pb: null, marques: [], ...(SAUTS_RECORDS_DU_MONDE ? { regle: REGLE_SAUTS } : {}) };
 }
 
 export function ecrireMemoire(cle: string, m: MemoireSaut) {
-  try { localStorage.setItem(cle, JSON.stringify(m)); } catch { /* sans stockage, rien ne se retient */ }
+  const ecrite = SAUTS_RECORDS_DU_MONDE ? { ...m, regle: REGLE_SAUTS } : m;
+  try { localStorage.setItem(cle, JSON.stringify(ecrite)); } catch { /* sans stockage, rien ne se retient */ }
 }
 
 /** La memoire, apres un concours : sa meilleure marque, et jusqu'ou il est alle. */

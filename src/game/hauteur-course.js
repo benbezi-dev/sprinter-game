@@ -31,6 +31,7 @@ import { SprinterApp, SprinterCore, resetInputRhythm } from './engine';
 import './sauts-mots.js'; // les mots des sauts, hors de la table commune
 import { poserLeTempo, rendreLeTempo } from './tempo';
 import { stadeDuSaut } from './sauts-stades.js';
+import { SAUTS_RECORDS_DU_MONDE } from './canal';
 import { TAPIS, MONTANTS, BARRE } from './hauteur.js';
 import {
   AVANCE_PIED, APPEL_MAXI, APPEL_MINI, BIAIS, angleDe, TENUE_MAXI, ANGLE_MIN, ANGLE_PAR_S, RALENTI,
@@ -147,7 +148,7 @@ export function armerConcoursHauteur(etape) {
   // Chaque etape a son stade (sauts-stades.js) ; le 100 m garde les siens.
   A.buildLevel(stadeDuSaut(etape));
   e = {
-    epreuve: 'hauteur', etape, g: pesanteurDe(etape),
+    epreuve: 'hauteur', etape, g: pesanteurDe(etape, SAUTS_RECORDS_DU_MONDE),
     phase: 'repos', t: 0, horlogeT: 0, horloge: 60,
     s: 0, vHist: [], appel: null, vol: null, reception: null,
     hauteur: 1.5, barre: { chute: null, tremble: null }, impact: null,

@@ -363,7 +363,7 @@ const PREFIXES_SALLES = ['/sauts/direct', '/live/', '/relay/', '/champ/salle/'];
 
 /** Les classements publics, ou un pseudo interdit est masque. */
 const ROUTES_MASQUEES = new Set([
-  '/sauts/top', '/sauts/arene',
+  '/sauts/top', '/sauts/arene', '/sauts/records',
   '/leaderboard', '/duels', '/presence', '/record', '/rank',
   '/objectif/classement', '/duel-epreuves', '/marques', '/noel',
   '/noel-equipes', '/noel-equipes/tchat', '/ghost', '/athlete/classement',
@@ -2407,7 +2407,7 @@ async function servir(request, env, ctx, porteur) {
 
     if (url.pathname.startsWith('/sauts/')) {
       const action = url.pathname.slice('/sauts/'.length);
-      const lecture = action === 'top' || action === 'arene';
+      const lecture = action === 'top' || action === 'arene' || action === 'records';
       if (request.method !== (lecture ? 'GET' : 'POST')) return json({ error: 'méthode invalide' }, 405);
       let body;
       try { body = lecture ? Object.fromEntries(url.searchParams) : await request.json(); }

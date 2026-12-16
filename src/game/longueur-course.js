@@ -39,12 +39,12 @@ import {
   SENSATIONS, lancerGrains, avancerGrains, lancerOnde, avancerOnde, pousserTrainee, avancerTrainee,
 } from './longueur-sensations.js';
 import { stadeDuSaut } from './sauts-stades.js';
-import { GESTES_SAUT_OUVERTS } from './canal';
+import { GESTES_SAUT_OUVERTS, SAUTS_RECORDS_DU_MONDE } from './canal';
 import { ELAN, FOSSE, TEMPS_ESSAI } from './longueur.js';
 import {
   AVANCE_PIED, APPEL_MAXI, angleDe, TENUE_MAXI, ANGLE_MIN, ANGLE_PAR_S, RALENTI,
   vol as volDe, hauteurA, sauter, DISTANCE_ENVOL, RAMENE_VISE, RAMENE_TOLERANCE,
-  CISEAU_TOLERANCE, CISEAU_APPUIS, ANGLE_VISE,
+  CISEAU_TOLERANCE, CISEAU_APPUIS, ANGLE_VISE, VITESSE_ELAN_RECORDS, RECORD_LONGUEUR,
 } from './longueur-jeu.js';
 import {
   RAMENE, estDecale, empreinteDe, rameneOuvert, sousPhaseVol, sousPhaseReception,
@@ -52,6 +52,7 @@ import {
 import { plancheDe, BONDS } from './triple.js';
 import {
   bond as bondDe, hauteurBond, jugerPose, POSE, sauterTriple, ANGLES_VISES, BONDS_JEU, vitesseTriple,
+  RECORD_TRIPLE,
 } from './triple-jeu.js';
 import {
   postureDe, dessinerSol, piecesDebout, dessinerPiece, prechargerSable,
@@ -108,6 +109,15 @@ let vue = null;
 export const VITESSE_ELAN_MAX = 11.6;
 
 /**
+ * Le plafond d'elan en jeu. Sous la regle des records (canal.ts,
+ * SAUTS_RECORDS_DU_MONDE), il est ramene la ou le saut parfait tombe sur le
+ * record du monde (longueur-jeu.js, VITESSE_ELAN_RECORDS).
+ */
+const VITESSE_MAX = SAUTS_RECORDS_DU_MONDE ? VITESSE_ELAN_RECORDS : VITESSE_ELAN_MAX;
+/** Le record que personne ne passe, sous la regle des records ; null sinon. */
+const plafondDuSaut = () => (SAUTS_RECORDS_DU_MONDE ? (triple() ? RECORD_TRIPLE : RECORD_LONGUEUR) : null);
+
+/**
  * L'epreuve telle que le moteur la lit : une ligne droite de cent metres —
  * celle du stade —, et le plafond d'elan. Les `ranges` ne servent qu'a
  * buildLevel, qui tire un plateau de coureurs que l'on renvoie aussitot aux
@@ -115,7 +125,7 @@ export const VITESSE_ELAN_MAX = 11.6;
  */
 const EPREUVE = {
   key: 'longueur', label: 'SAUT EN LONGUEUR', sub: 'la planche et le sable',
-  arc: 0, straight: 100, maxSpeed: VITESSE_ELAN_MAX, best: 9.1,
+  arc: 0, straight: 100, maxSpeed: VITESSE_MAX, best: 9.1,
   ranges: [[20, 21], [20, 21], [20, 21], [20, 21], [20, 21], [20, 21]],
 };
 
@@ -353,7 +363,7 @@ function nouveauSauteur() {
   const A = SprinterApp, G = A.G, C = SprinterCore.C;
   // Le triple-sauteur court moins vite : ses deux premiers bonds doivent
   // retomber sur la piste, avant le sable (triple-jeu.js, VITESSE_TRIPLE).
-  const plafond = triple() ? vitesseTriple(e.etape) : VITESSE_ELAN_MAX;
+  const plafond = triple() ? vitesseTriple(e.etape, SAUTS_RECORDS_DU_MONDE) : VITESSE_MAX;
   const j = new SprinterCore.Runner('TOI', 0, {
     isPlayer: true, maxSpeed: plafond, best: EPREUVE.best, total: G.track.total,
   });
@@ -976,10 +986,10 @@ function contact() {
   if (triple()) {
     r = sauterTriple({
       vElan: pl.vElan, ecart: pl.ecart, angles: e.angles, poses: e.poses, pieds: e.pieds,
-      avance, ciseau, vent: e.vent, decalage,
+      avance, ciseau, vent: e.vent, decalage, plafond: plafondDuSaut(),
     });
   } else {
-    r = sauter({ vElan: pl.vElan, ecart: pl.ecart, angle: a.angle, avance, ciseau, vent: e.vent, decalage });
+    r = sauter({ vElan: pl.vElan, ecart: pl.ecart, angle: a.angle, avance, ciseau, vent: e.vent, decalage, plafond: plafondDuSaut() });
     r.raison = r.mordu ? 'planche' : null;
     r.bonds = [];
   }
@@ -1132,7 +1142,7 @@ function viseLeLong(j) {
   const K = SENSATIONS.camera;
   let devant = K.repos.devant;
   if (e.phase === 'elan' || e.phase === 'traverse' || e.phase === 'casse') {
-    const vit = Math.max(0, Math.min(1, j.v / VITESSE_ELAN_MAX));
+    const vit = Math.max(0, Math.min(1, j.v / VITESSE_MAX));
     devant = mix(K.elan.devant, K.elan.devantPleine, vit);
   } else if (e.phase === 'appel' || e.phase === 'pose') {
     devant = K.appel.devant;
@@ -1166,7 +1176,7 @@ function cadreLeLong() {
   switch (e.phase) {
     case 'repos': case 'attente': return [K.repos.zoom, K.repos.amorti];
     case 'elan': case 'traverse': case 'casse': {
-      const vit = Math.max(0, Math.min(1, j.v / VITESSE_ELAN_MAX));
+      const vit = Math.max(0, Math.min(1, j.v / VITESSE_MAX));
       const z = mix(K.elan.zoomArret, K.elan.zoomPleine, lisse(vit));
       // les six derniers metres : on se resserre sur la planche
       const pres = e.phase === 'elan' ? lisse((j.d + AVANCE_PIED - (e.ligne - 6)) / 5) : 0;

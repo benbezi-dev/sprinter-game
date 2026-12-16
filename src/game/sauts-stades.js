@@ -37,6 +37,18 @@ export function stadeDuSaut(etape) {
   return i >= 0 ? i : etape;
 }
 
+/**
+ * LA CLE DU STADE D'UNE ETAPE, pour son record (worker/src/records-sauts.js) :
+ * le theme du niveau construit, la meme cle que Sprinter donne a ses records de
+ * stade (records-monde.ts, stadeDuMoment) — `day`, `riviera`, `champdemars`,
+ * `danube`, `mondiaux`, `cosmos`. Le Danube de Jumper et celui de Sprinter sont
+ * le meme stade ; leurs records restent a part, par epreuve.
+ */
+export function cleDuStadeSaut(etape) {
+  const l = SprinterCore.LEVELS[stadeDuSaut(etape)];
+  return (l && (l.theme || l.cle)) || null;
+}
+
 // -----------------------------------------------------------------------
 // ET LA LUMIERE DE L'HEURE.
 //

@@ -5,13 +5,14 @@ import { publierSaut, type DuelSaut } from '@/game/sauts-classement';
 import { CibleDuel, FinDuel } from './DuelSaut';
 import { SprinterApp } from '@/game/engine';
 import '@/game/sauts-mots.js'; // les mots des sauts, hors de la table commune
-import { EST_TEST } from '@/game/canal';
+import { EST_TEST, SAUTS_RECORDS_DU_MONDE } from '@/game/canal';
 import { recitDe } from '@/game/sauts-recits.js';
 import {
   lireMemoire, ecrireMemoire, apresConcours, CarteEtape, Drapeau, BoutonsFin, prenom,
   type MemoireSaut,
 } from './sauts-commun';
 import { RECORDS, lireHauteur, cm } from '@/game/hauteur.js';
+import { cleDuStadeSaut } from '@/game/sauts-stades.js';
 import {
   PLATEAU, nouveauConcours, avancerJusquAuJoueur, aQui, classement, joueurEnLice,
   placeDuJoueur, meilleur, aLaBarre, inscrire, inscrireJoueur, deciderPartage, choisirBarre, arreter,
@@ -38,6 +39,8 @@ import {
 
 const CLE = 'sprinter.hauteur.v1';
 const RECORD = RECORDS.hommes;
+/** La barre du record du monde : au-dessus avant la regle des records (canal.ts), dessus sous elle. */
+const BARRE_RM = SAUTS_RECORDS_DU_MONDE ? RECORD.m : RECORD.m + 0.01;
 
 type Memoire = MemoireSaut;
 
@@ -88,7 +91,7 @@ function Concours({ duel, etape, carriere, accent, memoire, onMemoire, onSuivant
   onQuitter: () => void;
 }) {
   const { N } = SprinterApp;
-  const c = useRef<any>(nouveauConcours({ etape, noms: duel ? [] : nomsDe(etape), joueur: N.t('you') }));
+  const c = useRef<any>(nouveauConcours({ etape, noms: duel ? [] : nomsDe(etape), joueur: N.t('you'), records: SAUTS_RECORDS_DU_MONDE }));
   if (duel) c.current.h = (duel.cible + 1) / 100;
   // La carte d'etape d'abord, comme dans Sprinter.
   const [temps, setTemps] = useState<Temps>('carte');
@@ -209,7 +212,7 @@ function Concours({ duel, etape, carriere, accent, memoire, onMemoire, onSuivant
         const notes = [N.t('haut_cambre_' + r.cambre), N.t('haut_jambes_' + r.jambes)].join(' · ');
         setAnnonce({ sorte: 'marque', drapeau: true, texte: `${hauteur(h)} · ${N.t('haut_franchi')}`,
           sous: (r.tremble ? N.t('haut_tremble') + ' · ' : '') + notes, couleur: accent });
-        if (!duel) void publierSaut('hauteur', h).catch(() => {});
+        if (!duel) void publierSaut('hauteur', h, undefined, cleDuStadeSaut(etape)).catch(() => {});
         const mem = memoireRef.current;
         if (!mem.pb || cm(h) > cm(mem.pb.m)) { setRecord(true); onMemoire({ ...mem, pb: { m: h } }); }
       } else if (r.raison === 'barre') {
@@ -368,7 +371,7 @@ function Concours({ duel, etape, carriere, accent, memoire, onMemoire, onSuivant
               <p className="font-display font-black text-4xl tracking-tight tabular-nums" style={{ color: accent }}>
                 {hauteur(C.h)} m
               </p>
-              {cm(C.h) > cm(RECORD.m) && <p className="text-[10px] font-bold tracking-widest text-[rgb(250,204,21)]">{N.t('haut_record_tente')}</p>}
+              {(SAUTS_RECORDS_DU_MONDE ? cm(C.h) >= cm(RECORD.m) : cm(C.h) > cm(RECORD.m)) && <p className="text-[10px] font-bold tracking-widest text-[rgb(250,204,21)]">{N.t('haut_record_tente')}</p>}
               {!C.barrage && !libre && (
                 <p className="text-[10px] tracking-widest text-white/60">
                   {N.t('haut_essai', { n: String(essaiNo) })}
@@ -379,6 +382,8 @@ function Concours({ duel, etape, carriere, accent, memoire, onMemoire, onSuivant
                 <div className="flex flex-wrap justify-center gap-1.5">
                   {[0.01, 0.02, 0.03, 0.05].map(d => {
                     const h = Math.round((meilleur(moi) + d) * 100) / 100;
+                    // la regle des records (canal.ts) : pas de barre au-dessus du record du monde
+                    if (SAUTS_RECORDS_DU_MONDE && cm(h) > cm(RECORD.m)) return null;
                     return (
                       <button key={d} onClick={() => { choisirBarre(C, h); montrerBarre(h); rafraichir(x => x + 1); }}
                               className={`px-2.5 py-1 rounded-full border font-mono text-[11px]
@@ -387,11 +392,11 @@ function Concours({ duel, etape, carriere, accent, memoire, onMemoire, onSuivant
                       </button>
                     );
                   })}
-                  {cm(meilleur(moi)) <= cm(RECORD.m) && (
-                    <button onClick={() => { const h = RECORD.m + 0.01; choisirBarre(C, h); montrerBarre(h); rafraichir(x => x + 1); }}
+                  {(SAUTS_RECORDS_DU_MONDE ? cm(meilleur(moi)) < cm(RECORD.m) : cm(meilleur(moi)) <= cm(RECORD.m)) && (
+                    <button onClick={() => { const h = BARRE_RM; choisirBarre(C, h); montrerBarre(h); rafraichir(x => x + 1); }}
                             className={`px-2.5 py-1 rounded-full border font-mono text-[11px]
-                              ${cm(C.h) === cm(RECORD.m + 0.01) ? 'border-[rgb(250,204,21)] text-[rgb(250,204,21)]' : 'border-[rgb(250,204,21)]/40 text-[rgb(250,204,21)]/80'}`}>
-                      {N.t('saut_rm')} {hauteur(RECORD.m + 0.01)}
+                              ${cm(C.h) === cm(BARRE_RM) ? 'border-[rgb(250,204,21)] text-[rgb(250,204,21)]' : 'border-[rgb(250,204,21)]/40 text-[rgb(250,204,21)]/80'}`}>
+                      {N.t('saut_rm')} {hauteur(BARRE_RM)}
                     </button>
                   )}
                 </div>

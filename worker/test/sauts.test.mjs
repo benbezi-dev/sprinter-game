@@ -70,12 +70,44 @@ assert.equal(final.lignes.length, 500);
 assert.equal(final.lignes[499].place, 1);
 assert.equal(final.moi.place, 502);
 // La hauteur reste sur le canal de test. La barre du duel est un centimètre plus haut.
-const haut = (action, nom, body) => sauts(DB, action, 'hauteur', nom, body, true);
+// Le canal de test vit sous la règle des records du monde (sauts.js) : chaque marque la porte.
+const REGLE = { regle: 'records-du-monde' };
+const haut = (action, nom, body) => sauts(DB, action, 'hauteur', nom, { ...REGLE, ...body }, true);
 await haut('record', 'Lucie', { cm: 201 });
 const barre = (await haut('top', 'Max', {})).corps.lignes[0];
 const defi = (await haut('defier', 'Max', { rival: barre.id, cible: 201 })).corps;
 assert.equal((await haut('resultat', 'Max', { id: defi.id, essais: [0, 205, 0] })).status, 400);
 await haut('resultat', 'Max', { id: defi.id, essais: [0, 202, 0] });
 assert.equal((await haut('arene', 'Max', {})).corps.moi.victoires, 1);
+
+// LA RÈGLE DES RECORDS DU MONDE (16/12/2026), sur le canal de test.
+const test = (action, ep, nom, body) => sauts(DB, action, ep, nom, body, true);
+// sans la règle : refusé (une ancienne version de l'appli saute sans plafond)
+assert.equal((await test('record', 'longueur', 'Max', { cm: 700, vent: 0 })).status, 426);
+assert.equal((await test('defier', 'longueur', 'Max', { rival: 1, cible: 700 })).status, 426);
+assert.equal((await test('resultat', 'longueur', 'Max', { id: 1, essais: [700] })).status, 426);
+// jamais au-dessus du record du monde masculin : 8,95 m, 18,29 m, 2,45 m
+assert.equal((await test('record', 'longueur', 'Max', { ...REGLE, cm: 896, vent: 0 })).status, 400);
+assert.equal((await test('record', 'triple', 'Max', { ...REGLE, cm: 1830, vent: 0 })).status, 400);
+assert.equal((await test('record', 'hauteur', 'Max', { ...REGLE, cm: 246 })).status, 400);
+// l'égaler, oui — et le stade où il est sauté prend son record
+assert.equal((await test('record', 'longueur', 'Max', { ...REGLE, cm: 895, vent: 0, stade: 'danube' })).corps.record_stade, true);
+assert.equal((await test('record', 'longueur', 'Lucie', { ...REGLE, cm: 880, vent: 0, stade: 'danube' })).corps.record_stade, undefined);
+await test('record', 'longueur', 'Lucie', { ...REGLE, cm: 880, vent: 0, stade: 'pas-un-stade' });
+await test('record', 'triple', 'Lucie', { ...REGLE, cm: 1829, vent: 1, stade: 'riviera' });
+// l'onglet RECORDS : le monde, les pays (selon le drapeau), les continents, les stades
+// (la table vient d'être créée par le premier record de stade : championnats.js)
+sql.exec(`INSERT OR REPLACE INTO player_pays(name_key, pays, continent, source, vu_le)
+  VALUES ('max', 'FR', 'EU', 'choix', 0), ('lucie', 'BE', 'EU', 'choix', 0)`);
+const tab = (await test('records', 'longueur', 'Max', {})).corps;
+assert.equal(tab.monde.cm, 895);
+assert.equal(tab.monde.nom, 'Max');
+assert.deepEqual(tab.nationaux.map(n => [n.pays, n.cm]), [['FR', 895], ['BE', 880]]);
+assert.deepEqual(tab.continentaux.map(c => [c.continent, c.cm, c.pays]), [[tab.nationaux[0].continent, 895, 'FR']]);
+assert.deepEqual(tab.stades.map(s => [s.stade, s.cm, s.nom]), [['danube', 895, 'Max']]);
+assert.deepEqual((await test('records', 'triple', 'Max', {})).corps.stades.map(s => [s.stade, s.cm]), [['riviera', 1829]]);
+// hors canal de test, tant que la règle n'est pas ouverte à tous : rien ne change
+assert.equal((await sauts(DB, 'records', 'longueur', 'Max', {}, false)).status, 404);
+assert.equal((await sauts(DB, 'record', 'longueur', 'Max', { cm: 1000, vent: 0 }, false)).status, 200);
 sql.close();
 console.log('OK · Top 500, égalités, record homologué, identité, duels et séparation des épreuves');

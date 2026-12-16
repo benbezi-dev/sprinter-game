@@ -1,6 +1,6 @@
 // Le serveur tient la feuille des essais. Un saut nul vaut zéro, un essai
 // absent reste vide jusqu'à l'expiration de la fenêtre commune.
-import { MAX_CM } from './sauts.js';
+import { maxCm } from './sauts.js';
 
 export function concours(code, epreuve, places, tournoi, maintenant) {
   if (!['longueur', 'triple'].includes(epreuve) || !Number.isInteger(places) || places < 2 || places > 16) return null;
@@ -117,7 +117,7 @@ export function jouer(s, j, m, maintenant) {
   }
   if (s.phase !== 'jeu' || m.t !== 'essai' || m.manche !== s.manche || m.essai !== s.essai ||
       maintenant < s.depart || maintenant >= s.limite || j.valide === s.essai ||
-      !attendus(s).includes(j) || !Number.isInteger(m.cm) || m.cm < 0 || m.cm > MAX_CM[s.epreuve]) return false;
+      !attendus(s).includes(j) || !Number.isInteger(m.cm) || m.cm < 0 || m.cm > maxCm(s.epreuve)) return false;
   (s.essai <= 3 ? j.marques : j.tirs).push(m.cm);
   j.valide = s.essai;
   avancer(s, maintenant);
