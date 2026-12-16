@@ -15,7 +15,7 @@ import { HaiesHUD } from './HaiesHUD';
 import FeuDeDepart from './FeuDeDepart';
 import { HalloweenHUD, reboursDeLaNuit, couleurDuRebours, texteDuRebours } from './HalloweenHUD';
 import { HALLOWEEN_OUVERT, NOEL_OUVERT, EST_TEST } from '@/game/canal';
-import { DANSES_A_VENDRE, dansesAcquises, acheterDanse, boutiquePossible } from '@/game/achats';
+import { DANSES_A_VENDRE, dansesAcquises, acheterDanse, prixDanse } from '@/game/achats';
 // Le chrono a battre d'une case du calendrier de l'Avent (Avent.tsx), charge a la demande.
 const AventHUD = /* @__PURE__ */ lazy(() => import('./Avent').then(m => ({ default: m.AventHUD })));
 
@@ -44,8 +44,15 @@ function RoueDesDanses({ N }: { N: any }) {
   const acquises = dansesAcquises();
   let forcee = '';
   try { if ((import.meta as any).env?.DEV || EST_TEST) forcee = new URLSearchParams(location.search).get('danse') || ''; } catch { /* rien */ }
-  const boutique = boutiquePossible();
-  const payantes = DANSES_A_VENDRE.filter(d => acquises.includes(d.id) || boutique);
+  // le prix vient du store (monnaie du joueur) ; une danse que le store ne connait pas ne se propose pas
+  const [prix, setPrix] = React.useState<Record<string, string | null>>({});
+  React.useEffect(() => {
+    let vivant = true;
+    void Promise.all(DANSES_A_VENDRE.map(d => prixDanse(d.id).then(p => [d.id, p] as const)))
+      .then(l => { if (vivant) setPrix(Object.fromEntries(l)); });
+    return () => { vivant = false; };
+  }, []);
+  const payantes = DANSES_A_VENDRE.filter(d => acquises.includes(d.id) || prix[d.id]);
   return (
     <div className="pointer-events-auto absolute left-1/2 -translate-x-1/2 bottom-[calc(max(20vh,70px)+1rem)] z-[60] flex flex-col items-center gap-2">
       {ouverte && (
@@ -72,7 +79,7 @@ function RoueDesDanses({ N }: { N: any }) {
                     if (ok) lancer(d.clip);
                   }}
                   className={`rounded-xl px-3 py-2 text-sm font-bold active:scale-95 border ${a ? 'bg-primary/20 border-primary/50' : 'bg-white/5 border-white/10 text-foreground/70'}`}>
-                  {d.nom}{a ? '' : ' · 0,99 €'}
+                  {d.nom}{a ? '' : ` · ${prix[d.id]}`}
                 </button>
               );
             })}
