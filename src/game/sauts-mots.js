@@ -190,6 +190,8 @@ export const MOTS_SAUTS = {
   sp_cat_concours: ['PAR CONCOURS', 'BY COMPETITION'],
   sp_cat_mes: ['MES SAUTS', 'MY JUMPS'],
   sp_mes_sub: ['tes meilleurs concours, gardés sur ce téléphone', 'your best competitions, kept on this phone'],
+  // l'onglet RECORDS de Jumper (MenuSauts.tsx, RecordsSauts) : sous le record du monde masculin, que personne ne passe
+  saut_records_sub: ['le monde, les continents, les pays, les stades — jamais au-delà du record du monde', 'world, continents, countries, stadiums — never beyond the world record'],
   sp_mes_vide: ['aucun saut sur cette épreuve pour l’instant', 'no jump in this event yet'],
   sp_compte: ['{n} sauteurs classés sur 500', '{n} jumpers ranked of 500'],
   sp_duel_sur: ['LE CLASSEMENT ET LE DUEL, SUR', 'THE RANKING AND THE DUEL, IN'],

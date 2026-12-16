@@ -8,19 +8,20 @@ import { CibleDuel, FinDuel } from './DuelSaut';
 import { EnvoiFantomeConcours } from './FantomeConcours';
 import { SprinterApp } from '@/game/engine';
 import '@/game/sauts-mots.js'; // les mots des sauts, hors de la table commune
-import { EST_TEST } from '@/game/canal';
+import { EST_TEST, SAUTS_RECORDS_DU_MONDE } from '@/game/canal';
 import { MascotteFin } from '@/components/MascotteFin';
 import { RECORDS, ESSAIS, lireVent, homologable } from '@/game/longueur.js';
 import { RECORDS as RECORDS_TRIPLE } from '@/game/triple.js';
-import { PLATEAU_TRIPLE } from '@/game/triple-jeu.js';
+import { PLATEAU_TRIPLE, PLATEAU_TRIPLE_RECORDS } from '@/game/triple-jeu.js';
 import { recitDe } from '@/game/sauts-recits.js';
+import { cleDuStadeSaut } from '@/game/sauts-stades.js';
 import {
   lireMemoire, ecrireMemoire, apresConcours, CarteEtape, Drapeau, BoutonsFin, prenom, dureeCarte,
   type MemoireSaut,
 } from './sauts-commun';
 import { Cartouche, Insigne, VITRE } from './sauts-habillage';
 import {
-  PLATEAU, nouveauConcours, avancerJusquAuJoueur, inscrire, classement, aQui, tirerVent,
+  PLATEAU, PLATEAU_RECORDS, nouveauConcours, avancerJusquAuJoueur, inscrire, classement, aQui, tirerVent,
   joueurEnLice, placeDuJoueur, meilleur, tours,
 } from '@/game/longueur-jeu.js';
 import {
@@ -52,16 +53,22 @@ export type Epreuve = 'longueur' | 'triple';
  */
 const EPREUVES = {
   longueur: {
-    titre: 'disc_longueur', cle: 'sprinter.longueur.v1', plateau: PLATEAU, record: RECORDS.hommes,
+    titre: 'disc_longueur', cle: 'sprinter.longueur.v1', plateau: SAUTS_RECORDS_DU_MONDE ? PLATEAU_RECORDS : PLATEAU, record: RECORDS.hommes,
     aide: ['saut_aide_1', 'saut_aide_2', 'saut_aide_3', 'saut_aide_4'],
   },
   triple: {
-    titre: 'disc_triple', cle: 'sprinter.triple.v1', plateau: PLATEAU_TRIPLE, record: RECORDS_TRIPLE.hommes,
+    titre: 'disc_triple', cle: 'sprinter.triple.v1', plateau: SAUTS_RECORDS_DU_MONDE ? PLATEAU_TRIPLE_RECORDS : PLATEAU_TRIPLE, record: RECORDS_TRIPLE.hommes,
     aide: ['triple_aide_1', 'triple_aide_2', 'triple_aide_3', 'triple_aide_4'],
   },
 } as const;
 
 type Memoire = MemoireSaut;
+
+/**
+ * La marque est-elle au record du monde ? Sous la regle des records (canal.ts),
+ * personne ne le passe : l'egaler, c'est le faire. Sinon, il faut le battre.
+ */
+const auRecordDuMonde = (m: number, record: number) => (SAUTS_RECORDS_DU_MONDE ? m >= record : m > record);
 
 /**
  * Les finalistes de chaque etape. Les sept noms du plateau de Sprinter, et
@@ -132,6 +139,8 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
   // Le concours vient d'un module JavaScript : on le tient pour ce qu'il est.
   const c = useRef<any>(nouveauConcours({
     etape, noms: duel || direct || fantome ? [] : nomsDe(etape), joueur: N.t('you'), plateau: cfg.plateau as any,
+    // la regle des records (canal.ts) : aucun adversaire ne passe le record du monde
+    plafond: SAUTS_RECORDS_DU_MONDE ? cfg.record.m : null,
   }));
   // LA CARTE D'ABORD : l'etape se presente, le favori s'annonce, puis le
   // concours commence.
@@ -298,7 +307,7 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
       } else {
         if (!duel && homologable(r.vent) && r.marque) {
           // Un échec réseau laisse le record local disponible dans le Top 500.
-          void publierSaut(epreuve, r.marque, r.vent).catch(() => {});
+          void publierSaut(epreuve, r.marque, r.vent, cleDuStadeSaut(etape)).catch(() => {});
         }
         const vent = lireVent(r.vent);
         // Au triple saut, les trois bonds, comme sur l'ecran de la television.
@@ -316,7 +325,7 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
         const moiAvant = meilleur(c.current.athletes[joueur]);
         if (teteAutres > 0 && r.marque! > teteAutres && moiAvant <= teteAutres) celebrer('tete');
         // LE RECORD DU MONDE, vent homologable, comme le veut le reglement.
-        if (homologable(r.vent) && r.marque! > cfg.record.m) celebrer('monde');
+        if (homologable(r.vent) && auRecordDuMonde(r.marque!, cfg.record.m)) celebrer('monde');
         // LE RECORD PERSONNEL : seul un vent de moins de deux metres le fait
         // entrer au palmares. Au-dela, on le dit, sans le retenir.
         const mem = memoireRef.current;
@@ -539,11 +548,11 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
                   {annonce.texte}
                 </span>
                 {annonce.m != null && (
-                  (record && record.ok && record.avant !== null) || annonce.m > cfg.record.m
+                  (record && record.ok && record.avant !== null) || auRecordDuMonde(annonce.m, cfg.record.m)
                 ) && (
                   <span className="flex flex-col gap-1">
                     {record && record.ok && record.avant !== null && <Insigne sorte="rp" texte={N.t('saut_rp')} />}
-                    {annonce.m > cfg.record.m && <Insigne sorte="rm" texte={N.t('saut_rm')} />}
+                    {auRecordDuMonde(annonce.m, cfg.record.m) && <Insigne sorte="rm" texte={N.t('saut_rm')} />}
                   </span>
                 )}
               </div>

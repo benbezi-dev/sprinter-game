@@ -9,6 +9,8 @@
 // valeur ne se decoupe pas sans mentir (le compte des carrieres, le carnet
 // scelle d'Halloween), on garde la plus avancee EN ENTIER.
 
+import { REGLE_SAUTS, sousLaRegle } from './sauts-records.js';
+
 /** Les cles qui font le profil. Tout le reste reste sur l'appareil. */
 export const CLES_PROFIL = [
   'sprinter_web_v1',               // carriere : scores, meilleurs parcours, etape la plus loin
@@ -113,6 +115,10 @@ const REGLES = {
 };
 
 function fusionSaut(a, b) {
+  // LA REGLE DES RECORDS (sauts-records.js) : des qu'un des deux cotes a ete
+  // ecrit sous elle, le cote d'avant perd son record et ses marques — sinon le
+  // record d'un ancien appareil reviendrait par la synchronisation.
+  if (a.regle === REGLE_SAUTS || b.regle === REGLE_SAUTS) { a = sousLaRegle(a); b = sousLaRegle(b); }
   const pb = [a.pb, b.pb].filter(p => p && nombre(p.m) !== null).sort((x, y) => y.m - x.m)[0] || null;
   const vues = new Set();
   const marques = [...(Array.isArray(a.marques) ? a.marques : []), ...(Array.isArray(b.marques) ? b.marques : [])]

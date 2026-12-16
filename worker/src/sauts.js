@@ -1,5 +1,30 @@
 // Les distances sont des centimètres entiers. Aucun chrono ni classement de piste ici.
+import { tableauRecordsSauts, noterRecordStadeSaut } from './records-sauts.js';
+
 export const MAX_CM = { longueur: 1100, triple: 2300, hauteur: 300 };
+
+/* LA RÈGLE DES RECORDS DU MONDE (l'auteur, 16/12/2026 : « sur Jumper applique
+   les mêmes règles que Sprinter en terme de records et l'impossibilité de
+   passer au-dessus des records du monde ; on prend pour référence les records
+   du monde homme ; efface les précédents records et repars sur une base
+   propre »). Le jeu la porte derrière SAUTS_RECORDS_DU_MONDE (src/game/canal.ts).
+
+   Sous elle, aucune marque au-dessus du record du monde masculin, et un record
+   n'entre au classement que s'il dit avoir été sauté sous elle (`regle`) : une
+   ancienne version de l'appli saute encore sans plafond, avec un saut parfait
+   à 10,44 m en longueur, et ses marques ne valent pas celles d'aujourd'hui.
+   Ouverte à tout le monde le 16/12/2026 (« ouvre direct au public ») :
+   sauts_records et sauts_duels ont été vidés en production au même moment,
+   pour repartir d'une base propre. */
+export const RECORDS_DU_MONDE_CM = { longueur: 895, triple: 1829, hauteur: 245 };
+export const REGLE_SAUTS = 'records-du-monde';
+export const PLAFOND_SAUTS_PUBLIC = true;
+/** La règle des records s'applique-t-elle à cette requête ? */
+export const sousLaRegle = (test = false) => PLAFOND_SAUTS_PUBLIC || !!test;
+/** La marque la plus longue acceptée, en centimètres. */
+export const maxCm = (ep, test = false) => (sousLaRegle(test) ? RECORDS_DU_MONDE_CM[ep] : MAX_CM[ep]);
+/** Un envoi qui écrit une marque : sous la règle, il doit la porter. */
+export const envoiAJour = (body, test = false) => !sousLaRegle(test) || (!!body && body.regle === REGLE_SAUTS);
 
 async function tables(db) {
   await db.batch([
@@ -33,16 +58,24 @@ export async function sauts(db, action, ep, name, body, test = false) {
   const key = name.trim().toLowerCase();
   // Un GET habituel reste en lecture seule, y compris sur une réplique D1.
   try {
-    return await traiter(db, action, ep, name, key, body);
+    return await traiter(db, action, ep, name, key, body, test);
   } catch (err) {
     if (!/no such table: (?:main\.)?sauts_(records|duels)/i.test(String(err))) throw err;
     await tables(db);
-    return traiter(db, action, ep, name, key, body);
+    return traiter(db, action, ep, name, key, body, test);
   }
 }
 
-async function traiter(db, action, ep, name, key, body) {
-  const valide = cm => Number.isInteger(cm) && cm > 0 && cm <= MAX_CM[ep];
+async function traiter(db, action, ep, name, key, body, test = false) {
+  const valide = cm => Number.isInteger(cm) && cm > 0 && cm <= maxCm(ep, test);
+  // Les records du monde, des continents, des pays et des stades (records-sauts.js) :
+  // l'onglet RECORDS, avec la règle des records seulement.
+  if (action === 'records') {
+    if (!sousLaRegle(test)) return erreur(404);
+    return ok(await tableauRecordsSauts(db, ep));
+  }
+  // Une marque écrite sans la règle, quand elle s'applique : refusée (voir sousLaRegle).
+  if ((action === 'record' || action === 'defier' || action === 'resultat') && !envoiAJour(body, test)) return erreur(426);
   if (action === 'top' || action === 'arene') {
     // Une victoire par adversaire distinct. Rejouer le même duel ne gonfle pas le classement.
     const arene = action === 'arene';
@@ -63,7 +96,10 @@ async function traiter(db, action, ep, name, key, body) {
     if (!valide(body.cm) || (ep !== 'hauteur' &&
         (!Number.isFinite(body.vent) || body.vent < -2.1 || body.vent > 2))) return erreur(400);
     await record(db, ep, key, name, body.cm).run();
-    return ok({ ok: true });
+    // Le record du stade : chaque saut valable sur un stade nommé peut le prendre.
+    const stade = sousLaRegle(test) && typeof body.stade === 'string'
+      && await noterRecordStadeSaut(db, { stade: body.stade, epreuve: ep, nameKey: key, nom: name, cm: body.cm });
+    return ok({ ok: true, ...(stade ? { record_stade: true } : {}) });
   }
   if (action === 'defier') {
     if (!Number.isInteger(body.rival) || !valide(body.cible)) return erreur(400);

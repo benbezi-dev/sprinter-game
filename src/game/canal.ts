@@ -433,6 +433,27 @@ export const HAUTEUR_OUVERTE = EST_TEST;
 export const GESTES_SAUT_OUVERTS = true;
 
 /**
+ * LA REGLE DES RECORDS DU MONDE A JUMPER (l'auteur, 16/12/2026 : « sur Jumper
+ * applique les memes regles que Sprinter en terme de records et
+ * l'impossibilite de passer au-dessus des records du monde. On prend pour
+ * reference les records du monde homme. Efface les precedents records
+ * enregistres pour Jumper et repars sur une base propre »).
+ *
+ * Ce que le drapeau ouvre, tout ensemble :
+ *  - personne ne saute plus loin ni plus haut que 8,95 m, 18,29 m et 2,45 m, et
+ *    le saut parfait tombe sur le record (longueur-jeu.js, PLATEAU_RECORDS ;
+ *    triple-jeu.js ; hauteur-jeu.js) ;
+ *  - les records personnels d'avant ne se lisent plus (sauts-records.js,
+ *    REGLE_SAUTS) : on repart de zero, sans toucher aux etapes debloquees ;
+ *  - l'onglet RECORDS du Top 500 de Jumper : monde, continents, pays, stades.
+ *
+ * Ouverte a tout le monde le 16/12/2026, directement (l'auteur : « ouvre direct
+ * au public »), avec PLAFOND_SAUTS_PUBLIC dans worker/src/sauts.js ;
+ * sauts_records et sauts_duels ont ete vides en production au meme moment.
+ */
+export const SAUTS_RECORDS_DU_MONDE = true;
+
+/**
  * JUMPER EST UN JEU — la ou au moins un saut est ouvert.
  *
  * Il prend alors l'enveloppe de Sprinter comme Hurdlers : son accueil avec les

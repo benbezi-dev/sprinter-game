@@ -1,8 +1,20 @@
 import { getDeviceId, getSavedName } from './leaderboard';
 import type { EpreuveSaut } from './sauts-partie';
+import { SAUTS_RECORDS_DU_MONDE } from './canal';
+import { REGLE_SAUTS } from './sauts-records.js';
 
 const API = 'https://sprinter-leaderboard.benbezi-sprinter.workers.dev/sauts';
 export type TableauSaut = 'top' | 'arene';
+
+/** L'onglet RECORDS (worker/src/records-sauts.js) : le monde, chaque continent, chaque pays, chaque stade. En cm. */
+export type ZoneSaut = { nom: string; avec: string; nomEn: string };
+export type TableauRecordsSaut = {
+  epreuve: EpreuveSaut;
+  monde: { cm: number; nom: string; pays: string | null } | null;
+  continentaux: { continent: string; zone: ZoneSaut | null; cm: number; nom: string; pays: string | null }[];
+  nationaux: { pays: string; continent: string | null; zone: ZoneSaut | null; cm: number; nom: string }[];
+  stades: { stade: string; cm: number; nom: string; pays: string | null; le: number }[];
+};
 export type LigneSaut = { id: number; name: string; cm: number; place: number; moi: number; victoires: number };
 export type ClassementSaut = { lignes: LigneSaut[]; moi: LigneSaut | null };
 export type DuelSaut = { id: string; rival: string; cible: number };
@@ -20,17 +32,23 @@ export function lireTableau(epreuve: EpreuveSaut, tableau: TableauSaut, signal: 
   return requete<ClassementSaut>(tableau + '?' + params, { signal });
 }
 
+export function lireRecordsSauts(epreuve: EpreuveSaut, signal?: AbortSignal) {
+  return requete<TableauRecordsSaut>('records?' + new URLSearchParams({ epreuve }), { signal });
+}
+
 function envoyer<T>(route: string, epreuve: EpreuveSaut, payload: object) {
   const name = getSavedName();
   if (!name) return Promise.reject(new Error('saut_identite'));
   return requete<T>(route, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ device_id: getDeviceId(), name, epreuve, ...payload }),
+    // `regle` : la regle des records du monde (sauts-records.js), sans laquelle le serveur refuse la marque.
+    body: JSON.stringify({ device_id: getDeviceId(), name, epreuve, ...payload, ...(SAUTS_RECORDS_DU_MONDE ? { regle: REGLE_SAUTS } : {}) }),
   });
 }
 
-export function publierSaut(epreuve: EpreuveSaut, m: number, vent?: number) {
-  return envoyer('record', epreuve, { cm: Math.round(m * 100), vent });
+/** `stade` : la cle du stade ou le saut a ete fait (sauts-stades.js, cleDuStadeSaut), pour son record. */
+export function publierSaut(epreuve: EpreuveSaut, m: number, vent?: number, stade?: string | null) {
+  return envoyer('record', epreuve, { cm: Math.round(m * 100), vent, ...(SAUTS_RECORDS_DU_MONDE && stade ? { stade } : {}) });
 }
 
 export async function defierSauteur(epreuve: EpreuveSaut, ligne: LigneSaut): Promise<DuelSaut> {

@@ -41,7 +41,7 @@
    centre de masse — et c'est tout le rouleau dorsal.
 --------------------------------------------------------------------------- */
 
-import { G as PESANTEUR_TERRE, BARRE, cm, tempsEssai, ECHECS_ELIMINATOIRES } from './hauteur.js';
+import { G as PESANTEUR_TERRE, BARRE, RECORDS, cm, tempsEssai, ECHECS_ELIMINATOIRES } from './hauteur.js';
 
 const D2R = Math.PI / 180;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -429,9 +429,29 @@ export const PLATEAU = [
 
 /** La pesanteur de chaque etape : la Terre, puis la station intergalactique. */
 export const PESANTEUR = [9.81, 9.81, 9.81, 9.81, 9.81, 7.5];
-export function pesanteurDe(etape) {
+export function pesanteurDe(etape, records = false) {
+  if (records) return PESANTEUR_TERRE;
   return PESANTEUR[Math.max(0, Math.min(5, etape | 0))];
 }
+
+/**
+ * LA REGLE DES RECORDS DU MONDE, en hauteur (16/12/2026 ; voir PLATEAU_RECORDS
+ * dans longueur-jeu.js) : personne ne passe une barre au-dessus de 2,45 m
+ * (Sotomayor, 1993). La barre ne monte jamais plus haut (barreDu, barreApres,
+ * choisirBarre) ; quand elle y est, le concours s'arrete la.
+ *
+ * Le saut parfait sur Terre passe deja 2,46 m (tools/hauteur-test.mjs) : le
+ * record se passe avec tout, rien a recaler. La station intergalactique, elle,
+ * emmenait les ZEZE a 2,70 m avec ses trois quarts de pesanteur : sous la
+ * regle, on y saute avec la pesanteur de la Terre, comme le joueur de Sprinter
+ * court partout a la meme allure, et ses adversaires suivent la meme
+ * proportion (2,46 / 2,69 de leur niveau) — le programme de barres est celui
+ * des 0.Games, qui finit sur le record.
+ */
+export const RECORD_HAUTEUR = RECORDS.hommes.m;
+export const PLATEAU_RECORDS = PLATEAU.map((p, e) => (e === 5
+  ? { niveaux: [2.28, 2.42], barres: PLATEAU[4].barres.slice() }
+  : p));
 
 /** Combien de sauteurs en finale. Douze aux grands championnats. */
 export const CONCURRENTS = [8, 8, 8, 12, 12, 8];
@@ -449,14 +469,23 @@ export function chanceAdversaire(forme, h) {
 /** La barre suivante : celle du programme, ou deux centimetres de plus. */
 export function barreApres(c, i) {
   const b = c.barres;
-  if (i + 1 < b.length) return b[i + 1];
-  return Math.round((b[b.length - 1] + 0.02 * (i + 2 - b.length)) * 100) / 100;
+  if (i + 1 < b.length) return sousLePlafond(c, b[i + 1]);
+  return sousLePlafond(c, Math.round((b[b.length - 1] + 0.02 * (i + 2 - b.length)) * 100) / 100);
+}
+
+/** Une barre, jamais au-dessus du record du monde sous la regle des records (c.plafond). */
+function sousLePlafond(c, h) {
+  return c.plafond && h > c.plafond ? c.plafond : h;
+}
+/** La barre est-elle deja au record du monde ? Plus haut, personne ne saute. */
+function auPlafond(c, h) {
+  return !!c.plafond && h >= c.plafond - 1e-9;
 }
 
 /** La barre du rang `i` dans le programme. */
 export function barreDu(c, i) {
-  if (i < c.barres.length) return c.barres[i];
-  return Math.round((c.barres[c.barres.length - 1] + 0.02 * (i + 1 - c.barres.length)) * 100) / 100;
+  if (i < c.barres.length) return sousLePlafond(c, c.barres[i]);
+  return sousLePlafond(c, Math.round((c.barres[c.barres.length - 1] + 0.02 * (i + 1 - c.barres.length)) * 100) / 100);
 }
 
 /**
@@ -465,9 +494,9 @@ export function barreDu(c, i) {
  * Chaque adversaire a un niveau, une forme du jour autour de lui, et une
  * barre d'entree : il passe les premieres, comme les meilleurs le font.
  */
-export function nouveauConcours({ etape, noms, alea = Math.random, joueur = 'TOI' }) {
+export function nouveauConcours({ etape, noms, alea = Math.random, joueur = 'TOI', records = false }) {
   const e = Math.max(0, Math.min(5, etape | 0));
-  const P = PLATEAU[e];
+  const P = (records ? PLATEAU_RECORDS : PLATEAU)[e];
   const [lo, hi] = P.niveaux;
   const n = Math.min(CONCURRENTS[e], noms.length + 1);
   const athletes = [{ nom: joueur, joueur: true, niveau: 0, forme: 0, entree: 0, feuille: {}, suite: 0, elimine: false, arrete: false }];
@@ -484,7 +513,8 @@ export function nouveauConcours({ etape, noms, alea = Math.random, joueur = 'TOI
     [ordre[i], ordre[j]] = [ordre[j], ordre[i]];
   }
   const c = {
-    etape: e, g: pesanteurDe(e), barres: P.barres.slice(), athletes, ordre,
+    etape: e, g: pesanteurDe(e, records), barres: P.barres.slice(), athletes, ordre,
+    plafond: records ? RECORD_HAUTEUR : null,   // la regle des records : jamais plus haut
     i: 0,            // le rang de la barre dans le programme
     h: P.barres[0],  // la barre
     manche: 1,       // premier, deuxieme ou troisieme essai a cette barre
@@ -623,6 +653,13 @@ export function aQui(c) {
 function barreSuivante(c) {
   const restants = c.athletes.map((a, i) => i).filter((i) => enLice(c.athletes[i]));
   if (!restants.length) { terminer(c); return false; }
+  // La barre est au record du monde : plus haut, personne ne saute. Ceux qui
+  // sont encore la s'arretent sur ce qu'ils ont passe, et le concours finit.
+  if (auPlafond(c, c.h)) {
+    for (const i of restants) c.athletes[i].arrete = true;
+    terminer(c);
+    return false;
+  }
   if (restants.length === 1) {
     const i = restants[0];
     const cl = classement(c);
@@ -633,14 +670,14 @@ function barreSuivante(c) {
   c.i++;
   // Seul et vainqueur : deux centimetres de plus, que le joueur peut changer
   // (choisirBarre). Sinon, la barre suivante du programme.
-  c.h = c.libre ? Math.round((c.h + 0.02) * 100) / 100 : barreDu(c, c.i);
+  c.h = c.libre ? sousLePlafond(c, Math.round((c.h + 0.02) * 100) / 100) : barreDu(c, c.i);
   c.manche = 1; c.rang = 0;
   return true;
 }
 
 /** Le joueur, seul et vainqueur, choisit sa barre. */
 export function choisirBarre(c, h) {
-  c.h = Math.round(h * 100) / 100;
+  c.h = sousLePlafond(c, Math.round(h * 100) / 100);
   c.manche = 1; c.rang = 0;
 }
 
@@ -751,7 +788,8 @@ export function deciderPartage(c, barrage) {
   const p = c.partage;
   if (!p) return;
   c.partage = null;
-  if (!barrage) { c.fini = true; return; }
+  // Ex aequo au record du monde : pas de barre au-dessus, le titre se partage.
+  if (!barrage || auPlafond(c, p.h)) { c.fini = true; return; }
   // La premiere barre du barrage est la suivante du programme, au-dessus de
   // la derniere que les ex aequo ont passee.
   let k = 0;
@@ -783,6 +821,12 @@ function aQuiBarrage(c) {
   b.sorts = [...sortis, ...b.sorts];
   if (restent.length === 1) {
     c.departage = [restent[0], ...b.sorts];
+    c.barrage = null;
+    c.fini = true;
+    return null;
+  }
+  // Tous passent le record du monde : la barre ne peut plus monter, ils partagent le titre.
+  if (passes.length && auPlafond(c, b.h)) {
     c.barrage = null;
     c.fini = true;
     return null;

@@ -3,7 +3,7 @@
 // Le créateur peut viser des adversaires (15/12/2026, comme le défi de
 // Sprinter) : ils le retrouvent dans leurs défis reçus (`recus`), et index.js
 // les prévient sur leurs appareils.
-import { MAX_CM } from './sauts.js';
+import { maxCm, envoiAJour } from './sauts.js';
 
 const erreur = status => ({ status, corps: { error: 'défi invalide' } });
 const compatible = ep => ep === 'longueur' || ep === 'triple';
@@ -55,7 +55,7 @@ function ciblesValides(cibles, cle) {
 const JOURS_RECUS = 30;
 
 const marquesValides = (ep, essais) => compatible(ep) && Array.isArray(essais) &&
-  [1, 3].includes(essais.length) && essais.every(cm => Number.isInteger(cm) && cm >= 0 && cm <= MAX_CM[ep]);
+  [1, 3].includes(essais.length) && essais.every(cm => Number.isInteger(cm) && cm >= 0 && cm <= maxCm(ep));
 
 async function traiter(db, name, body, makeCode) {
   const { operation, epreuve, essais, trace, requete } = body;
@@ -72,6 +72,9 @@ async function traiter(db, name, body, makeCode) {
       ({ ...r, format: JSON.parse(essais).length, fait: r.moi != null })) } };
   }
   let cibles = [];
+  // La regle des records du monde (sauts.js) : une marque envoyee sans elle, une fois
+  // ouverte a tous, vient d'une version sans plafond.
+  if ((operation === 'creer' || operation === 'repondre') && !envoiAJour(body)) return erreur(426);
   if (operation === 'creer') {
     code = null;
     if (!marquesValides(epreuve, essais) || !Math.max(...essais) || !traceValide(trace) ||

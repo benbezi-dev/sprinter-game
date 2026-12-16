@@ -9,7 +9,8 @@ async function appel(name, body, status = 200) {
   const request = new Request('https://test.local/sauts/fantome', {
     method: 'POST', headers: { 'Content-Type': 'application/json',
       'CF-Connecting-IP': name === 'Lucie' ? '192.0.2.1' : '192.0.2.2' },
-    body: JSON.stringify({ name, device_id: 'test-' + name.toLowerCase(), epreuve: 'longueur', ...body }),
+    // la règle des records du monde (sauts.js), ouverte à tous le 16/12/2026
+    body: JSON.stringify({ name, device_id: 'test-' + name.toLowerCase(), epreuve: 'longueur', regle: 'records-du-monde', ...body }),
   });
   const res = await worker.fetch(request, { DB, ADMIN_CLE: 'local' }, { waitUntil() {} });
   assert.equal(res.status, status);

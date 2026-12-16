@@ -32,6 +32,9 @@ import {
 } from './longueur-jeu.js';
 import { RAMENE, receptionRamene } from './sauts-ramene.js';
 import { marque } from './longueur.js';
+import { RECORDS } from './triple.js';
+
+const RECORDS_TRIPLE_HOMMES = RECORDS.hommes;
 
 /* ------------------------------------------------------------- les bonds */
 
@@ -150,7 +153,7 @@ export function jugerPose(retard) {
  * Rend les trois bonds, la marque, et ce qui a rendu l'essai nul s'il l'est.
  */
 export function sauterTriple({ vElan, ecart, angles, poses = [0, 0], pieds = [true, true],
-                               avance = null, ciseau = false, vent = 0, decalage = null }) {
+                               avance = null, ciseau = false, vent = 0, decalage = null, plafond = /** @type {number | null} */ (null) }) {
   const bonds = [];
   let v = vElan, raison = null;
   const notes = [];
@@ -177,7 +180,9 @@ export function sauterTriple({ vElan, ecart, angles, poses = [0, 0], pieds = [tr
   const brut = longueurs.reduce((s, x) => s + x, 0);
   const porte = VENT_PAR_MS * vent * (brut / 8.5) * 0.6;
   if (!raison && ecart < 0) raison = 'planche';
-  const metres = Math.max(0.5, brut + porte - Math.max(0, ecart));
+  // `plafond` : le record du monde, sous la regle des records (PLATEAU_TRIPLE_RECORDS).
+  const loin = Math.max(0.5, brut + porte - Math.max(0, ecart));
+  const metres = plafond ? Math.min(loin, plafond) : loin;
   const nul = !!raison || !saut;
   return {
     mordu: nul, raison: raison || (saut ? null : 'rompu'),
@@ -225,6 +230,25 @@ export const PLATEAU_TRIPLE = [
  * 11,6 m/s, comme en longueur.
  */
 export const VITESSE_TRIPLE = [10.9, 10.9, 10.9, 10.9, 10.9, 11.6];
-export function vitesseTriple(etape) {
+export function vitesseTriple(etape, records = false) {
+  if (records) return VITESSE_TRIPLE_RECORDS;
   return VITESSE_TRIPLE[Math.max(0, Math.min(5, etape | 0))];
 }
+
+/**
+ * LA REGLE DES RECORDS DU MONDE, au triple saut (16/12/2026 ; voir
+ * PLATEAU_RECORDS dans longueur-jeu.js, la meme regle a la longueur) :
+ * personne ne passe 18,29 m (Edwards, 1995) ; le saut parfait — elan au
+ * plafond, transition parfaite, trois appuis justes, ramene parfait, vent de
+ * +3,1 m/s — tombe sur le record, ce qui ramene l'elan a 10,56 m/s a toutes
+ * les etapes (la station comprise : on n'y va plus plus loin qu'ailleurs) ;
+ * et chaque niveau d'adversaire suit la meme proportion d'elan. Le plateau
+ * scolaire est retenu a 13,50 m : la planche est a 13 m du sable, et chaque
+ * plateau doit y retomber.
+ */
+export const RECORD_TRIPLE = RECORDS_TRIPLE_HOMMES.m;
+export const VITESSE_TRIPLE_RECORDS = 10.56;
+export const PLATEAU_TRIPLE_RECORDS = [
+  [13.50, 13.96], [13.87, 14.91], [14.72, 15.76],
+  [16.04, 16.89], [16.42, 17.36], [16.82, 17.66],
+];

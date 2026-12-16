@@ -7,15 +7,16 @@ import { SprinterApp, useGameStore, buzz } from '@/game/engine';
 import { sonArene, sonDefi } from '@/game/ui-son';
 import { DUREE, COURBE, RESSORT, useAnimationsReduites } from '@/lib/mouvement';
 import '@/game/sauts-mots.js'; // les mots des sauts, hors de la table commune
-import { LONGUEUR_OUVERTE, TRIPLE_OUVERT, HAUTEUR_OUVERTE } from '@/game/canal';
+import { LONGUEUR_OUVERTE, TRIPLE_OUVERT, HAUTEUR_OUVERTE, SAUTS_RECORDS_DU_MONDE } from '@/game/canal';
 import { lireHauteur } from '@/game/hauteur.js';
-import { PLATEAU as PLATEAU_LONGUEUR } from '@/game/longueur-jeu.js';
-import { PLATEAU_TRIPLE } from '@/game/triple-jeu.js';
-import { PLATEAU as PLATEAU_HAUTEUR } from '@/game/hauteur-jeu.js';
+import { PLATEAU as PLATEAU_LONGUEUR, PLATEAU_RECORDS as PLATEAU_LONGUEUR_RECORDS } from '@/game/longueur-jeu.js';
+import { PLATEAU_TRIPLE, PLATEAU_TRIPLE_RECORDS } from '@/game/triple-jeu.js';
+import { PLATEAU as PLATEAU_HAUTEUR, PLATEAU_RECORDS as PLATEAU_HAUTEUR_RECORDS } from '@/game/hauteur-jeu.js';
 import { CartePage } from './Repliable';
 import { DefisRecusSauts } from './FantomeConcours';
 import { DUELS_OUVERTS } from '@/game/duels';
-import { lireTableau, publierSaut, defierSauteur, type ClassementSaut, type LigneSaut, type TableauSaut } from '@/game/sauts-classement';
+import { lireTableau, lireRecordsSauts, publierSaut, defierSauteur, type ClassementSaut, type LigneSaut, type TableauSaut } from '@/game/sauts-classement';
+import { PanneauRecords } from './PanneauRecords';
 import { lireMemoire, type MemoireSaut } from './sauts-commun';
 import {
   choisirEpreuveSaut, lancerSaut, ouvrirAideSaut, ouvrirConcoursDirect, ouvrirFantomeSaut, useAideSaut, useEpreuveSaut, usePartieSaut,
@@ -53,9 +54,11 @@ const AIDES: Record<string, string[]> = {
 };
 
 function plateauDe(e: EpreuveSaut): [number, number][] {
-  if (e === 'triple') return PLATEAU_TRIPLE as [number, number][];
-  if (e === 'hauteur') return (PLATEAU_HAUTEUR as any[]).map(p => p.niveaux as [number, number]);
-  return PLATEAU_LONGUEUR as [number, number][];
+  // La regle des records (canal.ts) : les plateaux convertis, sous le record du monde.
+  const R = SAUTS_RECORDS_DU_MONDE;
+  if (e === 'triple') return (R ? PLATEAU_TRIPLE_RECORDS : PLATEAU_TRIPLE) as [number, number][];
+  if (e === 'hauteur') return ((R ? PLATEAU_HAUTEUR_RECORDS : PLATEAU_HAUTEUR) as any[]).map(p => p.niveaux as [number, number]);
+  return (R ? PLATEAU_LONGUEUR_RECORDS : PLATEAU_LONGUEUR) as [number, number][];
 }
 const marque = (m: number, e: EpreuveSaut) => e === 'hauteur'
   ? lireHauteur(m, SprinterApp.N.getLang() === 'fr' ? ',' : '.')
@@ -445,6 +448,18 @@ function PucesSauts() {
 }
 
 /**
+ * L'ONGLET RECORDS DE JUMPER (16/12/2026, « ajoute les ») : celui de Sprinter
+ * (PanneauRecords.tsx) — le record du monde, ceux des continents, ceux des
+ * pays selon le drapeau de leur detenteur, ceux des stades — en metres, sur
+ * l'epreuve choisie dans la rangee du haut.
+ */
+function RecordsSauts({ e }: { e: EpreuveSaut }) {
+  const charger = React.useCallback(() => lireRecordsSauts(e), [e]);
+  const valeur = React.useCallback((l: { cm?: number } | null | undefined) => (l && l.cm ? marque(l.cm / 100, e) : '—'), [e]);
+  return <PanneauRecords epreuve={e} charger={charger} valeur={valeur} />;
+}
+
+/**
  * LE TOP 500 ET L'ARENE DES SAUTS, EN PLEIN ECRAN, comme ceux de Sprinter
  * (LeaderboardScreen et DuelRanking) : le meme en-tete, la meme croix, les
  * memes pastilles d'epreuve et les memes lignes. Le TOP 500 a, comme celui de
@@ -462,7 +477,7 @@ export function TableauSauts({ tableau, ouvrir, epreuve, surInviter, convies = [
   const { N } = SprinterApp;
   const choix = useEpreuveSaut();
   const e = epreuve ?? choix;
-  const [cat, setCat] = useState<'concours' | 'mes'>('concours');
+  const [cat, setCat] = useState<'concours' | 'mes' | 'records'>('concours');
   useRetour(() => ouvrir(null));
   const arene = tableau === 'arene';
   const invite = !!surInviter;
@@ -480,7 +495,7 @@ export function TableauSauts({ tableau, ouvrir, epreuve, surInviter, convies = [
                 {N.t(arene ? 'duel_title' : 'top500')}
               </h2>
               <span className="text-[9px] md:text-[10px] text-muted-foreground tracking-wide">
-                {N.t(arene ? 'duel_sub' : cat === 'mes' ? 'sp_mes_sub' : 'sp_top_sub')}
+                {N.t(arene ? 'duel_sub' : cat === 'mes' ? 'sp_mes_sub' : cat === 'records' ? 'saut_records_sub' : 'sp_top_sub')}
               </span>
             </div>
           </div>
@@ -513,7 +528,8 @@ export function TableauSauts({ tableau, ouvrir, epreuve, surInviter, convies = [
 
         {!arene && !invite && (
           <div className="flex gap-1 p-1 rounded-2xl bg-black/30 border border-white/10 w-full">
-            {([['concours', 'sp_cat_concours'], ['mes', 'sp_cat_mes']] as const).map(([id, cle]) => (
+            {/* RECORDS : le monde, les continents, les pays, les stades — sous la regle des records (canal.ts) */}
+            {([['concours', 'sp_cat_concours'], ['mes', 'sp_cat_mes'], ...(SAUTS_RECORDS_DU_MONDE ? [['records', 'cat_records'] as const] : [])] as const).map(([id, cle]) => (
               <button key={id} onClick={() => setCat(id)} aria-pressed={cat === id}
                 className={`flex-1 min-w-0 px-1 py-2 rounded-xl font-bold tracking-wide md:tracking-wider text-center text-[10px] md:text-[11px] leading-tight transition-all
                   ${cat === id ? 'bg-primary text-background shadow-[0_0_15px_rgb(var(--primaire-rgb)/0.25)]' : 'text-muted-foreground hover:text-foreground hover:bg-white/5'}`}>
@@ -524,6 +540,7 @@ export function TableauSauts({ tableau, ouvrir, epreuve, surInviter, convies = [
         )}
 
         {!arene && !invite && cat === 'mes' ? <MesSauts e={e} />
+          : !arene && !invite && cat === 'records' ? <RecordsSauts key={e} e={e} />
           : <ListeSauts key={e + tableau} e={e} tableau={tableau} surInviter={surInviter} convies={convies} />}
       </div>
     </div>, document.body);
