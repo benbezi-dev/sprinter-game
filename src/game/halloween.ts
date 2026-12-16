@@ -289,6 +289,10 @@ function poserLeDepart(nuit: Nuit) {
   if (!G) return;
   const style = nuit.depart || 'blocs';
   G.departDebout = style === 'blocs' ? null : style;
+  // Le starter du solo (depart-starter.ts) a pu poser son depart a la construction : debout, il n'y en a pas, la
+  // nuit repart sur le decompte.
+  const A = SprinterApp as any;
+  if (G.departDebout && G.depart && G.depart.solo) A.poserLeDepart(A.tirerLeDepart());
   if (style !== 'surpris') return;
   preparerLeGrognement();
   const attente = 1.0 + Math.random() * 2.0;

@@ -614,6 +614,10 @@ export function padPress(side: 'left' | 'right') {
       }
       return;
     }
+    // AU STARTER EN SOLO, RIEN AVANT « A VOS MARQUES » (depart-starter.ts, rythmeEnSolo) : le silence qui precede
+    // l'ordre n'annonce aucun depart, on ne peut pas partir avant lui. Les paves y sont d'ailleurs caches
+    // (entreeDuStarter) ; le clavier et la manette, non. Des l'ordre dit, tout appui est un faux depart.
+    if (G.depart && G.depart.solo && G.countT < 3 - G.depart.duree) return;
     // LE DEPART DEBOUT (la nuit du molosse) N'ELIMINE PAS. On y fuit, on ne
     // s'aligne pas : partir avant le signal fige le coureur un instant et lui
     // retire le gain de la reaction, comme en carriere, sans finir la nuit.

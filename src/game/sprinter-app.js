@@ -1,12 +1,12 @@
 /* -----------------------------------------------------------------------
    SPRINTER — couche navigateur : rendu, ecrans, tactile, son.
    ----------------------------------------------------------------------- */
-import { RENDU_3D } from './canal';
+import { RENDU_3D, STARTER_SOLO } from './canal';
 import { nettoyerChrono60 } from '../../worker/src/chrono-60.js';
 import { donnerLesPros } from './athlete/roster-course';
 import { sponsorDeLaCourse } from './panneaux';
 import { chargerLaVoixDuStarter } from './voix-starter';
-import { auStarter, rythmeDuStarter } from './depart-starter';
+import { auStarter, rythmeDuStarter, starterEnSolo, rythmeEnSolo } from './depart-starter';
 
 (function () {
   'use strict';
@@ -1563,7 +1563,8 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
       // compilation, et ce sont cinq tampons de synthese — pres de deux
       // secondes de parole rendue echantillon par echantillon — qu'on ne
       // calcule pas au premier son d'une partie qui ne les jouera jamais.
-      if (import.meta.env.VITE_CANAL === 'test') {
+      // (et partout ou le starter donne le depart des courses solo : STARTER_SOLO, depart-starter.ts)
+      if (import.meta.env.VITE_CANAL === 'test' || STARTER_SOLO) {
         chargerLaVoixDuStarter(this);   // (quatre prises enregistrees : voix-starter.ts)
         yield;
         this.buf.coup = this.pistolet();
@@ -1647,8 +1648,10 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
       if (!this.ok || !this.on) return 0;
       const nom = quoi === 'feu' ? 'coup'
         : (quoi === 'pret' ? 'pret_' : 'marques_') + (N.index() ? 'en' : 'fr');
-      // (au Championnat de France, la prise de la halle : plus lente et plus forte, voix-starter.ts)
-      const b = (G.depart && G.depart.seul && this.buf[nom.replace('_', '_salle_')]) || this.buf[nom]; if (!b) return 0;
+      // (au Championnat de France, la prise de la halle : plus lente et plus forte, voix-starter.ts ; en solo, seulement
+      // sous un toit — dehors, la prise seche)
+      const halle = G.depart && G.depart.seul && (!G.depart.solo || (G.track && G.track.salle));
+      const b = (halle && this.buf[nom.replace('_', '_salle_')]) || this.buf[nom]; if (!b) return 0;
       const s = this.ctx.createBufferSource();
       const g = this.ctx.createGain();
       g.gain.value = quoi === 'feu' ? 0.95 : 0.85;
@@ -2111,7 +2114,17 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
   // a la demande : le joueur part sur le decompte, partout. Le starter reste
   // sur la pelouse de la version de test, mais il suit le chiffre — « a vos
   // marques » au 3, « pret » au 1, le coup au signal.
+  //
+  // SAUF EN SOLO, AU STARTER (16/12/2026, STARTER_SOLO) : carriere, one shot,
+  // Legende. Le temps jusqu'au coup se tire alors avec tout le rythme du
+  // depart — silence, « a vos marques », « prets », tenue — et ce rythme est
+  // garde dans `G.rythmeSolo` pour que dessinerLeDepart pose le meme.
   function tirerLeDepart() {
+    if (starterEnSolo(G)) {
+      G.rythmeSolo = rythmeEnSolo();
+      return G.rythmeSolo.silence + G.rythmeSolo.duree;
+    }
+    G.rythmeSolo = null;
     return DECOMPTE;
   }
 
@@ -2155,6 +2168,13 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     // il n'y a plus de tenue a tirer au sort.
     // AU CHAMPIONNAT DE FRANCE, PAS DE CHIFFRE, et un rythme qui change a chaque depart, tire de `graine`, la date
     // du coup (depart-starter.ts).
+    // EN SOLO, le rythme que tirerLeDepart vient de tirer (depart-starter.ts, rythmeEnSolo) ; un depart pose sans
+    // lui en tire un neuf. `solo` : la voix seche dehors (Audio_.starter).
+    if (starterEnSolo(G)) {
+      const r = G.rythmeSolo || rythmeEnSolo();
+      const duree = Math.min(d, r.duree);
+      return { duree, tenue: Math.max(0, Math.min(r.tenue, duree - Math.min(0.5, duree / 2))), dit: 0, seul: true, solo: true };
+    }
     if (auStarter(G)) return { ...rythmeDuStarter(d, graine, G.tempsMusique), dit: 0, seul: true };
     const duree = Math.min(d, DECOMPTE);
     return { duree, tenue: Math.min(1, duree), dit: 0 };
@@ -2333,13 +2353,15 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     if (PREM()) { PREM().viderPoussiere(); PREM().viderFlashs(); }
     G.rafaleTiree = false;
     G.elapsed = 0; G.shake = 0; G.flash = 0;
+    // Le depart debout est l'affaire d'un mode (la nuit du molosse le pose
+    // apres la construction) : toute course neuve repart des blocs. Remis a
+    // zero AVANT de poser le depart, qui le lit (auStarter) : reste de la
+    // nuit precedente, il retirait le starter a la course suivante.
+    G.departDebout = null;
     // Le depart de CETTE course : sa longueur, et l'heure de ses deux
     // commandes. Le direct et le relais le reposeront sur l'heure annoncee par
     // leur salle — voir liveDepart.
     poserLeDepart(tirerLeDepart());
-    // Le depart debout est l'affaire d'un mode (la nuit du molosse le pose
-    // apres la construction) : toute course neuve repart des blocs.
-    G.departDebout = null;
     // LES ATTITUDES D'AVANT LE DEPART (02/10, voir pose et engine.ts) :
     // chaque coureur tire les deux siennes, et son decalage. Math.random et
     // non K.alea : le tirage seme d'un defi decide du plateau, il ne doit
