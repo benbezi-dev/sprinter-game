@@ -7,11 +7,11 @@
 //      une valeur pourrie du localStorage ouvrirait la Legende a tout le
 //      monde, ou la fermerait a qui l'a meritee.
 //   2. LE TIRAGE. Une fois par carriere ; une etape recommencee garde son lieu.
-//   3. LE CANAL. La Legende vit sur le canal de test SEULEMENT : en
-//      production, LEGENDE_OUVERTE se replie en `false` a la compilation et
-//      aucun de ses ecrans ne part dans le paquet. Comme pour les autres
-//      harnais de canal (molosse-canal-test.mjs), ce qui compte n'est pas ce
-//      que dit la source, mais ce qui ARRIVE dans le paquet du joueur.
+//   3. LE CANAL. La Legende est ouverte sur les deux canaux depuis le
+//      17/12/2026, et ses decors partent en production avec elle (vite.config.ts,
+//      HORS_PRODUCTION). Comme pour les autres harnais de canal
+//      (molosse-canal-test.mjs), ce qui compte n'est pas ce que dit la source,
+//      mais ce qui ARRIVE dans le paquet du joueur.
 //
 //   node tools/legende-test.mjs
 
@@ -338,13 +338,40 @@ memoire.clear();
 
 /* -------------------------------------------------------------- le canal */
 
-titre('LE CANAL : LA LEGENDE NE PART PAS EN PRODUCTION');
+titre('LE CANAL : LA LEGENDE PART EN PRODUCTION, AVEC SES DECORS');
 
 const canal = async c => paquet(`canal-${c}`, [`export { LEGENDE_OUVERTE, EST_TEST } from '${src('canal.ts')}';`], c);
 const ct = await canal('test');
 const cp = await canal('production');
 ok('sur /test, la Legende est ouverte', ct.M.LEGENDE_OUVERTE === true);
-ok('en production, elle est fermee a la compilation', cp.M.LEGENDE_OUVERTE === false);
+ok('en production, elle est ouverte aussi', cp.M.LEGENDE_OUVERTE === true);
+// (ouverte sans ses fichiers, elle courrait sans decors ni boss, sans une erreur : la lecon d'Halloween)
+const hors = /const HORS_PRODUCTION = \[([^\]]*\])?[^\]]*\]/.exec(readFileSync(new URL('../vite.config.ts', import.meta.url), 'utf8'));
+ok('ses decors ne sont plus tenus hors de la production', !!hors && !hors[0].includes('assets/legende'));
+
+titre('EN PRODUCTION : LES 30 CARRIERES, SANS PORTE DE SERVICE');
+
+// Sur /test, la Legende est libre et `?legende=99` la force : ces deux portes
+// ne doivent pas partir en production avec elle (17/12/2026).
+memoire.clear();
+const { M: Cp } = await paquet('compte-prod', [`export * from '${src('legende/compte.ts')}';`], 'production');
+const { M: Ct } = await paquet('compte-test', [`export * from '${src('legende/compte.ts')}';`], 'test');
+ok('sur /test, libre sans une carriere', Ct.legendeAccessible() === true);
+ok('en production, fermee sans carriere', Cp.legendeAccessible() === false);
+globalThis.location = { search: '?legende=99' };
+ok('en production, ?legende=99 n ouvre rien', Cp.legendeAccessible() === false);
+ok('...et n ecrit rien sur l appareil', !memoire.has('sprinter_legende_force_v2'));
+delete globalThis.location;
+for (let i = 0; i < 29; i++) Cp.compterCarriere('100');
+ok('29 carrieres : toujours fermee', Cp.legendeAccessible() === false);
+Cp.compterCarriere('200');
+ok('30 carrieres : ouverte', Cp.legendeAccessible() === true);
+memoire.clear();
+const { M: Lp } = await paquet('deroule-prod', [`export * from '${src('legende/legende.ts')}';`], 'production');
+Lp.commencerLaLegende(5);
+ok('en production, ESSAI 6 repart de la plage (pas d essai)', Lp.rangEnCours() === 0 && !Lp.parcoursDEssai());
+Lp.rangerLaLegende();
+memoire.clear();
 
 console.log(e ? `\n${e} ECHEC(S)\n` : '\nTOUT PASSE\n');
 process.exit(e ? 1 : 0);

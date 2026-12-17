@@ -14,19 +14,19 @@
 // (`avant`) pour qu'on sache toujours ce qui a ete compte et ce qui a ete
 // retrouve.
 //
-// IL COMPTE SUR LES DEUX CANAUX. La Legende ne se voit que sur le canal de
-// test (LEGENDE_OUVERTE, canal.ts), mais le jour ou elle ouvrira, les
-// carrieres courues d'ici la devront deja y etre — comme les series de duels,
-// que le serveur comptait pendant que la flamme restait eteinte. Ce fichier
-// n'importe rien et ne dessine rien : il part dans le build public et n'y pese
-// que quelques centaines d'octets. Le harnais (tools/legende-test.mjs) le
-// charge seul.
+// IL COMPTE SUR LES DEUX CANAUX, et depuis le 17/12/2026 la Legende s'ouvre
+// sur les deux (LEGENDE_OUVERTE, canal.ts) : les carrieres courues avant y sont
+// deja. Ce fichier ne dessine rien et n'importe que le canal (EST_TEST : la
+// Legende libre et la porte `?legende=99` restent au canal de test). Le
+// harnais (tools/legende-test.mjs) le charge seul, sur les deux canaux.
 //
 // SUR L'APPAREIL SEULEMENT : perdu au changement de telephone, et modifiable
 // par qui ouvre la console — la meme reserve que les skins gagnes
 // (game/vestiaire.ts). Le site et sa version de test vivent a la meme origine
 // (sprinter-game.com et /test/) : ils partagent ce compte. L'application
 // installee a le sien.
+
+import { EST_TEST } from '../canal';
 
 /** Le seuil d'ouverture de la Legende. */
 export const CARRIERES_REQUISES = 30;
@@ -163,10 +163,10 @@ export function legendeMeritee(): boolean {
 // La clef a change le meme jour (`_v2`) : les appareils forces par l'ancien
 // bouton la revoient fermee.
 //
-// CES FONCTIONS NE SONT APPELEES QUE DERRIERE `LEGENDE_OUVERTE && ...`
-// (TitleScreen.tsx, Legende.tsx) : en production la condition se replie en
-// `false` a la compilation et le bundler les retire — la porte n'existe pas
-// hors du canal de test. Ce fichier, lui, n'importe toujours rien.
+// LA PORTE RESTE AU CANAL DE TEST. Tant que la Legende ne vivait que la,
+// LEGENDE_OUVERTE suffisait a la cacher ; ouverte a tous (17/12/2026), elle est
+// tenue par `EST_TEST && ...` dans legendeAccessible : en production la
+// condition se replie en `false` et `?legende=99` n'ouvre rien.
 const CLE_FORCE = 'sprinter_legende_force_v2';
 
 export function legendeForcee(): boolean {
@@ -185,15 +185,17 @@ export function legendeForcee(): boolean {
  * carrieres. A appeler derriere `LEGENDE_OUVERTE && ...`.
  */
 export function legendeAccessible(): boolean {
-  return LIBRE_SUR_LE_CANAL_DE_TEST || legendeMeritee() || legendeForcee();
+  return LIBRE_SUR_LE_CANAL_DE_TEST || legendeMeritee() || (EST_TEST && legendeForcee());
 }
 
 // OUVERTE A TOUS SUR LE CANAL DE TEST, le temps de l'essayer (l'auteur,
 // 07/10/2026 : « ouvre la carriere legende dans le mode test pour que je
-// puisse le tester »). La Legende n'existe que la (LEGENDE_OUVERTE) : la
-// regle des 30 ne s'y voit donc plus. Remettre `false` pour revoir la carte
-// fermee et son compte.
-const LIBRE_SUR_LE_CANAL_DE_TEST = true;
+// puisse le tester »). La regle des 30 ne s'y voit donc pas.
+// SUR LE CANAL DE TEST SEULEMENT (17/12/2026) : c'etait `true` en dur, du temps
+// ou la Legende n'existait que la ; ouverte a tous, `true` l'aurait donnee a
+// chaque joueur sans une carriere gagnee. `false` pour revoir, sur /test, la
+// carte fermee et son compte.
+const LIBRE_SUR_LE_CANAL_DE_TEST = EST_TEST;
 
 /* ------------------------------------------------ le choix de l'onglet */
 
