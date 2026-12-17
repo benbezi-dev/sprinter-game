@@ -149,6 +149,12 @@ export function jourDeLAthlete(a: Athlete, maintenant = Date.now()) {
   return { ...c, cetteSemaine: c.jour };
 }
 
+/** Le jour à afficher dans les deux agendas, y compris en championnat en direct. */
+export function jourAuProgramme(a: Athlete): number | null {
+  const rdv = jourDeLAthlete(a);
+  return rdv.jour ? jourDe(a) : rdv.cetteSemaine && !rdv.date ? DIMANCHE : null;
+}
+
 /** Un vrai championnat ne se court qu'une fois : on le marque des qu'on part, ou qu'on renonce. */
 function marquerLeRendezVous(a: Athlete) {
   const rdv = rendezVousDe(a.niveau);

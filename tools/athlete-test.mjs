@@ -293,6 +293,16 @@ titre('le telephone');
   ok('l\'agenda : sept jours, cours en semaine, seance le lundi', sem.length === 7 && sem[0].some(r => r.quoi[0] === 'Cours') && sem[0].length === 2);
   const ad = R.nouvelAthlete('T', 'modeste', 'polyvalent', null, undefined, 25);
   ok('adulte : le travail a l\'agenda', R.agenda(ad)[1].some(r => r.quoi[0] === 'Travail'));
+  for (const j of R.JOURS) {
+    const jour = R.JOUR_DE[j], seance = sem[jour].find(x => x.seance === j);
+    const [debut, fin] = seance.quand;
+    const possible = heure => R.seanceMaintenant({ ...a, jour, heure }, j) === null;
+    ok(j + ' : le créneau de la carte correspond aux règles', !possible(debut-1) && possible(debut) && possible(fin) && !possible(fin+1));
+    ok(j + ' : le même lieu sur la carte et dans le guide', seance.ou === R.seanceDuJourDe({ ...a, jour }).lieu);
+  }
+  ok('compétition en direct le mardi, sans doublon le dimanche', R.agenda(a,1)[1].some(r=>r.ou==='gare') && !R.agenda(a,1)[6].length);
+  ad.niveau=4; ad.sponsors=['magasin','equipementier'];
+  ok('quand le sport est le métier, aucun trajet au bureau imposé', !R.agenda(ad).flat().some(r=>r.ou==='travail') && R.conseil(ad,false).lieu!=='travail');
   const r = R.conclureLaCompetition(a, '100', 2, 11.5);
   R.messagesDeCourse(a, r);
   ok('apres un podium : papa et le coach ecrivent', a.messages.some(m => m.de === 'papa') && a.messages.some(m => m.de === 'coach' && /11\.50/.test(m.fr)));

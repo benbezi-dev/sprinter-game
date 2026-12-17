@@ -18,7 +18,7 @@ import { getSavedName } from '@/game/leaderboard';
 import {
   type Athlete, type Jour, type Stat, type Epreuve, type Origine, type Voie,
   MONDE, JEUX, SELECTION_JEUX, SEMAINE_DES_JEUX, semaineDesProchainsJeux, anneeDesJeux, semaineDeSaison, changerDeDiscipline, garderSaDiscipline,
-  moyenneDes, exigePourMonter, EPREUVES_SALLE, saisonEnSalle, niveauMaxDe, ageQuiOuvre, semainesAvantLaSalle, libelleEpreuve, type Course, STATS, JOURS, EPREUVES, BOULOTS, MATERIEL, COMPETITIONS, SEANCES, NIVEAU_OBJECTIF, ecart,
+  moyenneDes, exigePourMonter, EPREUVES_SALLE, saisonEnSalle, niveauMaxDe, ageQuiOuvre, semainesAvantLaSalle, libelleEpreuve, type Course, STATS, JOURS, JOUR_DE, EPREUVES, BOULOTS, MATERIEL, COMPETITIONS, SEANCES, NIVEAU_OBJECTIF, ecart,
   nouvelAthlete, seancePossible, faireLaSeance, prendreUnBoulot, achatPossible, acheter,
   bonusMateriel, coutDuDeplacement, picDeForme, usureDuMateriel,
   type Resultat, type Apparence, APPARENCE, CORPS, PEAUX, COULEURS,
@@ -33,7 +33,7 @@ import { ASPIRATIONS, aspiration, suivreAspiration, peutRaccrocher, raccrocher, 
   ECHELONS_CLUB, conditionsClub, echelonClub, suivreFilieres } from '@/game/athlete/vie';
 import {
   charger, sauver, semaineSuivante, siLaSemaineATourne, partirALaCompetition, conclureLaCourse,
-  chargerCalendrier, jourDeLAthlete, forfait, agir,
+  chargerCalendrier, jourDeLAthlete, jourAuProgramme, forfait, agir,
   rangerLaCourse, aRouvrir, demanderReouverture, partirAuMeeting,
 } from '@/game/athlete/carriere';
 import { mot, dans, seanceDuJour, lang, EXOS } from '@/game/athlete/mots';
@@ -44,7 +44,7 @@ import { VilleLegere, vueLegere, choisirVueLegere } from '@/game/athlete/ville-l
 import { Interieur, AMENAGEMENT, actionsDuMeuble, type Meuble } from '@/game/athlete/interieur';
 import { phraseDuJour, athletesPresents, COINS } from '@/game/athlete/lieux';
 import { Telephone, CarteApp, type App } from './TelephoneAthlete';
-import { type Mode, voyager, trajet, nonLus, messagesDuReveil, messagesDeBienvenue, tonRang, nomDeLEchelle } from '@/game/athlete/telephone';
+import { type Mode, voyager, agenda, nonLus, messagesDuReveil, messagesDeBienvenue, tonRang, nomDeLEchelle } from '@/game/athlete/telephone';
 import { chargerJoueurs, joueursEnCache } from '@/game/athlete/joueurs';
 import { SeanceJeu } from './SeancesAthlete';
 import { nomDuClub, logoDuClub, CLUB_PARTENAIRE } from '@/game/athlete/partenaires';
@@ -838,7 +838,7 @@ function Mesure({ ville }: { ville: React.MutableRefObject<Ville | null> }) {
 
 /**
  * LE JOYSTICK (25/10, d'apres Lagos Life). Un disque sous le pouce : la direction fait marcher
- * le long des trottoirs (ville.ts, comme les fleches), pousser au bord fait courir. Le bouton
+ * dans la ville (comme les flèches), pousser au bord fait courir. Le bouton
  * revient au centre en ressort quand on lache.
  */
 function Joystick({ surDirection }: { surDirection: (x: number, y: number) => void }) {
@@ -857,7 +857,7 @@ function Joystick({ surDirection }: { surDirection: (x: number, y: number) => vo
   return (
     <div className="absolute right-[max(env(safe-area-inset-right),0.75rem)] bottom-[max(env(safe-area-inset-bottom),0.75rem)] w-32 h-32 rounded-full bg-[rgba(8,18,14,0.45)] border border-white/20 backdrop-blur-sm touch-none select-none"
          onPointerDown={e => { const r = e.currentTarget.getBoundingClientRect(); centre.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; e.currentTarget.setPointerCapture(e.pointerId); bouger(e); }}
-         onPointerMove={bouger} onPointerUp={lacher} onPointerCancel={lacher}
+         onPointerMove={bouger} onPointerUp={lacher} onPointerCancel={lacher} onLostPointerCapture={() => { if (centre.current) lacher(); }}
          role="application" aria-label={dans(['Joystick : glisser pour marcher, au bord pour courir', 'Joystick: drag to walk, push to the edge to run'])}>
       <motion.div className="absolute left-1/2 top-1/2 -ml-7 -mt-7 w-14 h-14 rounded-full shadow-xl flex items-center justify-center"
                   animate={{ x: pos.x, y: pos.y, scale: fort ? 1.08 : 1 }} transition={centre.current ? { duration: 0 } : RESSORT.trophee}
@@ -926,17 +926,7 @@ const BOULOT_DU_LIEU: Partial<Record<Lieu, string>> = { marche: 'marche', livrai
 const DUREE_BOULOT: Record<string, number> = { babysitting: 180, livraison: 120, marche: 240 };
 const lieuDuClub = (a: Athlete): Lieu | null => (a.club === 'horizon' ? 'club_horizon' : a.club === 'quartier' ? 'club_quartier' : null);
 
-/**
- * LA VERSION SIMPLE, PAR DEFAUT (26/10). L'auteur, apres avoir rejoue les deux : « la toute
- * premiere version de test etait vraiment pas mal finalement, simple et efficace, juste les
- * mini-jeux ameliores », puis « donne-moi la version optimale a partir des deux ». Le tableau
- * de bord du 24/10 — la semaine, les seances, la course du dimanche — sur les regles
- * d'aujourd'hui (tours, departementaux, calendrier, meetings, sante) et avec les mini-jeux
- * illustres (SeancesAthlete.tsx). La ville de Val-de-Reuil reste, derriere ?ville=1.
- */
-// LE MARIAGE DES DEUX (l'auteur, 26/10 : « fais en sorte que ca se marie avec le mode 3D ») : le
-// tableau est l'accueil ; « EN VILLE » ouvre Val-de-Reuil sur la meme sauvegarde, et la croix de
-// la ville ramene au tableau. ?ville=1 ouvre directement la ville.
+// La ville et les sept jours utilisent le même état de carrière.
 function TableauDeBord(p: { a: Athlete; onFermer: () => void; onEffacer: (nouvelle?: boolean) => void }) {
   // la serie (vie.ts) : le jour reel compte a l'ouverture du tableau, une fois par jour
   useState(() => { const j = pointerLeJour(p.a); if (suivreNiveau(p.a).length + suivreFilieres(p.a).length || j) sauver(p.a); return 0; });
@@ -952,18 +942,19 @@ function TableauDeBord(p: { a: Athlete; onFermer: () => void; onEffacer: (nouvel
  * chaque bouton mene au lieu ou la chose se fait (`vers`), a son heure : rien ne se fait a distance,
  * et la semaine tourne en dormant le dimanche soir, comme en ville.
  */
-function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffacer: (nouvelle?: boolean) => void; onFermer: () => void; vers: (l: Lieu) => void; changer: (f: () => void) => void }) {
+function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffacer: (nouvelle?: boolean) => void; onFermer: () => void; vers: (l?: Lieu, jour?: number) => void; changer: (f: () => void) => void }) {
   const [efface, setEfface] = useState(false);
   // raccrocher (CarteFin) : la ceremonie, tout de suite
   if (a.retraite) return <Ceremonie a={a} onFermer={onFermer} onNouvelle={() => { ranger(a); onEffacer(true); }} />;
   const comp = COMPETITIONS[a.niveau];
-  const leJour = jourDeLAthlete(a).jour;
+  const { jour: leJour, cetteSemaine, date } = jourDeLAthlete(a);
   const cout = coutDuDeplacement(a, a.niveau), payable = a.argent >= cout;
   const sansCertificat = leJour && certificatRequis(a);
   const ev = evenement(a.evenement);
 
   return (
     <>
+      <Bouton plein onClick={() => vers()}><Plan size={14}/>{dans(['VOIR LA SEMAINE SUR LA CARTE', 'SHOW WEEK ON MAP'])}</Bouton>
       <p className="text-[10px] font-bold tracking-widest text-white/60">
         {mot('semaine', { n: a.semaine })}
         {a.specialite ? ` · ${a.specialite} m` : ` · ${mot('polyvalent').toUpperCase()}`}
@@ -1025,7 +1016,7 @@ function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffa
         <div className="flex items-baseline justify-between gap-2">
           <span className="font-black text-sm">{mot(comp.cle)}</span>
           <span className="text-[10px] font-bold tracking-widest" style={{ color: leJour ? VERT : undefined }}>
-            {leJour ? mot('ce_dimanche') : mot('dans', { n: Math.max(1, a.prochaine - a.semaine) })}
+            {date ? quand(date) : leJour ? dans(['Aujourd’hui', 'Today']) : cetteSemaine ? mot('ce_dimanche') : mot('dans', { n: Math.max(1, a.prochaine - a.semaine) })}
           </span>
         </div>
         {a.objectif && (
@@ -1067,7 +1058,7 @@ function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffa
             {!payable && <span className="text-red-400"> · {mot('pas_moyens')}</span>}
           </p>
           {/* on court au depart de la gare, le jour J (DansLeLieu, gare) */}
-          <Bouton plein className="py-3 text-sm" disabled={!!ev} onClick={() => vers('gare')}>{dans(['ALLER À LA GARE', 'GO TO THE STATION'])}</Bouton>
+          <Bouton plein className="py-3 text-sm" disabled={!!ev} onClick={() => vers('gare', jourAuProgramme(a) ?? DIMANCHE)}>{dans(['ALLER À LA GARE', 'GO TO THE STATION'])}</Bouton>
         </> : a.niveau >= 1 && (() => {
           const refus = meetingPossible(a, false);
           return (
@@ -1075,7 +1066,7 @@ function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffa
               <span className="text-xs font-black">{dans(meetingDe(a))} · {dans(['meeting de club', 'club meet'])}</span>
               <span className="text-[10px] text-white/55">{dans(['Le dimanche, au départ de la gare. Ne qualifie pour rien, compte pour ton record.', 'On Sundays, from the station. Qualifies for nothing, counts for your record.'])}</span>
               {refus && <span className="text-[10px] text-amber-300/80">{dans(refus)}</span>}
-              <Bouton plein disabled={!!refus || !!ev} onClick={() => vers('gare')}>{dans(['ALLER À LA GARE', 'GO TO THE STATION'])}</Bouton>
+              <Bouton plein disabled={!!refus || !!ev} onClick={() => vers('gare', jourAuProgramme(a) ?? DIMANCHE)}>{dans(['ALLER À LA GARE', 'GO TO THE STATION'])}</Bouton>
               {/* LA PISTE COUVERTE DE VAL-DE-REUIL : le 60 m sur la ligne droite, le 200 et le 400 sur l'anneau releve */}
               <span className="text-xs font-black mt-1">{dans(['En salle · stade couvert Jesse Owens', 'Indoor · Jesse Owens hall'])}</span>
               <span className="text-[10px] text-white/55">{dans(['L’anneau de 200 m aux virages relevés : le 400 m, c’est deux tours.', 'The 200 m banked ring: the 400 m is two laps.'])}</span>
@@ -1101,13 +1092,13 @@ function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffa
               </span>
               {raison
                 ? <span className="text-[10px] font-black tracking-widest text-white/40">{raison === 'faite' ? mot('faite') : raison === 'blesse' ? mot('blesse') : mot('pris')}</span>
-                : <Bouton plein={!quand_} disabled={!!ev} onClick={() => vers(l)}>{dans(['Y ALLER', 'GO'])}</Bouton>}
+                : <Bouton plein={!quand_} disabled={!!ev} onClick={() => vers(l, JOUR_DE[j])}>{dans(['Y ALLER', 'GO'])}</Bouton>}
             </div>
           );
         })}
         <div className="flex items-center gap-2 opacity-60">
           <span className="w-1 self-stretch rounded-full bg-white/20" />
-          <span className="flex-1 text-[10px] font-black tracking-widest text-white/70">{mot('dimanche')} · {leJour ? mot('competition') : mot('repos').toUpperCase()}</span>
+          <span className="flex-1 text-[10px] font-black tracking-widest text-white/70">{mot('dimanche')} · {jourAuProgramme(a) === DIMANCHE ? mot('competition') : mot('repos').toUpperCase()}</span>
         </div>
         <p className="text-[10px] text-white/45">{dans(['La semaine tourne quand tu te couches le dimanche soir.', 'The week turns when you go to bed on Sunday night.'])}</p>
       </Carte>
@@ -1214,7 +1205,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   // courir partout (« le personnage peut aussi courir pour aller plus vite », l'auteur, 25/10)
   const [course, setCourse] = useState(false);
   // la camera : de dessus (la ville entiere) ou derriere le joueur (« Eyes » de Lagos Life)
-  const [vue, setVue] = useState<'dessus' | 'derriere'>('dessus');
+  const [vue, setVue] = useState<'dessus' | 'derriere'>('derriere');
   const hote = useRef<HTMLDivElement>(null);
   const ville = useRef<VueVille | null>(null);
   const changer = (f: () => void) => { f(); sauver(a); maj(); };
@@ -1224,6 +1215,10 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   const [vise, setVise] = useState<Lieu | null>(null);
   // MA SEMAINE (Semaine) : l'ancien tableau, une fiche de la ville
   const [semaine, setSemaine] = useState(false);
+  const [jourChoisi, setJourChoisi] = useState<number | null>(null);
+  const [details, setDetails] = useState(false);
+  const [bloque, setBloque] = useState(false);
+  const adulte = etape(a) === 'adulte';
 
   // la ville : construite une fois, detruite en sortant ; reconstruite si son fichier n'a pas pu etre lu
   const [essai, setEssai] = useState(0);
@@ -1239,7 +1234,8 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
       // (24/11, l'auteur : « on ne sait pas quoi faire ni comment ») en entrant, ce qu'on fait ici s'ouvre tout de suite,
       // comme sur le tableau de la semaine : plus besoin de trouver le bon meuble
       // la vue legere n'a pas de piece en 3D : le panneau du lieu porte tout ce qu'on y fait
-      surLieu: l => { if (AMENAGEMENT[l] && !leger) setDedans(l); setVise(null); setLieu(l); },
+      surLieu: l => { sauver(a); if (AMENAGEMENT[l] && !leger) setDedans(l); setVise(null); setLieu(l); },
+      surBlocage: l => { setVise(l); setJourChoisi(jourDe(a)); setBloque(true); },
       surPosition: p => { a.position = p; },
       surPret: () => setPret(true),
       surErreur: () => setErreurVille(true),
@@ -1250,17 +1246,22 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
     try { v = leger ? new VilleLegere(o) : new Ville(hote.current, o); }
     catch { choisirVueLegere(true); setLeger(true); return; }   // la 3D refuse de demarrer : la vue legere
     ville.current = v;
-    return () => { sauver(a); v.detruire(); ville.current = null; };
-  }, [essai, leger]);
+    const enregistrer = () => sauver(a);
+    window.addEventListener('pagehide', enregistrer);
+    return () => { window.removeEventListener('pagehide', enregistrer); sauver(a); v.detruire(); ville.current = null; };
+  }, [essai, leger, adulte]);
+  useEffect(() => { if (pret) ville.current?.courir(course); }, [pret, course]);
+  useEffect(() => { if (pret) ville.current?.changerDeVue(vue); }, [pret, vue]);
   useEffect(() => { chargerCalendrier().then(maj); }, []);
 
   const ev = evenement(a.evenement);
   // la ville se fige tant qu'un lieu, une seance, un dialogue ou le menu est ouvert
-  useEffect(() => { ville.current?.pause(!!(lieu || seance || ev || tel || personne || dedans || semaine)); }, [lieu, seance, ev, tel, personne, dedans, semaine]);
+  const fige = !!(lieu || seance || ev || tel || personne || dedans || semaine || jourChoisi !== null);
+  useEffect(() => { ville.current?.pause(fige); }, [fige, leger, essai, adulte]);
 
   // LE TEMPS QUI PASSE : une seconde, `vitesse` minutes ; rien ne bouge
   // pendant qu'un lieu, une seance, un dialogue ou le menu est ouvert.
-  const fige = !!(lieu || seance || ev || tel || personne || semaine);
+
   // l'heure, et qui est ou a cette heure-la (gens.ts)
   useEffect(() => {
     ville.current?.heure(heureDe(a));
@@ -1271,14 +1272,18 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
     // au quart d'heure (les horaires de gens.ts tombent sur des quarts) et non a chaque rendu, chaque seconde
   }, [pret, a.semaine, a.jour, Math.floor(heureDe(a) / 15), a.club, etape(a)]);
   useEffect(() => {
-    if (fige || !vitesse || !pret) return;
+    if (fige || !pret) return;
     let n = 0;
     const id = setInterval(() => {
-      // un trajet a pied ne mange pas la journee : l'horloge passe au quart pendant la marche ;
-      // courir coute : 100 m courus, un point d'energie et un d'hygiene
+      // Même allure de référence que le trajet affiché sur la carte (75 m/min).
+      const metres = ville.current?.metresParcourus() || 0;
       const couru = ville.current?.metresCourus() || 0;
+      if (!vitesse) return;
+      const marche = Math.max(0, metres - couru);
       const s = a.semaine;
-      const quoi = avancer(a, ville.current?.enMarche() ? vitesse / 4 : vitesse, couru ? { energie: -couru / 100, hygiene: -couru / 100 } : {});
+      const quoi = avancer(a, metres ? marche / 75 + couru / 150 : vitesse, {
+        energie: -couru / 100 - marche / 600, hygiene: -couru / 100 - marche / 900,
+      });
       // minuit passe le dimanche : la semaine a tourne (regles.ts, jourSuivant)
       siLaSemaineATourne(a, s);
       ville.current?.heure(heureDe(a));
@@ -1300,6 +1305,35 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   const { jour: leJour, date: direct, cetteSemaine } = jourDeLAthlete(a);
   // le lieu du guide : son enseigne en or et la fleche au bord de l'ecran (ville.ts, guider)
   const leConseil = conseil(a, leJour);
+  const programme = agenda(a, jourAuProgramme(a));
+  const aujourdHui = jourDe(a);
+  const activites = (j: number) => programme[j].length ? programme[j] : [
+    { quoi: [mot('repos'), mot('repos')] as [string, string], ou: 'maison', quand: null, seance: undefined },
+  ];
+  const fait = (r: ReturnType<typeof activites>[number], j: number) => r.seance ? a.faites.includes(r.seance)
+    : j === aujourdHui && a.cours && ['college', 'lycee', 'travail'].includes(r.ou);
+  const montrer = (j: number, l?: Lieu) => {
+    const liste = activites(j);
+    const cible = (j !== aujourdHui && liste.find(r => r.seance && !fait(r,j))) || liste.find(r => !fait(r, j) && (j !== aujourdHui || !r.quand || heureDe(a) <= r.quand[1]));
+    const guide = j === aujourdHui ? leConseil.lieu : null;
+    setVise(l || (guide || (cible || liste[0]).ou) as Lieu);
+    setJourChoisi(j); setSemaine(false); setTel(null); setBloque(false);
+  };
+  const jours = (selection: number) => (
+    <div className="flex gap-1 my-1" role="group" aria-label={mot('semaine', { n: a.semaine })}>
+      {NOMS_JOURS.map((nom, j) => {
+        const rdv = programme[j].find(r => r.seance);
+        const coche = rdv && fait(rdv, j);
+        return <button key={j} onClick={() => montrer(j)} aria-label={dans(nom)} aria-current={j === aujourdHui ? 'date' : undefined}
+          aria-pressed={j === selection} disabled={!pret}
+          className={`flex-1 rounded-lg text-[11px] font-black py-1 uppercase flex items-center flex-col gap-0.5 ${j === selection ? 'bg-[#3DDC84] text-black' : 'bg-white/10 text-white/85'}`}>
+          {dans(nom).slice(0,3)}
+          {coche ? <Check size={9}/> : <span className="w-1.5 h-1.5 my-[1.5px] rounded-full"
+            style={{background: j === selection ? '#10251C' : rdv ? VERT : programme[j].some(r => r.ou === 'gare') ? '#F5C542' : '#ffffff35'}}/>}
+        </button>;
+      })}
+    </div>
+  );
   useEffect(() => { ville.current?.guider((leConseil.lieu as Lieu) || null); }, [leConseil.lieu, pret]);
   // LA TENUE DU MOMENT : en ville, a l'entrainement, le jour J, la nuit (garde-robe.ts)
   const { moment, t: tenueVue } = tenueDuMoment(a, leJour);
@@ -1307,31 +1341,23 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   // partir vers un lieu : a pied on y marche dans la ville ; a velo ou en bus on y est,
   // le temps du trajet passe et le ticket se paie (telephone.ts, trajet)
   const aller = (l: Lieu, mode: Mode = 'pied') => {
-    setLieu(null); setTel(null); setDedans(null);
-    // a pied dans la vue legere : pas de rues a parcourir, la marche se paie en temps comme le bus
-    if (mode === 'pied' && !leger) { ville.current?.allerA(l); return; }
-    if (voyager(a, mode, Math.round((ville.current?.distance(l) || 0) * 1.3))) return;
-    sauver(a);
-    ville.current?.filerA(l);
-  };
-  // « Y ALLER » du guide : tout pres, on marche ; plus loin, le trajet le plus court en temps de jeu
-  // (velo, bus, ou a pied sans attendre), comme un Sim qu'on envoie de l'autre cote de la ville
-  const allerVite = (l: Lieu) => {
-    const m = Math.round((ville.current?.distance(l) || 0) * 1.3);
-    if (m < 120) { aller(l, 'pied'); return; }
-    const modes = (['velo', 'bus', 'pied'] as Mode[]).map(md => ({ md, t: trajet(a, md, m) })).filter(x => !x.t.refus);
-    const meilleur = modes.sort((x, y) => x.t.minutes - y.t.minutes)[0];
-    if (!meilleur) { aller(l, 'pied'); return; }
-    setLieu(null); setTel(null); setDedans(null);
-    voyager(a, meilleur.md, m); sauver(a); ville.current?.filerA(l); maj();
+    const v = ville.current;
+    if (!v?.porte(l)) return;
+    const distance = v.distance(l), avant = a.semaine;
+    const marche = mode === 'pied' && !leger;
+    if (distance >= 4 && !marche && voyager(a, mode, v.metresTrajet(l))) return;
+    setLieu(null); setTel(null); setDedans(null); setVise(null); setJourChoisi(null);
+    if (marche) { v.allerA(l); return; }
+    siLaSemaineATourne(a, avant);
+    v.filerA(l); sauver(a); maj();
   };
 
   return createPortal(
     <div className="fixed inset-0 z-[70] bg-[#A9D3F0] text-foreground select-none">
-      <div ref={hote} className="absolute inset-0 overflow-hidden" />
+      <div ref={hote} className="absolute inset-0 overflow-hidden isolate" />
       {/* la vue legere : la carte du telephone est la ville */}
-      {leger && pret && (
-        <div className="absolute inset-0 bg-[#1B2620]">
+      {leger && pret && jourChoisi === null && (
+        <div className="absolute inset-0 bg-[#1B2620] pt-[150px] pr-12 [@media(max-height:520px)]:pt-0 [@media(max-height:520px)]:pl-[44%]">
           <CarteApp a={a} ville={ville.current} nom={l => nomLieu(l, a)} vise={vise} setVise={setVise} aller={(l, m) => { aller(l, m); maj(); }} />
         </div>
       )}
@@ -1365,9 +1391,9 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
           {dans(['VUE LÉGÈRE (SANS 3D)', 'LIGHT VIEW (NO 3D)'])}</button>}</div>}
 
       {/* le bandeau du haut : qui, quand, combien */}
-      <div className="absolute top-0 inset-x-0 px-[max(env(safe-area-inset-left),0.5rem)] pr-[max(env(safe-area-inset-right),0.5rem)] pt-[max(env(safe-area-inset-top),0.5rem)] pointer-events-none">
-        <div className="flex items-start gap-2 pointer-events-auto">
-          <div className="flex-1 min-w-0 rounded-2xl bg-[rgba(8,18,14,0.86)] backdrop-blur px-3 py-2 shadow-xl">
+      {(!fige || (!pret && !ev)) && <div className="absolute top-0 inset-x-0 px-[max(env(safe-area-inset-left),0.5rem)] pr-[max(env(safe-area-inset-right),0.5rem)] pt-[max(env(safe-area-inset-top),0.5rem)] pointer-events-none">
+        <div className="flex justify-between items-start gap-2">
+          <div className="pointer-events-auto flex-1 max-w-[360px] [@media(max-height:520px)]:max-w-[42vw] max-h-[58dvh] overflow-y-auto min-w-0 rounded-2xl bg-[#091c18]/95 px-3 py-2 shadow-xl text-white border border-white/15">
             <div className="flex items-baseline justify-between gap-2">
               <span className="font-black font-display text-base truncate" style={{ color: VERT }}>{a.nom}</span>
               <span className="text-[10px] font-bold tracking-widest text-white/60 shrink-0">{mot('semaine', { n: a.semaine })}</span>
@@ -1384,6 +1410,15 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
                 ))}
               </span>
             </div>
+            <div>{jours(aujourdHui)}</div>
+            <div className="flex gap-2 items-center">
+              <button disabled={!pret} onClick={() => montrer(aujourdHui)} className="flex-1 flex items-center gap-1.5 py-1.5 text-xs font-bold min-w-0 text-left">
+                <Navigation size={14} color={leConseil.urgent ? '#FF8A8D' : VERT} className="shrink-0"/>
+                <span className="truncate">{dans(leConseil.titre)}</span><ChevronRight size={14} className="shrink-0"/>
+              </button>
+              <button onClick={() => setDetails(!details)} aria-expanded={details} className="text-[10px] font-bold text-white/80 py-1">{details ? dans(['Réduire','Less']) : dans(['Détails','Details'])}</button>
+            </div>
+            {details && <>
             <div className="grid grid-cols-3 gap-2 mt-1 text-[10px] text-white/70">
               <span className="flex items-center gap-1 tabular-nums"><Wallet size={11} /> {mot('argent', { n: a.argent })}</span>
               <span className="flex flex-col gap-0.5"><span className="flex items-center gap-1"><BatteryMedium size={11} /> {Math.round(a.fatigue)}</span>
@@ -1409,9 +1444,10 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
                 ? <><span className="truncate text-white/80"><ListOrdered size={10} className="inline -mt-0.5" /> {dans(['Ton rang', 'Your rank'])} · {r.e} m · {dans(nomDeLEchelle(a, 'dep'))}</span><span className="shrink-0 tabular-nums" style={{ color: r.rang <= 3 ? '#F5C542' : VERT }}>#{r.rang} / {r.total}</span></>
                 : <span className="truncate text-white/55"><ListOrdered size={10} className="inline -mt-0.5" /> {dans(['Pas encore classé·e : cours une compétition', 'Not ranked yet: race a meet'])}</span>; })()}
             </button>
-            {!lieu && !tel && <Guide a={a} competition={leJour} aller={allerVite} />}
+            {!lieu && !tel && <Guide a={a} competition={leJour} aller={l => montrer(aujourdHui, l)} />}
+            </>}
           </div>
-          <div className="flex flex-col gap-1.5">
+          <div className="pointer-events-auto flex flex-col gap-1.5 max-h-[calc(100dvh-155px)] overflow-y-auto">
             <button onClick={onFermer} aria-label={mot('fermer')} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><X size={18} /></button>
             <button onClick={() => { setLieu(null); setTel('accueil'); }} aria-label={dans(['Téléphone', 'Phone'])} className="relative w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center">
               <Smartphone size={18} />
@@ -1421,18 +1457,18 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
                     className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex flex-col items-center justify-center">
               <Flag size={16} /><span className="text-[7px] font-black leading-none mt-0.5">{dans(['SEMAINE', 'WEEK'])}</span>
             </button>
-            {!leger && <button onClick={() => { setLieu(null); setTel('carte'); }} aria-label={dans(['Carte', 'Map'])} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><MapPin size={18} /></button>}
+            {!leger && <button onClick={() => montrer(aujourdHui)} aria-label={dans(['Carte', 'Map'])} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><MapPin size={18} /></button>}
             {/* 3D ou vue legere : le meme jeu, deux facons de le voir */}
             <button onClick={() => { const v = !leger; choisirVueLegere(v); setLieu(null); setTel(null); setDedans(null); setVise(null); setLeger(v); }}
                     aria-label={leger ? dans(['Ville en 3D', '3D town']) : dans(['Vue légère', 'Light view'])}
                     className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center text-[10px] font-black">{leger ? '3D' : '2D'}</button>
-            {!leger && <><motion.button whileTap={{ scale: 0.9 }} onClick={() => { const v = !course; setCourse(v); ville.current?.courir(v); }}
+            {!leger && <><motion.button whileTap={{ scale: 0.9 }} onClick={() => { const v = !course; setCourse(v); }}
                            aria-label={dans(['Courir', 'Run'])} aria-pressed={course}
                            className={`w-11 h-11 rounded-xl flex flex-col items-center justify-center ${course ? 'text-black' : 'bg-[rgba(8,18,14,0.86)] text-white/80'}`}
                            style={course ? { background: VERT } : undefined}>
               <Footprints size={16} /><span className="text-[7px] font-black leading-none mt-0.5">{dans(['COURIR', 'RUN'])}</span>
             </motion.button>
-            <motion.button whileTap={{ scale: 0.9 }} onClick={() => { const v = vue === 'dessus' ? 'derriere' : 'dessus'; setVue(v); ville.current?.changerDeVue(v); }}
+            <motion.button whileTap={{ scale: 0.9 }} onClick={() => { const v = vue === 'dessus' ? 'derriere' : 'dessus'; setVue(v); }}
                            aria-label={dans(['Changer de vue', 'Switch view'])}
                            className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex flex-col items-center justify-center">
               {vue === 'dessus' ? <Video size={16} /> : <Plan size={16} />}
@@ -1443,13 +1479,13 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
             </>}
           </div>
         </div>
-      </div>
+      </div>}
 
       {MESURE && pret && !leger && !lieu && !tel && <Mesure ville={ville as React.MutableRefObject<Ville | null>} />}
       {/* le joystick : glisser pour marcher, pousser a fond pour courir */}
-      {!leger && !lieu && !tel && !personne && !seance && pret && <Joystick surDirection={(x, y) => ville.current?.joystick(x, y)} />}
+      {!leger && !fige && pret && <Joystick surDirection={(x, y) => ville.current?.joystick(x, y)} />}
       {/* a portee de voix (moins de 4 m) : parler sans viser la personne du doigt */}
-      <AnimatePresence>{proche && !leger && !lieu && !tel && !personne && !seance && !dedans && pret && (
+      <AnimatePresence>{proche && !leger && !fige && pret && (
         <motion.button key="parler" initial={{ opacity: 0, y: 12, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: 0.9 }} transition={RESSORT.trophee}
                        onClick={() => { setLieu(null); setTel(null); setPersonne(proche); }}
                        className="absolute right-[max(env(safe-area-inset-right),0.75rem)] bottom-[calc(max(env(safe-area-inset-bottom),0.75rem)+8.75rem)] rounded-full bg-white text-[#0F2A1E] pl-3 pr-4 py-2 text-xs font-black shadow-xl flex items-center gap-1.5">
@@ -1458,7 +1494,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
       )}</AnimatePresence>
 
       {/* les besoins, comme les jauges d'un Sim (la vue legere les cache le temps de choisir un trajet) */}
-      {!lieu && !tel && !(leger && vise) && (
+      {!fige && !(leger && vise) && (
         <div className="absolute left-[max(env(safe-area-inset-left),0.5rem)] bottom-[max(env(safe-area-inset-bottom),0.5rem)] w-44 rounded-2xl bg-[rgba(8,18,14,0.86)] backdrop-blur p-2 flex flex-col gap-1 shadow-xl">
           {BESOINS.map(k => {
             const v = besoinsDe(a)[k], I = ICONES_BESOINS[k];
@@ -1499,9 +1535,40 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
         </Feuille>
       )}
 
+      {jourChoisi !== null && (
+        <div className="absolute inset-0 z-20 flex flex-col md:flex-row [@media(max-height:520px)]:flex-row bg-[#091c18] text-white">
+          <div className="flex flex-col p-3 md:w-[348px] [@media(max-height:520px)]:w-[42%] overflow-y-auto md:pt-6 gap-1 pt-[max(12px,env(safe-area-inset-top))]">
+            <div className="flex items-center justify-between">
+              <button className="flex gap-2 items-center font-black text-xs tracking-widest" onClick={() => {setJourChoisi(null); setVise(null); setSemaine(true);}}>
+                <Flag size={14} color={VERT}/>{mot('semaine',{n:a.semaine})}<ChevronRight size={14}/>
+              </button>
+              <span className="text-[11px] text-white/65">{nomDuJour(aujourdHui)} · {horloge(heureDe(a))}</span>
+              <button aria-label={dans(['Retour en ville','Back to town'])} onClick={() => {setVise(null); setJourChoisi(null);}} className="rounded-full bg-white/10 p-2"><X size={18}/></button>
+            </div>
+            {jours(jourChoisi)}
+            <div className="flex items-center justify-between my-1">
+              <h3 className="font-display font-black text-lg">{nomDuJour(jourChoisi)}</h3>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-[#63e7a5]">
+                {jourChoisi === aujourdHui ? dans(['Aujourd’hui','Today']) : jourChoisi < aujourdHui ? dans(['Jour passé','Past day']) : dans(['À venir','Upcoming'])}
+              </span>
+            </div>
+            {activites(jourChoisi).map((r,i) => <button key={i} onClick={() => { setVise(r.ou as Lieu); setBloque(false); }}
+              className={`flex items-center p-2 gap-3 text-left rounded-xl border ${vise === r.ou ? 'bg-[#173e32] border-[#3ddc84]' : 'bg-white/5 border-white/10'}`}>
+              <span className="text-xs tabular-nums text-white/75">{r.quand ? horloge(r.quand[0]) + '–' + horloge(r.quand[1]) : '—'}</span>
+              <span className="flex-1 text-xs font-bold">{dans(r.quoi)}<span className="block text-white/65 font-medium">{nomLieu(r.ou as Lieu,a)}</span></span>
+              {fait(r, jourChoisi) ? <Check size={18} color={VERT}/> : <MapPin size={16}/>}
+            </button>)}
+            {bloque && <p className="text-xs text-amber-300">{dans(['Passage bloqué. Choisis un autre trajet.', 'Path blocked. Choose another route.'])}</p>}
+            {jourChoisi !== aujourdHui && <p className="text-[11px] text-amber-200">{dans(['Le trajet part aujourd’hui. Le jour de la séance reste le même.', 'Travel starts today. The session date stays the same.'])}</p>}
+          </div>
+          <div className="flex-1 min-h-0 min-w-0 relative">
+            <CarteApp a={a} ville={ville.current} nom={l => nomLieu(l,a)} vise={vise} setVise={setVise} aller={aller}/>
+          </div>
+        </div>
+      )}
       {semaine && (
         <Feuille titre={dans(['MA SEMAINE', 'MY WEEK'])} sous={a.nom} onFermer={() => { sauver(a); setSemaine(false); }}>
-          <Semaine a={a} onEffacer={onEffacer} onFermer={onFermer} changer={changer} vers={l => { setSemaine(false); allerVite(l); }} />
+          <Semaine a={a} onEffacer={onEffacer} onFermer={onFermer} changer={changer} vers={(l, j) => montrer(j ?? aujourdHui, l)} />
         </Feuille>
       )}
 
@@ -1618,7 +1685,7 @@ function Piece({ figee, lieu, titre, look, nuit, gens, ouvrir, parler, sortir }:
   useEffect(() => { piece.current?.habiller(look); }, [habit]);
   return (
     <div className="absolute inset-0 z-[5] bg-[#0A1410]">
-      <div ref={hote} className="absolute inset-0 overflow-hidden" />
+      <div ref={hote} className="absolute inset-0 overflow-hidden isolate" />
       <div className="absolute inset-x-0 top-0 flex items-center justify-between gap-2 p-3 pt-[max(env(safe-area-inset-top),0.75rem)] pointer-events-none">
         <span className="rounded-xl bg-[rgba(8,18,14,0.86)] px-3 py-1.5 font-black font-display tracking-wide" style={{ color: VERT }}>{titre.toUpperCase()}</span>
         <span className="flex gap-1.5 pointer-events-auto">

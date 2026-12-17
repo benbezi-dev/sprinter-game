@@ -492,7 +492,7 @@ function gabaritDe(m: Modele): Gabarit {
   return g;
 }
 
-function poser(m: Modele, sq: Squelette) {
+function poser(m: Modele, sq: Squelette, enVille = false) {
   _gen++;
   viser('pelvis', sq.angB, 0, sq.yawHip);
   viser('spine_01', sq.lean, 0, sq.yawTop);
@@ -511,9 +511,19 @@ function poser(m: Modele, sq: Squelette) {
   }
   for (let i = 0; i < sq.bras.length; i++) {
     const b = sq.bras[i], noms = b.side > 0 ? BRAS._l : BRAS._r;
-    viser(noms[0], b.a, b.rB, sq.yawTop);
-    viser(noms[1], b.f, b.rAv, sq.yawTop);
-    viser(noms[2], b.f, b.rAv, sq.yawTop);
+    // Les corps Meshy ont le coude près du flanc au repos. Chaque clavicule
+    // accompagne son bras, avec une légère élévation et une protraction
+    // progressive. Les gestes imposés (exercices, siège) gardent leur pose.
+    if (enVille) {
+      const balancement = Math.sin(b.a - sq.lean);
+      viser(b.side > 0 ? 'clavicle_l' : 'clavicle_r', sq.lean,
+        b.side * (.035 + .065 * Math.abs(balancement)), sq.yawTop - .13 * b.side * balancement);
+    }
+    const bras = enVille ? b.side * (.265 + .045 * Math.abs(Math.sin(b.a))) : b.rB;
+    const avantBras = enVille ? b.side * .04 : b.rAv;
+    viser(noms[0], b.a, bras, sq.yawTop);
+    viser(noms[1], b.f, avantBras, sq.yawTop);
+    viser(noms[2], b.f, avantBras, sq.yawTop);
   }
   const courbe = COURBE[sq.mains] || COURBE.poing, pouce = POUCE[sq.mains] || POUCE.poing;
   const charnieres = charnieresDuModele(m);

@@ -7,7 +7,7 @@
 // le lieu ou aller, et la journee en trois ou quatre lignes cochees.
 
 import {
-  type Athlete, type Jour, besoinsDe, heureDe, jourDe, etape, JOUR_DE,
+  type Athlete, type Jour, besoinsDe, heureDe, jourDe, etape, JOUR_DE, heureSeance, vitDuSport,
   exerciceDuJour, lieuDeLExercice, DIMANCHE, envieDuJour,
 } from './regles';
 
@@ -22,9 +22,10 @@ export function seanceDuJourDe(a: Athlete): { j: Jour; lieu: string; faite: bool
   if (!j) return null;
   return { j, lieu: lieuDeLExercice(a, exerciceDuJour(a, j)), faite: a.faites.includes(j) };
 }
-export const heureSeance = (j: Jour): [number, number] => (j === 'samedi' ? [9 * 60, 19 * 60] : [16 * 60 + 30, 21 * 60]);
+export { heureSeance } from './regles';
 const ecoleDe = (a: Athlete): { lieu: string; nom: Texte } | null => {
   const e = etape(a);
+  if (e === 'adulte' && vitDuSport(a)) return null;
   return e === 'college' ? { lieu: 'college', nom: ['Aller en cours', 'Go to school'] }
     : e === 'lycee' ? { lieu: 'lycee', nom: ['Aller au lycée', 'Go to school'] }
     : { lieu: 'travail', nom: ['Aller au travail', 'Go to work'] };

@@ -1,3 +1,4 @@
+import { jourAuProgramme } from '@/game/athlete/carriere';
 import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
@@ -220,7 +221,7 @@ function ActusApp({ a, montrer }: { a: Athlete; montrer: (l: Lieu) => void }) {
 }
 
 function AgendaApp({ a, nom, montrer }: { a: Athlete; nom: (l: Lieu) => string; montrer: (l: Lieu) => void }) {
-  const jours = agenda(a), auj = jourDe(a);
+  const jours = agenda(a, jourAuProgramme(a)), auj = jourDe(a);
   return (
     <div className="flex flex-col gap-2 p-3">
       {jours.map((l, j) => (
@@ -408,7 +409,16 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
   const lieux = (Object.keys(LIEUX) as Lieu[]).filter(l => ville?.porte(l));
   useEffect(() => { chargerVille().then(setD); }, []);
   // le cadre : toute la ville, ou centre sur le joueur et le lieu vise
-  const vue = useRef({ cx: 0, cz: 0, k: 0.12 });
+  const vue = useRef({ cx: 0, cz: 0, k: 0 });
+  const reperes = useRef<{ lieu: Lieu; x: number; y: number; largeur: number }[]>([]);
+  const ici = ville?.position();
+  const route = useMemo(() => vise && ville ? ville.itineraire(vise) : [], [vise, ville, ici?.[0], ici?.[1]]);
+  useEffect(() => {
+    const cadre = new ResizeObserver(() => { vue.current.k = 0; maj(); });
+    if (ref.current) cadre.observe(ref.current);
+    return () => cadre.disconnect();
+  }, []);
+  useEffect(() => { vue.current.k = 0; }, [vise, ville]);
 
   useEffect(() => {
     const cv = ref.current; if (!cv || !d) return;
@@ -417,9 +427,15 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
     cv.width = W * dpr; cv.height = H * dpr;
     const c = cv.getContext('2d')!; c.setTransform(dpr, 0, 0, dpr, 0, 0);
     const v = vue.current;
-    if (!v.k || v.k === 0.12) {
+    if (!W || !H) return;
+    if (!v.k) {
       const moi = ville?.position() || [0, 0];
-      v.cx = moi[0]; v.cz = moi[1]; v.k = Math.min(W, H) / 1100;
+      const cible = vise && ville?.porte(vise);
+      const points = cible ? [moi, cible, ...route] : [moi];
+      const xs = points.map(p => p[0]), zs = points.map(p => p[1]);
+      const xmin = Math.min(...xs), xmax = Math.max(...xs), zmin = Math.min(...zs), zmax = Math.max(...zs);
+      v.cx = (xmin + xmax) / 2; v.cz = (zmin + zmax) / 2;
+      v.k = cible ? Math.min(1.2, Math.max(50, W - 132) / Math.max(1, xmax - xmin), Math.max(40, H - 150) / Math.max(1, zmax - zmin)) : Math.min(W, H) / 1100;
     }
     const X = (x: number) => W / 2 + (x - v.cx) * v.k, Z = (z: number) => H / 2 + (z - v.cz) * v.k;
     c.fillStyle = '#1B2620'; c.fillRect(0, 0, W, H);
@@ -437,14 +453,45 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
     c.setLineDash([]);
     for (const b of d.batiments) poly(b.p, '#C9C2B4');
     for (const t of d.pistes) if (t.ferme) poly(t.p, '#C8553D');
+    if (ici && route.length) {
+      c.beginPath(); c.moveTo(X(ici[0]), Z(ici[1]));
+      for (const [x, z] of route) c.lineTo(X(x), Z(z));
+      c.lineWidth = 6; c.strokeStyle = '#13291f'; c.stroke();
+      c.lineWidth = 3.5; c.strokeStyle = '#ffdb69'; c.stroke();
+    }
+    // Noms des axes pour retrouver ses repères sans masquer les destinations.
+    c.save();c.font='600 10px system-ui';c.textAlign='center';c.lineWidth=3;
+    const noms: [string,number,number,number][] = [
+      ['Rue Grande',160,-27,-.46], ['Route de Louviers',-57,-95,-.395],
+      ['Avenue des Falaises',494,-15,-.4],['L’Eure',862,-6,1.42],
+      ['Route de Seine',935,800,0],['Parc des sports',-968,127,-.51],
+      ['Place de l’Astrolabe',-116,71,-.46], ['Passerelle',778,-297,-.47],
+    ];
+    for(const [nomRue,x,z,a] of noms){
+      if(v.k<.58 && nomRue!=='L’Eure')continue;
+      const sx=X(x),sz=Z(z),w=c.measureText(nomRue).width;
+      if (sx<w/2 || sx>W-w/2 || sz<60 || sz>H-25 || lieux.some(l=>{
+        const [u,v]=ville!.porte(l)!;
+        return Math.abs(X(u)-sx)<w/2+27 && Math.abs(Z(v)-sz-9)<23;
+      }))continue;
+      c.save();c.translate(sx,sz);c.rotate(a);
+      c.strokeStyle='#14241eee';c.strokeText(nomRue,0,0);
+      c.fillStyle=nomRue==='L’Eure'?'#9ae6ff':'#e4e6d9';c.fillText(nomRue,0,0);c.restore();
+    }
+    c.restore();
+    // Afficher le lieu choisi en priorité. Ne pas empiler les légendes au dézoom.
+    reperes.current = [];
+    const ordonnes = lieux.slice().sort((a,b) => Number(b === vise) - Number(a === vise));
     // les lieux du jeu
     c.font = '700 10px system-ui'; c.textAlign = 'center';
-    for (const l of lieux) {
+    for (const l of ordonnes) {
       const [x, z] = ville!.porte(l)!, sx = X(x), sz = Z(z), choisi = l === vise;
-      c.fillStyle = choisi ? '#FFFFFF' : VERT; c.beginPath(); c.arc(sx, sz, choisi ? 8 : 6, 0, Math.PI * 2); c.fill();
-      c.strokeStyle = '#0B1A12'; c.lineWidth = 2; c.stroke();
       const t = nom(l), w = c.measureText(t).width + 10;
-      c.fillStyle = choisi ? '#FFFFFF' : 'rgba(8,18,14,0.85)'; c.beginPath(); c.roundRect(sx - w / 2, sz - 24, w, 15, 7); c.fill();
+      if (!choisi && reperes.current.some(p => Math.abs(p.x-sx)<(p.largeur+w)/2+4 && Math.abs(p.y-sz)<32)) continue;
+      reperes.current.push({ lieu: l, x: sx, y: sz, largeur: w });
+      c.fillStyle = choisi ? '#ffdb69' : VERT; c.beginPath(); c.arc(sx, sz, choisi ? 8 : 6, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#0B1A12'; c.lineWidth = 2; c.stroke();
+      c.fillStyle = choisi ? '#ffdb69' : 'rgba(8,18,14,0.85)'; c.beginPath(); c.roundRect(sx - w / 2, sz - 24, w, 15, 7); c.fill();
       c.fillStyle = choisi ? '#0B1A12' : '#FFFFFF'; c.fillText(t, sx, sz - 13);
     }
     // toi
@@ -456,35 +503,69 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
   });
 
   // toucher : un lieu, ou faire glisser la carte ; deux doigts ou la molette : zoomer
+  const doigts = useRef(new Map<number, [number,number]>());
+  const pince = useRef(0);
+  const ecart = () => {
+    const [a,b] = doigts.current.values();
+    return a && b ? Math.hypot(a[0]-b[0],a[1]-b[1]) : 0;
+  };
+  const zoomer = (k: number) => { vue.current.k = Math.min(1.6, Math.max(.05, k)); maj(); };
   const tir = useRef<{ x: number; y: number; cx: number; cz: number; bouge: boolean } | null>(null);
   const toucher = (e: React.PointerEvent) => {
-    const r = ref.current!.getBoundingClientRect(), v = vue.current;
-    const x = (e.clientX - r.left - r.width / 2) / v.k + v.cx, z = (e.clientY - r.top - r.height / 2) / v.k + v.cz;
-    let best: Lieu | null = null, bd = 26 / v.k;
-    for (const l of lieux) { const [px, pz] = ville!.porte(l)!; const dd = Math.hypot(px - x, pz - z); if (dd < bd) { bd = dd; best = l; } }
+    const r = ref.current!.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    // Seuls les repères effectivement dessinés captent le toucher. Le nom
+    // entier est actif, même loin du point dans le cas des noms longs.
+    let best: Lieu | null = null, distance = 24;
+    for (const p of reperes.current) {
+      if (Math.abs(x - p.x) <= p.largeur / 2 && y >= p.y - 24 && y <= p.y - 9) {
+        best = p.lieu; break;
+      }
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d < distance) { distance = d; best = p.lieu; }
+    }
     setVise(best);
   };
 
-  const metres = vise && ville ? Math.round((ville.distance(vise) || 0) * 1.3) : 0;
+  const metres = vise && ville ? ville.metresTrajet(vise, route) : 0;
   return (
-    <div className="relative h-full min-h-[480px]">
-      <canvas ref={ref} className="absolute inset-0 w-full h-full touch-none"
-              onPointerDown={e => { tir.current = { x: e.clientX, y: e.clientY, cx: vue.current.cx, cz: vue.current.cz, bouge: false }; }}
+    <div className="relative h-full flex flex-col">
+      <div className="relative flex-1 min-h-0 overflow-hidden"><canvas ref={ref} className="absolute inset-0 w-full h-full touch-none"
+              onPointerCancel={e => { doigts.current.delete(e.pointerId); tir.current = null; }}
+              onPointerDown={e => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                doigts.current.set(e.pointerId,[e.clientX,e.clientY]);
+                if (doigts.current.size > 1) { tir.current = null; pince.current = ecart(); return; }
+                tir.current = { x: e.clientX, y: e.clientY, cx: vue.current.cx, cz: vue.current.cz, bouge: false }; }}
               onPointerMove={e => {
+                if (!doigts.current.has(e.pointerId)) return;
+                doigts.current.set(e.pointerId,[e.clientX,e.clientY]);
+                if (doigts.current.size > 1) {
+                  const d = ecart();
+                  if (pince.current) zoomer(vue.current.k * d / pince.current);
+                  pince.current = d; return;
+                }
                 const t = tir.current; if (!t) return;
                 if (Math.hypot(e.clientX - t.x, e.clientY - t.y) > 6) t.bouge = true;
                 if (t.bouge) { vue.current.cx = t.cx - (e.clientX - t.x) / vue.current.k; vue.current.cz = t.cz - (e.clientY - t.y) / vue.current.k; maj(); }
               }}
-              onPointerUp={e => { if (tir.current && !tir.current.bouge) toucher(e); tir.current = null; }}
-              onWheel={e => { vue.current.k = Math.min(1.2, Math.max(0.05, vue.current.k * (e.deltaY > 0 ? 0.88 : 1.14))); maj(); }} />
+              onPointerUp={e => { doigts.current.delete(e.pointerId); if (tir.current && !tir.current.bouge) toucher(e); tir.current = null; }}
+              onWheel={e => zoomer(vue.current.k * (e.deltaY > 0 ? .88 : 1.14))} />
+      <select aria-label={dans(['Destination','Destination'])} className="absolute top-2 left-2 max-w-[52%] rounded-lg border border-white/15 bg-[#091c18]/95 text-white font-bold text-xs p-2"
+        value={vise || ''} onChange={e=>setVise((e.target.value || null) as Lieu|null)}>
+        <option value="">{dans(['Destination…','Destination…'])}</option>
+        {lieux.map(l => <option key={l} value={l}>{nom(l)}</option>)}
+      </select>
       <div className="absolute right-2 top-2 flex flex-col gap-1">
         {['+', '−'].map((s, i) => (
-          <button key={s} onClick={() => { vue.current.k = Math.min(1.2, Math.max(0.05, vue.current.k * (i ? 0.75 : 1.33))); maj(); }}
+          <button key={s} onClick={() => zoomer(vue.current.k * (i ? .75 : 1.33))}
                   className="w-9 h-9 rounded-xl bg-black/60 text-white font-black text-lg">{s}</button>
         ))}
       </div>
+      <span className="absolute left-1 bottom-1 px-1 text-[9px] bg-black/70 text-white/85 pointer-events-none">© OpenStreetMap · IGN BD TOPO</span>
+      </div>
       {vise && (
-        <div className="absolute inset-x-2 bottom-2 rounded-2xl bg-[#0F1412]/95 border border-white/10 p-3 text-white">
+        <div className="bg-[#0d201b] border-t border-white/10 p-3 pb-[max(12px,env(safe-area-inset-bottom))] text-white">
           <div className="flex items-baseline justify-between gap-2">
             <span className="font-black">{nom(vise)}</span>
             <span className="text-[11px] text-white/55">{LIEUX[vise].vrai || 'Val-de-Reuil'} · {metres} m</span>
@@ -492,12 +573,14 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
           <div className="grid grid-cols-3 gap-2 mt-2">
             {([['pied', Footprints, ['À pied', 'Walk']], ['velo', Bike, ['Vélo', 'Bike']], ['bus', Bus, ['Bus', 'Bus']]] as [Mode, typeof Bus, [string, string]][]).map(([m, I, t]) => {
               const tr = trajet(a, m, metres);
+              const devant = ville && ville.distance(vise) < 4;
+              if (devant && m !== 'pied') return null;
               return (
-                <button key={m} disabled={!!tr.refus} onClick={() => aller(vise, m)}
-                        className="rounded-xl bg-white/10 enabled:hover:bg-white/15 disabled:opacity-35 p-2 flex flex-col items-center gap-0.5">
+                <button key={m} disabled={!!tr.refus || (!devant && m === 'pied' && !route.length)} onClick={() => aller(vise, m)}
+                        className={`rounded-xl disabled:opacity-50 py-2 px-1 flex flex-col items-center gap-0.5 ${devant ? 'col-span-3' : ''} ${m === 'pied' ? 'bg-[#3ddc84] text-black' : 'bg-white/10'}`}>
                   <I size={18} />
-                  <span className="text-[11px] font-black">{dans(t)}</span>
-                  <span className="text-[10px] text-white/60 tabular-nums">{tr.refus ? dans(tr.refus) : `${tr.minutes} min${tr.prix ? ` · ${tr.prix} €` : ''}`}</span>
+                  <span className="text-[11px] font-black">{devant ? dans(['Entrer','Enter']) : dans(t)}</span>
+                  <span className="text-[10px] opacity-80 tabular-nums">{devant ? '' : m === 'pied' && !route.length ? dans(['Bloqué','Blocked']) : tr.refus ? dans(tr.refus) : `${tr.minutes} min${tr.prix ? ` · ${tr.prix} €` : ''}`}</span>
                 </button>
               );
             })}

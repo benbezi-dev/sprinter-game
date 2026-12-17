@@ -8,7 +8,7 @@
 
 import {
   type Athlete, type Epreuve, type Resultat, type Jour,
-  COMPETITIONS, JOURS, JOUR_DE, DIMANCHE, EPREUVES,
+  COMPETITIONS, JOURS, JOUR_DE, heureSeance, vitDuSport, DIMANCHE, EPREUVES,
   exerciceDuJour, lieuDeLExercice, jourDeCompetition, jourDe, heureDe, besoinsDe, avancer, payer, etape, categorie,
   semaineDeSaison, SAISON, statutDe,
 } from './regles';
@@ -207,21 +207,22 @@ export function voyager(a: Athlete, mode: Mode, metres: number): Texte | null {
 
 /* ------------------------------------------------------------------ l'agenda */
 
-export type Rendez = { quand: [number, number]; quoi: Texte; ou: string };
+export type Rendez = { seance?: Jour; quand: [number, number]; quoi: Texte; ou: string };
 
 /** La semaine, jour par jour : l'ecole ou le travail, les seances, la competition. */
-export function agenda(a: Athlete): Rendez[][] {
+export function agenda(a: Athlete, competition: number | null = jourDeCompetition(a) ? DIMANCHE : null): Rendez[][] {
   const e = etape(a);
   const jours: Rendez[][] = Array.from({ length: 7 }, () => []);
   for (let j = 0; j < 5; j++) {
+    if (e === 'adulte' && vitDuSport(a)) continue;
     jours[j].push(e === 'adulte'
       ? { quand: [9 * 60, 17 * 60], quoi: ['Travail', 'Work'], ou: 'travail' }
-      : { quand: [8 * 60, 16 * 60 + 30], quoi: ['Cours', 'Classes'], ou: e === 'lycee' ? 'lycee' : 'college' });
+      : { quand: [9 * 60, 16 * 60 + 30], quoi: ['Cours', 'Classes'], ou: e === 'lycee' ? 'lycee' : 'college' });
   }
   for (const s of JOURS) {
     const ex = exerciceDuJour(a, s);
-    jours[JOUR_DE[s]].push({ quand: s === 'samedi' ? [10 * 60, 11 * 60 + 30] : [18 * 60, 19 * 60 + 30], quoi: EXOS[ex].nom, ou: lieuDeLExercice(a, ex) });
+    jours[JOUR_DE[s]].push({ quand: heureSeance(s), seance: s, quoi: EXOS[ex].nom, ou: lieuDeLExercice(a, ex) });
   }
-  if (jourDeCompetition(a)) jours[DIMANCHE].push({ quand: [9 * 60, 18 * 60], quoi: MOTS[COMPETITIONS[a.niveau].cle], ou: 'gare' });
+  if (competition !== null) jours[competition].push({ quand: [9 * 60, 18 * 60], quoi: MOTS[COMPETITIONS[a.niveau].cle], ou: 'gare' });
   return jours;
 }

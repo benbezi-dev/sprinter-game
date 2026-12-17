@@ -12,21 +12,21 @@
 // pas sont ESTIMEES d'apres l'emprise (hauteurDe). Donnees © contributeurs
 // OpenStreetMap, ODbL — la mention s'affiche a l'ecran.
 //
-// LE RENDU : tout est construit au chargement, sans modele a telecharger, et
-// fusionne par matiere (quelques dizaines d'appels de dessin pour toute la
-// ville). Lumiere d'apres-midi, ombres douces autour du joueur, camera
-// orthographique a 45° qu'on tourne d'un quart de tour et qu'on zoome.
-//
-// LES PERSONNAGES SONT CEUX DE LA PISTE : le corps a facettes du moteur peint
-// dans une affiche tournee vers la camera, dans sa demarche.
-//
-// LA NETTETE D'ABORD (l'auteur, 24/10 : « je ne veux pas de crenelage ») :
-// anticrenelage toujours, jamais moins de 2 pixels par point. Sur un telephone
-// qui peine, ce sont les ombres qui partent, jamais la nettete.
+// Le terrain est commun à la carte et à la 3D. La caméra suit le joueur
+// de dos ou de haut. Les passants conservent leur réseau de trottoirs.
+// Les personnages chargent le même corps articulé que sur la piste.
+// Sur les appareils lents, le rendu réduit les ombres, puis la résolution.
 //
 // Ce fichier ne sait rien de React ni des regles : il dit quand on arrive a
 // la porte d'un lieu (`surLieu`), l'ecran decide de ce qui s'y passe.
 
+import { architecture, edifice } from './architecture';
+import { EURE, surDalle } from './rolival';
+import type { AffichageVille } from './affichage-ville';
+import type { Terrain } from './navigation';
+import { type Lieu, type P2, type Donnees, Reseau, LIEUX, planVille, VOITURES, sansDoublons, aire, dansPoly, longueur } from './plan-ville';
+export { type Lieu, type Donnees, LIEUX, APPARTEMENT, planVille } from './plan-ville';
+import { facade, grain, planter, entrees } from './quartiers';
 import * as THREE from 'three';
 import { SprinterApp, SprinterCore } from '../engine';
 import { chargeurGLTF, brancherKTX2 } from '../chargeur-gltf';
@@ -39,25 +39,6 @@ import { POSTURES } from './postures';
 import { cadence60 } from '../cadence-ecran';
 const DEBOUT = POSTURES.debout();
 
-export type Lieu =
-  | 'maison' | 'college' | 'stade' | 'club_quartier' | 'club_horizon' | 'kine'
-  | 'boutique' | 'marche' | 'livraison' | 'babysitting' | 'gare' | 'cote' | 'parc'
-  | 'piscine' | 'mairie' | 'lycee' | 'travail' | 'parents';
-
-type P2 = [number, number];
-export type Donnees = {
-  origine: [number, number];
-  /** h : hauteur ; IGN BD TOPO (tools/ville/ign-batiments.mjs) : e etages, u usage, mm/mt materiaux des murs / du toit, an annee. */
-  batiments: { p: P2[]; h: number; t: string; n?: string; a?: string; e?: number; u?: string; mm?: string; mt?: string; an?: number }[];
-  routes: { l: P2[]; w: number; t: string; n?: string }[];
-  rails: { l: P2[]; t: string }[];
-  eau: P2[][];
-  vert: { k: string; p: P2[]; n?: string }[];
-  arbres: P2[];
-  pistes: { p: P2[]; sport: string; ferme: boolean; lanes?: number }[];
-  parkings: P2[][];
-};
-
 /** Les donnees de la ville, lues une fois et partagees (la ville 3D, la carte du telephone). */
 let donnees: Promise<Donnees> | null = null;
 export function chargerVille(): Promise<Donnees> {
@@ -65,193 +46,8 @@ export function chargerVille(): Promise<Donnees> {
   // un echec n'est pas garde : sinon une coupure reseau laissait la ville vide toute la visite
   return (donnees ||= fetch(base + 'athlete/val-de-reuil.json')
     .then(r => { if (!r.ok) throw new Error('ville ' + r.status); return r.json(); })
+    .then(sansDoublons)
     .catch(e => { donnees = null; throw e; }));
-}
-
-/* ----------------------------------------------------------------- les lieux */
-
-// Ou se trouve chaque lieu du jeu dans la vraie ville. Les lieux publics
-// portent leur vrai nom ; les clubs, le kine, la boutique et la pizzeria sont
-// des lieux de jeu (pas de vrai commerce ni de vrai club sans leur accord).
-// `ll` : latitude, longitude (OSM, releve du 25/10) ; `xz` : metres sur la carte.
-export const LIEUX: Record<Lieu, { ll?: P2; xz?: P2; vrai?: string }> = {
-  maison: { ll: [49.2722, 1.2088] },
-  college: { ll: [49.27397, 1.21297], vrai: 'Collège Alphonse Allais' },
-  lycee: { ll: [49.26902, 1.20265], vrai: 'Lycée Marc Bloch' },
-  stade: { ll: [49.27051, 1.19753], vrai: 'Stade Bernard Amsalem' },
-  club_quartier: { ll: [49.27125, 1.19640] },
-  club_horizon: { ll: [49.26749, 1.21765] },
-  kine: { ll: [49.27205, 1.21420] },
-  boutique: { xz: [-231.5, 237.8] },
-  marche: { xz: [-7, 336.9], vrai: 'Promenade du Marché' },
-  livraison: { ll: [49.26679, 1.20413] },
-  babysitting: { ll: [49.2762, 1.2168] },
-  gare: { ll: [49.27551, 1.22491], vrai: 'Gare de Val-de-Reuil' },
-  cote: { xz: [-643.9, 621.8], vrai: 'Avenue des Falaises' },
-  parc: { xz: [608, -428], vrai: 'Parc de Sztum' },
-  piscine: { ll: [49.27233, 1.21526], vrai: 'Piscine Alice Milliat' },
-  mairie: { ll: [49.27293, 1.21662], vrai: 'Mairie' },
-  travail: { xz: [-96, -580], vrai: 'Zone d’activité des Lacs' },
-  // chez les parents : la maison de l'enfance ; un adulte habite son appartement, pres de la gare
-  parents: { ll: [49.2722, 1.2088] },
-};
-/** L'appartement d'un athlete adulte (Options.adulte) : la ou la maison de l'enfance etait. */
-export const APPARTEMENT: P2 = [49.2748, 1.2226];
-
-/* ------------------------------------------------------------- le reseau */
-
-/**
- * Les rues et allees comme un graphe : on marche le long des vraies voies.
- * Les segments longs sont recoupes tous les 8 m, pour qu'un doigt pose
- * n'importe ou trouve un point proche.
- */
-class Reseau {
-  xs: number[] = []; zs: number[] = [];
-  adj: number[][] = [];
-  private cles = new Map<string, number>();
-  private seaux = new Map<string, number[]>();
-
-  /** Les traces auxquels appartient chaque noeud (pour raccorder un bout a une AUTRE rue). */
-  private traces: number[][] = [];
-  constructor(lignes: P2[][]) {
-    lignes.forEach((l, li) => {
-      let avant = this.noeud(l[0][0], l[0][1], li);
-      for (let i = 1; i < l.length; i++) {
-        const [ax, az] = l[i - 1], [bx, bz] = l[i];
-        const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 8));
-        for (let k = 1; k <= n; k++) {
-          const j = this.noeud(ax + (bx - ax) * k / n, az + (bz - az) * k / n, li);
-          if (j !== avant) { this.adj[avant].push(j); this.adj[j].push(avant); }
-          avant = j;
-        }
-      }
-    });
-  }
-
-  /**
-   * Raccorder les bouts de tracés (un noeud qui n'a qu'un voisin) aux noeuds les plus proches
-   * d'un autre tracé, a moins de `rayon` metres : les trottoirs se rejoignent aux carrefours.
-   */
-  relier(rayon: number) {
-    const bouts = this.adj.map((a, i) => (a.length <= 1 ? i : -1)).filter(i => i >= 0);
-    for (const i of bouts) {
-      const voisins: [number, number][] = [];
-      const cx = Math.floor(this.xs[i] / 20), cz = Math.floor(this.zs[i] / 20);
-      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-        for (const j of this.seaux.get(`${cx + dx},${cz + dz}`) || []) {
-          if (j === i || this.adj[i].includes(j) || this.traces[j].some(t => this.traces[i].includes(t))) continue;
-          const d = Math.hypot(this.xs[j] - this.xs[i], this.zs[j] - this.zs[i]);
-          if (d < rayon) voisins.push([d, j]);
-        }
-      }
-      voisins.sort((a, b) => a[0] - b[0]);
-      for (const [, j] of voisins.slice(0, 3)) { this.adj[i].push(j); this.adj[j].push(i); }
-    }
-  }
-
-  /**
-   * Souder les morceaux isoles : la carte (OpenStreetMap) a des chemins qui ne se touchent pas — le
-   * lycee et la gare etaient injoignables a pied. Chaque morceau est relie, par son noeud le plus
-   * proche, au noeud d'un autre morceau a moins de `max` metres ; on recommence tant que ca soude.
-   */
-  souder(max: number) {
-    for (let passe = 0; passe < 6; passe++) {
-      const comp = new Int32Array(this.xs.length).fill(-1); const tailles: number[] = [];
-      for (let i = 0; i < this.xs.length; i++) {
-        if (comp[i] >= 0) continue;
-        const c = tailles.length; let n = 0; const pile = [i]; comp[i] = c;
-        while (pile.length) { const a = pile.pop()!; n++; for (const b of this.adj[a]) if (comp[b] < 0) { comp[b] = c; pile.push(b); } }
-        tailles.push(n);
-      }
-      if (tailles.length <= 1) return;
-      const r = Math.ceil(max / 20);
-      const meilleur = new Map<number, [number, number, number]>();
-      for (let i = 0; i < this.xs.length; i++) {
-        // le grand morceau (plus de la moitie des noeuds) ne cherche pas : ce sont les autres qu'on y soude
-        const ci = comp[i]; if (tailles[ci] >= this.xs.length / 2) continue;
-        const cx = Math.floor(this.xs[i] / 20), cz = Math.floor(this.zs[i] / 20);
-        for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
-          for (const j of this.seaux.get(`${cx + dx},${cz + dz}`) || []) {
-            if (comp[j] === ci) continue;
-            const d = Math.hypot(this.xs[j] - this.xs[i], this.zs[j] - this.zs[i]);
-            const m = meilleur.get(ci);
-            if (d < max && (!m || d < m[0])) meilleur.set(ci, [d, i, j]);
-          }
-        }
-      }
-      if (!meilleur.size) return;
-      for (const [, [, i, j]] of meilleur) { this.adj[i].push(j); this.adj[j].push(i); }
-    }
-  }
-
-  private noeud(x: number, z: number, trace = -1): number {
-    const c = Math.round(x * 2) + ',' + Math.round(z * 2);
-    let i = this.cles.get(c);
-    if (i !== undefined) { if (!this.traces[i].includes(trace)) this.traces[i].push(trace); return i; }
-    i = this.xs.length; this.xs.push(x); this.zs.push(z); this.adj.push([]); this.traces.push([trace]);
-    this.cles.set(c, i);
-    const s = Math.floor(x / 20) + ',' + Math.floor(z / 20);
-    (this.seaux.get(s) || this.seaux.set(s, []).get(s)!).push(i);
-    return i;
-  }
-
-  /** Le point du reseau le plus proche, a moins de `max` metres. */
-  proche(x: number, z: number, max = 60): number {
-    let best = -1, bd = max * max;
-    const r = Math.ceil(max / 20), cx = Math.floor(x / 20), cz = Math.floor(z / 20);
-    for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
-      for (const k of this.seaux.get((cx + i) + ',' + (cz + j)) || []) {
-        const d = (this.xs[k] - x) ** 2 + (this.zs[k] - z) ** 2;
-        if (d < bd) { bd = d; best = k; }
-      }
-    }
-    return best;
-  }
-
-  /** Le plus court chemin (Dijkstra, tas binaire). Rend la suite des points, sans le depart. */
-  chemin(a: number, b: number): P2[] {
-    if (a < 0 || b < 0) return [];
-    const n = this.xs.length, dist = new Float64Array(n).fill(Infinity), venu = new Int32Array(n).fill(-1);
-    const tas: [number, number][] = [[0, a]]; dist[a] = 0;
-    const pousser = (e: [number, number]) => {
-      tas.push(e); let i = tas.length - 1;
-      while (i > 0) { const p = (i - 1) >> 1; if (tas[p][0] <= tas[i][0]) break; [tas[p], tas[i]] = [tas[i], tas[p]]; i = p; }
-    };
-    const tirer = () => {
-      const h = tas[0], f = tas.pop()!;
-      if (tas.length) {
-        tas[0] = f; let i = 0;
-        for (;;) {
-          const l = 2 * i + 1, r = l + 1; let m = i;
-          if (l < tas.length && tas[l][0] < tas[m][0]) m = l;
-          if (r < tas.length && tas[r][0] < tas[m][0]) m = r;
-          if (m === i) break; [tas[m], tas[i]] = [tas[i], tas[m]]; i = m;
-        }
-      }
-      return h;
-    };
-    while (tas.length) {
-      const [d, u] = tirer();
-      if (u === b) break;
-      if (d > dist[u]) continue;
-      for (const v of this.adj[u]) {
-        const nd = d + Math.hypot(this.xs[u] - this.xs[v], this.zs[u] - this.zs[v]);
-        if (nd < dist[v]) { dist[v] = nd; venu[v] = u; pousser([nd, v]); }
-      }
-    }
-    if (a !== b && venu[b] < 0) return [];
-    const out: P2[] = [];
-    for (let k = b; k !== a; k = venu[k]) out.unshift([this.xs[k], this.zs[k]]);
-    return out;
-  }
-
-  auHasard(pres: P2, rayon: number): number {
-    for (let essai = 0; essai < 30; essai++) {
-      const k = this.proche(pres[0] + (Math.random() - 0.5) * 2 * rayon, pres[1] + (Math.random() - 0.5) * 2 * rayon, 40);
-      if (k >= 0 && this.adj[k].length) return k;
-    }
-    return -1;
-  }
 }
 
 /* ------------------------------------------------------------- les matieres */
@@ -282,21 +78,7 @@ function traveeNuit() {
   });
 }
 
-/** Une travee de facade (4 m x 3 m) : deux fenetres sur un mur blanc, que la couleur du batiment teinte. */
-function travee(petite: boolean) {
-  return toile(128, 96, c => {
-    c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, 128, 96);
-    for (let i = 0; i < 300; i++) { c.fillStyle = `rgba(0,0,0,${Math.random() * 0.04})`; c.fillRect(Math.random() * 128, Math.random() * 96, 2, 2); }
-    if (petite) return;
-    for (const x of [16, 76]) {
-      const g = c.createLinearGradient(x, 26, x + 36, 76);
-      g.addColorStop(0, '#9FC2DA'); g.addColorStop(0.55, '#53779A'); g.addColorStop(1, '#3B5774');
-      c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(x - 2, 24, 40, 54);
-      c.fillStyle = g; c.fillRect(x, 26, 36, 50);
-      c.fillStyle = '#F4F1EA'; c.fillRect(x + 16, 26, 3, 50); c.fillRect(x - 3, 76, 42, 4);
-    }
-  });
-}
+const surface = (type: Parameters<typeof grain>[1]) => toile(512,512,c => grain(c,type));
 
 /* ------------------------------------------------------------- les constructions */
 
@@ -338,16 +120,6 @@ function enTuiles(t: Tampon): Tampon[] {
   return [...parTuile.values()];
 }
 
-/** Une ligne decalee de `d` metres sur sa gauche (negatif : sa droite), joints en onglet bornes. */
-function decaler(l: P2[], d: number): P2[] {
-  return l.map((p, i) => {
-    const a = l[Math.max(0, i - 1)], b = l[Math.min(l.length - 1, i + 1)];
-    let nx = -(b[1] - a[1]), nz = b[0] - a[0];
-    const n = Math.hypot(nx, nz) || 1; nx /= n; nz /= n;
-    return [p[0] + nx * d, p[1] + nz * d] as P2;
-  });
-}
-
 /** Un polygone plat a la hauteur y. */
 function aplat(t: Tampon, p: P2[], y: number, echelleUV = 0, couleur?: THREE.Color) {
   if (p.length < 3) return;
@@ -364,7 +136,10 @@ function aplat(t: Tampon, p: P2[], y: number, echelleUV = 0, couleur?: THREE.Col
 }
 
 /** Un ruban le long d'une ligne, de largeur w, joints arrondis. */
-function ruban(t: Tampon, l: P2[], w: number, y: number, uvLong = 0) {
+function ruban(t: Tampon, l: P2[], w: number, y: number, uvLong = 0, sol = false) {
+  // Pour les revêtements continus, les jonctions et les tronçons ont
+  // exactement les mêmes UV aux croisements, quelle que soit leur direction.
+  const debut = t.uv.length;
   const r = w / 2;
   let s = 0;
   for (let i = 0; i < l.length - 1; i++) {
@@ -381,9 +156,11 @@ function ruban(t: Tampon, l: P2[], w: number, y: number, uvLong = 0) {
     const a0 = k / 8 * Math.PI * 2, a1 = (k + 1) / 8 * Math.PI * 2;
     t.tri([x, y, z], [x + Math.cos(a1) * r, y, z + Math.sin(a1) * r], [x + Math.cos(a0) * r, y, z + Math.sin(a0) * r], HAUT);
   }
+  if (sol) for (let i=debut; i<t.uv.length; i+=2) {
+    t.uv[i] = t.pos[i*1.5]*uvLong;
+    t.uv[i+1] = t.pos[i*1.5+2]*uvLong;
+  }
 }
-
-const aire = (p: P2[]) => { let a = 0; for (let i = 0; i < p.length; i++) { const [x1, z1] = p[i], [x2, z2] = p[(i + 1) % p.length]; a += x1 * z2 - x2 * z1; } return a / 2; };
 
 /**
  * La hauteur d'un batiment. OSM la donne rarement ici : on l'estime d'apres
@@ -507,6 +284,10 @@ export class Personne {
   pos = new THREE.Vector3();
   route: P2[] = [];
   dir = new THREE.Vector3(0, 0, 1);
+  private dernierePose = 0;
+  private transition = 0;
+  private allure = '';
+  private anciennePose: THREE.Quaternion[] = [];
   private marcheT = Math.random() * 6;
   marche = false;
   /** Il court (plus vite que la marche) : la phase de foulee avance avec la distance. */
@@ -538,11 +319,21 @@ export class Personne {
     this.placer();
   }
 
+  private retirerCorps() {
+    if (!this.m3) return;
+    this.scene.remove(this.m3.m.racine);
+    this.m3.m.racine.traverse(o => {
+      if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
+      if (o instanceof THREE.Mesh) o.material.dispose();
+    });
+    this.m3 = null;
+  }
+
   habiller(look: any) {
     this.corps.look = look; this.dejaPeint = '';
     if (!this.m3) return;
     // un autre corps ou une autre silhouette (le miroir, l'heure) : on refait le maillage a la prochaine image
-    if (cheminDe(look) !== this.m3.cle) { this.scene.remove(this.m3.m.racine); this.m3 = null; this.sprite.visible = true; return; }
+    if (cheminDe(look) !== this.m3.cle) { this.retirerCorps(); this.sprite.visible = true; return; }
     teindre(this.m3.teinte, this.m3.m.racine, look);
   }
   placer() {
@@ -559,7 +350,7 @@ export class Personne {
   }
   /** Le retirer de la ville (affiche, ombre, corps). */
   retirer() {
-    this.scene.remove(this.sprite, this.ombre); if (this.m3) this.scene.remove(this.m3.m.racine);
+    this.scene.remove(this.sprite, this.ombre); this.retirerCorps();
     // sa toile de 256 px et son ombre sont a lui seul : sans ca, chaque heure qui passe en laissait en memoire
     this.tex.dispose(); this.sprite.material.dispose();
     this.ombre.geometry.dispose(); (this.ombre.material as THREE.Material).dispose();
@@ -576,7 +367,11 @@ export class Personne {
     while (pas > 0 && this.route.length) {
       const [bx, bz] = this.route[0];
       const dx = bx - this.pos.x, dz = bz - this.pos.z, d = Math.hypot(dx, dz);
-      if (d > 1e-3) this.dir.set(dx / d, 0, dz / d);
+      if (d > 1e-4) {
+        const angle = Math.atan2(this.dir.z, this.dir.x), delta = Math.atan2(dz, dx) - angle;
+        const cap = angle + Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-19 * dt));
+        this.dir.set(Math.cos(cap), 0, Math.sin(cap));
+      }
       if (d <= pas) { this.pos.set(bx, 0, bz); this.route.shift(); pas -= d; }
       else { this.pos.x += dx / d * pas; this.pos.z += dz / d * pas; pas = 0; }
     }
@@ -603,7 +398,17 @@ export class Personne {
       if (!this.marche || !this.court) c.v = 0;
       c.posture = this.marche ? null : (this.pose || DEBOUT);   // a l'arret, debout ou assis (pas une foulee figee)
       A.personCapsules(c, 0, 0, false, false, 0);
-      if (c.squelette) poser(this.m3.m, c.squelette);
+      if (c.squelette) {
+        const m = this.m3.m, maintenant = performance.now();
+        const allure = this.marche ? (this.court ? 'course' : 'marche') : 'arret';
+        if (allure !== this.allure && this.allure && !this.pose && !this.couche) this.transition = 150;
+        this.allure = allure;
+        this.transition = Math.max(0, this.transition - (maintenant - this.dernierePose));
+        this.dernierePose = maintenant;
+        if (this.transition) m.ordre.forEach((b, i) => (this.anciennePose[i] ||= new THREE.Quaternion()).copy(b.quaternion));
+        poser(m, c.squelette, (!this.pose && !this.couche) || this.marche);
+        if (this.transition) m.ordre.forEach((b, i) => b.quaternion.slerp(this.anciennePose[i], this.transition / 150));
+      }
       return;
     }
     const a = this.pos.clone().project(camera), b = this.pos.clone().add(this.dir).project(camera);
@@ -639,15 +444,6 @@ function voiture(couleur: string) {
   return g;
 }
 
-function dansPoly(poly: P2[], x: number, z: number) {
-  let dedans = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [ax, az] = poly[i], [bx, bz] = poly[j];
-    if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) dedans = !dedans;
-  }
-  return dedans;
-}
-
 /* ------------------------------------------------------------ la scene */
 
 /** Les gens a leur taille reelle (« les proportions joueurs / decors ne sont pas bonnes », l'auteur, 25/10 :
@@ -660,15 +456,15 @@ export const SOL = 0.12;
 // (a taille reelle et camera rapprochee : la meme vitesse a l'ecran qu'avant, en metres d'un vrai pas)
 const VITESSE = 4, VITESSE_COURSE = 8.5;
 const COULEURS_AUTO = ['#C0392B', '#2E86C1', '#F4F6F7', '#1C2833', '#F1C40F', '#7D8C8E', '#27AE60', '#8E44AD', '#D35400'];
-const VOITURES = new Set(['primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street', 'service', 'primary_link', 'secondary_link', 'tertiary_link']);
-
 export type OptionsVille = Options;
 type Options = {
+  regieLocale?: boolean;
   look: any;
   /** Ou l'on se tient (metres), ou null : devant la maison. */
   depart: P2 | null;
   nom: (l: Lieu) => string;
   surLieu: (l: Lieu) => void;
+  surBlocage?: (l: Lieu) => void;
   surPosition?: (p: P2) => void;
   /** La ville est prete (le fichier lu, la scene construite). */
   surPret?: () => void;
@@ -686,8 +482,8 @@ type Options = {
 export type Habitant = { id: string; nom: string; lieu: Lieu; look: any };
 
 /** Ce que l'ecran de la carriere demande a une ville, en 3D (Ville) ou sans (ville-legere.ts, VilleLegere). */
-export type VueVille = Pick<Ville, 'position' | 'porte' | 'distance' | 'filerA' | 'allerA' | 'enMarche' | 'metresCourus' | 'heure' | 'gens'
-  | 'guider' | 'habiller' | 'pause' | 'courir' | 'changerDeVue' | 'tourner' | 'joystick' | 'detruire'>;
+export type VueVille = Pick<Ville, 'position' | 'porte' | 'distance' | 'filerA' | 'allerA' | 'enMarche' | 'metresCourus' | 'metresParcourus' | 'heure' | 'gens'
+  | 'metresTrajet' | 'itineraire' | 'guider' | 'habiller' | 'pause' | 'courir' | 'changerDeVue' | 'tourner' | 'joystick' | 'detruire'>;
 
 export class Ville {
   private rendu: THREE.WebGLRenderer;
@@ -698,6 +494,7 @@ export class Ville {
   private dos = new THREE.PerspectiveCamera(58, 1, 0.1, 700);
   private vue: 'dessus' | 'derriere' = 'dessus';
   private capDos = 0;
+  private regard = 0;
   /** Le joystick de l'ecran : direction (x a droite, y vers le haut de l'ecran), force 0..1. */
   private joy: { x: number; y: number } | null = null;
   private soleil = new THREE.DirectionalLight('#FFF1D6', 2.4);
@@ -707,6 +504,11 @@ export class Ville {
   private murs: THREE.MeshStandardMaterial | null = null;
   private monde = new THREE.Group();
   private pietons!: Reseau;
+  private terrain!: Terrain;
+  private manuel = false;
+  affichage?: AffichageVille;
+  private initialiserDos = true;
+  private capManuel: number | null = null;
   private chaussee!: Reseau;
   private portes = {} as Record<Lieu, P2>;
   private moi: Personne | null = null;
@@ -716,6 +518,7 @@ export class Ville {
   private roulent: { v: THREE.Group; route: P2[]; dir: THREE.Vector3 }[] = [];
   private enseignes: THREE.Object3D[] = [];
   private cible = new THREE.Vector3();
+  private fenetre = new THREE.Vector4();
   private lieuVise: Lieu | null = null;
   /**
    * LE LIEU DU GUIDE (24/11, l'auteur : « en ville on se perd, on ne sait pas quoi faire, où ni comment ») : son
@@ -726,14 +529,14 @@ export class Ville {
   private azimut = Math.PI / 4;
   private azimutVise = Math.PI / 4;
   private zoom = 1;
-  private etiquettes: { l: Lieu; el: HTMLDivElement; p: THREE.Vector3 }[] = [];
+  private etiquettes: { l: Lieu; el: HTMLButtonElement; p: THREE.Vector3 }[] = [];
   private marque: THREE.Mesh;
   private id = 0;
   private dernier = 0;
   private touches = new Set<string>();
   private pixels = 2;
   /** Courir par defaut (le bouton du tableau de bord), et les metres courus depuis la derniere lecture. */
-  private enCourse = false; private metres = 0;
+  private enCourse = false; private metres = 0; private distanceParcourue = 0;
   private dernierAppui = 0;
   private arrete = false;
   private enPause = false;
@@ -747,8 +550,8 @@ export class Ville {
   constructor(private hote: HTMLElement, private o: Options) {
     const cv = document.createElement('canvas');
     cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block';
-    hote.appendChild(cv);
     this.rendu = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
+    hote.appendChild(cv);
     brancherKTX2(this.rendu);
     this.rendu.outputColorSpace = THREE.SRGBColorSpace;
     this.rendu.toneMapping = THREE.ACESFilmicToneMapping;
@@ -757,7 +560,7 @@ export class Ville {
     this.rendu.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene.background = new THREE.Color('#A9D3F0');
-    this.scene.fog = new THREE.Fog('#BFDDF3', 260, 480);
+    this.scene.fog = new THREE.Fog('#BFDDF3', 270, 480);
     this.scene.add(this.ciel);
     this.soleil.castShadow = true;
     // un telephone a 4 Go ou moins part avec une carte d'ombre quatre fois plus legere (la nettete,
@@ -787,6 +590,7 @@ export class Ville {
     cv.addEventListener('pointercancel', this.lache);
     cv.addEventListener('wheel', this.molette, { passive: false });
     window.addEventListener('keydown', this.clavier);
+    window.addEventListener('blur', this.stop);
     window.addEventListener('keyup', this.relache);
     window.addEventListener('resize', this.redimensionner);
 
@@ -795,23 +599,28 @@ export class Ville {
       this.construire(d);
       this.construite = true;
       this.guider(this.guideLieu);
-    this.o.surPret?.();
+      this.o.surPret?.();
       if (!this.enPause) this.id = requestAnimationFrame(this.boucle);
-    }, () => { if (!this.arrete) this.o.surErreur?.(); });
+    }).catch(e => { if (!this.arrete) { console.error(e); this.o.surErreur?.(); } });
   }
 
   detruire() {
     this.arrete = true;
+    this.affichage?.fermer();
     cancelAnimationFrame(this.id);
     window.removeEventListener('keydown', this.clavier);
+    window.removeEventListener('blur', this.stop);
     window.removeEventListener('keyup', this.relache);
     window.removeEventListener('resize', this.redimensionner);
     this.scene.traverse(o => {
       const m = o as THREE.Mesh;
+      if (m instanceof THREE.InstancedMesh) m.dispose();
+      if (m instanceof THREE.SkinnedMesh) m.skeleton.dispose();
       if (m.geometry) m.geometry.dispose();
       const mm = m.material as THREE.Material | THREE.Material[] | undefined;
       for (const x of Array.isArray(mm) ? mm : mm ? [mm] : []) { const t = (x as THREE.MeshStandardMaterial).map; if (t) t.dispose(); x.dispose(); }
     });
+    this.soleil.shadow.dispose();
     this.rendu.dispose();
     this.hote.innerHTML = '';
   }
@@ -824,23 +633,40 @@ export class Ville {
    */
   pause(oui: boolean) {
     this.enPause = oui;
-    if (oui && this.moi) { this.moi.route = []; this.touches.clear(); }
+    if (oui) this.stop();
     if (oui) { cancelAnimationFrame(this.id); this.id = 0; }
     else if (!this.id && this.construite && !this.arrete) { this.dernier = 0; this.id = requestAnimationFrame(this.boucle); }
   }
-  tourner(sens: 1 | -1) { this.azimutVise += sens * Math.PI / 2; }
+  private stop = () => {
+    this.touches.clear(); this.pointeurs.clear(); this.joy = null; this.capManuel = null;
+    this.manuel = false; this.lieuVise = null; this.marque.visible = false;
+    if (this.moi) {
+      this.moi.route = []; this.moi.court = this.enCourse; this.moi.marche = false;
+      this.o.surPosition?.([this.moi.pos.x, this.moi.pos.z]);
+    }
+  };
+  private pivoter(angle: number) {
+    if (this.vue === 'derriere') this.capDos += angle;
+    else this.azimutVise += angle;
+    this.capManuel = null;
+  }
+  tourner(sens: 1 | -1) { this.pivoter(sens * Math.PI / 2); }
   /** La camera active : la vue de dessus, ou derriere le joueur. */
   private get cam(): THREE.Camera { return this.vue === 'derriere' ? this.dos : this.camera; }
   /** Basculer entre la vue de dessus et la vue derriere le joueur. */
   changerDeVue(v: 'dessus' | 'derriere') {
-    this.vue = v;
+    const brume = this.scene.fog as THREE.Fog;
+    brume.near = v === 'dessus' ? 270 : 35; brume.far = v === 'dessus' ? 480 : 235;
+    this.vue = v; this.capManuel = null; this.initialiserDos = true;
     if (v === 'derriere' && this.moi) this.capDos = Math.atan2(this.moi.dir.z, this.moi.dir.x);
   }
   /** Le joystick : x a droite, y vers le haut de l'ecran, dans [-1, 1] ; pousse a fond, on court. */
   joystick(x: number, y: number) {
     const f = Math.hypot(x, y);
-    if (f < 0.15) { this.joy = null; if (this.moi && !this.touches.size) { this.moi.route = []; this.moi.court = this.enCourse; } return; }
+    if (this.enPause) return;
+    if (f < 0.15) { if (this.joy && !this.touches.size) this.stop(); this.joy = null; return; }
     this.joy = { x, y };
+    if (this.moi) this.moi.route = [];
     this.lieuVise = null; this.marque.visible = false;
     if (this.moi) this.moi.court = this.enCourse || f > 0.85;
   }
@@ -864,7 +690,7 @@ export class Ville {
     (this.scene.fog as THREE.Fog).color.copy(fond);
     this.soleil.color.copy(c('#9DB4E8', '#FFF1D6', jour).lerp(new THREE.Color('#FFB27A'), dore * 0.6));
     this.soleil.intensity = 0.35 + 2.1 * jour;
-    this.ciel.intensity = 0.45 + 0.8 * jour;
+    this.ciel.intensity = 0.5 + 1.32 * jour;
     this.ciel.color.copy(c('#4A5F99', '#E4F0FF', jour));
     this.lampe.emissiveIntensity = jour < 0.4 ? 2.4 : 0.15;
     // les fenetres s'allument au crepuscule
@@ -893,7 +719,7 @@ export class Ville {
       if (ici && ici.lieu === h.lieu) return;
       // autour de la porte, chacun a sa place : on ne s'empile pas
       const a = (i * 2.4) % (Math.PI * 2), r = 2.6 + (i % 3) * 0.9;
-      const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      const [px,pz] = this.terrain.proche([x + Math.cos(a)*r, z + Math.sin(a)*r],5) || [x,z];
       if (ici) { ici.p.pos.set(px, 0, pz); ici.p.route = []; ici.p.placer(); ici.lieu = h.lieu; return; }
       const p = new Personne(h.look, px, pz, this.scene, 200);
       const el = document.createElement('div');
@@ -907,35 +733,63 @@ export class Ville {
     });
   }
 
+  metresTrajet(l: Lieu, route = this.itineraire(l)) {
+    return longueur(this.position(), route, this.distance(l));
+  }
+
+  itineraire(l: Lieu): P2[] {
+    const p = this.position();
+    return p && this.portes[l] ? this.terrain.chemin(p, this.portes[l]) : [];
+  }
+
   /** Marcher jusqu'a un lieu (le chemin par les rues). */
   allerA(l: Lieu) {
-    if (!this.moi) return;
+    if (!this.moi || !this.portes[l]) return;
+    const courir = this.moi.court;
+    this.stop(); this.moi.court = courir;
     // deja devant la porte : on entre, sans marcher sur place
     if (this.portes[l] && Math.hypot(this.portes[l][0] - this.moi.pos.x, this.portes[l][1] - this.moi.pos.z) < 4) {
       this.moi.route = []; this.lieuVise = null; this.marque.visible = false; this.o.surLieu(l); return;
     }
-    const r = this.pietons.chemin(this.pietons.proche(this.moi.pos.x, this.moi.pos.z), this.pietons.proche(...this.portes[l]));
-    this.moi.route = [...r, this.portes[l]];
+    const r = this.itineraire(l);
+    if (!r.length) { this.o.surBlocage?.(l); return; }
+    this.moi.route = r;
     this.lieuVise = l;
     this.montrerMarque(this.portes[l]);
   }
 
-  /** Y etre tout de suite : le bus, le velo — la camera traverse la ville. */
+  /** Arrivée en bus ou à vélo, sans survol ni interaction différée. */
   filerA(l: Lieu) {
     if (!this.moi) return;
+    if (!this.portes[l]) return;
+    this.stop(); this.initialiserDos = true;
     const [x, z] = this.portes[l];
+    this.cible.set(x, 0, z);
     this.moi.route = []; this.moi.pos.set(x, 0, z); this.moi.placer();
     this.marque.visible = false; this.lieuVise = null;
     this.o.surPosition?.([x, z]);
-    setTimeout(() => { if (!this.arrete) this.o.surLieu(l); }, 900);
+    // Le panneau d'arrivée met en pause la boucle. Montrer d'abord la destination.
+    this.dessinerVille(this.moi, 0, performance.now());
+    this.o.surLieu(l);
+  }
+
+  /** Visite de repérage, sans gérer une carrière ni sauvegarder une position. */
+  reperer(x:number,z:number,versX:number,versZ:number,regard=0) {
+    if(!this.o.regieLocale || !this.moi)return;
+    const pos=this.terrain.proche([x,z]); if(!pos)return;
+    this.stop();
+    this.regard=regard;
+    this.moi.pos.set(pos[0],0,pos[1]);
+    this.moi.dir.set(versX-pos[0],0,versZ-pos[1]).normalize();
+    this.moi.placer();this.cible.copy(this.moi.pos);
+    this.changerDeVue('derriere');
   }
 
   /** Ou se tient le joueur (metres), ou null avant que la ville soit prete. */
   position(): P2 | null { return this.moi ? [this.moi.pos.x, this.moi.pos.z] : null; }
 
-  /** La porte d'un lieu (metres), ou null s'il n'existe pas ici. */
   /** Le joueur est-il en chemin ? (l'horloge ralentit pendant les trajets) */
-  enMarche() { return !!this.moi && this.moi.route.length > 0; }
+  enMarche() { return !!this.moi && (this.manuel || this.moi.route.length > 0); }
   /** LA SONDE DE FLUIDITE (?mesure=1) : les temps d'image en millisecondes, tant qu'elle ecoute. */
   private sonde: number[] | null = null;
   ecouter(oui: boolean) { this.sonde = oui ? [] : null; }
@@ -954,6 +808,7 @@ export class Ville {
   /** Le bouton « Courir » : tous les trajets a pied se font en courant. */
   courir(oui: boolean) { this.enCourse = oui; if (this.moi) this.moi.court = oui; }
   /** Les metres courus depuis la derniere lecture (ils coutent de l'energie, CarriereAthlete). */
+  metresParcourus() { const m = this.distanceParcourue; this.distanceParcourue = 0; return m; }
   metresCourus() { const m = this.metres; this.metres = 0; return m; }
   porte(l: Lieu): P2 | null { return this.portes[l] || null; }
   /** Le lieu que le guide conseille (ou aucun) : enseigne en or, fleche au bord de l'ecran s'il est hors du cadre. */
@@ -982,36 +837,67 @@ export class Ville {
     const KX = Math.cos(lat0 * Math.PI / 180) * 111320, KZ = 110540;
     const xz = (ll: P2): P2 => [(ll[1] - lon0) * KX, -(ll[0] - lat0) * KZ];
     const g = this.monde;
+    const { terrain, pietons, portes, arbres, bancs, lampes, garees } = planVille(d, !!this.o.adulte);
+    this.terrain = terrain;
 
     // la terre, les champs et les pelouses
-    const fond = new THREE.Mesh(new THREE.PlaneGeometry(4000, 3000), mat('#86B46E'));
+    const gazon = surface('pelouse'), herbe = gazon.clone();
+    herbe.repeat.set(800,840); herbe.needsUpdate = true;
+    const fond = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4200), mat('#82b960', {map:herbe}));
     fond.rotation.x = -Math.PI / 2; fond.position.y = -0.05; fond.receiveShadow = true; g.add(fond);
+    // Parvis minéraux et continuité de la dalle piétonne.
+    const dalle = new Tampon();
+    for(const r of d.routes){
+      if(r.n==='Rue Grande' && r.l[0][0]<560) ruban(dalle,r.l,13,0,.22,true);
+    }
+    for(const place of [
+      [[-151,70],[-116,49],[-97,79],[-124,94],[-148,84]],
+      [[390,-114],[429,-135],[435,-121],[397,-101]],
+      [[256,-76],[312,-101],[342,-91],[315,-65],[268,-57]],
+      [[941,-398],[978,-419],[997,-381],[959,-361]],
+      [[-152,-44],[-157,-43],[-167,-40],[-158,-22],[-144,-33]],
+      [[-64,354],[28,307],[45,334],[-46,378]],
+    ] as P2[][])aplat(dalle,place,0,.22);
+    this.poser(dalle,mat('#d6cbb9',{map:surface('pavage')}),false,true,.052);
     const COUL: Record<string, string> = { herbe: '#7CB866', bois: '#4F8A45', terrain: '#5FA65A', jeux: '#D9C49B', champ: '#C9C27A', ecole: '#B9C9A4', dalle: '#CFC9BD' };
     const verts: Record<string, Tampon> = {};
-    for (const v of d.vert) aplat(verts[v.k] ||= new Tampon(), v.p, 0);
-    for (const [k, t] of Object.entries(verts)) this.poser(t, mat(COUL[k] || '#7CB866'), false, true, k === 'terrain' || k === 'jeux' ? 0.025 : 0.01);
+    for (const v of d.vert) aplat(verts[v.k] ||= new Tampon(), v.p, 0, .2);
+    for (const [k, t] of Object.entries(verts)) this.poser(t, mat(COUL[k] || '#7CB866',{map:gazon}), false, true, k === 'terrain' || k === 'jeux' ? 0.025 : 0.01);
     const parking = new Tampon(); for (const p of d.parkings) aplat(parking, p, 0);
     this.poser(parking, mat('#8A8F96'), false, true, 0.04);
-    const eau = new Tampon(); for (const p of d.eau) aplat(eau, p, 0);
-    this.poser(eau, mat('#5C9FCC', { roughness: 0.15, metalness: 0.2 }), false, true, 0.05);
+    const eau = new Tampon(); for (const p of d.eau) aplat(eau, p, 0,.19);
+    const rides=toile(512,512,c=>{
+      c.fillStyle='#387e89'; c.fillRect(0,0,512,512);
+      for(let i=0;i<1650;i++){
+        c.fillStyle=['#7ddedc58','#c7f5e357','#113e5757'][i%3];
+        c.fillRect((i*137)%512,(i*97+Math.sin(i)*17)%512,3+(i%21),1+i%3);
+      }
+    });
+    this.poser(eau, mat('#ffffff', { map:rides, roughness: 0.31, metalness: 0.06 }), false, true, 0.05);
 
     // les rues : un trottoir clair, puis la chaussee ; les allees pietonnes en dalles
-    const trottoir = new Tampon(), chaussee = new Tampon(), allee = new Tampon(), ligne = new Tampon();
+    const zebres = new Tampon(), trottoir = new Tampon(), chaussee = new Tampon(), allee = new Tampon(), ligne = new Tampon();
     for (const r of d.routes) {
       if (VOITURES.has(r.t)) {
-        ruban(trottoir, r.l, r.w + 3.2, 0);
-        ruban(chaussee, r.l, r.w, 0);
+        ruban(trottoir, r.l, r.w + 3.2, 0, .25, true);
+        ruban(chaussee, r.l, r.w, 0, .15, true);
+        if (r.t !== 'service' && r.l.length >= 2) {
+          const [x,z] = r.l[0], dx = r.l[1][0]-x, dz=r.l[1][1]-z, d=Math.hypot(dx,dz);
+          if (d > 22) {
+            const P = (a:number,b:number):P2 => [x+(a*dx-b*dz)/d,z+(a*dz+b*dx)/d];
+            for(let u=-r.w/2+.38; u<r.w/2-.5; u+=.88)
+              aplat(zebres,[P(6,u),P(6,u+.44),P(9,u+.44),P(9,u)],0);
+          }
+        }
         if (r.t === 'primary' || r.t === 'secondary' || r.t === 'tertiary') ruban(ligne, r.l, 0.15, 0, 0.25);
-      } else ruban(allee, r.l, r.w, 0, 0.25);
+      } else ruban(allee, r.l, r.w, 0, 0.25, true);
     }
     const tirets = toile(32, 8, c => { c.clearRect(0, 0, 32, 8); c.fillStyle = '#F2F2EE'; c.fillRect(0, 0, 18, 8); });
-    const dalles = toile(64, 64, c => {
-      c.fillStyle = '#D8CDB8'; c.fillRect(0, 0, 64, 64);
-      c.strokeStyle = 'rgba(120,100,80,0.35)'; c.lineWidth = 1.5; c.strokeRect(0, 0, 32, 32); c.strokeRect(32, 32, 32, 32);
-    });
-    this.poser(trottoir, mat('#CFCBC3'), false, true, 0.07);
-    this.poser(allee, mat('#ffffff', { map: dalles }), false, true, 0.09);
-    this.poser(chaussee, mat('#555A62', { roughness: 0.95 }), false, true, 0.1);
+    const dalles = surface('pavage');
+    this.poser(trottoir, mat('#e0d9c8', {map:dalles}), false, true, .07);
+    this.poser(allee, mat('#efc79f', {map:dalles}), false, true, .09);
+    this.poser(chaussee, mat('#515862', {map:surface('bitume')}), false, true, .1);
+    this.poser(zebres, mat('#fff8e4'), false, true, .115);
     this.poser(ligne, mat('#ffffff', { map: tirets, transparent: true, alphaTest: 0.5 }), false, true, 0.11);
 
     // la voie ferree : ballast et rails
@@ -1092,6 +978,14 @@ export class Ville {
         for (const n of [-R1 - 4.5, -R1 - 9]) aplat(rouge, [P(-DEMI, n - 0.61), P(DEMI - 4, n - 0.61), P(DEMI - 4, n + 0.61), P(-DEMI, n + 0.61)], 0);
         for (const [a, n] of [[-DEMI + 6, -R1 - 4.5], [DEMI - 18, -R1 - 9]] as const) aplat(sable, [P(a - 4.5, n - 1.4), P(a + 4.5, n - 1.4), P(a + 4.5, n + 1.4), P(a - 4.5, n + 1.4)], 0);
         for (const [a, n] of [[DEMI - 6, -R1 - 12.5], [-DEMI + 22, -R1 - 12.5], [DEMI + 14, 4]] as const) aplat(bleu, [P(a - 3, n - 2.5), P(a + 3, n - 2.5), P(a + 3, n + 2.5), P(a - 3, n + 2.5)], 0);
+        // Ligne médiane, limites et surfaces du terrain de football à la corde.
+        ruban(lignes,[P(-52.5,-34),P(-52.5,34),P(52.5,34),P(52.5,-34),P(-52.5,-34)],.13,0);
+        ruban(lignes,[P(0,-34),P(0,34)],.13,0);
+        ruban(lignes,Array.from({length:49},(_,i)=>P(9.15*Math.sin(i*Math.PI/24),9.15*Math.cos(i*Math.PI/24))),.13,0);
+        for(const s of [-1,1]) {
+          ruban(lignes,[P(52.5*s,-20.16),P(36*s,-20.16),P(36*s,20.16),P(52.5*s,20.16)],.13,0);
+          ruban(lignes,[P(52.5*s,-9.16),P(47*s,-9.16),P(47*s,9.16),P(52.5*s,9.16)],.13,0);
+        }
         this.poser(beigeT, mat('#E5C9A0', { roughness: 0.9 }), false, true, 0.12);
         this.poser(rouge, mat('#C34646', { roughness: 0.8 }), false, true, 0.13);
         this.poser(lignes, mat('#F5F5F0'), false, true, 0.14);
@@ -1101,93 +995,102 @@ export class Ville {
     }
 
     // les batiments : murs a fenetres teintes, toits plats ou de tuiles
-    const murs = new Tampon(), mursPetits = new Tampon(), toits = new Tampon(), tuiles = new Tampon(), acroteres = new Tampon();
+    const bardages = new Tampon(), murs = new Tampon(), vitrines = new Tampon(), toits = new Tampon(), tuiles = new Tampon(), acroteres = new Tampon();
+    const seuils: [number,number,number,number][] = [];
     const couleur = new THREE.Color(), gris = new THREE.Color();
     d.batiments.forEach((b, i) => {
       const p = b.p; if (p.length < 3) return;
       const h = hauteurDe(b, i);
       const hab = habillageDe(b, i, h), maison = hab.maison;
+      const specifique=edifice(b);
+      if (specifique==='arsenal') return; // Coques et couvertures construites ensemble.
+      if (specifique) {
+        gris.set(specifique==='halle'?'#dce4ec':'#86929c');
+        aplat(toits,p,h,.25,gris);
+        return;
+      }
+      if(b.u==='Résidentiel' && (surDalle(...p[0]) || Math.hypot(p[0][0]+155,p[0][1]+48)<128))
+        hab.mur=['#fdfbf4','#ece7dd','#f8f2e5','#dedfdc'][i%4];
       couleur.set(hab.mur);
-      const t = h < 4 ? mursPetits : murs;
+      const commerce = b.u === 'Commercial et services' || b.t === 'retail' || b.t==='commercial';
+      const niveaux = Math.max(1, Math.round(h / 3.1));
+      let entree = false;
       // la normale vers l'exterieur : le sens du contour decide de quel cote
       const sens = aire(p) > 0 ? 1 : -1;
-      let s = 0;
       for (let k = 0; k < p.length; k++) {
         const [ax, az] = p[k], [bx, bz] = p[(k + 1) % p.length];
         const lg = Math.hypot(bx - ax, bz - az); if (lg < 0.05) continue;
-        const n = [-(bz - az) / lg * sens, 0, (bx - ax) / lg * sens];
-        const u0 = s / 4, u1 = (s + lg) / 4, v1 = h / 3; s += lg;
-        const A = [ax, 0, az], B = [bx, 0, bz], Bh = [bx, h, bz], Ah = [ax, h, az];
-        if (sens > 0) { t.tri(A, Bh, B, n, [u0, 0], [u1, v1], [u1, 0], couleur); t.tri(A, Ah, Bh, n, [u0, 0], [u0, v1], [u1, v1], couleur); }
-        else { t.tri(A, B, Bh, n, [u0, 0], [u1, 0], [u1, v1], couleur); t.tri(A, Bh, Ah, n, [u0, 0], [u1, v1], [u0, v1], couleur); }
+        const n = [(bz - az) / lg * sens, 0, -(bx - ax) / lg * sens];
+        const maisonDepart = Math.hypot((ax+bx)/2+155.7, (az+bz)/2+35.1) < 1;
+        if (!commerce && (maisonDepart || !entree) && lg > 5 && h >= 3) {
+          const x = (ax+bx)/2, z = (az+bz)/2;
+          if (terrain.libre(x+n[0],z+n[2])) {
+            seuils.push([x,z,Math.atan2(n[0],n[2]),1]);
+            entree = true;
+          }
+        }
+        const pan = (t: Tampon, bas: number, haut: number, etages: number) => {
+          const u = lg < 1.8 ? .02 : Math.max(1,Math.round(lg/(t === vitrines ? 6 : 4)));
+          const A = [ax, bas, az], B = [bx, bas, bz], Bh = [bx, haut, bz], Ah = [ax, haut, az];
+          if (sens > 0) {
+            t.tri(A, Bh, B, n, [u, 0], [0, etages], [0, 0], couleur);
+            t.tri(A, Ah, Bh, n, [u, 0], [u, etages], [0, etages], couleur);
+          } else {
+            t.tri(A, B, Bh, n, [0, 0], [u, 0], [u, etages], couleur);
+            t.tri(A, Bh, Ah, n, [0, 0], [u, etages], [0, etages], couleur);
+          }
+        };
+        const logement = b.u==='Résidentiel' && h>8 && (surDalle(ax,az) || Math.hypot(ax+155,az+48)<125);
+        if(logement && (lg<7 || k%3===0)) {
+          pan(bardages,0,h,niveaux);
+        } else if (commerce && lg >= 5) {
+          pan(vitrines,0,h/niveaux,1);
+          if(niveaux>1) pan(murs,h/niveaux,h,niveaux-1);
+        } else pan(murs,0,h,niveaux);
       }
       gris.set(hab.toit);
-      aplat(maison ? tuiles : toits, p, h, 0, gris);
+      // Croupes sur les pavillons convexes, toits-terrasses ailleurs.
+      const centre = p.reduce((c,q)=>[c[0]+q[0]/p.length,c[1]+q[1]/p.length] as P2,[0,0] as P2);
+      if (maison && p.length === 4 && dansPoly(p,...centre)) {
+        const sommet = [centre[0],h+Math.min(2.5,Math.sqrt(Math.abs(aire(p)))*.21),centre[1]];
+        for(let k=0;k<4;k++) {
+          const a=p[k], b=p[(k+1)%4], A=[a[0],h,a[1]], B=[b[0],h,b[1]];
+          const points=sens>0 ? [B,A,sommet] : [A,B,sommet];
+          const n=THREE.Triangle.getNormal(new THREE.Vector3(...points[0]),new THREE.Vector3(...points[1]),new THREE.Vector3(...sommet),new THREE.Vector3());
+          tuiles.tri(points[0],points[1],sommet,n.toArray(),[0,0],[Math.hypot(a[0]-b[0],a[1]-b[1])*.25,0],[1,1],gris);
+        }
+      } else aplat(maison ? tuiles : toits, p, h, .25, gris);
       // l'acrotere : un liseré net qui dessine le haut des murs
       if (!maison && h >= 4) ruban(acroteres, [...p, p[0]], 0.45, h + 0.03);
     });
+    entrees(g,seuils);
     const nuit = traveeNuit(); nuit.repeat.set(0.25, 0.25);
-    this.murs = mat('#ffffff', { map: travee(false), vertexColors: true, emissiveMap: nuit, emissive: '#FFFFFF', emissiveIntensity: 0 });
+    this.murs = mat('#ffffff', { map: toile(512,384,c => facade(c,false)), vertexColors: true, emissiveMap: nuit, emissive: '#FFFFFF', emissiveIntensity: 0 });
     this.poser(murs, this.murs, true, true);
-    this.poser(mursPetits, mat('#ffffff', { map: travee(true), vertexColors: true }), true, true);
+    this.poser(bardages,mat('#fff',{map:toile(512,384,c=>{
+      c.fillStyle='#434550';c.fillRect(0,0,512,384);
+      for(let j=0;j<384;j+=10){c.fillStyle='#30333a';c.fillRect(0,j,512,2)}
+      c.fillStyle='#f9f5e7';c.fillRect(94,74,324,215);
+      c.fillStyle='#243a49';c.fillRect(103,85,306,194);
+      c.fillStyle='#648899';c.fillRect(107,90,298,140);
+      c.fillStyle='#e6e1d5';c.fillRect(252,87,9,192);c.fillRect(85,282,342,12);
+    })}),true,true);
+    this.poser(vitrines, mat('#ffffff', { map: toile(512,384,c => facade(c,true)) }), true, true);
     this.poser(toits, mat('#ffffff', { vertexColors: true, roughness: 0.95 }), true, true);
-    this.poser(tuiles, mat('#ffffff', { vertexColors: true, roughness: 0.8 }), true, true);
+    this.poser(tuiles, mat('#ffffff', { vertexColors: true, roughness: 0.8, map:surface('ardoise') }), true, true);
     this.poser(acroteres, mat('#5F636B', { roughness: 0.9 }), false, false);
 
     // les arbres : ceux de la carte, et les bois semes
-    const arbres: P2[] = [...d.arbres];
-    for (const v of d.vert) {
-      if (v.k !== 'bois' && !(v.k === 'herbe' && Math.abs(aire(v.p)) > 2500)) continue;
-      const xs = v.p.map(q => q[0]), zs = v.p.map(q => q[1]);
-      const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
-      const n = Math.min(160, Math.floor(Math.abs(aire(v.p)) / (v.k === 'bois' ? 60 : 400)));
-      for (let k = 0, essais = 0; k < n && essais < n * 4; essais++) {
-        const x = x0 + Math.random() * (x1 - x0), z = z0 + Math.random() * (z1 - z0);
-        if (dansPoly(v.p, x, z)) { arbres.push([x, z]); k++; }
-      }
-    }
-    this.instancier(new THREE.CylinderGeometry(0.16, 0.24, 2.6, 7), mat('#6B4A30'), arbres, 1.3, 0.35);
-    this.instancier(new THREE.IcosahedronGeometry(1.9, 1), mat('#3F8A47', { flatShading: true }), arbres, 3.8, 0.35);
-    this.instancier(new THREE.IcosahedronGeometry(1.2, 1), mat('#5AA55E', { flatShading: true }), arbres.map(([x, z]) => [x + 0.6, z + 0.5] as P2), 4.9, 0.35);
-
-    // les lampadaires le long des rues, des voitures garees le long des rues de quartier
-    const lampes: P2[] = [], garees: { x: number; z: number; a: number }[] = [];
-    for (const r of d.routes) {
-      if (!VOITURES.has(r.t)) continue;
-      let acc = 0;
-      for (let i = 0; i < r.l.length - 1; i++) {
-        const [ax, az] = r.l[i], [bx, bz] = r.l[i + 1], lg = Math.hypot(bx - ax, bz - az);
-        if (lg < 0.1) continue;
-        const nx = -(bz - az) / lg, nz = (bx - ax) / lg;
-        for (let s = 30 - acc; s < lg; s += 30) {
-          const x = ax + (bx - ax) * s / lg, z = az + (bz - az) * s / lg;
-          if (r.t !== 'service') lampes.push([x + nx * (r.w / 2 + 1.2), z + nz * (r.w / 2 + 1.2)]);
-          if ((r.t === 'residential' || r.t === 'service') && ((Math.floor(x) * 31 + Math.floor(z) * 17) & 3) === 0)
-            garees.push({ x: x - nx * (r.w / 2 - 1.1), z: z - nz * (r.w / 2 - 1.1), a: Math.atan2(bx - ax, bz - az) });
-        }
-        acc = (acc + lg) % 30;
-      }
-    }
+    const parvis = new Tampon();
+    aplat(parvis,[[-156.45,-47.6],[-154.3,-48.5],[-154.45,-34.9],[-156.5,-34]],0,.22);
+    this.poser(parvis,mat('#fce4c7',{map:dalles}),false,true,.055);
     this.instancier(new THREE.CylinderGeometry(0.07, 0.09, 5, 6), mat('#3A3F46', { metalness: 0.5 }), lampes, 2.5);
     this.instancier(new THREE.SphereGeometry(0.22, 10, 6), this.lampe, lampes, 5.1);
-    this.garer(garees.slice(0, 260));
+    planter(g,arbres,bancs);
+    this.garer(garees);
+    this.affichage=architecture(g,d,!!this.o.regieLocale);
 
-    // les reseaux : a pied partout, en voiture sur les rues
-    // LES PIETONS SUR LES TROTTOIRS (« le personnage est sur la route au lieu du trottoir », l'auteur,
-    // 25/10) : le long d'une rue, deux traces au milieu de chaque trottoir (la bande de 1,6 m dessinee
-    // plus haut), des passages pour traverser tous les ~50 m et aux bouts ; les allees gardent leur axe.
-    const lignesPietons: P2[][] = [];
-    for (const r of d.routes) {
-      if (!VOITURES.has(r.t) || r.l.length < 2) { lignesPietons.push(r.l); continue; }
-      const ecart = r.w / 2 + 0.8, g = decaler(r.l, ecart), dr = decaler(r.l, -ecart);
-      lignesPietons.push(g, dr);
-      let parcouru = 0;
-      for (let i = 0; i < r.l.length; i++) {
-        if (i > 0) parcouru += Math.hypot(r.l[i][0] - r.l[i - 1][0], r.l[i][1] - r.l[i - 1][1]);
-        if (i === 0 || i === r.l.length - 1 || parcouru > 50) { lignesPietons.push([g[i], dr[i]]); parcouru = 0; }
-      }
-    }
-    this.pietons = new Reseau(lignesPietons);
+    this.pietons = pietons;
     this.pietons.relier(9);
     this.pietons.souder(40);
     this.chaussee = new Reseau(d.routes.filter(r => VOITURES.has(r.t) && r.t !== 'service').map(r => r.l));
@@ -1196,10 +1099,8 @@ export class Ville {
     for (const l of Object.keys(LIEUX) as Lieu[]) {
       // la maison des parents n'est un lieu a part que pour un adulte
       if (l === 'parents' && !this.o.adulte) continue;
-      const L = l === 'maison' && this.o.adulte ? { ll: APPARTEMENT } : LIEUX[l], [x, z] = L.xz || xz(L.ll!);
-      const k = this.pietons.proche(x, z, 200);
-      this.portes[l] = k >= 0 ? [this.pietons.xs[k], this.pietons.zs[k]] : [x, z];
-      const el = document.createElement('div');
+      this.portes[l] = portes[l];
+      const el = document.createElement('button');
       el.textContent = this.o.nom(l);
       el.style.cssText = 'position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;white-space:nowrap;z-index:1;'
         + 'padding:4px 10px;border-radius:999px;background:rgba(8,18,14,0.82);color:#fff;font:800 11px system-ui,sans-serif;'
@@ -1208,7 +1109,7 @@ export class Ville {
       this.hote.appendChild(el);
       this.etiquettes.push({ l, el, p: new THREE.Vector3(this.portes[l][0], 6, this.portes[l][1]) });
       // devant la porte, un cercle vert au sol : on sait ou entrer
-      const seuil = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.5, 40),
+      const seuil = new THREE.Mesh(new THREE.RingGeometry(1.23, 1.32, 48),
         new THREE.MeshBasicMaterial({ color: '#3DDC84', transparent: true, opacity: 0.85, depthWrite: false }));
       seuil.rotation.x = -Math.PI / 2; seuil.position.set(this.portes[l][0], SOL + 0.04, this.portes[l][1]);
       g.add(seuil);
@@ -1216,7 +1117,25 @@ export class Ville {
     }
 
     // le joueur, les passants, les voitures qui roulent
-    const [dx, dz] = this.o.depart || this.portes.maison;
+    // Ne jamais masquer le personnage derrière un toit ou une couronne
+    // d'arbre. Le trou ne concerne que les fragments devant lui.
+    const traites = new Set<THREE.Material>();
+    g.traverse(o => {
+      if (!(o instanceof THREE.Mesh) || !o.castShadow) return;
+      for (const materiau of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (traites.has(materiau)) continue;
+        traites.add(materiau);
+        materiau.onBeforeCompile = (sh: THREE.WebGLProgramParametersWithUniforms) => {
+          sh.uniforms.fenetre = {value:this.fenetre};
+          sh.fragmentShader = 'uniform vec4 fenetre;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `
+            #include <clipping_planes_fragment>
+            if (vViewPosition.z < fenetre.z && length(gl_FragCoord.xy - fenetre.xy) < fenetre.w) discard;
+          `);
+        };
+      }
+    });
+    const [dx, dz] = (this.o.depart && this.terrain.proche(this.o.depart)) || this.portes.maison;
+    this.o.surPosition?.([dx, dz]);
     this.moi = new Personne(this.o.look, dx, dz, this.scene, 320);
     this.cible.copy(this.moi.pos);
     for (let i = 0; i < 14; i++) {
@@ -1308,7 +1227,7 @@ export class Ville {
     this.rendu.setSize(l, h, false);
     // la LARGEUR vue, en metres : un telephone en portrait voit une rue et ses deux trottoirs
     // a taille reelle, un athlete se lit sur une rue et demie de large en portrait
-    const vue = (l < h ? 22 : 40) / this.zoom, asp = l / h;
+    const vue = (l < h ? 18 : 34) / this.zoom, asp = l / h;
     this.camera.left = -vue / 2; this.camera.right = vue / 2;
     this.camera.top = vue / asp / 2; this.camera.bottom = -vue / asp / 2;
     this.camera.updateProjectionMatrix();
@@ -1326,14 +1245,20 @@ export class Ville {
   }
 
   private appui = (e: PointerEvent) => {
+    if (this.enPause) return;
+    this.rendu.domElement.setPointerCapture(e.pointerId);
     this.pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    this.bouge = false; this.glisse0 = { x: e.clientX, y: e.clientY };
+    this.bouge = this.pointeurs.size > 1; this.glisse0 = { x: e.clientX, y: e.clientY };
     if (this.pointeurs.size === 2) { const [a, b] = [...this.pointeurs.values()]; this.pince = Math.hypot(a.x - b.x, a.y - b.y); }
   };
   private glisse = (e: PointerEvent) => {
     const avant = this.pointeurs.get(e.pointerId);
     if (!avant) return;
     if (this.glisse0 && Math.hypot(e.clientX - this.glisse0.x, e.clientY - this.glisse0.y) > 8) this.bouge = true;
+    if (this.bouge && this.pointeurs.size === 1) {
+      this.pivoter((avant.x - e.clientX) * .008);
+      if(this.vue==='derriere') this.regard=Math.min(1,Math.max(-1,this.regard+(e.clientY-avant.y)*.005));
+    }
     this.pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this.pointeurs.size === 2) {
       const [a, b] = [...this.pointeurs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
@@ -1344,7 +1269,7 @@ export class Ville {
   private lache = (e: PointerEvent) => {
     const seul = this.pointeurs.size === 1;
     this.pointeurs.delete(e.pointerId); this.pince = 0;
-    if (!seul || this.bouge || this.enPause || !this.moi) return;
+    if (e.type === 'pointercancel' || !seul || this.bouge || this.enPause || !this.moi) return;
     const p = this.solSous(e); if (!p) return;
     // DEUX APPUIS RAPPROCHES : on y va en courant (comme le double clic des Sims)
     const t = performance.now();
@@ -1356,21 +1281,23 @@ export class Ville {
     }
     // pres de la porte d'un lieu : c'est lui qu'on vise
     for (const l of Object.keys(this.portes) as Lieu[]) {
-      if (Math.hypot(this.portes[l][0] - p.x, this.portes[l][1] - p.z) < 6) {
+      if (Math.hypot(this.portes[l][0] - p.x, this.portes[l][1] - p.z) < 1.8) {
         if (Math.hypot(this.portes[l][0] - this.moi.pos.x, this.portes[l][1] - this.moi.pos.z) < 2) this.o.surLieu(l);
         else this.allerA(l);
         return;
       }
     }
-    const k = this.pietons.proche(p.x, p.z, 25); if (k < 0) return;
-    this.moi.route = this.pietons.chemin(this.pietons.proche(this.moi.pos.x, this.moi.pos.z), k);
-    this.lieuVise = null;
-    this.montrerMarque([this.pietons.xs[k], this.pietons.zs[k]]);
+    const but = this.terrain.proche([p.x, p.z], 5);
+    if (!but) return;
+    const route = this.terrain.chemin(this.position()!, but);
+    if (!route.length) return;
+    this.moi.route = route; this.lieuVise = null;
+    this.montrerMarque(but);
   };
   private molette = (e: WheelEvent) => { e.preventDefault(); this.zoomer(e.deltaY > 0 ? 0.9 : 1.1); };
 
   private clavier = (e: KeyboardEvent) => {
-    if (this.enPause) return;
+    if (this.enPause || (e.target instanceof HTMLElement && e.target.matches('input,select,textarea'))) return;
     if (e.key === 'q' || e.key === 'Q') { this.tourner(-1); return; }
     if (e.key === 'e' || e.key === 'E') { this.tourner(1); return; }
     if (e.key === 'Shift') { if (this.moi) this.moi.court = true; return; }
@@ -1380,31 +1307,26 @@ export class Ville {
     this.touches.add(e.key); this.lieuVise = null; this.marque.visible = false;
     if (this.moi) this.moi.route = [];
   };
-  private relache = (e: KeyboardEvent) => { this.touches.delete(e.key); if (e.key === 'Shift' && this.moi) this.moi.court = this.enCourse; };
+  private relache = (e: KeyboardEvent) => { if (this.touches.delete(e.key) && !this.touches.size && !this.joy) this.stop(); if (e.key === 'Shift' && this.moi) this.moi.court = this.enCourse; };
 
-  /** Au clavier : marcher dans la direction DE L'ECRAN, en suivant le reseau. */
-  private pasClavier() {
-    const moi = this.moi; if (!moi) return;
-    let sx = 0, sy = 0;
-    if (this.touches.has('ArrowUp')) sy += 1;
-    if (this.touches.has('ArrowDown')) sy -= 1;
-    if (this.touches.has('ArrowLeft')) sx -= 1;
-    if (this.touches.has('ArrowRight')) sx += 1;
-    if (this.joy) { sx += this.joy.x; sy += this.joy.y; }
-    if (!sx && !sy) return;
-    const droite = new THREE.Vector3(1, 0, 0).applyQuaternion(this.cam.quaternion); droite.y = 0; droite.normalize();
-    const haut = new THREE.Vector3(0, 1, 0).applyQuaternion(this.cam.quaternion); haut.y = 0; haut.normalize();
-    const v = droite.multiplyScalar(sx).add(haut.multiplyScalar(sy)).normalize();
-    const k = this.pietons.proche(moi.pos.x, moi.pos.z, 30); if (k < 0) return;
-    // pas encore sur le reseau : on le rejoint ; sinon, le voisin le mieux aligne
-    if (Math.hypot(this.pietons.xs[k] - moi.pos.x, this.pietons.zs[k] - moi.pos.z) > 0.5) { moi.route = [[this.pietons.xs[k], this.pietons.zs[k]]]; return; }
-    let best = -1, bs = 0.35;
-    for (const j of this.pietons.adj[k]) {
-      const dx = this.pietons.xs[j] - moi.pos.x, dz = this.pietons.zs[j] - moi.pos.z, n = Math.hypot(dx, dz) || 1;
-      const s = (dx * v.x + dz * v.z) / n;
-      if (s > bs) { bs = s; best = j; }
-    }
-    if (best >= 0) moi.route = [[this.pietons.xs[best], this.pietons.zs[best]]];
+  /** Le cap de référence reste fixe pendant une poussée, sinon la caméra
+   * qui suit le personnage le ferait tourner en rond en vue arrière. */
+  private pasLibre(dt: number, moi: Personne) {
+    const sx = +this.touches.has('ArrowRight') - +this.touches.has('ArrowLeft') + (this.joy?.x || 0);
+    const sy = +this.touches.has('ArrowUp') - +this.touches.has('ArrowDown') + (this.joy?.y || 0);
+    const force = Math.hypot(sx, sy);
+    this.manuel = false;
+    if (!force) { moi.marche = false; this.capManuel = null; return; }
+    const cap = this.vue === 'derriere' ? (this.capManuel ??= this.capDos) : this.azimut + Math.PI;
+    const c = Math.cos(cap), s = Math.sin(cap);
+    const pas = dt * (moi.court ? VITESSE_COURSE : VITESSE) * Math.min(1, force / .75) / force;
+    const [x, z] = this.terrain.pas(moi.pos.x, moi.pos.z, (sy * c - sx * s) * pas, (sy * s + sx * c) * pas);
+    const distance = Math.hypot(x - moi.pos.x, z - moi.pos.z);
+    if (distance < .00001) { moi.marche = false; return; }
+    this.manuel = true;
+    moi.route = [[x, z]];
+    moi.avancer(dt, distance / dt + 1e-6);
+    this.o.surPosition?.([x, z]);
   }
 
   private cadence = cadence60();   // (60 images par seconde sur un ecran a 120 Hz : game/cadence-ecran.ts)
@@ -1416,11 +1338,19 @@ export class Ville {
     this.dernier = t;
     const moi = this.moi!;
 
-    if (!this.enPause && !moi.route.length && (this.touches.size || this.joy)) this.pasClavier();
+    if (this.enPause) return;
     const avait = moi.route.length > 0;
     const x0 = moi.pos.x, z0 = moi.pos.z;
-    const arrive = moi.avancer(dt, moi.court ? VITESSE_COURSE : VITESSE);
-    if (moi.court) this.metres += Math.hypot(moi.pos.x - x0, moi.pos.z - z0);
+    let arrive = false;
+    if (this.touches.size || this.joy) this.pasLibre(dt, moi);
+    else {
+      this.manuel = false;
+      arrive = moi.avancer(dt, moi.court ? VITESSE_COURSE : VITESSE);
+      if (avait) this.o.surPosition?.([moi.pos.x, moi.pos.z]);
+    }
+    const avance = Math.hypot(moi.pos.x - x0, moi.pos.z - z0);
+    this.distanceParcourue += avance;
+    if (moi.court) this.metres += avance;
     if (arrive && avait) {
       this.marque.visible = false;
       this.o.surPosition?.([moi.pos.x, moi.pos.z]);
@@ -1441,6 +1371,11 @@ export class Ville {
       while (pas > 0 && r.route.length) {
         const [bx, bz] = r.route[0], dx = bx - r.v.position.x, dz = bz - r.v.position.z, d = Math.hypot(dx, dz);
         if (d > 1e-3) r.dir.set(dx / d, 0, dz / d);
+        // Une voiture s'arrête pour laisser traverser, puis repart quand
+        // le joueur a dégagé la voie. Garder le trajet et le sens de marche.
+        const x = moi.pos.x - r.v.position.x, z = moi.pos.z - r.v.position.z;
+        const devant = x * r.dir.x + z * r.dir.z;
+        if (devant > 0 && devant < 4.5 && Math.abs(x * r.dir.z - z * r.dir.x) < 1.6) break;
         if (d <= pas) { r.v.position.x = bx; r.v.position.z = bz; r.route.shift(); pas -= d; }
         else { r.v.position.x += dx / d * pas; r.v.position.z += dz / d * pas; pas = 0; }
       }
@@ -1460,39 +1395,7 @@ export class Ville {
     }
     if (this.marque.visible) this.marque.rotation.z += dt * 1.5;
 
-    // la camera suit, tourne en douceur ; le soleil suit pour garder l'ombre nette
-    this.azimut += (this.azimutVise - this.azimut) * (1 - Math.exp(-8 * dt));
-    this.cible.lerp(moi.pos, 1 - Math.exp(-4 * dt));
-    const elev = 0.62, dist = 260;
-    this.camera.position.set(this.cible.x + Math.cos(this.azimut) * Math.cos(elev) * dist, Math.sin(elev) * dist,
-      this.cible.z + Math.sin(this.azimut) * Math.cos(elev) * dist);
-    this.camera.lookAt(this.cible);
-    if (this.vue === 'derriere') {
-      // derriere le joueur : la camera rattrape sa direction (le plus court chemin d'angle)
-      if (moi.marche) {
-        const vise = Math.atan2(moi.dir.z, moi.dir.x);
-        let d = vise - this.capDos; d = Math.atan2(Math.sin(d), Math.cos(d));
-        this.capDos += d * (1 - Math.exp(-3 * dt));
-      }
-      const recul = 4.4, haut = 2.3, cx = Math.cos(this.capDos), cz = Math.sin(this.capDos);
-      const vx = moi.pos.x - cx * recul, vz = moi.pos.z - cz * recul;
-      this.dos.position.lerp(_vDos.set(vx, SOL + haut, vz), 1 - Math.exp(-10 * dt));
-      this.dos.lookAt(moi.pos.x + cx * 3, SOL + 1.25, moi.pos.z + cz * 3);
-      this.cible.copy(moi.pos);
-    }
-    this.soleil.position.set(this.cible.x - 60, 110, this.cible.z + 40);
-    this.soleil.target.position.copy(this.cible);
-    // les seuils des lieux respirent doucement
-    for (const e of this.enseignes) e.scale.setScalar(1 + 0.08 * Math.sin(t / 380));
-
-    moi.peindre(this.cam);
-    if (Math.floor(t / 66) !== Math.floor((t - dt * 1000) / 66)) {
-      for (const p of this.passants) p.peindre(this.cam);
-      for (const [, h] of this.habitants) h.p.peindre(this.cam);
-    }
-
-    this.rendu.render(this.scene, this.cam);
-    this.lesEtiquettes();
+    this.dessinerVille(moi, dt, t);
 
     if (dt > 0.045) this.lent++; else this.lent = Math.max(0, this.lent - 1);
     if (this.lent > 90 && !this.rendu.shadowMap.enabled && this.pixels > 1.5) {
@@ -1506,22 +1409,78 @@ export class Ville {
     this.id = this.enPause ? 0 : requestAnimationFrame(this.boucle);
   };
 
+  private dessinerVille(moi: Personne, dt: number, t: number) {
+    // la camera suit, tourne en douceur ; le soleil suit pour garder l'ombre nette
+    this.azimut += (this.azimutVise - this.azimut) * (1 - Math.exp(-8 * dt));
+    this.cible.lerp(moi.pos, 1 - Math.exp(-6 * dt));
+    const elev = 0.62, dist = 260;
+    this.camera.position.set(this.cible.x + Math.cos(this.azimut) * Math.cos(elev) * dist, Math.sin(elev) * dist,
+      this.cible.z + Math.sin(this.azimut) * Math.cos(elev) * dist);
+    this.camera.lookAt(this.cible);
+    if (this.vue === 'derriere') {
+      // derriere le joueur : la camera rattrape sa direction (le plus court chemin d'angle)
+      if (moi.marche && !this.manuel) {
+        const vise = Math.atan2(moi.dir.z, moi.dir.x);
+        let d = vise - this.capDos; d = Math.atan2(Math.sin(d), Math.cos(d));
+        this.capDos += d * (1 - Math.exp(-3 * dt));
+      }
+      const cx = Math.cos(this.capDos), cz = Math.sin(this.capDos);
+      let recul = 0;
+      while (recul < 4.4 && this.terrain.libre(moi.pos.x - cx * (recul + .25), moi.pos.z - cz * (recul + .25))) recul += .2;
+      const haut = 2.3 - this.regard*.74 + Math.max(0, 3.2 - recul) * .65;
+      const vx = moi.pos.x - cx * recul, vz = moi.pos.z - cz * recul;
+      this.dos.position.lerp(_vDos.set(vx, SOL + haut, vz), this.initialiserDos || recul < 4 ? 1 : 1 - Math.exp(-14 * dt));
+      this.initialiserDos = false;
+      const devant = Math.min(3, recul * .7);
+      this.dos.lookAt(moi.pos.x + cx * devant, SOL + 1.25 + this.regard*.92*Math.min(1,recul/4), moi.pos.z + cz * devant);
+      this.cible.copy(moi.pos);
+    }
+    this.soleil.position.set(this.cible.x - 60, 110, this.cible.z + 40);
+    this.soleil.target.position.copy(this.cible);
+    // les seuils des lieux respirent doucement
+    for (const e of this.enseignes) e.scale.setScalar(1 + 0.08 * Math.sin(t / 380));
+
+    moi.peindre(this.cam);
+
+    if (Math.floor(t / 66) !== Math.floor((t - dt * 1000) / 66)) {
+      for (const p of this.passants) p.peindre(this.cam);
+      for (const [, h] of this.habitants) h.p.peindre(this.cam);
+    }
+
+    this.cam.updateMatrixWorld();
+    _E.copy(moi.pos); _E.y = 1;
+    _E.applyMatrix4(this.cam.matrixWorldInverse);
+    const profondeur = -_E.z;
+    _E.applyMatrix4(this.cam.projectionMatrix);
+    const cv = this.rendu.domElement;
+    const rayon = this.vue === 'dessus' ? cv.width / this.camera.right : .27 * cv.height;
+    this.fenetre.set((_E.x+1)*cv.width/2,(_E.y+1)*cv.height/2,profondeur-1,rayon);
+    this.rendu.render(this.scene, this.cam);
+    this.lesEtiquettes();
+
+  }
+
   private lesEtiquettes() {
     const l = this.hote.clientWidth, h = this.hote.clientHeight;
     // un vecteur pour toutes (plus de clone par habitant et par image), et le style n'est ecrit que s'il change
     const placer = (el: HTMLElement, p: THREE.Vector3, y0: number, marge: number) => {
       _E.copy(p); if (y0) _E.y = y0; _E.project(this.cam);
       const x = (_E.x + 1) / 2 * l, y = (1 - _E.y) / 2 * h;
-      const dehors = _E.z > 1 || x < -marge || x > l + marge || y < -20 || y > h + 40;
+      const dehors = _E.z < -1 || _E.z > 1 || (this.vue === 'derriere' && p.distanceToSquared(this.dos.position) > 85 ** 2) || x < -marge || x > l + marge || y < -20 || y > h + 40;
       const d = dehors ? 'none' : '';
       if (el.style.display !== d) el.style.display = d;
       if (!dehors) el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%,-100%)`;
     };
     for (const [, g] of this.habitants) placer(g.el, g.p.pos, 2.5, 60);
-    for (const { el, p } of this.etiquettes) placer(el, p, 0, 80);
+    for (const { el, p } of this.etiquettes) {
+      if (this.vue === 'derriere' && this.moi && Math.hypot(this.moi.pos.x-p.x,this.moi.pos.z-p.z)<4) {
+        el.style.display = '';
+        el.style.transform = `translate(${l/2}px, ${h*.43}px) translate(-50%,-100%)`;
+      } else placer(el, p, this.vue === 'derriere' ? 3 : 0, 80);
+    }
     this.laFleche(l, h);
     // la mini-carte et la personne a portee : une image sur six suffit
-    if (++this.compteMini % 6 === 0) { this.laMiniCarte(); this.aPortee(); }
+    if (!this.o.regieLocale && ++this.compteMini % 6 === 0) { this.laMiniCarte(); this.aPortee(); }
   }
 
   /* ------------------------------------------------------------ la mini-carte, a portee de voix */
@@ -1543,6 +1502,12 @@ export class Ville {
     const k = 0.5, c = document.createElement('canvas');
     c.width = Math.ceil((x1 - x0) * k) + 4; c.height = Math.ceil((z1 - z0) * k) + 4;
     const g = c.getContext('2d')!;
+    g.fillStyle = '#337b92';
+    for (const polygone of EURE) {
+      g.beginPath();
+      for (const [x,z] of polygone) g.lineTo((x-x0)*k+2,(z-z0)*k+2);
+      g.closePath(); g.fill();
+    }
     g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 2.2; g.lineCap = 'round'; g.beginPath();
     for (let i = 0; i < r.xs.length; i++) for (const j of r.adj[i]) if (j > i) {
       g.moveTo((r.xs[i] - x0) * k + 2, (r.zs[i] - z0) * k + 2); g.lineTo((r.xs[j] - x0) * k + 2, (r.zs[j] - z0) * k + 2);
@@ -1654,7 +1619,7 @@ export class Ville {
     if (dans) { if (f.style.display !== 'none') f.style.display = 'none'; return; }
     // le bord de l'ecran, sur la droite qui va du centre au lieu (hors des bandeaux du haut et du bas)
     const cx = l / 2, cy = h / 2, dx = x - cx, dy = y - cy;
-    const k = Math.min((l / 2 - 40) / Math.max(1e-3, Math.abs(dx)), (h / 2 - 140) / Math.max(1e-3, Math.abs(dy)));
+    const k = Math.min((l / 2 - 92) / Math.max(1e-3, Math.abs(dx)), (h / 2 - 140) / Math.max(1e-3, Math.abs(dy)));
     if (f.style.display !== 'flex') f.style.display = 'flex';
     f.style.transform = `translate(${(cx + dx * k).toFixed(0)}px, ${(cy + dy * k).toFixed(0)}px)`;
     (f.firstChild as HTMLElement).style.transform = `rotate(${Math.atan2(dy, dx).toFixed(2)}rad)`;

@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { build } from 'esbuild';
+const bundle = await build({
+  entryPoints: ['src/game/athlete/plan-ville.ts'],
+  bundle: true,
+  write: false,
+  format: 'esm',
+  platform: 'node',
+});
+const { planVille, sansDoublons, MONUMENTS, SUPPORTS } = await import(
+  'data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64')
+);
+const donnees = JSON.parse(readFileSync('public/athlete/val-de-reuil.json', 'utf8'));
+const d = sansDoublons(donnees);
+console.log(donnees.batiments.length - d.batiments.length, 'emprises exclues (doublons et passage couvert)');
+let n = 0,
+  acces = 0;
+assert.equal(new Set(SUPPORTS.map((s) => s.id)).size, SUPPORTS.length);
+for (const adulte of [false, true]) {
+  const { terrain, portes } = planVille(d, adulte);
+  assert.equal(!!portes.parents, adulte);
+  for (const [a, b] of [
+    [
+      [-171.3, -46],
+      [-188.1, -39.2],
+    ],
+    [
+      [-188.1, -39.2],
+      [-171.3, -46],
+    ],
+  ]) {
+    assert.ok(terrain.direct(a, b), 'Passage sous la dalle, route de Louviers');
+    const arrivee = terrain.pas(...a, b[0] - a[0], b[1] - a[1]);
+    assert.ok(Math.hypot(arrivee[0] - b[0], arrivee[1] - b[1]) < 0.01);
+  }
+  for (const [origine, p] of Object.entries(portes)) {
+    assert.ok(terrain.praticable(...p), origine);
+    for (const [destination, q] of Object.entries(portes)) {
+      if (origine === destination) continue;
+      const route = terrain.chemin(p, q);
+      assert.deepEqual(route.at(-1), q, origine + ' → ' + destination);
+      let avant = p;
+      for (const point of route) {
+        assert.ok(terrain.direct(avant, point), origine + ' → ' + destination);
+        avant = point;
+      }
+      n++;
+    }
+  }
+  assert.ok(!terrain.libre(859, 0), 'Le lit de l’Eure doit être infranchissable à pied');
+  for (const pont of [
+    [776, -298.5],
+    [827, -160.3],
+    [914, 809],
+  ])
+    assert.ok(terrain.voie(...pont), 'Traversée ' + pont);
+  for (const s of SUPPORTS) {
+    const cible = terrain.proche([s.x + 3 * Math.sin(s.angle), s.z + 3 * Math.cos(s.angle)], 3);
+    assert.ok(cible, s.id);
+    for (const [a, b] of [
+      [portes.maison, cible],
+      [cible, portes.maison],
+    ]) {
+      const route = terrain.chemin(a, b);
+      assert.deepEqual(route.at(-1), b, s.id);
+      let precedent = a;
+      for (const point of route) {
+        assert.ok(terrain.direct(precedent, point), s.id);
+        precedent = point;
+      }
+      acces++;
+    }
+  }
+  for (const p of MONUMENTS) assert.ok(!terrain.libre(...p));
+  const r = terrain.pas(-155, -48, 0, -6);
+  const [x, z] = terrain.pas(...r, 2, 0);
+  assert.ok(Math.hypot(x + 153, z + 54) < 1e-8);
+  assert.ok(!terrain.libre(1900, 10));
+  assert.ok(!terrain.libre(10, -2010));
+}
+console.log(n, 'trajets vérifiés, arrivée et segments compris');
+
+console.log(acces, 'accès aux supports vérifiés');

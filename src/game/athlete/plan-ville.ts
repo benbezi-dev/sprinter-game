@@ -1,0 +1,612 @@
+import {
+  EURE,
+  SUPPORTS,
+  ASTROLABE,
+  PASSERELLE,
+  PROJECTEURS,
+  SCULPTURE,
+  sousDalle,
+  parvis,
+  BANCS_ARSENAL,
+  COQUES,
+} from './rolival';
+export { SUPPORTS } from './rolival';
+import { Terrain } from './navigation';
+export const VOITURES = new Set([
+  'primary',
+  'secondary',
+  'tertiary',
+  'residential',
+  'unclassified',
+  'living_street',
+  'service',
+  'primary_link',
+  'secondary_link',
+  'tertiary_link',
+]);
+
+export const aire = (p: P2[]) => {
+  let a = 0;
+  for (let i = 0; i < p.length; i++) {
+    const [x1, z1] = p[i],
+      [x2, z2] = p[(i + 1) % p.length];
+    a += x1 * z2 - x2 * z1;
+  }
+  return a / 2;
+};
+
+export type Lieu =
+  | 'maison'
+  | 'college'
+  | 'stade'
+  | 'club_quartier'
+  | 'club_horizon'
+  | 'kine'
+  | 'boutique'
+  | 'marche'
+  | 'livraison'
+  | 'babysitting'
+  | 'gare'
+  | 'cote'
+  | 'parc'
+  | 'piscine'
+  | 'mairie'
+  | 'lycee'
+  | 'travail'
+  | 'parents';
+
+export type P2 = [number, number];
+export type Donnees = {
+  origine: [number, number];
+  /** h : hauteur ; IGN BD TOPO (tools/ville/ign-batiments.mjs) : e etages, u usage, mm/mt materiaux des murs / du toit, an annee. */
+  batiments: {
+    p: P2[];
+    h: number;
+    t: string;
+    n?: string;
+    a?: string;
+    e?: number;
+    u?: string;
+    mm?: string;
+    mt?: string;
+    an?: number;
+    na?: string;
+  }[];
+  routes: { l: P2[]; w: number; t: string; n?: string }[];
+  rails: { l: P2[]; t: string }[];
+  eau: P2[][];
+  vert: { k: string; p: P2[]; n?: string }[];
+  arbres: P2[];
+  pistes: { p: P2[]; sport: string; ferme: boolean; lanes?: number }[];
+  parkings: P2[][];
+};
+
+// Quelques bâtiments ont été importés deux fois, avec un décalage d'un
+// mètre. Conserver la fiche IGN seulement si les deux contours concordent.
+export function sansDoublons(d: Donnees): Donnees {
+  const centre = (p: P2[]): P2 => [
+    p.reduce((x, q) => x + q[0], 0) / p.length,
+    p.reduce((z, q) => z + q[1], 0) / p.length,
+  ];
+  const ign = d.batiments.filter((b) => b.t === 'ign').map((b) => ({ p: b.p, c: centre(b.p), a: Math.abs(aire(b.p)) }));
+  const batiments = d.batiments.filter((b) => {
+    // Cette empreinte représente le volume suspendu sur la route de Louviers.
+    if (b.t === 'yes' && b.p[0][0] === -182.8 && b.p[0][1] === -28.4) return false;
+    if (b.t !== 'yes' || b.n) return true;
+    const [x, z] = centre(b.p),
+      a = Math.abs(aire(b.p));
+    return !ign.some(
+      (q) =>
+        Math.abs(q.c[0] - x) < 3 &&
+        Math.abs(q.c[1] - z) < 3 &&
+        Math.abs(q.a - a) < a * 0.12 &&
+        b.p.every(([u, v]) => q.p.some(([w, t]) => (w - u) ** 2 + (t - v) ** 2 < 4)),
+    );
+  });
+  return {
+    ...d,
+    batiments,
+    eau: [...d.eau, ...EURE],
+    routes: d.routes.map((r) =>
+      r.l[0][0] === PASSERELLE[0][0] && r.l[0][1] === PASSERELLE[0][1] ? { ...r, w: 4.2 } : r,
+    ),
+  };
+}
+
+export const MONUMENTS: P2[] = [ASTROLABE, SCULPTURE];
+/** Une ligne decalee de `d` metres sur sa gauche (negatif : sa droite), joints en onglet bornes. */
+function decaler(l: P2[], d: number): P2[] {
+  return l.map((p, i) => {
+    const a = l[Math.max(0, i - 1)],
+      b = l[Math.min(l.length - 1, i + 1)];
+    let nx = -(b[1] - a[1]),
+      nz = b[0] - a[0];
+    const n = Math.hypot(nx, nz) || 1;
+    nx /= n;
+    nz /= n;
+    return [p[0] + nx * d, p[1] + nz * d] as P2;
+  });
+}
+
+/* ----------------------------------------------------------------- les lieux */
+
+// Ou se trouve chaque lieu du jeu dans la vraie ville. Les lieux publics
+// portent leur vrai nom ; les clubs, le kine, la boutique et la pizzeria sont
+// des lieux de jeu (pas de vrai commerce ni de vrai club sans leur accord).
+// `ll` : latitude, longitude (OSM, releve du 25/10) ; `xz` : metres sur la carte.
+export const LIEUX: Record<Lieu, { ll?: P2; xz?: P2; vrai?: string }> = {
+  maison: { ll: [49.2722, 1.2088] },
+  college: { ll: [49.27397, 1.21297], vrai: 'Collège Alphonse Allais' },
+  lycee: { ll: [49.26902, 1.20265], vrai: 'Lycée Marc Bloch' },
+  stade: { ll: [49.27051, 1.19753], vrai: 'Stade Bernard Amsalem' },
+  club_quartier: { ll: [49.27125, 1.1964] },
+  club_horizon: { ll: [49.26749, 1.21765] },
+  kine: { ll: [49.27205, 1.2142] },
+  boutique: { xz: [-231.5, 237.8] },
+  marche: { xz: [-7, 336.9], vrai: 'Promenade du Marché' },
+  livraison: { ll: [49.26679, 1.20413] },
+  babysitting: { ll: [49.2762, 1.2168] },
+  gare: { ll: [49.27551, 1.22491], vrai: 'Gare de Val-de-Reuil' },
+  cote: { xz: [-643.9, 621.8], vrai: 'Avenue des Falaises' },
+  parc: { xz: [608, -428], vrai: 'Parc de Sztum' },
+  piscine: { ll: [49.27233, 1.21526], vrai: 'Piscine Alice Milliat' },
+  mairie: { ll: [49.27293, 1.21662], vrai: 'Mairie' },
+  travail: { xz: [-96, -580], vrai: 'Zone d’activité des Lacs' },
+  // chez les parents : la maison de l'enfance ; un adulte habite son appartement, pres de la gare
+  parents: { ll: [49.2722, 1.2088] },
+};
+/** L'appartement d'un athlete adulte (Options.adulte) : la ou la maison de l'enfance etait. */
+export const APPARTEMENT: P2 = [49.2748, 1.2226];
+
+/* ------------------------------------------------------------- le reseau */
+
+/**
+ * Les rues et allees comme un graphe : on marche le long des vraies voies.
+ * Les segments longs sont recoupes tous les 8 m, pour qu'un doigt pose
+ * n'importe ou trouve un point proche.
+ */
+export class Reseau {
+  xs: number[] = [];
+  zs: number[] = [];
+  adj: number[][] = [];
+  private cles = new Map<string, number>();
+  private seaux = new Map<string, number[]>();
+
+  /** Les traces auxquels appartient chaque noeud (pour raccorder un bout a une AUTRE rue). */
+  private traces: number[][] = [];
+  constructor(lignes: P2[][]) {
+    lignes.forEach((l, li) => {
+      let avant = this.noeud(l[0][0], l[0][1], li);
+      for (let i = 1; i < l.length; i++) {
+        const [ax, az] = l[i - 1],
+          [bx, bz] = l[i];
+        const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 8));
+        for (let k = 1; k <= n; k++) {
+          const j = this.noeud(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n, li);
+          if (j !== avant) {
+            this.adj[avant].push(j);
+            this.adj[j].push(avant);
+          }
+          avant = j;
+        }
+      }
+    });
+  }
+
+  /**
+   * Raccorder les bouts de tracés (un noeud qui n'a qu'un voisin) aux noeuds les plus proches
+   * d'un autre tracé, a moins de `rayon` metres : les trottoirs se rejoignent aux carrefours.
+   */
+  relier(rayon: number) {
+    const bouts = this.adj.map((a, i) => (a.length <= 1 ? i : -1)).filter((i) => i >= 0);
+    for (const i of bouts) {
+      const voisins: [number, number][] = [];
+      const cx = Math.floor(this.xs[i] / 20),
+        cz = Math.floor(this.zs[i] / 20);
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dz = -1; dz <= 1; dz++) {
+          for (const j of this.seaux.get(`${cx + dx},${cz + dz}`) || []) {
+            if (j === i || this.adj[i].includes(j) || this.traces[j].some((t) => this.traces[i].includes(t))) continue;
+            const d = Math.hypot(this.xs[j] - this.xs[i], this.zs[j] - this.zs[i]);
+            if (d < rayon) voisins.push([d, j]);
+          }
+        }
+      voisins.sort((a, b) => a[0] - b[0]);
+      for (const [, j] of voisins.slice(0, 3)) {
+        this.adj[i].push(j);
+        this.adj[j].push(i);
+      }
+    }
+  }
+
+  /**
+   * Souder les morceaux isoles : la carte (OpenStreetMap) a des chemins qui ne se touchent pas — le
+   * lycee et la gare etaient injoignables a pied. Chaque morceau est relie, par son noeud le plus
+   * proche, au noeud d'un autre morceau a moins de `max` metres ; on recommence tant que ca soude.
+   */
+  souder(max: number) {
+    for (let passe = 0; passe < 6; passe++) {
+      const comp = new Int32Array(this.xs.length).fill(-1);
+      const tailles: number[] = [];
+      for (let i = 0; i < this.xs.length; i++) {
+        if (comp[i] >= 0) continue;
+        const c = tailles.length;
+        let n = 0;
+        const pile = [i];
+        comp[i] = c;
+        while (pile.length) {
+          const a = pile.pop()!;
+          n++;
+          for (const b of this.adj[a])
+            if (comp[b] < 0) {
+              comp[b] = c;
+              pile.push(b);
+            }
+        }
+        tailles.push(n);
+      }
+      if (tailles.length <= 1) return;
+      const r = Math.ceil(max / 20);
+      const meilleur = new Map<number, [number, number, number]>();
+      for (let i = 0; i < this.xs.length; i++) {
+        // le grand morceau (plus de la moitie des noeuds) ne cherche pas : ce sont les autres qu'on y soude
+        const ci = comp[i];
+        if (tailles[ci] >= this.xs.length / 2) continue;
+        const cx = Math.floor(this.xs[i] / 20),
+          cz = Math.floor(this.zs[i] / 20);
+        for (let dx = -r; dx <= r; dx++)
+          for (let dz = -r; dz <= r; dz++) {
+            for (const j of this.seaux.get(`${cx + dx},${cz + dz}`) || []) {
+              if (comp[j] === ci) continue;
+              const d = Math.hypot(this.xs[j] - this.xs[i], this.zs[j] - this.zs[i]);
+              const m = meilleur.get(ci);
+              if (d < max && (!m || d < m[0])) meilleur.set(ci, [d, i, j]);
+            }
+          }
+      }
+      if (!meilleur.size) return;
+      for (const [, [, i, j]] of meilleur) {
+        this.adj[i].push(j);
+        this.adj[j].push(i);
+      }
+    }
+  }
+
+  private noeud(x: number, z: number, trace = -1): number {
+    const c = Math.round(x * 2) + ',' + Math.round(z * 2);
+    let i = this.cles.get(c);
+    if (i !== undefined) {
+      if (!this.traces[i].includes(trace)) this.traces[i].push(trace);
+      return i;
+    }
+    i = this.xs.length;
+    this.xs.push(x);
+    this.zs.push(z);
+    this.adj.push([]);
+    this.traces.push([trace]);
+    this.cles.set(c, i);
+    const s = Math.floor(x / 20) + ',' + Math.floor(z / 20);
+    (this.seaux.get(s) || this.seaux.set(s, []).get(s)!).push(i);
+    return i;
+  }
+
+  /** Le point du reseau le plus proche, a moins de `max` metres. */
+  proche(x: number, z: number, max = 60): number {
+    let best = -1,
+      bd = max * max;
+    const r = Math.ceil(max / 20),
+      cx = Math.floor(x / 20),
+      cz = Math.floor(z / 20);
+    for (let i = -r; i <= r; i++)
+      for (let j = -r; j <= r; j++) {
+        for (const k of this.seaux.get(cx + i + ',' + (cz + j)) || []) {
+          const d = (this.xs[k] - x) ** 2 + (this.zs[k] - z) ** 2;
+          if (d < bd) {
+            bd = d;
+            best = k;
+          }
+        }
+      }
+    return best;
+  }
+
+  /** Le plus court chemin (Dijkstra, tas binaire). Rend la suite des points, sans le depart. */
+  chemin(a: number, b: number): P2[] {
+    if (a < 0 || b < 0) return [];
+    const n = this.xs.length,
+      dist = new Float64Array(n).fill(Infinity),
+      venu = new Int32Array(n).fill(-1);
+    const tas: [number, number][] = [[0, a]];
+    dist[a] = 0;
+    const pousser = (e: [number, number]) => {
+      tas.push(e);
+      let i = tas.length - 1;
+      while (i > 0) {
+        const p = (i - 1) >> 1;
+        if (tas[p][0] <= tas[i][0]) break;
+        [tas[p], tas[i]] = [tas[i], tas[p]];
+        i = p;
+      }
+    };
+    const tirer = () => {
+      const h = tas[0],
+        f = tas.pop()!;
+      if (tas.length) {
+        tas[0] = f;
+        let i = 0;
+        for (;;) {
+          const l = 2 * i + 1,
+            r = l + 1;
+          let m = i;
+          if (l < tas.length && tas[l][0] < tas[m][0]) m = l;
+          if (r < tas.length && tas[r][0] < tas[m][0]) m = r;
+          if (m === i) break;
+          [tas[m], tas[i]] = [tas[i], tas[m]];
+          i = m;
+        }
+      }
+      return h;
+    };
+    while (tas.length) {
+      const [d, u] = tirer();
+      if (u === b) break;
+      if (d > dist[u]) continue;
+      for (const v of this.adj[u]) {
+        const nd = d + Math.hypot(this.xs[u] - this.xs[v], this.zs[u] - this.zs[v]);
+        if (nd < dist[v]) {
+          dist[v] = nd;
+          venu[v] = u;
+          pousser([nd, v]);
+        }
+      }
+    }
+    if (a !== b && venu[b] < 0) return [];
+    const out: P2[] = [];
+    for (let k = b; k !== a; k = venu[k]) out.unshift([this.xs[k], this.zs[k]]);
+    return out;
+  }
+
+  auHasard(pres: P2, rayon: number): number {
+    for (let essai = 0; essai < 30; essai++) {
+      const k = this.proche(
+        pres[0] + (Math.random() - 0.5) * 2 * rayon,
+        pres[1] + (Math.random() - 0.5) * 2 * rayon,
+        40,
+      );
+      if (k >= 0 && this.adj[k].length) return k;
+    }
+    return -1;
+  }
+}
+
+// Même point d'arrivée et même itinéraire en vue légère et en 3D.
+export function planVille(d: Donnees, adulte: boolean) {
+  const [lat0, lon0] = d.origine;
+  const xz = (ll: P2): P2 => [(ll[1] - lon0) * Math.cos((lat0 * Math.PI) / 180) * 111320, -(ll[0] - lat0) * 110540];
+  const portes = {} as Record<Lieu, P2>;
+  const terrain = new Terrain(d);
+  for (const [x, z] of PROJECTEURS) terrain.obstacle(Math.round(x), Math.round(z), 0.5);
+  for (const [x, z] of MONUMENTS) terrain.obstacle(x, z, 2.15);
+  // Ajouter uniquement les débords sur le parvis, devant les volumes IGN.
+  for (const [a, b, z, , fond] of COQUES)
+    for (let x = a; x <= b; x += 0.5) for (let y = fond; y <= z; y += 0.5) terrain.obstacle(...parvis(x, y), 0.72);
+  for (const x of [-23, 8]) terrain.obstacle(...parvis(x, 10), 0.8);
+  for (const x of [-16.8, -3.4])
+    for (let i = -2; i <= 2; i += 0.4) terrain.obstacle(...parvis(x + i, x < -10 ? -5.4 : 1.75), 0.83);
+  for (const x of [-1, 1])
+    for (const u of [5.7, 8]) {
+      const z = u === 8 ? 6 : 3;
+      terrain.obstacle(411.6 + 0.889 * x * u + 0.458 * z, -123.45 - 0.458 * x * u + 0.889 * z, 0.75);
+    }
+  for (const z of [-8, 7.36]) for (let x = 8.6; x <= 14.7; x += 0.4) terrain.obstacle(...sousDalle(x, z), 0.73);
+  for (const x of BANCS_ARSENAL)
+    for (let z = 4.5; z <= 7.5; z += 0.4) {
+      const [a, b] = parvis(x, z);
+      terrain.obstacle(Math.round(a), Math.round(b), 0.5);
+    }
+  for (const z of [-6.25, 6.25]) for (let x = -8; x <= 8; x += 0.3) terrain.obstacle(...sousDalle(x, z), 0.76);
+  // Les gradins avancent de quatre mètres au-delà du mur côté piste.
+  for (let i = -12; i <= 12; i += 0.5)
+    for (let j = 0; j < 4.2; j += 0.5)
+      terrain.obstacle(Math.round(-1026.9 + i * 0.506 + j * 0.862), Math.round(163 + i * 0.862 - j * 0.506), 0.5);
+  // les reseaux : a pied partout, en voiture sur les rues
+  // LES PIETONS SUR LES TROTTOIRS (« le personnage est sur la route au lieu du trottoir », l'auteur,
+  // 25/10) : le long d'une rue, deux traces au milieu de chaque trottoir (la bande de 1,6 m dessinee
+  // plus haut), des passages pour traverser tous les ~50 m et aux bouts ; les allees gardent leur axe.
+  // Les garde-corps de la passerelle sont solides, la voie centrale reste dégagée.
+  for (let i = 0; i < 50; i += 0.3)
+    for (const sens of [-1, 1]) {
+      terrain.obstacle(
+        Math.round(776 + (i - 25) * 0.893 + sens * 0.9),
+        Math.round(-298.5 - (i - 25) * 0.45 + sens * 1.79),
+        0.5,
+      );
+    }
+  for (const { x, z, type, largeur, angle } of SUPPORTS) {
+    if (type === 'facade') continue;
+    const r = type === 'abribus' ? 2 : largeur / 2;
+    for (let i = -r; i <= r; i += 0.3)
+      terrain.obstacle(Math.round(x + i * Math.cos(angle)), Math.round(z - i * Math.sin(angle)), 0.5);
+  }
+  const lignesPietons: P2[][] = [];
+  for (const r of d.routes) {
+    if (!VOITURES.has(r.t) || r.l.length < 2) {
+      lignesPietons.push(r.l);
+      continue;
+    }
+    const ecart = r.w / 2 + 0.8,
+      g = decaler(r.l, ecart),
+      dr = decaler(r.l, -ecart);
+    lignesPietons.push(g, dr);
+    let parcouru = 0;
+    for (let i = 0; i < r.l.length; i++) {
+      if (i > 0) parcouru += Math.hypot(r.l[i][0] - r.l[i - 1][0], r.l[i][1] - r.l[i - 1][1]);
+      if (i === 0 || i === r.l.length - 1 || parcouru > 50) {
+        lignesPietons.push([g[i], dr[i]]);
+        parcouru = 0;
+      }
+    }
+  }
+  const pietons = new Reseau(lignesPietons);
+  for (const l of Object.keys(LIEUX) as Lieu[]) {
+    if (l === 'parents' && !adulte) continue;
+    const L = l === 'maison' && adulte ? { ll: APPARTEMENT } : LIEUX[l],
+      [x, z] = L.xz || xz(L.ll!);
+    const k = pietons.proche(x, z, 200);
+    portes[l] = k >= 0 ? [pietons.xs[k], pietons.zs[k]] : [x, z];
+    portes[l] = terrain.proche(portes[l]) || portes[l];
+  }
+  const rand = hasardLocal(457);
+  const arbres: P2[] = [...d.arbres, [-166, -39], [-143, -44], [-142, -34], [-153, -60], [-163, -30], [-167, -36]];
+  // Deux bosquets de part et d'autre de la promenade du parc de Sztum.
+  // Le filtre commun laisse libres le chemin, le parvis et les entrées.
+  for (const cote of [-1, 1]) {
+    for (let k = 0; k < 7; k++) {
+      arbres.push([612 + cote * (7 + k * 3.8), -400 + (k % 3) * 4]);
+      arbres.push([612 + cote * (4 + k * 4.1), -389 + (k % 2) * 5]);
+    }
+  }
+  const bancs: [number, number, number, number][] = [
+    [-151, -41, 2.7, 1],
+    [-160, -37, 2.5, 1],
+    [616, -402, 3.8, 1],
+    [609, -395, 2.7, 1],
+    [621, -396, 3.7, 1],
+  ];
+  for (const v of d.vert) {
+    if (v.k !== 'bois' && !(v.k === 'herbe' && Math.abs(aire(v.p)) > 2500)) continue;
+    const xs = v.p.map((q) => q[0]),
+      zs = v.p.map((q) => q[1]);
+    const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+    const n = Math.min(160, Math.floor(Math.abs(aire(v.p)) / (v.k === 'bois' ? 60 : 400)));
+    for (let k = 0, essais = 0; k < n && essais < n * 4; essais++) {
+      const x = x0 + rand() * (x1 - x0),
+        z = z0 + rand() * (z1 - z0);
+      if (dansPoly(v.p, x, z)) {
+        arbres.push([x, z]);
+        k++;
+      }
+    }
+  }
+  // les lampadaires le long des rues, des voitures garees le long des rues de quartier
+  const lampes: P2[] = [],
+    garees: { x: number; z: number; a: number }[] = [];
+  for (const r of d.routes) {
+    if (!VOITURES.has(r.t)) continue;
+    let acc = 0;
+    for (let i = 0; i < r.l.length - 1; i++) {
+      const [ax, az] = r.l[i],
+        [bx, bz] = r.l[i + 1],
+        lg = Math.hypot(bx - ax, bz - az);
+      if (lg < 0.1) continue;
+      const nx = -(bz - az) / lg,
+        nz = (bx - ax) / lg;
+      for (let s = 30 - acc; s < lg; s += 30) {
+        const x = ax + ((bx - ax) * s) / lg,
+          z = az + ((bz - az) * s) / lg;
+        if (r.t !== 'service') {
+          const u = x + nx * (r.w / 2 + 3.5),
+            v = z + nz * (r.w / 2 + 3.5);
+          if (rand() < 0.72) arbres.push([u, v]);
+          else if (terrain.praticable(u, v) && !terrain.voie(u, v)) bancs.push([u, v, Math.atan2(-nx, -nz), 1]);
+        }
+        if (r.t !== 'service') lampes.push([x + nx * (r.w / 2 + 1.2), z + nz * (r.w / 2 + 1.2)]);
+        if ((r.t === 'residential' || r.t === 'service') && ((Math.floor(x) * 31 + Math.floor(z) * 17) & 3) === 0)
+          garees.push({ x: x - nx * (r.w / 2 - 1.1), z: z - nz * (r.w / 2 - 1.1), a: Math.atan2(bx - ax, bz - az) });
+      }
+      acc = (acc + lg) % 30;
+    }
+  }
+
+  // Les éléments solides et les points d'arrivée sont identiques dans
+  // les deux vues. Toujours laisser un passage libre devant les portes.
+  const libre = (x: number, z: number) =>
+    terrain.praticable(x, z) &&
+    SUPPORTS.every((s) => Math.hypot(s.x - x, s.z - z) > 4) &&
+    Object.values(portes).every(([u, v]) => Math.hypot(u - x, v - z) > 2.5);
+  const plantes = arbres.filter(([x, z]) => {
+    if (!libre(x, z) || terrain.voie(x, z)) return false;
+    terrain.obstacle(Math.round(x), Math.round(z), 0.45);
+    return true;
+  });
+  // Bosquets le long de la chaussée de Léry et route de Louviers.
+  for (const [x, z] of [
+    ...[-37, -43, -49, -55, -61].map((n) => parvis(-31, n)),
+    sousDalle(9, 7),
+    sousDalle(12, 7),
+    sousDalle(15, 8),
+    sousDalle(10, -7),
+  ]) {
+    if (!libre(x, z) || terrain.voie(x, z)) continue;
+    terrain.obstacle(x, z, 0.8);
+    plantes.push([x, z]);
+  }
+  // Saules et alignements le long des deux rives, sans empiéter sur les ponts.
+  for (const [i, p] of EURE[0].entries()) {
+    const [x, z] = p;
+    const dx = i < EURE[0].length / 2 ? 4 : -4;
+    if (!libre(x + dx, z) || terrain.voie(x + dx, z) || plantes.some(([u, v]) => Math.hypot(u - x - dx, v - z) < 5))
+      continue;
+    terrain.obstacle(Math.round(x + dx), Math.round(z), 0.45);
+    plantes.push([x + dx, z]);
+  }
+  // Lisière des berges et alignements du centre. Laisser dégagées les
+  // fenêtres sur l'eau près des trois franchissements.
+  for (let i = 1; i < EURE[0].length; i++) {
+    const [x, z] = EURE[0][i - 1],
+      [u, v] = EURE[0][i],
+      l = Math.hypot(x - u, z - v);
+    for (let k = 4; k < l; k += 7 + rand() * 5) {
+      const a = x + ((u - x) * k) / l + Math.sign(v - z) * (5 + rand() * 9),
+        b = z + ((v - z) * k) / l;
+      if (!libre(a, b) || terrain.voie(a, b) || plantes.some(([m, n]) => Math.hypot(m - a, n - b) < 4)) continue;
+      terrain.obstacle(Math.round(a), Math.round(b), 0.45);
+      plantes.push([a, b]);
+    }
+  }
+  const sieges = bancs.filter(([x, z, a]) => {
+    if (!libre(x, z) || terrain.voie(x, z)) return false;
+    for (const u of [-0.8, 0, 0.8, 1.5]) terrain.obstacle(x + u * Math.cos(a), z - u * Math.sin(a), 0.73);
+    return true;
+  });
+  const autos = garees.slice(0, 260).filter(({ x, z, a }) => {
+    if (!libre(x, z)) return false;
+    for (const u of [-1, 0, 1]) terrain.obstacle(x + u * Math.sin(a), z + u * Math.cos(a), 1);
+    return true;
+  });
+  return {
+    terrain,
+    portes,
+    pietons,
+    arbres: plantes,
+    bancs: sieges,
+    lampes: lampes.filter(([x, z]) => libre(x, z)),
+    garees: autos,
+  };
+}
+
+export function hasardLocal(graine: number) {
+  return () => {
+    graine = (Math.imul(graine, 1664525) + 1013904223) >>> 0;
+    return graine / 4294967296;
+  };
+}
+
+export function dansPoly(poly: P2[], x: number, z: number) {
+  let dedans = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ax, az] = poly[i],
+      [bx, bz] = poly[j];
+    if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) dedans = !dedans;
+  }
+  return dedans;
+}
+
+export function longueur(de: P2 | null, route: P2[], distance: number) {
+  let total = 0;
+  for (const q of route) {
+    if (de) total += Math.hypot(de[0] - q[0], de[1] - q[1]);
+    de = q;
+  }
+  return Math.round(route.length ? total : distance * 1.3);
+}

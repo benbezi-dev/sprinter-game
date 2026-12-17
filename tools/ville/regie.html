@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="connect-src 'self' blob: data: ws://127.0.0.1:5187; img-src 'self' data: blob:"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Val-de-Reuil • Atelier Sprinter</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: #f5fff9;
+        background: #071e1c;
+        font: 14px/1.48 system-ui;
+        height: 100dvh;
+        display: grid;
+        grid-template-columns: 315px 1fr;
+      }
+      aside {
+        padding: 26px 20px;
+        overflow: auto;
+      }
+      main {
+        position: relative;
+        overflow: hidden;
+      }
+      #ville {
+        position: absolute;
+        inset: 0;
+        isolation: isolate;
+      }
+      #ville button {
+        display: none !important;
+      }
+      small {
+        font-size: 10px;
+        font-weight: 850;
+        letter-spacing: 1.55px;
+        color: #75efb4;
+      }
+      h1 {
+        font-size: 31px;
+        letter-spacing: -1.2px;
+        margin: 6px 0 0;
+      }
+      p {
+        color: #b6cac3;
+        font-size: 13px;
+        margin: 6px 0 14px;
+      }
+      label,
+      button,
+      select {
+        border-radius: 8px;
+        display: block;
+        padding: 11px 12px;
+        width: 100%;
+        margin: 7px 0;
+        font: inherit;
+        font-weight: 690;
+        border: 1px solid #44635a;
+        color: inherit;
+        background: #14352f;
+        cursor: pointer;
+        text-align: center;
+      }
+      select {
+        text-align: left;
+        padding-left: 9px;
+      }
+      label:focus-within,
+      button:focus-visible,
+      select:focus-visible {
+        outline: 2px solid #fcd34d;
+      }
+      .principal {
+        background: #59edaa;
+        color: #052629;
+        border: 0;
+      }
+      input {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+      }
+      section {
+        border-top: 1px solid #29483d;
+        margin-top: 18px;
+        padding-top: 16px;
+      }
+      a {
+        color: #70edb0;
+      }
+      #infos {
+        position: absolute;
+        left: 16px;
+        bottom: 22px;
+        border-radius: 12px;
+        padding: 12px 16px;
+        background: #08241fee;
+        pointer-events: none;
+        max-width: 70%;
+      }
+      #infos b {
+        display: block;
+        font-size: 18px;
+      }
+      #etat {
+        color: #ffdc7f;
+      }
+      #plein {
+        position: absolute;
+        right: 14px;
+        top: 10px;
+        width: auto;
+        background: #08241fe8;
+      }
+      body.large {
+        grid-template-columns: 1fr;
+      }
+      body.large aside,
+      body.large #infos {
+        display: none;
+      }
+      @media (max-width: 740px) {
+        body {
+          grid-template-columns: 1fr;
+          grid-template-rows: 49dvh 51dvh;
+        }
+        main {
+          grid-row: 1;
+        }
+        body.large {
+          grid-template-rows: 100dvh;
+        }
+        aside {
+          padding: 14px;
+        }
+        h1 {
+          font-size: 21px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <aside>
+      <small>SPRINTER &nbsp; / &nbsp; ATELIER LOCAL</small>
+      <h1>Val-de-Reuil</h1>
+      <p>Visite la ville et essaie tes affiches en situation. Aucun envoi en ligne.</p>
+      <small>VISITE DE LA VILLE</small>
+      <select id="visite" aria-label="Visiter un lieu">
+        <option value="">Choisir un lieu…</option>
+      </select>
+      <section>
+        <small>EMPLACEMENTS PUBLICITAIRES</small>
+        <select id="support" aria-label="Emplacement"></select>
+        <p id="format"></p>
+        <label class="principal"
+          >Importer une affiche<input id="visuel" type="file" accept="image/jpeg,image/png,image/webp"
+        /></label>
+        <button id="efface">Rétablir l’affiche Sprinter</button>
+        <p id="etat" role="status">Chargement de la ville…</p>
+      </section>
+      <section>
+        <small>MAQUETTE &nbsp; / &nbsp; <span id="nombre">0</span></small>
+        <button id="jouer" class="principal">Essayer dans la carrière</button>
+        <button id="export">Exporter la maquette</button>
+        <label>Ouvrir une maquette<input id="import" type="file" accept=".json" /></label>
+        <p>La maquette reste dans cet onglet. Exporte le fichier JSON pour conserver tes visuels après fermeture.</p>
+      </section>
+      <section>
+        <p>
+          Flèches pour marcher, Maj pour courir. Glisse dans la vue pour pivoter. Utilise Q et E pour tourner d’un quart de
+          tour.
+        </p>
+        <a href="./apercu.html">Jouer à la carrière →</a>
+      </section>
+    </aside>
+    <main>
+      <div id="ville"></div>
+      <div id="infos"><small id="type">VAL-DE-REUIL</small><b id="nom">Chargement…</b></div>
+      <button id="plein">Vue large</button>
+    </main>
+    <script type="module" src="./regie.ts"></script>
+  </body>
+</html>

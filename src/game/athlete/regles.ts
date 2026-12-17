@@ -1136,6 +1136,7 @@ export const BESOINS_PLEINS: Record<Besoin, number> = { energie: 90, faim: 80, h
 const BAISSE: Record<Besoin, number> = { energie: 3, faim: 6.5, hygiene: 3, social: 2.5, plaisir: 3 };
 export const JOUR_DE: Record<Jour, number> = { lundi: 0, mercredi: 2, vendredi: 4, samedi: 5 };
 export const DIMANCHE = 6;
+export const heureSeance = (j: Jour): [number, number] => (j === 'samedi' ? [9 * 60, 19 * 60] : [16 * 60 + 30, 21 * 60]);
 export const DUREE_SEANCE = 90;
 export const REVEIL = 7 * 60;
 
@@ -1197,7 +1198,8 @@ function jourSuivant(a: Athlete) {
 export function seanceMaintenant(a: Athlete, j: Jour): null | 'pas_ce_jour' | 'pas_l_heure' {
   if (jourDe(a) !== JOUR_DE[j]) return 'pas_ce_jour';
   const h = heureDe(a);
-  if (j === 'samedi' ? h < 9 * 60 || h > 19 * 60 : h < 16 * 60 + 30 || h > 21 * 60) return 'pas_l_heure';
+  const [debut, fin] = heureSeance(j);
+  if (h < debut || h > fin) return 'pas_l_heure';
   return null;
 }
 
