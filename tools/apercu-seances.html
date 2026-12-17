@@ -1,18 +1,79 @@
 <!doctype html>
+<html lang="fr">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sprinter — les seances, une par une</title>
+<title>Sprinter — les séances de la semaine</title>
 <link rel="stylesheet" href="/src/index.css">
-<style>html,body{margin:0;height:100%;background:#000}</style>
+<style>
+  html,body{margin:0;height:100%;background:#0a1410;color:white}
+  main{max-width:640px;margin:auto;padding:20px;overflow:auto;height:100dvh}
+  main h1{font-size:26px;font-weight:900} main h2{text-transform:uppercase;letter-spacing:2px;color:#50e39c;margin-top:18px;font-size:12px}
+  main a{display:block;background:#ffffff0d;padding:9px 14px;border-radius:12px;margin:6px 0}
+  main small{display:block;opacity:.7}
+  #touches{position:fixed;inset:auto 0 0;display:flex;z-index:10;touch-action:none}
+  #touches button{flex:1;background:#0009;font-size:32px;height:18dvh}
+  #top{position:fixed;top:10%;width:100%;text-align:center;font-weight:900;font-size:20px;text-shadow:0 2px 6px black;z-index:10}
+</style>
 <div id="r"></div>
 <script type="module">
   import React from 'react';
   import { createRoot } from 'react-dom/client';
-  import { SeanceJeu } from '/src/components/screens/SeancesAthlete.tsx';
-  import { nouvelAthlete } from '/src/game/athlete/regles.ts';
+  import { SeanceJeu, DepartsEnPiste } from '/src/components/screens/SeancesAthlete.tsx';
+  import { nouvelAthlete, PROGRAMME, JOUR_DE, SEUL } from '/src/game/athlete/regles.ts';
+  import { EXOS } from '/src/game/athlete/mots.ts';
   const q = new URLSearchParams(location.search);
-  const a = nouvelAthlete('NOVA', 'modeste', 'polyvalent', null, { corps: q.get('corps') || 'f', peau: 'cacao', coiffure: 'braids', cheveux: 'noir', taille: 1.72, couleur: 1 });
-  if (q.get('club')) { a.club = 'quartier'; a.coach = 'dede'; }
-  window.athlete = a;
-  createRoot(document.getElementById('r')).render(React.createElement(SeanceJeu, { jour: 'lundi', a, exercice: q.get('ex') || 'lancee', onFin: () => { document.title = 'fini'; } }));
+  const corps = q.get('corps') === 'm' ? 'm' : 'f';
+  const ex = q.get('ex');
+  const jour = Object.keys(PROGRAMME).find(j => PROGRAMME[j].includes(ex));
+  if (!jour) {
+    const lien = (x, club) => {
+      const e = EXOS[x];
+      return `<a href="?ex=${x}&corps=${corps}${club ? '&club=1':''}">${e.nom[0]}<small>${club ? e.serie[0] : e.seul[0]}</small></a>`;
+    };
+    document.body.innerHTML = `<main><h1>Les séances de la semaine</h1>
+      <small>Carrière de légende · Essais sans sauvegarde</small>
+      <a href="?corps=${corps==='f'?'m':'f'}">Passer au modèle ${corps==='f'?'masculin':'féminin'} ↔</a>
+      ${Object.entries(PROGRAMME).map(([j,l])=>`<h2>${j} · club</h2>${[...new Set(l)].map(x=>lien(x,true)).join('')}`).join('')}
+      <h2>En solo</h2>${Object.values(SEUL).map(x=>lien(x,false)).join('')}
+      <h2>Variantes hors programme</h2>${lien('muscu',false)}${lien('virage',false)}</main>`;
+  } else {
+    const a = nouvelAthlete('NOVA', 'modeste', 'polyvalent', null, { corps, peau:'cacao', coiffure:'braids', cheveux:'noir', taille:1.72, couleur:1 });
+    a.semaine = PROGRAMME[jour].indexOf(ex) + PROGRAMME[jour].length;
+    a.heure = JOUR_DE[jour]*1440 + 17*60;
+    if (q.get('club')) { a.club='quartier'; a.coach='dede'; }
+    const onFin = () => location.search = '?corps=' + corps;
+    const root = createRoot(document.getElementById('r'));
+    if (ex === 'departs' || (ex === 'virage' && a.club)) {
+      const {SprinterApp,updateLogic,padPress,padRelease} = await import('/src/game/engine.ts');
+      const R3 = await import('/src/game/course-3d.ts');
+      const {G} = SprinterApp;
+      const cv = document.createElement('canvas');
+      document.body.append(cv);
+      cv.width=innerWidth; cv.height=innerHeight;
+      Object.assign(G,{cv,dpr:1,VW:innerWidth,VH:innerHeight,portrait:innerHeight>innerWidth,onRaceRecorded:()=>{}});
+      SprinterApp.load();
+      if (q.has('sonde')) window.__piste=G;
+      const top=document.createElement('div'), touches=document.createElement('div');
+      top.id='top'; touches.id='touches'; document.body.append(top,touches);
+      for(const side of ['left','right']){
+        const b=document.createElement('button');
+        b.textContent=side==='left'?'←':'→';
+        b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);padPress(side)};
+        b.onpointerup=b.onpointercancel=()=>padRelease(side);
+        touches.append(b);
+      }
+      root.render(React.createElement(DepartsEnPiste,{jour,a,ex,onFin,apercu:true}));
+      let avant=performance.now();
+      function tick(t){
+        const dt=Math.min(.05,(t-avant)/1000); avant=t;
+        if(G.player){
+          updateLogic(dt); R3.rendre(SprinterApp,dt);
+          top.textContent=G.state==='race' ? (ex==='virage'?'GO · Alterne ← →':'GO !') : G.state==='count'?'Attends le signal…':'';
+        }
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    } else root.render(React.createElement(SeanceJeu,{jour,a,exercice:ex,onFin}));
+  }
 </script>
+</html>

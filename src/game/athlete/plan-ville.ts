@@ -1,3 +1,6 @@
+import { RETENUES, train } from './balades';
+import { aireDeJeu, jardin, obstaclesJardin } from './jardin';
+import { SORTIES, sortie, type Sortie } from './sorties';
 import {
   EURE,
   SUPPORTS,
@@ -53,7 +56,8 @@ export type Lieu =
   | 'mairie'
   | 'lycee'
   | 'travail'
-  | 'parents';
+  | 'parents'
+  | Sortie;
 
 export type P2 = [number, number];
 export type Donnees = {
@@ -106,7 +110,7 @@ export function sansDoublons(d: Donnees): Donnees {
   return {
     ...d,
     batiments,
-    eau: [...d.eau, ...EURE],
+    eau: [...d.eau, ...EURE, ...RETENUES],
     routes: d.routes.map((r) =>
       r.l[0][0] === PASSERELLE[0][0] && r.l[0][1] === PASSERELLE[0][1] ? { ...r, w: 4.2 } : r,
     ),
@@ -146,14 +150,16 @@ export const LIEUX: Record<Lieu, { ll?: P2; xz?: P2; vrai?: string }> = {
   marche: { xz: [-7, 336.9], vrai: 'Promenade du Marché' },
   livraison: { ll: [49.26679, 1.20413] },
   babysitting: { ll: [49.2762, 1.2168] },
-  gare: { ll: [49.27551, 1.22491], vrai: 'Gare de Val-de-Reuil' },
-  cote: { xz: [-643.9, 621.8], vrai: 'Avenue des Falaises' },
+  gare: { xz: [959,-387], vrai: 'Gare de Val-de-Reuil' },
+  // Accès côté route de la Lisière. La montée se joue dans la scène forestière.
+  cote: { xz: [-1235.2, -424.9], vrai: 'Accès au parcours sportif des Damps' },
   parc: { xz: [608, -428], vrai: 'Parc de Sztum' },
   piscine: { ll: [49.27233, 1.21526], vrai: 'Piscine Alice Milliat' },
   mairie: { ll: [49.27293, 1.21662], vrai: 'Mairie' },
   travail: { xz: [-96, -580], vrai: 'Zone d’activité des Lacs' },
   // chez les parents : la maison de l'enfance ; un adulte habite son appartement, pres de la gare
   parents: { ll: [49.2722, 1.2088] },
+  ...SORTIES,
 };
 /** L'appartement d'un athlete adulte (Options.adulte) : la ou la maison de l'enfance etait. */
 export const APPARTEMENT: P2 = [49.2748, 1.2226];
@@ -385,6 +391,11 @@ export function planVille(d: Donnees, adulte: boolean) {
   const xz = (ll: P2): P2 => [(ll[1] - lon0) * Math.cos((lat0 * Math.PI) / 180) * 111320, -(ll[0] - lat0) * 110540];
   const portes = {} as Record<Lieu, P2>;
   const terrain = new Terrain(d);
+  // Façade de la galerie des Chalands.
+  for(let i=-9;i<=9;i+=.45) terrain.obstacle(92 + .456*i,30+.89*i,1);
+  obstaclesJardin(terrain);
+  for (let x = -30; x <= 30; x += 0.6) terrain.obstacle(...train(x, 0), 1.65);
+  for (const x of [-23, -17, -11, -5, 1]) terrain.obstacle(...train(x, -5.22), 0.78);
   for (const [x, z] of PROJECTEURS) terrain.obstacle(Math.round(x), Math.round(z), 0.5);
   for (const [x, z] of MONUMENTS) terrain.obstacle(x, z, 2.15);
   // Ajouter uniquement les débords sur le parvis, devant les volumes IGN.
@@ -453,6 +464,16 @@ export function planVille(d: Donnees, adulte: boolean) {
     const L = l === 'maison' && adulte ? { ll: APPARTEMENT } : LIEUX[l],
       [x, z] = L.xz || xz(L.ll!);
     const k = pietons.proche(x, z, 200);
+    if (l === 'stade') {
+      // Accueil du parc, au bout de la tribune. Le point ll reste le repère du terrain.
+      const cible = terrain.proche([-1031, 142], 15);
+      if (cible) { portes[l] = cible; continue; }
+    }
+    if (sortie(l) || l === 'gare') {
+      // Un terrain ou un parvis peut être loin des sommets de la voirie.
+      const cible = terrain.proche([x,z], 32);
+      if (cible) { portes[l] = cible; continue; }
+    }
     portes[l] = k >= 0 ? [pietons.xs[k], pietons.zs[k]] : [x, z];
     portes[l] = terrain.proche(portes[l]) || portes[l];
   }
@@ -468,6 +489,10 @@ export function planVille(d: Donnees, adulte: boolean) {
   }
   const bancs: [number, number, number, number][] = [
     [-151, -41, 2.7, 1],
+    [757, -279, 1.9, 1],
+    [847, -186, -1.2, 1],
+    [869, 226, 1.4, 1],
+    [1037, -612, -1.4, 1],
     [-160, -37, 2.5, 1],
     [616, -402, 3.8, 1],
     [609, -395, 2.7, 1],
@@ -521,9 +546,15 @@ export function planVille(d: Donnees, adulte: boolean) {
   // Les éléments solides et les points d'arrivée sont identiques dans
   // les deux vues. Toujours laisser un passage libre devant les portes.
   const libre = (x: number, z: number) =>
+    !aireDeJeu(x, z) &&
     terrain.praticable(x, z) &&
     SUPPORTS.every((s) => Math.hypot(s.x - x, s.z - z) > 4) &&
     Object.values(portes).every(([u, v]) => Math.hypot(u - x, v - z) > 2.5);
+  // Alignement le long de la piste et bosquets entre les plateaux du Jardin sportif.
+  for (let x = -52; x < 58; x += 7) arbres.push(jardin(x, -26));
+  for (const x of [-47, -38, -30, -22, 12, 20, 32, 41, 52]) arbres.push(jardin(x, -13));
+  for (const x of [-37, -30, -20, -8, 6, 12, 19, 30, 42]) arbres.push(jardin(x, 30));
+  for (const z of [-4, 3, 17, 24]) arbres.push(jardin(-18, z), jardin(45, z));
   const plantes = arbres.filter(([x, z]) => {
     if (!libre(x, z) || terrain.voie(x, z)) return false;
     terrain.obstacle(Math.round(x), Math.round(z), 0.45);
@@ -563,6 +594,31 @@ export function planVille(d: Donnees, adulte: boolean) {
       terrain.obstacle(Math.round(a), Math.round(b), 0.45);
       plantes.push([a, b]);
     }
+  }
+  // Alignements du parc autour du stabilisé, derrière la tribune et le long de la chaussée de Ritterhude.
+  for(const [x,z,u,v] of [[-1116,223,-1048,344],[-1048,344,-974,301],[-974,301,-1032,190],
+    [-1116,223,-1047,184],[-1187,14,-1105,148],[-1187,14,-1114,-30],[-1033,-17,-873,11],
+    [-1085,121,-1061,155],[-1033,183,-986,254],[-1068,-90,-1090,-130],[-1038,-152,-1065,-136]]) {
+    const n=Math.floor(Math.hypot(u-x,v-z)/4.3);
+    for(let i=0;i<=n;i++){
+      const m=x+(u-x)*i/n+rand()-.5,b=z+(v-z)*i/n+rand()-.5;
+      if(!libre(m,b)||terrain.voie(m,b))continue;
+      terrain.obstacle(m,b,.65);plantes.push([m,b]);
+    }
+  }
+  // Jardins des pavillons qui font face au complexe de l'autre côté de la chaussée.
+  for(const b of d.batiments){
+    const [x,z]=b.p[0];
+    if(b.u!=='Résidentiel'||x < -950 || x > -620 || z < -190 || z > 335 || x < -834 + .57*z) continue;
+    for(let i=0;i<4;i++){
+      const m=x+11*Math.cos(i*1.57+x), n=z+11*Math.sin(i*1.57+x);
+      if(!libre(m,n)||terrain.voie(m,n)||plantes.some(([u,v])=>Math.hypot(u-m,v-n)<4)) continue;
+      terrain.obstacle(Math.round(m),Math.round(n),.5); plantes.push([m,n]);
+    }
+  }
+  for(const i of [1,3,7,9,13,19,21,26,29]){
+    const u=(i-15)*2.52, v=i%3===0?-9:9;
+    garees.unshift({x:-963+u*Math.cos(.17)-v*Math.sin(.17), z:-26+u*Math.sin(.17)+v*Math.cos(.17),a:-.17});
   }
   const sieges = bancs.filter(([x, z, a]) => {
     if (!libre(x, z) || terrain.voie(x, z)) return false;

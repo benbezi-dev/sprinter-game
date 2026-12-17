@@ -1,3 +1,5 @@
+import { batimentDuParc } from './parc-sports';
+import { cielVivant } from './ciel';
 /* ---------------------------------------------------------------------------
    LES SEANCES EN 3D (l'auteur, 15/11 : « Oui, en 3D »)
    ---------------------------------------------------------------------------
@@ -18,6 +20,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SprinterApp } from '../engine';
 import { chargeurGLTF, brancherKTX2 } from '../chargeur-gltf';
+import { repartirTorsions, animerMeches } from '../course-3d/rig-secondaire';
+import type { Semelle } from '../course-3d/semelles';
+import { chargerLeCorps, chausserEnSeance } from '../course-3d/corps';
 import { poser } from '../vedette-3d';
 import { corps3D } from './ville';
 
@@ -26,20 +31,21 @@ export type Lieu3D = 'piste' | 'virage' | 'cote' | 'parc' | 'salle' | 'tapis';
 /** Ce que la scene 2D pilote (EtatScene de SeancesAthlete.tsx), vu d'ici. */
 export type Etat3D = {
   decor: Lieu3D; corps: any; cap: number; incline: number; defile: number; pente: number; vol: number;
-  couloir: number; barre: number | null; zone: [number, number] | null;
+  profilCote: boolean; couloir: number; barre: number | null; zone: [number, number] | null;
 };
 
 /** Les peintures 2D reutilisees comme textures (SeancesAthlete.tsx les possede). */
 export type Pinceaux = {
   tribune: (c: CanvasRenderingContext2D, w: number, h: number) => void;
   ciel: (c: CanvasRenderingContext2D, w: number, h: number, lieu: Lieu3D) => void;
-  montagnes: (c: CanvasRenderingContext2D, w: number, h: number) => void;
   affiche: (c: CanvasRenderingContext2D, w: number, h: number) => void;
 };
 
 /** Ou tombe l'athlete a l'ecran : la couche 2D y pose sa poussiere et ses traits. */
 export type Projection = { ax: number; sol: number; ppm: number; corps: boolean };
 
+// Parcours sportif des Damps, 49.2864485, 1.1739271. Pente de jeu en radians.
+export const PENTE_BORD = .15;
 const PROFIL = Math.PI / 2 + 0.2;
 const COULOIR = 1.22;
 /** Du centre de la barre au milieu d'un doigt qui l'entoure : rayon de la barre (1,4 cm) et demi-doigt. */
@@ -86,33 +92,28 @@ function base(dir: THREE.Vector3, axe: THREE.Vector3) {
   return new THREE.Matrix4().makeBasis(x, y, z);
 }
 
-/** L'angle de torsion d'un os autour de l'axe de son parent (la direction de l'os, `o.position`), de 0 a PI. */
-function torsion(o: THREE.Object3D) {
-  const ax = o.position.clone().normalize(), q = o.quaternion;
-  const d = q.x * ax.x + q.y * ax.y + q.z * ax.z;
-  return 2 * Math.atan2(Math.abs(d), Math.abs(q.w));
-}
-
 export class Seance3D {
   readonly toile: HTMLCanvasElement;
   private R: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   // grand angle et pres du corps : l'athlete reste grand, le decor lointain recule (la tribune a 1/6 de son echelle)
+  private voute?: ReturnType<typeof cielVivant>;
   private cam = new THREE.PerspectiveCamera(46, 1, 0.1, 500);
   private vise = new THREE.Vector3(0.55, 0.92, 0);
   /** Ce qui defile sous l'athlete. */
   private monde = new THREE.Group();
   /** Au virage : le centre de l'arc, qui tourne. */
   private pivot: THREE.Group | null = null;
+  private barriereAvant: THREE.Group | null = null;
+  private bornesCote: THREE.Group[] = [];
+  private profilCote = false;
   private m3: ReturnType<typeof corps3D> = null;
   private barre: THREE.Group | null = null;
   private zone: THREE.Mesh | null = null;
   private plots: THREE.Mesh[] = [];
-  private fanions: THREE.Mesh[] = [];
-  private pins: { tronc: THREE.InstancedMesh; cime: THREE.InstancedMesh; pos: [number, number, number][] } | null = null;
-  private penteFaite = NaN;
   private jetables = new Set<{ dispose(): void }>();
   private os: THREE.Bone[] = [];
+  private derniereImage = 0;
   private _v = new THREE.Vector3();
   private _m = new THREE.Matrix4();
   private _q = new THREE.Quaternion();
@@ -128,6 +129,7 @@ export class Seance3D {
     this.R.shadowMap.type = THREE.PCFSoftShadowMap;
     // les corps premium et les modeles ont des textures KTX2 : le decodeur se branche sur ce rendu (comme la ville)
     brancherKTX2(this.R);
+    chargerLeCorps();
     this.toile = this.R.domElement;
     // ?sonde : les bancs d'essai approchent la camera (comme __interieur)
     if (/[?&]sonde\b/.test(location.search)) (window as any).__seance3d = this;
@@ -145,17 +147,15 @@ export class Seance3D {
     soleil.shadow.bias = -0.0006; soleil.shadow.normalBias = 0.02;
     this.scene.add(hemi, soleil, soleil.target);
     if (!dedans) {
-      this.scene.background = this.texture(256, 512, (c, w, h) => P.ciel(c, w, h, lieu));
-      this.scene.fog = new THREE.Fog(lieu === 'cote' ? 0xdfe8ee : 0xd4e6f2, 45, lieu === 'virage' ? 180 : 260);
+      this.voute = this.garder(cielVivant(this.scene));
+      this.scene.fog = new THREE.Fog(0xd4e6f2, 45, lieu === 'virage' ? 180 : 260);
     }
     ({ piste: () => this.piste(), virage: () => this.virage(), cote: () => this.cote(), parc: () => this.parc(),
       salle: () => this.salle(), tapis: () => this.chambre() } as Record<Lieu3D, () => void>)[lieu]();
     if (lieu === 'tapis') { this.cam.position.set(-0.1, 1.0, 3.7); this.vise.set(-0.35, 0.45, 0); }
     // la salle de trois quarts face, comme le coach : la barre et ses disques se voient de cote, pas en bout
     else if (lieu === 'salle') { this.cam.position.set(2.6, 1.4, 3.2); this.vise.set(0.0, 0.95, 0); }
-    // la cote (24/11, l'auteur : « le personnage n'est pas proportionnel au décor ») : en grand angle a 3,8 m, l'athlete
-    // ecrasait des pins de 8 m restes a 14 m. Camera reculee a 7,5 m, objectif serre : meme taille a l'ecran, le decor grandit
-    else if (lieu === 'cote') { this.cam.position.set(0.7, 1.3, 7.5); this.cam.fov = 24; this.cam.updateProjectionMatrix(); this.vise.set(0.5, 1.05, 0); }
+    else if (lieu === 'cote') { this.cam.fov = 49; this.cam.updateProjectionMatrix(); }
     else { this.cam.position.set(0.7, 1.1, 3.8); this.vise.set(0.5, 1.05, 0); }
   }
 
@@ -243,18 +243,9 @@ export class Seance3D {
       c.fillStyle = '#FFD23F'; c.fillRect(0, h - 5, w, 5);
     }, [long / 8, 1]);
     this.bloc(long, 1.0, 0.15, this.mat({ map: pub, roughness: 0.6 }), (L0 + L1) / 2, 0.5, z0);
-    // les gradins : un plan incline couvert du public peint (le meme que la 2D, 6 rangs par tuile)
-    const foule = this.texture(720, 192, (c, w, h) => { c.scale(2, 2); this.P.tribune(c, w / 2, h / 2); }, [long / 24, 2.5]);
-    const prof = 16, haut = 11, lg = Math.hypot(prof, haut);
-    const g = new THREE.Mesh(this.geo(new THREE.PlaneGeometry(long, lg)), this.mat({ map: foule, roughness: 1 }));
-    g.rotation.x = -Math.atan2(haut, prof); g.position.set((L0 + L1) / 2, 1.2 + haut / 2, z0 - 1 - prof / 2); this.monde.add(g);
-    this.bloc(long, 1.2, 0.4, this.mat({ color: 0x2b3442 }), (L0 + L1) / 2, 0.6, z0 - 1);
-    // le toit, sa tranche claire, ses poteaux
-    const toit = this.mat({ color: 0xc9d1da, roughness: 0.5, metalness: 0.2 });
-    const t = this.bloc(long, 0.3, prof + 4, toit, (L0 + L1) / 2, haut + 4.2, z0 - 1 - prof / 2 - 1);
-    t.rotation.x = 0.06;
-    const acier = this.mat({ color: 0x7e8794, metalness: 0.5, roughness: 0.4 }), pot = this.geo(new THREE.CylinderGeometry(0.18, 0.22, haut + 4, 8));
-    for (let x = L0; x < L1; x += 24) { const p = new THREE.Mesh(pot, acier); p.position.set(x, (haut + 4) / 2 + 1, z0 - 2 - prof); this.monde.add(p); }
+    this.garder(batimentDuParc(this.monde,'tribune',8,z0-9,Math.PI));
+    this.garder(batimentDuParc(this.monde,'halle',-108,z0-36,Math.PI));
+    const acier = this.mat({ color: 0x7e8794, metalness: 0.5, roughness: 0.4 }), prof=10;
     // les pylones d'eclairage
     const pyl = this.geo(new THREE.CylinderGeometry(0.25, 0.4, 34, 8)), feux = this.mat({ color: 0xfff7da, emissive: 0xfff2c0, emissiveIntensity: 1.2 });
     for (let x = L0 + 60; x < L1; x += 150) {
@@ -286,48 +277,117 @@ export class Seance3D {
     toit.rotation.x = -Math.PI / 2; toit.position.y = 15; piv.add(toit);
   }
 
-  /** La cote : la pente et son chemin, les fanions tous les 10 m, les pins, la montagne au loin. */
+  /** Forêt de Bord, secteur de Val-de-Reuil. La pente porte le chemin,
+   * les troncs et les panneaux sont redressés dans le repère du monde. */
   private cote() {
-    this.sol(-80, 280, -90, 30, this.mat({ map: this.herbe([60, 20], '#6FAE56', '#78B85E') }));
-    this.sol(-80, 280, -0.8, 0.8, this.mat({ color: 0xcdb585, roughness: 1 }), 0.006);
-    const poteau = this.geo(new THREE.CylinderGeometry(0.025, 0.025, 1.3, 6)), bois = this.mat({ color: 0x5d4630 });
-    for (let m = 0; m <= 60; m += 10) {
-      const p = new THREE.Mesh(poteau, bois); p.position.set(m, 0.65, -1.1); p.castShadow = true; this.monde.add(p);
-      const f = new THREE.Mesh(this.geo(new THREE.PlaneGeometry(0.5, 0.3)), this.mat({ color: m === 60 ? 0xf1c40f : 0xe74c3c, side: THREE.DoubleSide, roughness: 0.7 }));
-      f.geometry.translate(0.25, 0, 0); f.position.set(m, 1.15, -1.1); this.monde.add(f); this.fanions.push(f);
-    }
-    // les pins : troncs et cimes en deux maillages instancies
-    const pos: [number, number, number][] = [];
-    for (let i = 0; i < 420; i++) {
-      // les premiers pins a 4,5 m derriere le chemin, rien entre la camera et lui
-      const z = -4.5 - Math.pow(fixe(i * 1.9), 1.4) * 85, x = -80 + fixe(i * 3.3 + 1) * 360;
-      pos.push([x, z, 0.7 + fixe(i + 7) * 0.7]);
-    }
-    const cimes = mergeGeometries([0, 1, 2].map(k => new THREE.ConeGeometry(1.6 - k * 0.38, 3.2, 7).translate(0, 2.6 + k * 1.7, 0)))!;
-    const tronc = new THREE.InstancedMesh(this.geo(new THREE.CylinderGeometry(0.18, 0.26, 2.2, 6).translate(0, 1.1, 0)), this.mat({ color: 0x4a3424 }), pos.length);
-    const cime = new THREE.InstancedMesh(this.geo(cimes), this.mat({ color: 0x2f6b3e, flatShading: true }), pos.length);
-    const c = new THREE.Color();
-    pos.forEach((_, i) => cime.setColorAt(i, c.setHSL(0.36 + fixe(i) * 0.04, 0.4, 0.24 + fixe(i + 3) * 0.08)));
-    tronc.castShadow = false; cime.castShadow = false;
-    this.monde.add(tronc, cime);
-    this.pins = { tronc, cime, pos };
-    // la montagne : une toile peinte tres loin, hors du monde (elle ne defile pas)
-    const mont = new THREE.Mesh(this.geo(new THREE.PlaneGeometry(700, 140)), this.garder(new THREE.MeshBasicMaterial({
-      map: this.texture(1024, 256, this.P.montagnes), transparent: true, fog: false, depthWrite: false })));
-    mont.position.set(60, 40, -240); mont.renderOrder = -1; this.scene.add(mont);
-  }
+    this.scene.fog = new THREE.Fog(0xe4eccf, 18, 168);
 
-  /** Les pins suivent la pente du monde mais restent droits : leurs matrices, refaites quand elle change. */
-  private planterLesPins(p: number) {
-    if (!this.pins || p === this.penteFaite) return;
-    this.penteFaite = p;
-    const { tronc, cime, pos } = this.pins, s = new THREE.Vector3(), t = new THREE.Vector3();
-    this._q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), -p);
-    pos.forEach(([x, z, k], i) => {
-      this._m.compose(t.set(x, 0, z), this._q, s.set(k, k * (0.9 + fixe(i) * 0.3), k));
-      tronc.setMatrixAt(i, this._m); cime.setMatrixAt(i, this._m);
-    });
-    tronc.instanceMatrix.needsUpdate = true; cime.instanceMatrix.needsUpdate = true;
+    const terre = this.texture(512, 512, (c,w,h) => {
+      const g = c.createLinearGradient(0,0,0,h);
+      for (const [t,teinte] of [[0,'#607b35'],[.16,'#8e9b51'],[.19,'#b7ac91'],[.28,'#b0a994'],[.5,'#c3bca7'],
+        [.74,'#b2ac98'],[.81,'#bdb196'],[.84,'#889443'],[1,'#658237']] as const) g.addColorStop(t,teinte);
+      c.fillStyle=g; c.fillRect(0,0,w,h);
+      for (let i=1;i<8200;i++) {
+        const y=fixe(i*3.1)*h, feuille=Math.abs(y/h-.5)>.31;
+        c.fillStyle=fixe(i*6)>.57 ? (feuille?'#e1ac5480':'#fff4bf54') : '#34281938';
+        c.beginPath(); c.ellipse(fixe(i*2.7)*w,y,feuille?4:1.9,feuille?1.6:.8,fixe(i)*3,0,Math.PI*2); c.fill();
+      }
+      // Taches de lumière sous le couvert, raccordées aux bords de la tuile.
+      for(let i=1;i<=95;i++){
+        const x=fixe(i*5.2)*w, y=fixe(i*4.3)*h;
+        c.fillStyle='#20311d1a';
+        for(const decal of [-w,0,w]){
+          c.beginPath();c.ellipse(x+decal,y,16+fixe(i)*48,6+fixe(i+5)*14,.55,0,Math.PI*2);c.fill();
+        }
+      }
+    },[30,1]);
+    this.sol(-26,274,-66,66,this.mat({map:this.herbe([24,18],'#486332','#516f34')}));
+    this.sol(-26,274,-2.6,2.6,this.mat({map:terre,roughness:1}),.006);
+    const lot=(geo:THREE.BufferGeometry,n:number)=>{
+      const o=this.garder(new THREE.InstancedMesh(this.geo(geo),this.mat({color:0xffffff,flatShading:true}),n));
+      this.monde.add(o);
+      return o;
+    };
+    const q=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),-PENTE_BORD);
+    const v=new THREE.Vector3(), s=new THREE.Vector3(), mat=new THREE.Matrix4(), teinte=new THREE.Color();
+    const arbres=720, troncs=lot(new THREE.CylinderGeometry(.11,.23,7.6,8).translate(0,3.55,0),arbres);
+    const branches=lot(new THREE.CylinderGeometry(.03,.105,2.7,5).translate(0,1.35,0).rotateZ(.83),arbres*2);
+    const feuilles=lot(new THREE.IcosahedronGeometry(1,0),arbres*3);
+    const coniferes=lot(new THREE.ConeGeometry(1.45,5.4,8).translate(0,4.9,0),Math.ceil(arbres/6));
+    const azimut=new THREE.Quaternion();
+    for(let i=0;i<arbres;i++){
+      const x=-12+fixe(i+42)*256,z=(i%2 ? 1 : -1)*(5.3+26*fixe(i*1.6+3)**1.8),k=1.1+1.24*fixe(i+879);
+      v.set(x,0,z);s.setScalar(k);
+      troncs.setMatrixAt(i,mat.compose(v,q,s));
+      troncs.setColorAt(i,teinte.setHSL(.075,.20,.085+.14*fixe(i+8)));
+      if(i%6===0){
+        coniferes.setMatrixAt(i/6,mat);coniferes.setColorAt(i/6,teinte.setHex(0x285235));
+      }
+      for(let j=0;j<3;j++){
+        const a=i*2.6+j*2.1,h=(3.6+fixe(i*3+j)*2.1)*k;
+        azimut.setFromAxisAngle(this._axeY,a).premultiply(q);
+        if(j<2){
+          v.set(0,h-2*k,0).applyQuaternion(q);v.x+=x;v.z+=z;
+          branches.setMatrixAt(i*2+j,mat.compose(v,azimut,s.setScalar(k)));
+          branches.setColorAt(i*2+j,teinte.setHex(0x514433));
+        }
+        v.set(-1.35*k,h,0).applyQuaternion(azimut);v.x+=x;v.z+=z;
+        feuilles.setMatrixAt(i*3+j,mat.compose(v,azimut,s.set(1.95*k,1.55*k,2.12*k)));
+        feuilles.setColorAt(i*3+j,teinte.setHSL(.21+.11*fixe(i+j),.53,.075+.115*fixe(i*7+j)));
+      }
+    }
+    // Fermer le sous-bois derrière le chemin, avec deux rangées décalées
+    // de buissons et de houppiers dans le même lot que les taillis.
+    const taillis=lot(new THREE.IcosahedronGeometry(1,0),980+160);
+    for(let i=0;i<980;i++){
+      const x=-9+fixe(i+123)*235,z=(i%2 ? 1 : -1)*(4.6+15*fixe(4+i*3.6)**2);
+      const k=.12+fixe(i+78)*.61;
+      taillis.setMatrixAt(i,mat.compose(v.set(x,.16*k,z),q,s.set(1.3*k,.86*k,k)));
+      taillis.setColorAt(i,teinte.setHSL(.19+.115*fixe(i+72),.52,.08+.18*fixe(i*3.8)));
+    }
+    for (let i=0; i<160; i++) {
+      const x = -26 + (i % 40) * 3 + fixe(i + 11) * 1.7;
+      const z = -18 - 11 * (i % 80 >= 40 ? 1 : 0) - fixe(i) * 5;
+      const haut = i >= 80;
+      v.set(x, haut ? 6 + fixe(i)*4 : .6, z);
+      s.set(2.6 + fixe(i+74)*2, haut ? 6 : 1.9 + fixe(i+4)*2, 3.2);
+      taillis.setMatrixAt(980+i, mat.compose(v,q,s));
+      taillis.setColorAt(980+i,teinte.setHSL(.23 + .1*fixe(i+5),.43,.09 + .12*fixe(i+41)));
+    }
+    const bois=this.mat({color:0x674225});
+    const borne=this.mat({color:0xffcb38});
+    // Les deux demi-barrières ouvertes et le large accotement de la vue du départ.
+    for(const cote of [-1,1]){
+      const g=new THREE.Group();
+      if (cote > 0) this.barriereAvant = g;
+      g.position.set(6,0,cote*1.98);g.quaternion.copy(q);this.monde.add(g);
+      for(const z of [-.38,.38]) this.bloc(.135,.98,.15,bois,0,.49,z,g);
+      this.bloc(.13,.135,1.67,bois,0,.73,cote*.23,g);
+      this.bloc(.14,.08,.14,borne,0,.79,-cote*.4,g);
+    }
+    for(let m=0;m<=60;m+=10){
+      const pied=new THREE.Group();
+      pied.position.set(m || 6.8,0,-2.08);
+      this.bornesCote.push(pied);
+      this.monde.add(pied);
+      const entree=m===0;
+      const h=entree?1.40:.77, w=entree?1.45:.52;
+      this.bloc(.105,h,.12,bois,0,h/2,0,pied);
+      this.bloc(.11,.065,.13,borne,0,h*.48,0,pied);
+      this.bloc(w,entree?.55:.26,.085,bois,0,h,.04,pied);
+      const plaque=this.texture(512,192,(c,W,H)=>{
+        c.fillStyle=entree?'#214731':'#493322';c.fillRect(0,0,W,H);
+        c.strokeStyle='#ffdea0';c.lineWidth=5;c.strokeRect(6,6,W-12,H-12);
+        c.textAlign='center';c.fillStyle='#fff9dc';
+        if(entree){
+          c.font='900 57px sans-serif';c.fillText('Forêt de Bord',256,86);
+          c.fillStyle='#ffdb75';c.font='700 39px sans-serif';c.fillText('LES DAMPS',256,149);
+        } else { c.font='900 130px sans-serif';c.fillText(m+' m',256,142); }
+      });
+      const panneau=new THREE.Mesh(this.geo(new THREE.PlaneGeometry(w,entree?.55:.26)),
+        this.garder(new THREE.MeshBasicMaterial({map:plaque})));
+      panneau.position.set(0,h,.086);pied.add(panneau);
+    }
   }
 
   /** Le parc : la pelouse, l'allee de gravier, les arbres, les lampadaires et les bancs. */
@@ -464,7 +524,9 @@ export class Seance3D {
     const feuille = this.geo(new THREE.SphereGeometry(0.1, 8, 6).scale(1, 3.2, 0.5)), vert = this.mat({ color: 0x3e8e4e });
     for (let i = 0; i < 7; i++) { const f = new THREE.Mesh(feuille, vert); f.position.set(2.9, 0.62, -2.1); f.rotation.set((fixe(i) - 0.5) * 0.9, i, (fixe(i + 2) - 0.5) * 0.9); m.add(f); }
     // le tapis de sol sous l'athlete
-    this.bloc(2.0, 0.015, 0.7, this.mat({ color: 0x3a7fc6, roughness: 0.9 }), 0, 0.008, 0, m);
+    this.bloc(2.35, 0.015, 0.93, this.mat({ color: 0x236999, roughness: 0.9 }), -0.44, 0.008, 0, m);
+    const bord = this.mat({color:0x88c8cd});
+    for (const z of [-.42,.42]) this.bloc(2.29,.001,.012,bord,-.44,.016,z,m);
   }
 
   /* ------------------------------------------------------------ chaque image */
@@ -472,15 +534,51 @@ export class Seance3D {
   rendre(e: Etat3D, t: number, W: number, H: number): Projection {
     const w = Math.max(1, Math.round(W)), h = Math.max(1, Math.round(H));
     const sz = this.R.getSize(this._v2);
-    if (sz.x !== w || sz.y !== h) { this.R.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+    const tailleChangee = sz.x !== w || sz.y !== h;
+    if (tailleChangee || this.profilCote !== e.profilCote) {
+      if (tailleChangee) this.R.setSize(w, h, false);
+      this.cam.aspect = w / h;
+      this.profilCote = e.profilCote;
+      // Le cadrage doit tenir compte de la largeur effective du téléphone, y compris avant GO.
+      const sol = this.lieu === 'tapis', salle = this.lieu === 'salle', cote = this.lieu === 'cote';
+      const minLargeur = (sol ? 2.66 : salle ? 2.48 : 2.55) * Math.max(1,(this.look.h || 1.8)/1.8);
+      const recul = Math.max(sol ? 2.25 : 3.86, minLargeur/(2*Math.tan(this.cam.fov*Math.PI/360)*this.cam.aspect));
+      if(sol){this.vise.set(-.42,.48,0); this.cam.position.set(-.42+recul*.34,.48+recul*.21,recul*.92);}
+      else if (cote) {
+        // La caméra latérale reste devant les premiers arbres. La pente et
+        // le demi-tour sont ceux du monde, sans rotation ajoutée au coureur.
+        if (this.barriereAvant) this.barriereAvant.visible = !this.profilCote;
+        for (const borne of this.bornesCote) {
+          borne.rotation.set(0, this.profilCote ? 0 : -Math.PI / 2, -PENTE_BORD, 'ZYX');
+        }
+        const brume = this.scene.fog as THREE.Fog;
+        brume.near = this.profilCote ? 8 : 18;
+        brume.far = this.profilCote ? 53 : 168;
+        if (this.profilCote) {
+          const distance = 4;
+          this.cam.fov = Math.max(49, 360 / Math.PI * Math.atan(minLargeur / (2 * distance * this.cam.aspect)));
+          this.cam.position.set(.13, 1.34, distance);
+          this.vise.set(.13, 1.18, 0);
+        } else {
+          this.cam.fov = 49;
+          const distance = Math.max(4.05, minLargeur / (2 * Math.tan(this.cam.fov * Math.PI / 360) * this.cam.aspect));
+          this.cam.position.set(-distance, 1.45, .42);
+          this.vise.set(0, 1.23, -.14);
+        }
+      }
+      else if(salle)this.cam.position.set(recul*.62,1.42,recul*.79);
+      else {
+        this.vise.x = .33;
+        this.cam.position.set(.82,1.28,recul);
+      }
+      this.cam.updateProjectionMatrix(); }
     // le monde defile sous l'athlete
     const d = e.defile;
     if (this.pivot) this.pivot.rotation.y = -d / R_VIRAGE;
     else if (this.lieu === 'cote') {
-      const p = e.pente; this.planterLesPins(p);
+      const p = e.pente;
       this.monde.rotation.z = p; this.monde.position.set(-d * Math.cos(p), -d * Math.sin(p), 0);
     } else if (this.lieu !== 'salle' && this.lieu !== 'tapis') this.monde.position.x = -d;
-    for (const [i, f] of this.fanions.entries()) f.rotation.y = Math.sin(t * 5 + i) * 0.35;
     if (this.zone) {
       const z = e.zone; this.zone.visible = !!z; this.plots.forEach(p => { p.visible = !!z; });
       if (z) {
@@ -500,38 +598,69 @@ export class Seance3D {
       }
     }
     if (this.m3) {
+      if (!this.chaussures) {
+        this.chaussures = chausserEnSeance(this.m3.m.racine.children[0], this.look);
+        if (this.chaussures) {
+          for (const {peau} of this.chaussures) {
+            if (peau.name.startsWith('pointe_') && !Array.isArray(peau.material)) this.garder(peau.material);
+          }
+        }
+      }
       const A = SprinterApp as any;
       A.personCapsules(c, 0, e.incline, false, false, 0);
-      if (c.squelette) poser(this.m3.m, c.squelette);
+      if (c.squelette) {
+        const sq = c.squelette;
+        sq.mains = e.barre !== null ? 'prise' : c.posture?.appui ? 'plat' : 'souple';
+        if (this.lieu === 'cote') {
+          // L'avant-pied épouse la montée et la descente, sans retourner
+          // le pied pendant le demi-tour de récupération.
+          for (const j of sq.jambes) j.ft += e.pente * Math.cos(PROFIL-e.cap) * .85;
+        }
+        if (e.barre !== null) {
+          // L’écartement latéral dépend de la projection verticale des deux segments.
+          for(const j of sq.jambes)j.ouv = j.side * Math.asin(Math.min(.44,.33/(Math.cos(j.th)+Math.cos(j.sk))));
+        }
+        poser(this.m3.m, sq, !c.posture?.appui && e.barre === null && !c.celebrate);
+      }
       const k = ((this.look && this.look.h) || this.m3.hauteur) / this.m3.hauteur;
       const z = this.pivot ? e.couloir * COULOIR * 0.5 : 0;
       const racine = this.m3.m.racine;
       racine.matrix.compose(this._v.set(0, e.vol, z), this._q.setFromAxisAngle(this._axeY, PROFIL - e.cap), this._s.set(k, k, k));
+      if (e.incline) racine.matrix.multiply(this._m.makeRotationX(e.incline));
       racine.matrixWorldNeedsUpdate = true;
       // a terre (squat, planche) : le point le plus bas du corps pose sur le sol, comme la 2D
-      if (e.barre !== null || this.lieu === 'tapis') {
+      if(c.posture?.appui){
+        this.appuisTapis(c.posture.appui === 'coudes', c.posture.profondeur || 0, k);
+      } else if (e.barre !== null) {
         racine.updateMatrixWorld(true);
         let bas = Infinity;
         // (24/11, l'auteur : les pieds entoures) l'os du pied est la CHEVILLE : pose a 5 cm, la chaussure entrait de 7 cm
         // dans l'estrade et le pied disparaissait. Debout sous la barre, on pose la vraie semelle (les sommets des chaussures).
-        const semelle = this.lieu === 'salle' ? this.basDesChaussures() : Infinity;
+        const semelle = this.basDesChaussures();
         if (isFinite(semelle)) bas = semelle;
         else for (const o of this.os) bas = Math.min(bas, o.getWorldPosition(this._v).y);
-        const sol = this.lieu === 'tapis' ? 0.06 : isFinite(semelle) ? 0.047 : 0.05;
+        const sol = isFinite(semelle) ? .047 : .06;
+        const pied = this.m3.m.os.get('foot_r');
+        if (pied) racine.matrix.elements[12] -= pied.getWorldPosition(this._v).x;
         if (isFinite(bas)) { racine.matrix.elements[13] += sol - bas; racine.matrixWorldNeedsUpdate = true; }
-      } else if (this.lieu === 'cote' && e.pente) {
-        // la pente : le sol est a y = x.tan(p) ; le corps est pose pour du plat, si bien que le
-        // pied avant entrait dans la cote. On deplace le corps pour que le pied le plus bas garde
-        // au-dessus de la pente la meme garde qu'il aurait sur du plat.
+      } else {
+        // La semelle doit rester au-dessus du terrain, y compris au contact
+        // d'un bond. En phase aérienne on conserve la garde de la foulée.
         racine.updateMatrixWorld(true);
-        const tp = Math.tan(e.pente);
-        let plat = Infinity, pente = Infinity;
-        for (const o of this.os) {
-          if (/hand/i.test(o.name)) continue;
-          o.getWorldPosition(this._v);
-          plat = Math.min(plat, this._v.y); pente = Math.min(pente, this._v.y - this._v.x * tp);
+        const pente = Math.tan(e.pente);
+        let bas = this.basDesChaussures(pente);
+        if (!isFinite(bas)) {
+          for (const o of this.os) {
+            if (!/foot|ball|toe/i.test(o.name)) continue;
+            const v = o.getWorldPosition(this._v);
+            bas = Math.min(bas, v.y - pente*v.x - (/foot/i.test(o.name) ? .094 : .047)*k);
+          }
         }
-        if (isFinite(plat) && isFinite(pente)) { racine.matrix.elements[13] += plat - pente; racine.matrixWorldNeedsUpdate = true; }
+        const correction = e.vol + (this.lieu === 'cote' || this.lieu === 'parc' ? .009 : .004) - bas;
+        if (correction > 0) {
+          racine.matrix.elements[13] += correction;
+          racine.matrixWorldNeedsUpdate = true;
+        }
       }
       if (this.barre) {
         // la barre posee SUR LES EPAULES (16/11, l'auteur : « sur les épaules, pas derrière ») : au milieu des deux
@@ -548,19 +677,74 @@ export class Seance3D {
           this.tenirLaBarre();
         }
       }
+      repartirTorsions(this.m3.m);
+      racine.updateMatrixWorld(true);
+      animerMeches(this.m3.m, Math.min(.05,Math.max(0,t-this.derniereImage)), this._axeY);
+      this.derniereImage = t;
     }
     this.cam.lookAt(this.vise);
+    this.voute?.animer(performance.now());
     this.R.render(this.scene, this.cam);
     // ou tombe l'athlete a l'ecran
     const p0 = this._v.set(0, 0, 0).project(this.cam), ax = (p0.x + 1) / 2 * W, sol = (1 - p0.y) / 2 * H;
-    const p1 = this._v.set(1, 0, 0).project(this.cam), ppm = Math.abs((p1.x + 1) / 2 * W - ax);
+    const p1 = (this.lieu === 'cote' && !this.profilCote ? this._v.set(0,0,1) : this._v.set(1,0,0)).project(this.cam), ppm = Math.abs((p1.x + 1) / 2 * W - ax);
     return { ax, sol, ppm, corps: !!this.m3 };
   }
+
+  // Les deux axes de la main sont mesurés sur le modèle. On conserve le côté
+  // du pouce même quand l’avant-bras est vertical ou le poignet très fléchi.
+  private orienterMain(c:string, main:THREE.Object3D, doigts:THREE.Vector3, largeur:THREE.Vector3) {
+    const os=this.m3!.m.os;
+    const i=os.get('index_01_'+c), p=os.get('pinky_01_'+c), d=os.get('middle_01_'+c);
+    if(!i||!p||!d)return;
+    const transversal=i.position.clone().sub(p.position);
+    if(transversal.lengthSq()<1e-10 || d.position.lengthSq()<1e-10)return;
+    const local=base(d.position,transversal);
+    const cible=base(doigts,largeur.clone().multiplyScalar(c==='r'?-1:1));
+    const q=new THREE.Quaternion().setFromRotationMatrix(cible.multiply(local.invert())).normalize();
+    main.quaternion.copy(main.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));
+    main.updateMatrixWorld(true);
+  }
+
+  // La pointe des chaussures sert de pivot. La longueur des bras du modèle
+  // détermine la hauteur des épaules. Les poignets visent deux appuis fixes.
+  private appuisTapis(planche:boolean, profondeur:number, k:number) {
+    const {os,racine}=this.m3!.m;
+    const point=(nom:string)=>os.get(nom)!.getWorldPosition(new THREE.Vector3());
+    if(!['foot_r','upperarm_r','lowerarm_r','hand_r'].every(n=>os.has(n)))return;
+    racine.updateMatrixWorld(true);
+    const pied=point('foot_r'), epaule=point('upperarm_r'),coude=point('lowerarm_r');
+    const a=epaule.distanceTo(coude),b=coude.distanceTo(point('hand_r'));
+    const sol=.016, yMain=sol+.032*k;
+    const semelle=this.basDesChaussures();
+    const yPied=sol+(isFinite(semelle) ? pied.y-semelle : .19*k);
+    const hauteur=planche ? sol+.047*k+a : yMain+(a+b)*(.976-.65*profondeur);
+    const dx=epaule.x-pied.x,dy=epaule.y-pied.y, longueur=Math.hypot(dx,dy);
+    const angle=Math.asin(THREE.MathUtils.clamp((hauteur-yPied)/longueur,-.9,.9))-Math.atan2(dy,dx);
+    const pivot=new THREE.Matrix4().makeRotationZ(angle);
+    const ancre=new THREE.Vector3(-1.16*k,yPied,0);
+    pivot.setPosition(ancre.clone().sub(pied.clone().setZ(0).applyMatrix4(pivot)));
+    racine.matrix.premultiply(pivot);
+    racine.updateMatrixWorld(true);
+    const xMain=ancre.x+Math.sqrt(Math.max(0,longueur**2-(yMain+(a+b)*.976-yPied)**2));
+    for(const c of ['l','r']){
+      const bras=os.get('upperarm_'+c),avant=os.get('lowerarm_'+c),main=os.get('hand_'+c);
+      if(!bras||!avant||!main) continue;
+      const ep=point('upperarm_'+c);
+      const sens=c==='r'?1:-1;
+      const cible=new THREE.Vector3(planche?ep.x+b-.009*k:xMain,yMain,ep.z+sens*(planche?0:.044*k));
+      const pole=new THREE.Vector3(-1,0,sens*(planche?0:.46));
+      this.plierBras(bras,avant,main,cible,a,b,pole,c,planche?new THREE.Vector3(0,-1,0):pole);
+      this.orienterMain(c,main,new THREE.Vector3(1,-.068,0),new THREE.Vector3(0,0,1));
+      this.detordrePoignet(avant,main);
+    }
+  }
+
   /**
    * LES MAINS SUR LA BARRE (16/11, l'auteur : « les bras ça va pas », « les mains ça va toujours pas »). La pose du
    * moteur est celle de la 2D, vue de profil : en 3D les mains se croisaient devant la poitrine. Chaque bras est replie
    * par deux os (bras, avant-bras) vers la prise, a 55 cm du milieu de la barre (42 pliait le coude en pointe, 24/11), coude vers le bas. Puis la main :
-   * le poing que `poser` ferme deja (COURBE.poing) est tourne pour que son creux suive l'axe de la barre, doigts
+   * la main que `poser` préforme (COURBE.prise) est tourne pour que son creux suive l'axe de la barre, doigts
    * par-dessus, et le bras est recale pour que la barre passe DANS le poing, pas a cote.
    */
   private tenirLaBarre() {
@@ -584,27 +768,26 @@ export class Seance3D {
       const T0 = prise.clone().add(new THREE.Vector3(0, -0.06, 0)).addScaledVector(arriere, 0.03);
       // la jointure du majeur se pose DERRIERE la barre, contre elle : la paume la porte, les doigts l'entourent par-dessus
       const jointure = prise.clone().addScaledVector(arriere, RAYON_PRISE);
-      const placer = () => {
+      {
         const T = T0.clone();
         for (let passe = 0; passe < 3; passe++) {
           this.plierBras(bras, avant, main, T, a, b, arriere, c);
           if (!d1 || !d3) break;
-          this.orienterPoing(main, d1, d3, axe, arriere);
+          this.orienterMain(c, main, new THREE.Vector3(0,1,0).addScaledVector(arriere,.1), axe);
           const ecart = jointure.clone().sub(P(d1));
           ecart.addScaledVector(axe, -ecart.dot(axe));   // le long de la barre, la main peut glisser
           T.add(ecart);
         }
-      };
-      placer();
+      }
       this.detordrePoignet(avant, main);
       // (16/11, l'auteur : « les doigts… ») les doigts ENTOURENT la barre : chaque phalange tourne autour de son axe
       // en gardant la meme distance, par-dessus puis derriere, au lieu de pendre en griffe
       const haut = new THREE.Vector3(0, 1, 0);
       // de l'arriere vers le haut puis vers l'avant
       const sens = arriere.clone().applyAxisAngle(axe, Math.PI / 2).dot(haut) > 0 ? 1 : -1;
-      // le pouce aussi (24/11 : « le doigt se lève toujours », c'etait lui, laisse droit) : prise sans pouce, par-dessus
-      for (const f of ['index', 'middle', 'ring', 'pinky', 'thumb']) {
-        for (const n of f === 'thumb' ? ['02', '03'] : ['01', '02', '03']) {
+      // Le pouce reste en opposition, indépendant des quatre doigts.
+      for (const f of ['index', 'middle', 'ring', 'pinky']) {
+        for (const n of ['01', '02', '03']) {
           const o = os.get(`${f}_${n}_${c}`);
           const enfant = o?.children.find((x: any) => x.isBone);
           if (!o || !enfant) continue;
@@ -615,7 +798,13 @@ export class Seance3D {
           const rho = Math.min(Math.max(r.length(), RAYON_PRISE * 0.8), RAYON_PRISE * 1.3);
           const theta = 2 * Math.asin(Math.min(1, L / (2 * rho)));
           const vers = p.clone().sub(r).add(r.clone().setLength(rho).applyAxisAngle(axe, sens * theta));
+          // Ne jamais retourner une phalange pour rattraper une prise :
+          // l’axe anatomique donne déjà la flexion, on ajuste de 20° au plus.
+          const repos=o.quaternion.clone();
           this.viser(o, q, vers);
+          repos.rotateTowards(o.quaternion,.35);
+          o.quaternion.copy(repos);
+          o.updateMatrixWorld(true);
         }
       }
     }
@@ -627,11 +816,11 @@ export class Seance3D {
    * l'axe du coude du modele (vertical en pose de repos, bras en croix, paumes en bas), et le bras s'oriente pour que
    * ce plan de pliage passe par l'epaule, le coude et le poignet.
    */
-  private plierBras(bras: THREE.Object3D, avant: THREE.Object3D, main: THREE.Object3D, T: THREE.Vector3, a: number, b: number, arriere: THREE.Vector3, cote: string) {
+  private plierBras(bras: THREE.Object3D, avant: THREE.Object3D, main: THREE.Object3D, T: THREE.Vector3, a: number, b: number, arriere: THREE.Vector3, cote: string, direction?: THREE.Vector3) {
     bras.updateMatrixWorld(true);
     const S = bras.getWorldPosition(new THREE.Vector3());
     const u = T.clone().sub(S); const D = Math.min(Math.max(u.length(), Math.abs(a - b) + 1e-3), a + b - 1e-3); u.normalize();
-    const pole = new THREE.Vector3(0, -1, 0).addScaledVector(arriere, 0.5);
+    const pole = direction?.clone() || new THREE.Vector3(0, -1, 0).addScaledVector(arriere, 0.5);
     pole.addScaledVector(u, -pole.dot(u)).normalize();
     const cosA = (a * a + D * D - b * b) / (2 * a * D), sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
     const coude = S.clone().addScaledVector(u, a * cosA).addScaledVector(pole, a * sinA);
@@ -683,44 +872,21 @@ export class Seance3D {
     return r;
   }
   private charnieres: Record<string, { repos: THREE.Quaternion; axe: THREE.Vector3; signe: number; dirBras: THREE.Vector3; axeDansBras: THREE.Vector3 } | null> = {};
-  /** La main pointe vers le haut et un peu en arriere, et tourne sur elle-meme pour que l'axe du poing suive la barre. */
-  private orienterPoing(main: THREE.Object3D, d1: THREE.Object3D, d3: THREE.Object3D, axe: THREE.Vector3, arriere: THREE.Vector3) {
-    main.updateMatrixWorld(true);
-    const w = main.getWorldPosition(new THREE.Vector3());
-    this.viser(main, d1.getWorldPosition(new THREE.Vector3()), w.clone().add(new THREE.Vector3(0, 1, 0).addScaledVector(arriere, 0.1)));
-    // l'axe du poing : l'axe local x des phalanges (celui autour duquel `poser` les replie)
-    const dir = d1.getWorldPosition(new THREE.Vector3()).sub(w).normalize();
-    const pli = new THREE.Vector3(1, 0, 0).applyQuaternion(d1.getWorldQuaternion(new THREE.Quaternion()));
-    const proj = (v: THREE.Vector3) => v.clone().addScaledVector(dir, -v.dot(dir)).normalize();
-    const p0 = proj(pli); let p1 = proj(axe);
-    if (p0.dot(p1) < 0) p1 = p1.negate();
-    const q = new THREE.Quaternion().setFromUnitVectors(p0, p1);
-    const monde = main.getWorldQuaternion(new THREE.Quaternion()).premultiply(q);
-    main.quaternion.copy(main.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(monde));
-    main.updateMatrixWorld(true);
-    // la prise de squat (24/11) : la paume derriere la barre, les doigts passent par-dessus VERS L'AVANT.
-    // S'ils s'enroulent vers l'arriere, la main fait un demi-tour sur elle-meme.
-    if (d3.getWorldPosition(new THREE.Vector3()).sub(d1.getWorldPosition(new THREE.Vector3())).dot(arriere) > 0) {
-      const demi = new THREE.Quaternion().setFromAxisAngle(dir, Math.PI);
-      const m2 = main.getWorldQuaternion(new THREE.Quaternion()).premultiply(demi);
-      main.quaternion.copy(main.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(m2));
-      main.updateMatrixWorld(true);
-    }
-  }
-  /** Le point le plus bas des chaussures (maillages Tige_foot_*), deformees par le squelette ; Infinity sans chaussures. */
-  private basDesChaussures() {
-    if (!this.chaussures) {
-      this.chaussures = [];
-      this.m3!.m.racine.traverse((o: any) => { if (o.isSkinnedMesh && /foot/i.test(o.name)) this.chaussures!.push(o); });
-    }
+  // Certains modèles ont des chaussures intégrées au corps. Leur enveloppe
+  // est calculée une fois au chargement, comme pour les courses du stade.
+  private chaussures: Semelle[] | null = null;
+  private basDesChaussures(pente = 0) {
+    if (!this.chaussures) return Infinity;
     let bas = Infinity;
-    for (const o of this.chaussures) {
-      const n = o.geometry.attributes.position.count;
-      for (let i = 0; i < n; i += 2) { o.getVertexPosition(i, this._v); o.localToWorld(this._v); if (this._v.y < bas) bas = this._v.y; }
+    for (const {peau, os, pts} of this.chaussures) {
+      this._m.multiplyMatrices(peau.matrixWorld, peau.bindMatrixInverse).multiply(os.matrixWorld);
+      for (const q of pts) {
+        this._v.copy(q).applyMatrix4(this._m);
+        bas = Math.min(bas, this._v.y - pente * this._v.x);
+      }
     }
     return bas;
   }
-  private chaussures: THREE.SkinnedMesh[] | null = null;
 
   /**
    * La main tournee sur elle-meme vrillait le poignet (la peau en papillote) : la moitie de cette torsion, prise autour

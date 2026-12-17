@@ -1,6 +1,7 @@
 // LA COURSE EN VRAIE 3D — les coureurs en vrai maillage (decoupe de course-3d.ts, 11/11/2026).
 
 import * as THREE from 'three';
+import { extremes, semellesDuMaillage, type Semelle } from './semelles';
 import { repartirTorsions, animerMeches } from './rig-secondaire';
 import { verrouillerPieds } from './pieds-au-sol';
 import { figerLaToile } from '../texture-stable';
@@ -83,12 +84,11 @@ let chargement: Promise<void> | null = null;
 const pointesTripo: { homme: THREE.Object3D | null; femme: THREE.Object3D | null } = { homme: null, femme: null };
 // echelle : un maillage Tripo n'a pas la taille du corps du jeu (Kouassi : 1,82 m au repos
 // contre 1,54) — ramene a lui, il a la taille de son look comme les autres
-export type Corps = { meshy?: boolean; m: Modele; mats: Record<string, THREE.MeshStandardMaterial>; echelle?: number; semelles?: Semelle[]; aChausser?: string; tissu?: Map<THREE.Bone, { a: number; w: number; p: number | null }>; tPrec?: number };
+export type Corps = { chausseEnSeance?: boolean; meshy?: boolean; m: Modele; mats: Record<string, THREE.MeshStandardMaterial>; echelle?: number; semelles?: Semelle[]; aChausser?: string; tissu?: Map<THREE.Bone, { a: number; w: number; p: number | null }>; tPrec?: number };
 // LES POINTES SE POSENT SUR LA PISTE (14/11, « pieds coupes », « enfonces dans le sol ») : la pose vient du squelette
 // du jeu, regle sur l'ancien corps ; sur les corps premium, la pointe Tripo (semelle plus epaisse) descendait de 4 a
 // 7 cm SOUS la piste — il n'en restait que 2 a 4 cm au-dessus, la jambe semblait coupee a la cheville. Chaque pointe
 // garde ses points extremes dans le repere de l'os du pied ; poserLeCorps remonte le corps de ce qui depasse.
-type Semelle = { peau: THREE.SkinnedMesh; os: THREE.Bone; pts: THREE.Vector3[] };
 const hauteurDe = (o: THREE.Object3D) => { const b = new THREE.Box3().setFromObject(o); return b.max.y - b.min.y; };
 export const corps = new Map<any, Corps>();
 
@@ -577,43 +577,6 @@ function matierePointe(modele: any, couleur: number[] | undefined): THREE.MeshSt
 }
 const geoPointes = new Map<string, THREE.BufferGeometry>();
 const osPointes = new Map<string, number>(), extremesPointes = new Map<string, THREE.Vector3[]>();
-/** Les sommets les plus avances d'un maillage dans 26 directions : son enveloppe, en peu de points. `parmi` : ceux-la seulement. */
-function extremes(geo: THREE.BufferGeometry, parmi?: number[]): THREE.Vector3[] {
-  const pos = geo.getAttribute('position'), v = new THREE.Vector3(), vus = new Set<number>();
-  const n = parmi ? parmi.length : pos.count;
-  if (!n) return [];
-  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
-    if (!dx && !dy && !dz) continue;
-    let mieux = -Infinity, qui = 0;
-    for (let j = 0; j < n; j++) { const i = parmi ? parmi[j] : j; const d = pos.getX(i) * dx + pos.getY(i) * dy + pos.getZ(i) * dz; if (d > mieux) { mieux = d; qui = i; } }
-    vus.add(qui);
-  }
-  return [...vus].map(i => v.fromBufferAttribute(pos, i).clone());
-}
-/** Les semelles d'un corps sans pointes (un boss de la Legende, une vedette : pieds nus ou chausses dans son maillage) :
- *  les sommets que l'os de chaque pied porte le plus, ramenes a leur enveloppe dans le repere de cet os. */
-function semellesDuMaillage(copie: THREE.Object3D): Semelle[] {
-  const out: Semelle[] = [];
-  copie.traverse((o: any) => {
-    if (!o.isSkinnedMesh) return;
-    const si = o.geometry.getAttribute('skinIndex'), sw = o.geometry.getAttribute('skinWeight');
-    if (!si || !sw) return;
-    for (const nom of ['foot_l', 'foot_r']) {
-      const io = o.skeleton.bones.findIndex((b: THREE.Bone) => b.name === nom);
-      if (io < 0) continue;
-      const siens: number[] = [];
-      for (let i = 0; i < si.count; i++) {
-        let k0 = 0;
-        for (let k = 1; k < 4; k++) if (sw.getComponent(i, k) > sw.getComponent(i, k0)) k0 = k;
-        if (si.getComponent(i, k0) === io && sw.getComponent(i, k0) > 0.5) siens.push(i);
-      }
-      const versOs = new THREE.Matrix4().multiplyMatrices(o.skeleton.boneInverses[io], o.bindMatrix);
-      const pts = extremes(o.geometry, siens).map(q => q.applyMatrix4(versOs));
-      if (pts.length) out.push({ peau: o, os: o.skeleton.bones[io], pts });
-    }
-  });
-  return out;
-}
 /** Les poids de peau d'une pointe : pour chaque sommet, ceux des 4 sommets de peau du pied les plus proches au repos,
  *  dans les indices d'os du squelette de la chaussure (`peau`). Null si le corps n'a pas de pied reconnaissable. */
 function poidsDeLaPeau(geo: THREE.BufferGeometry, peau: any, corpsPeau: any, c: string): { idx: Uint16Array; w: Float32Array } | null {
@@ -710,6 +673,18 @@ export function chausserLaDoublure(copie: THREE.Object3D, femme: boolean, couleu
   }
   return true;
 }
+/** Les corps pro de la carrière n'ont pas de tige séparée. Même paire
+ * en séance et sur le stade, attachée aux os de chaque pied. */
+export function chausserEnSeance(copie: THREE.Object3D, look: any): Semelle[] | null {
+  chargerLeCorps();
+  if (!copie.getObjectByName('pointe_l') && !copie.getObjectByName('Tige_foot_l')) {
+    if (!chausserLaDoublure(copie, look.build === 'f', look.tenue?.chaussures ?? look.shoe)) return null;
+  }
+  const semelles: Semelle[] = [];
+  copie.traverse(o => { if (o.userData.semelle) semelles.push(o.userData.semelle); });
+  return semelles.length ? semelles : semellesDuMaillage(copie);
+}
+
 function chausserTripo(copie: THREE.Object3D, femme: boolean, couleur: number[] | undefined) {
   const src = pointesTripo[femme ? 'femme' : 'homme'];
   if (!src) return;
@@ -1109,6 +1084,13 @@ export function poserLeCorps(App: any, r: any, p: number[], cap: number, lean: n
       copie.traverse((o: any) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = OMBRES; } });
       c.semelles = semellesDuMaillage(copie);
     }
+  }
+  if (r.seanceAthlete) {
+    if (!c.chausseEnSeance) {
+      const semelles = chausserEnSeance(c.m.racine.children[0],r.look);
+      if (semelles) { c.semelles = semelles; c.chausseEnSeance = true; }
+    }
+    if (r.squelette.mains === 'poing') r.squelette.mains = 'souple';
   }
   poser(c.m, r.squelette);
   // un geste anime (clip UE5) par-dessus la pose du jeu : course-3d/gestes.ts

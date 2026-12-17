@@ -1,3 +1,5 @@
+import { RAME, AXE_RAIL, RETENUES } from './balades';
+import { jardinSportif } from './jardin-3d';
 import * as T from 'three';
 import {
   ASTROLABE,
@@ -25,6 +27,9 @@ type Batiment = Donnees['batiments'][number];
 export function edifice(b: Batiment) {
   if (b.a === 'townhall') return 'mairie';
   if (b.t === 'train_station') return 'gare';
+  if (b.n === 'Complexe Bernard Lacoste') return 'lacoste';
+  if (b.n === 'Salle de gymnastique sportive') return 'gymnique';
+  if (b.t === 'sports_hall' && b.p[0][0] < -1000) return 'annexe';
   if (b.n?.includes('Jesse Owens')) return 'halle';
   if (b.n?.includes('Alice Milliat')) return 'piscine';
   if (b.n?.includes('Arsenal')) return 'arsenal';
@@ -203,10 +208,54 @@ export function architecture(monde: T.Group, d: Donnees, local: boolean) {
       bloc(g, x, 0.42 + 0.09 * Math.sin(x * 5), 11.7 + 0.17 * Math.sin(x * 13), 0.16, 0.19, 0.15, '#ed3d48');
     }
   }
+  jardinSportif(repere, bloc, poutre);
+
+  // Rame régionale à quai. Les vitrages, portes et bogies sont regroupés
+  // avec les bâtiments du secteur pour limiter le coût sur mobile.
+  const rame = repere(...RAME, AXE_RAIL);
+  for (let i = -1; i <= 1; i++) {
+    const x = 20 * i;
+    bloc(rame, x, 2.25, 0, 19.72, 2.95, 2.9, '#e1e7eb');
+    bloc(rame, x, 3.78, 0, 19.6, 0.26, 2.53, acier);
+    bloc(rame, x, 2.65, 0, 19.79, 1.35, 2.93, '#132832');
+    for (const sens of [-1, 1]) {
+      bloc(rame, x + sens * 6.7, 0.57, 0, 3.1, 0.69, 2.2, '#212634');
+      bloc(rame, x, 1.24, sens * 1.47, 19.7, 0.81, 0.06, '#2367a5');
+      for (let j = -4; j <= 4; j++) {
+        const porte = Math.abs(j) === 3;
+        bloc(rame, x + j * 2.08, porte ? 2.05 : 2.63, sens * 1.5, 1.73, porte ? 2.55 : 1, 0.06, porte ? '#c13943' : '#375a70');
+        if (porte) for (const d of [-0.38, 0.38]) bloc(rame, x + j * 2.08 + d, 2.6, sens * 1.55, 0.55, 1.04, 0.055, '#153447');
+      }
+    }
+    if (i) {
+      bloc(rame, x + i * 9.95, 1.67, 0, 0.65, 1.94, 2.76, '#205791');
+      bloc(rame, x + i * 9.99, 2.85, 0, 0.55, 1.32, 2.43, '#152936');
+      for (const z of [-0.91, 0.91]) bloc(rame, x + 10.3 * i, 1.9, z, 0.09, 0.21, 0.41, blanc);
+    }
+  }
+  // Quai latéral, bande de vigilance et abri le long de la rame.
+  bloc(rame, -8, .075, -3.72, 81, .11, 4.12, '#a9a69e');
+  bloc(rame, -8, .139, -2.29, 81, .016, .24, '#f2d879');
+  for (const x of [-23,-17,-11,-5,1]) {
+    bloc(rame,x,1.66,-5.22,.13,3.18,.16,acier);
+    bloc(rame,x,3.14,-4,.12,.19,3.27,acier);
+  }
+  bloc(rame,-11,3.31,-4,25,.18,3.44,'#8399a2');
+  bloc(rame,-8,2.38,-5.22,5.84,.85,.14,bleu);
+  lettrage(rame,'Val-de-Reuil',5.81,.81,-8,2.38,-5.13,'#152c50');
+  // Roseaux et touffes en bordure des retenues, hors du chemin praticable.
+  for (const rive of RETENUES) for (let i = 0; i < rive.length; i += 2) {
+    const touffe = repere(...rive[i], i);
+    for (let j = -4; j <= 4; j++) {
+      const h = 0.48 + 0.24 * Math.sin(i + j * 17);
+      bloc(touffe, j * 0.11, h / 2, Math.sin(j) * 0.17, 0.053, h, 0.055, j % 3 ? '#577241' : '#ac943b');
+    }
+  }
   for (const b of d.batiments) {
     const type = edifice(b),
       p = b.p,
       sg = aire(p) > 0 ? 1 : -1;
+    if (type === 'tribune' || type === 'halle') continue; // parc-sports.ts
     if (type === 'arsenal') {
       arsenal();
       continue;
@@ -216,6 +265,19 @@ export function architecture(monde: T.Group, d: Donnees, local: boolean) {
       (surDalle(...p[0]) || Math.hypot(p[0][0] + 155, p[0][1] + 48) < 128);
     if (!type && !logement) continue;
     const h = b.h;
+    // Verrière longitudinale et bandes claires sur les couvertures du complexe.
+    if (type === 'gymnique') {
+      const toit = repere(-1033.48, -76.03, Math.PI / 6);
+      for (let j=-2;j<=2;j++) {
+        bloc(toit, 10.1*j,h+.22,0,9.85,.44,3.8,'#e1ddc2');
+        for (const z of [-10,10]) bloc(toit,10.1*j,h+.2,z,.86,.4,.86,blanc);
+      }
+    }
+    if (type === 'lacoste') {
+      const toit = repere(-1010.4,-140.6,Math.PI/6);
+      bloc(toit,0,h+.1,0,35,.2,36,'#374055');
+      for (let j=-2;j<=2;j++) bloc(toit,0,h+.24,j*7.2,34.8,.18,2.4,'#a1bdd0');
+    }
     for (let i = 0; i < p.length; i++) {
       const [x, z] = p[i],
         [u, v] = p[(i + 1) % p.length],
@@ -246,8 +308,17 @@ export function architecture(monde: T.Group, d: Donnees, local: boolean) {
         continue;
       }
       const g = repere((x + u) / 2, (z + v) / 2, a);
-      bloc(g, 0, h / 2, -0.08, L, h, 0.16, type === 'tribune' ? '#85888d' : alu);
-      if (type === 'mairie') {
+      bloc(g, 0, h / 2, -0.08, L, h, 0.16, alu);
+      if (type === 'gymnique' || type === 'lacoste' || type === 'annexe') {
+        bloc(g,0,h-.19,.06,L,.46,.38,acier);
+        bloc(g,0,1.52,.04,L,3,.18,'#8a9498');
+        if (L>8) {
+          cadre(g,0,h-1.6,L-.55,1.62,Math.ceil(L/2.5),1,.1);
+          for(let j=2;j<L;j+=4) bloc(g,j-L/2,h/2,.22,.21,h,.23,blanc);
+          cadre(g,0,1.45,4.6,2.9,4,1,.26);
+          bloc(g,0,3.1,.95,6,.22,2.1,acier);
+        }
+      } else if (type === 'mairie') {
         cadre(g, 0, h / 2, L, h, Math.max(1, Math.round(L / 2.1)), 8);
         if (L > 20) {
           bloc(g, 0, 5.1, 0.19, 10.2, 9.3, 0.28, '#a5a9ac');
@@ -279,58 +350,6 @@ export function architecture(monde: T.Group, d: Donnees, local: boolean) {
             r.rotation.z = -t * 0.59;
             g.add(r);
           }
-        }
-      } else if (type === 'halle') {
-        const annexe = i >= 5 && i <= 9,
-          haut = annexe ? 3.9 : h;
-        bloc(g, 0, haut / 2, 0.02, L, haut, 0.22, annexe ? '#9a5341' : '#d6dee4');
-        bloc(g, 0, 1.38, 0.16, L, 2.76, 0.14, '#323c46');
-        if (!annexe)
-          for (let k = 0; k < 8; k++) {
-            const a = (k * Math.PI) / 16;
-            bloc(g, 0, h - 0.84 + 0.84 * Math.sin(a), 0.2 + 0.84 * Math.cos(a), L, 0.183, 0.182, '#d7e1ea');
-          }
-        bloc(g, 0, haut - 0.25, 0.18, L, 0.48, 0.33, alu);
-        for (let k = -L / 2 + 0.1; k < L / 2; k += 2.8) bloc(g, k, haut / 2, 0.15, 0.046, haut, 0.05, '#909fa7');
-        if (L > 18) {
-          if (annexe) cadre(g, 0, 1.67, L * 0.8, 2.75, 10, 2, 0.24);
-          else if (L > 80 || i === 0) cadre(g, 0, 6.33, L - 7, 5.33, Math.round(L / 2.7), 3, 0.2);
-          else if (i !== 4) for (let j = -L * 0.33; j < L * 0.4; j += 10) cadre(g, j, 6.1, 2.9, 4.62, 2, 2, 0.2);
-        }
-        if (i === 3 || i === 4) {
-          cadre(g, 0, 6.21, L - 1, 4.67, Math.round(L / 2.5), 3, 0.25);
-          cadre(g, 0, 1.44, L - 1, 2.57, Math.round(L / 2), 1, 0.25);
-          bloc(g, 0, 3.11, 0.96, L, 0.3, 2.12, '#dadfe3');
-          for (const k of [-1, 1]) bloc(g, k * (L / 2 - 0.65), 1.52, 1.88, 0.124, 3, 0.124, acier);
-        }
-        if (i === 3) lettrage(g, 'JESSE OWENS', 9.8, 1.09, 0, 3.42, 2.04, '#d9e1e6', '#193343');
-        if (i === 2 || i === 10 || i === 7)
-          lettrage(
-            g,
-            'Stade d’athlétisme   JESSE OWENS',
-            Math.min(17, L - 1),
-            1.25,
-            0,
-            annexe ? 3.18 : 3.1,
-            0.63,
-            '#d9e1e6',
-            '#193343',
-          );
-      } else if (type === 'tribune') {
-        if (L > 20) {
-          bloc(g, 0, h, 0.91, L + 0.36, 0.34, 2.3, blanc);
-          if (i === 2) {
-            bloc(g, 0, h - 0.3, 2.4, L + 0.6, 0.41, 5.55, blanc);
-            bloc(g, 0, h - 0.58, 5.15, L + 0.64, 0.35, 0.18, bleu);
-            for (const x of [-11.9, -4.1, 4.1, 11.9]) bloc(g, x, 6.7, 0.26, 0.23, 5.35, 0.24, blanc);
-          }
-          if (i === 2)
-            for (let k = 0; k < 8; k++) {
-              bloc(g, 0, 1.15 + 0.49 * k, 4 - k * 0.49, L - 0.3, 0.5, 0.56, '#b3bbc3');
-              for (let j = -14; j <= 14; j++)
-                bloc(g, j * 0.81, 1.54 + 0.49 * k, 4 - k * 0.49, 0.66, 0.29, 0.45, j % 7 === 0 ? blanc : bleu);
-            }
-          if (i === 0) lettrage(g, 'PARC DES SPORTS   •   BERNARD AMSALEM', 18, 1.2, 0, 7.1, 0.16, '#144575');
         }
       } else if (type === 'gare' && i === 0 && p[0][0] < 970) {
         // Galerie vitrée, brise-soleil bois et cage extérieure de l’ascenseur.
@@ -367,6 +386,24 @@ export function architecture(monde: T.Group, d: Donnees, local: boolean) {
         if (L > 12) {
           bloc(g, 0, 3.21, 0.68, L, 0.19, 1.52, blanc);
           lettrage(g, 'Val-de-Reuil', Math.min(9, L * 0.74), 1.35, 0, 3.9, 1.42, '#122c5a');
+        }
+      } else if (type === 'chalands' && i === 0) {
+        // La marquise du cinéma, côté place des Chalands, sur la galerie basse.
+        const facade = repere(92,30,a);
+        bloc(facade,0,2.04,0,17.4,4.08,1.8,'#202831');
+        cadre(facade,0,1.57,6,3,6,1,.92);
+        bloc(facade,0,3.46,1.3,18,.3,2.4,'#de423b');
+        bloc(facade,0,4.28,.6,17.7,1.5,1.5,'#182633');
+        lettrage(facade,'CINÉMA    LES ARCADES',15,1.3,0,4.31,1.37,'#182633','#fff6da');
+        for (let x=-8.5;x<=8.5;x+=.5) bloc(facade,x,3.48,2.52,.092,.092,.05,'#fff2a1');
+        for(const [x,titre,couleur] of [[-6,'COULOIR  8','#be403a'],[-4.15,'L’EURE','#0c7390'],[4.15,'LE RELAIS','#7764b2'],[6,'NORMANDIE','#128964']] as const){
+          bloc(facade,x,1.72,.97,1.67,2.39,.14,alu);
+          ecran(facade,1.55,2.26,x,1.72,1.055,(c,w,h)=>{
+            c.fillStyle=couleur; c.fillRect(0,0,w,h);
+            c.fillStyle='#ffe9ae';c.beginPath();c.arc(w*.55,h*.34,w*.29,0,Math.PI*2);c.fill();
+            c.fillStyle='#122333';c.beginPath();c.moveTo(0,h*.36);c.lineTo(w,h*.54);c.lineTo(w,h);c.lineTo(0,h);c.fill();
+            c.fillStyle='white';c.font='bold 62px system-ui';c.textAlign='center';c.fillText(titre,w/2,h*.73,w*.9);
+          });
         }
       } else if (type === 'piscine') {
         bloc(g, 0, h - 0.54, 0.08, L, 1.1, 0.25, '#197b9e');
@@ -468,6 +505,9 @@ export function architecture(monde: T.Group, d: Donnees, local: boolean) {
     [-651, 609, 1, 'AVENUE DES FALAISES'],
     [610, -401, Math.PI, 'PARC DE SZTUM'],
     [743, -286, 2.02, 'L’EURE'],
+    [814, -132, 0.12, 'VOIE VERTE'],
+    [947, -383, -1.1, 'PARVIS DE LA GARE'],
+    [-65, -132, 0.46, 'JARDIN SPORTIF'],
     [-1054, 52, 1.64, 'PARC DES SPORTS'],
   ] as [number, number, number, string][]) {
     const g = repere(x, z, a);

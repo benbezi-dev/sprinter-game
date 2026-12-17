@@ -13,11 +13,11 @@
 import { SprinterApp } from '../engine';
 import { CARRIERE_ATHLETE_OUVERTE } from '../canal';
 import {
-  type Athlete, type Epreuve, COMPETITIONS, NATIONAL, reglages, coutDuDeplacement,
+  debiterBenbedollars, type Athlete, type Epreuve, COMPETITIONS, NATIONAL, reglages, coutDuDeplacement,
   conclureLaCompetition, finirLaSemaine, noter, declarerForfait, jourCale, type Resultat,
   faireUneAction, avancer, heureDe, DIMANCHE, payer, tirerLeCorps, BLESSURES,
   type RendezVousReel, type Tour, apresLeTour, HEURE_DU_TOUR, SEMAINES_AVANT_FRANCE, rendezVousAvantFrance,
-  conclureLeMeeting, meetingDe, coutDuMeeting, type Course, enSalle, libelleEpreuve, saisonEnSalle,
+  conclureLeMeeting, meetingPossible, meetingDe, coutDuMeeting, type Course, enSalle, libelleEpreuve, saisonEnSalle,
   etape, salaireDe, soulager, jourDe, REVEIL, BESOINS_PLEINS, SAISON,
 } from './regles';
 import { tirerLaSemaine } from './recit';
@@ -45,6 +45,7 @@ export function charger(): Athlete | null {
     }
     // les sauvegardes d'avant la journee : on se reveille un lundi matin
     if (d.jour === undefined) { d.jour = 0; d.heure = 7 * 60; }
+    d.nee ??= Date.now();
     return d.v === 2 ? d as Athlete : null;
   } catch { return null; }
 }
@@ -96,6 +97,21 @@ export function semaineSuivante(a: Athlete, alea: () => number = Math.random) {
   sauver(a);
 }
 
+function payerJoursRestants(a: Athlete) {
+  if (etape(a) === 'adulte') {
+    // du jour ou l'on est jusqu'au vendredi ; la journee deja travaillee ne se repaie pas
+    const j = jourDe(a), restants = j < 5 ? 5 - j - (a.cours ? 1 : 0) : 0;
+    if (restants > 0) { payer(a, salaireDe(a) * restants, 'Salaire', 'Wages'); a.metier = (a.metier ?? 0) + restants; }
+  }
+}
+
+export function passerAuDimanche(a: Athlete) {
+  if (jourDe(a) === DIMANCHE) return;
+  payerJoursRestants(a);
+  a.jour = DIMANCHE; a.heure = 540; a.cours = false;
+  a.faitAujourdhui = []; a.echauffe = false;
+}
+
 /**
  * « Fin de semaine » au tableau : la semaine se passe sans la ville. Ce que la
  * ville aurait donne est donne ici — les nuits pas dormies (usure, fatigue,
@@ -108,11 +124,7 @@ export function passerLaSemaine(a: Athlete) {
   // une nuit de 8 h en ville : -0,6 de fatigue par heure (dormir, regles.ts)
   a.fatigue = Math.max(0, a.fatigue - nuits * 8 * 0.6);
   a.besoins = { ...BESOINS_PLEINS };
-  if (etape(a) === 'adulte') {
-    // du jour ou l'on est jusqu'au vendredi ; la journee deja travaillee ne se repaie pas
-    const j = jourDe(a), restants = j < 5 ? 5 - j - (a.cours ? 1 : 0) : 0;
-    if (restants > 0) { payer(a, salaireDe(a) * restants, 'Salaire', 'Wages'); a.metier = (a.metier ?? 0) + restants; }
-  }
+  payerJoursRestants(a);
   semaineSuivante(a);
   a.jour = 0; a.heure = REVEIL; a.cours = false;
   sauver(a);
@@ -195,9 +207,8 @@ export function partirALaCompetition(a: Athlete, epreuve: Epreuve, tour?: 'demie
   delete a.tourAttendu;
   if (!tour) {
     const cout = coutDuDeplacement(a, a.niveau);
-    if (a.argent < cout || !jourDeLAthlete(a).jour || certificatRequis(a)) return false;
+    if (!jourDeLAthlete(a).jour || certificatRequis(a) || !debiterBenbedollars(a, cout)) return false;
     marquerLeRendezVous(a);
-    payer(a, -cout, 'Déplacement', 'Travel');
   }
   sauver(a);
   const G = SprinterApp.G;
@@ -214,11 +225,11 @@ export function partirALaCompetition(a: Athlete, epreuve: Epreuve, tour?: 'demie
 
 /** Partir au meeting du dimanche (meetingPossible, regles.ts) : une course unique au plateau du niveau. */
 export function partirAuMeeting(a: Athlete, epreuve: Course): boolean {
-  if (!CARRIERE_ATHLETE_OUVERTE) return false;
+  if (!CARRIERE_ATHLETE_OUVERTE || meetingPossible(a, jourDeLAthlete(a).jour)) return false;
   // la salle n'ouvre que l'hiver (regles.ts, saisonEnSalle)
   if (enSalle(epreuve) && !saisonEnSalle(a)) return false;
+  if (!debiterBenbedollars(a, coutDuMeeting(a))) return false;
   a.meeting = a.semaine;
-  payer(a, -coutDuMeeting(a), meetingDe(a)[0], meetingDe(a)[1]);
   sauver(a);
   const G = SprinterApp.G;
   // en salle, pas de vent

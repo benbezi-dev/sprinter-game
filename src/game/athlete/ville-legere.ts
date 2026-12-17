@@ -1,3 +1,4 @@
+import { trajetVers } from './balades';
 // LA VILLE SANS 3D (29/11, l'auteur : « la ville et le tableau doivent etre le meme jeu », avec une « vue legere
 // de secours »). Les memes lieux aux memes endroits, les memes distances, la meme horloge et les memes jauges
 // (CarriereAthlete, VieEnVille) — seulement rien a dessiner : la carte du telephone tient lieu de ville. Pour le
@@ -36,7 +37,7 @@ export class VilleLegere implements VueVille {
   }
 
 
-  itineraire(l: Lieu): P2[] { return this.terrain && this.ici && this.portes[l] ? this.terrain.chemin(this.ici, this.portes[l]) : []; }
+  itineraire(l: Lieu): P2[] { return this.terrain && this.ici && this.portes[l] ? trajetVers(this.terrain, this.ici, l, this.portes[l]) : []; }
   distance(l: Lieu): number {
     if (!this.ici || !this.portes[l]) return 0;
     return Math.hypot(this.portes[l][0] - this.ici[0], this.portes[l][1] - this.ici[1]);

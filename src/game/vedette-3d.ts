@@ -34,7 +34,7 @@ type Squelette = {
   /** `ouv` : le roulis de la cuisse et de la jambe, qui les ecarte (look.ouverture). */
   jambes: { side: number; th: number; sk: number; ft: number; yT: number; yS: number; yF: number; ouv?: number }[];
   bras: { side: number; a: number; f: number; rB: number; rAv: number }[];
-  mains: 'poing' | 'plat' | 'sol';
+  mains: 'poing' | 'plat' | 'sol' | 'souple' | 'prise';
 };
 
 type Modele = {
@@ -407,8 +407,8 @@ const PHALANGES = ['index', 'middle', 'ring', 'pinky'];
 // (sol, 4/12 : le pont des blocs, doigts presque tendus sur la piste — repliees a 0,35 / 0,30, la main faisait un poing)
 // (souple, 14/12 : la main d'un sprinteur, a peine repliee. Le poing ferme creuse des griffes dans certaines mains Meshy ;
 //  a la taille du geant de l'ouverture, 7 m, l'auteur les voit : « l'asset geant a des doigts deformes »)
-const COURBE = { souple: [0.28, 0.36, 0.24], poing: [1.25, 1.45, 1.05], plat: [0.08, 0.06, 0.04], sol: [0.12, 0.10, 0.08] };
-const POUCE = { souple: [0.1, 0.12, 0.1], poing: [0.35, 0.55, 0.45], plat: [0.05, 0.05, 0.05], sol: [0.15, 0.2, 0.2] };
+const COURBE = { prise: [0.65, 1.16, 0.75], souple: [0.28, 0.36, 0.24], poing: [1.25, 1.45, 1.05], plat: [0.08, 0.06, 0.04], sol: [0.12, 0.10, 0.08] };
+const POUCE = { prise: [0.12, 0.28, 0.22], souple: [0.1, 0.12, 0.1], poing: [0.35, 0.55, 0.45], plat: [0.05, 0.05, 0.05], sol: [0.15, 0.2, 0.2] };
 /**
  * LA CHARNIERE DES DOIGTS (6/12/2026, l'auteur : « fais attention aux rigs des doigts, je ne veux pas qu'ils soient
  * deformes »). Chaque phalange se pliait autour de SON axe X local : juste sur les corps faits pour le jeu, mais les

@@ -1,3 +1,8 @@
+import { Voisinage } from './Voisinage';
+import type { VoisinId } from '@/game/athlete/quartier';
+import { Portefeuille } from './RythmeCarriere';
+import { balade } from '@/game/athlete/balades';
+import { groupeLieu } from '@/game/athlete/sorties';
 import { jourAuProgramme } from '@/game/athlete/carriere';
 import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -45,6 +50,7 @@ type Props = {
   a: Athlete;
   ville: VueVille | null;
   depart?: App;
+  ouvrirVoisin: (id: VoisinId) => void;
   /** Le lieu a montrer en ouvrant la carte. */
   vise?: Lieu | null;
   nom: (l: Lieu) => string;
@@ -84,8 +90,8 @@ export function Telephone(p: Props) {
                 {app === 'agenda' && <AgendaApp a={p.a} nom={p.nom} montrer={l => ouvrir('carte', l)} />}
                 {app === 'carriere' && <CarriereApp a={p.a} />}
                 {app === 'classement' && <ClassementApp a={p.a} />}
-                {app === 'banque' && <Banque a={p.a} />}
-                {app === 'contacts' && <Contacts a={p.a} nom={p.nom} changer={p.changer} />}
+                {app === 'banque' && <Banque a={p.a} changer={p.changer} />}
+                {app === 'contacts' && <><Voisinage a={p.a} ouvrir={p.ouvrirVoisin}/><Contacts a={p.a} nom={p.nom} changer={p.changer} /></>}
                 {app === 'carte' && <CarteApp a={p.a} ville={p.ville} nom={p.nom} vise={vise} setVise={setVise} aller={p.aller} />}
               </div>
             </>
@@ -232,7 +238,7 @@ function AgendaApp({ a, nom, montrer }: { a: Athlete; nom: (l: Lieu) => string; 
           {!l.length && <span className="text-[12px] text-white/40">{dans(['Repos', 'Rest'])}</span>}
           {l.map((r, i) => (
             <button key={i} onClick={() => montrer(r.ou as Lieu)} className="w-full flex items-center gap-2 py-1 text-left">
-              <span className="text-[11px] tabular-nums text-white/55 w-20 shrink-0">{hm(r.quand[0])}–{hm(r.quand[1])}</span>
+              <span className="text-[11px] tabular-nums text-white/55 w-20 shrink-0">{r.seance ? dans(['Libre','Open']) : hm(r.quand[0])+'–'+hm(r.quand[1])}</span>
               <span className="flex-1 text-[13px] text-white truncate">{dans(r.quoi)}</span>
               <span className="text-[11px] font-bold shrink-0" style={{ color: VERT }}>{nom(r.ou as Lieu)} ›</span>
             </button>
@@ -343,7 +349,7 @@ function ClassementApp({ a }: { a: Athlete }) {
   );
 }
 
-function Banque({ a }: { a: Athlete }) {
+function Banque({ a, changer }: { a: Athlete; changer: (f: () => void) => void }) {
   const l = a.compte || [];
   const semaine = l.filter(x => x.s === a.semaine);
   const entrees = semaine.filter(x => x.m > 0).reduce((s, x) => s + x.m, 0), sorties = semaine.filter(x => x.m < 0).reduce((s, x) => s + x.m, 0);
@@ -352,14 +358,15 @@ function Banque({ a }: { a: Athlete }) {
       <div className="rounded-3xl p-4" style={{ background: 'linear-gradient(140deg,#0F766E,#134E4A)' }}>
         <div className="text-[11px] font-bold text-white/70">{dans(['SOLDE', 'BALANCE'])}</div>
         <div className={`font-black text-4xl tabular-nums ${a.argent < 0 ? 'text-red-300' : ''}`}>{mot('argent', { n: a.argent })}</div>
-        <div className="flex gap-4 mt-2 text-[12px]"><span className="text-emerald-200">+{entrees} € {dans(['cette semaine', 'this week'])}</span><span className="text-red-200">{sorties} €</span></div>
+        <div className="flex gap-4 mt-2 text-[12px]"><span className="text-emerald-200">+{entrees} BC {dans(['cette semaine', 'this week'])}</span><span className="text-red-200">{sorties} BC</span></div>
       </div>
+      <Portefeuille a={a} changer={changer} />
       {!l.length ? <Vide t={['Aucune opération.', 'No transactions.']} /> : (
         <div className="rounded-2xl bg-white/5 overflow-hidden">
           {l.map((x, i) => (
             <div key={i} className="flex items-center justify-between px-3 py-2.5 border-b border-white/5 text-[13px]">
               <span className="flex flex-col"><span>{dans([x.fr, x.en])}</span><span className="text-[10px] text-white/40">S{x.s} · {dans(JOURS[x.j])}</span></span>
-              <span className={`font-black tabular-nums ${x.m > 0 ? 'text-emerald-300' : 'text-white'}`}>{x.m > 0 ? '+' : ''}{x.m} €</span>
+              <span className={`font-black tabular-nums ${x.m > 0 ? 'text-emerald-300' : 'text-white'}`}>{x.m > 0 ? '+' : ''}{x.m} BC</span>
             </div>
           ))}
         </div>
@@ -457,7 +464,7 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
       c.beginPath(); c.moveTo(X(ici[0]), Z(ici[1]));
       for (const [x, z] of route) c.lineTo(X(x), Z(z));
       c.lineWidth = 6; c.strokeStyle = '#13291f'; c.stroke();
-      c.lineWidth = 3.5; c.strokeStyle = '#ffdb69'; c.stroke();
+      c.lineWidth = 3.5; c.strokeStyle = vise && balade(vise) ? '#67e8f9' : '#ffdb69'; c.stroke();
     }
     // Noms des axes pour retrouver ses repères sans masquer les destinations.
     c.save();c.font='600 10px system-ui';c.textAlign='center';c.lineWidth=3;
@@ -489,7 +496,7 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
       const t = nom(l), w = c.measureText(t).width + 10;
       if (!choisi && reperes.current.some(p => Math.abs(p.x-sx)<(p.largeur+w)/2+4 && Math.abs(p.y-sz)<32)) continue;
       reperes.current.push({ lieu: l, x: sx, y: sz, largeur: w });
-      c.fillStyle = choisi ? '#ffdb69' : VERT; c.beginPath(); c.arc(sx, sz, choisi ? 8 : 6, 0, Math.PI * 2); c.fill();
+      c.fillStyle = choisi ? '#ffdb69' : balade(l) ? '#67e8f9' : groupeLieu(l)==='culture' ? '#d5a5ff' : groupeLieu(l)==='sport' ? '#6ecaff' : VERT; c.beginPath(); c.arc(sx, sz, choisi ? 8 : 6, 0, Math.PI * 2); c.fill();
       c.strokeStyle = '#0B1A12'; c.lineWidth = 2; c.stroke();
       c.fillStyle = choisi ? '#ffdb69' : 'rgba(8,18,14,0.85)'; c.beginPath(); c.roundRect(sx - w / 2, sz - 24, w, 15, 7); c.fill();
       c.fillStyle = choisi ? '#0B1A12' : '#FFFFFF'; c.fillText(t, sx, sz - 13);
@@ -554,7 +561,11 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
       <select aria-label={dans(['Destination','Destination'])} className="absolute top-2 left-2 max-w-[52%] rounded-lg border border-white/15 bg-[#091c18]/95 text-white font-bold text-xs p-2"
         value={vise || ''} onChange={e=>setVise((e.target.value || null) as Lieu|null)}>
         <option value="">{dans(['Destination…','Destination…'])}</option>
-        {lieux.map(l => <option key={l} value={l}>{nom(l)}</option>)}
+        {(['ville','sport','culture','balade'] as const).map(g => (
+          <optgroup key={g} label={g==='ville'?dans(['Vie quotidienne','Daily life']):g==='sport'?'Sport':g==='balade'?dans(['Balades','Walks']):'Culture'}>
+            {lieux.filter(l => groupeLieu(l)===g).sort((a,b)=>nom(a).localeCompare(nom(b))).map(l => <option key={l} value={l}>{nom(l)}</option>)}
+          </optgroup>
+        ))}
       </select>
       <div className="absolute right-2 top-2 flex flex-col gap-1">
         {['+', '−'].map((s, i) => (
@@ -573,14 +584,16 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
           <div className="grid grid-cols-3 gap-2 mt-2">
             {([['pied', Footprints, ['À pied', 'Walk']], ['velo', Bike, ['Vélo', 'Bike']], ['bus', Bus, ['Bus', 'Bus']]] as [Mode, typeof Bus, [string, string]][]).map(([m, I, t]) => {
               const tr = trajet(a, m, metres);
-              const devant = ville && ville.distance(vise) < 4;
+              const boucle = !!balade(vise);
+              const devant = !boucle && ville && ville.distance(vise) < 4;
+              if (boucle && m !== 'pied') return null;
               if (devant && m !== 'pied') return null;
               return (
                 <button key={m} disabled={!!tr.refus || (!devant && m === 'pied' && !route.length)} onClick={() => aller(vise, m)}
-                        className={`rounded-xl disabled:opacity-50 py-2 px-1 flex flex-col items-center gap-0.5 ${devant ? 'col-span-3' : ''} ${m === 'pied' ? 'bg-[#3ddc84] text-black' : 'bg-white/10'}`}>
+                        className={`rounded-xl disabled:opacity-50 py-2 px-1 flex flex-col items-center gap-0.5 ${devant || boucle ? 'col-span-3' : ''} ${m === 'pied' ? 'bg-[#3ddc84] text-black' : 'bg-white/10'}`}>
                   <I size={18} />
-                  <span className="text-[11px] font-black">{devant ? dans(['Entrer','Enter']) : dans(t)}</span>
-                  <span className="text-[10px] opacity-80 tabular-nums">{devant ? '' : m === 'pied' && !route.length ? dans(['Bloqué','Blocked']) : tr.refus ? dans(tr.refus) : `${tr.minutes} min${tr.prix ? ` · ${tr.prix} €` : ''}`}</span>
+                  <span className="text-[11px] font-black">{devant ? dans(['Entrer','Enter']) : boucle ? dans(['Suivre la balade à pied','Follow the walk']) : dans(t)}</span>
+                  <span className="text-[10px] opacity-80 tabular-nums">{devant ? '' : m === 'pied' && !route.length ? dans(['Bloqué','Blocked']) : tr.refus ? dans(tr.refus) : `${tr.minutes} min${tr.prix ? ` · ${tr.prix} B$` : ''}`}</span>
                 </button>
               );
             })}

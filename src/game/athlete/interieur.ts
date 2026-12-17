@@ -137,7 +137,7 @@ export class Interieur {
     this.scene.background = new THREE.Color(nuit ? '#0E1620' : '#1B2A24');
     this.am = o.amenagement || 'maison';
     this.construire(nuit, this.am);
-    this.moi = new Personne(look, 0.6, P - 0.9, this.scene, 320);
+    this.moi = new Personne(look, 0.6, P - 0.9, this.scene, 320, this.am !== 'bassin' && this.am !== 'maison');
     this.majGens(o.gens || []);
     for (let i = 0; i < (FIGURANTS[this.am] || 0); i++) {
       const [x, z] = this.pointLibre();

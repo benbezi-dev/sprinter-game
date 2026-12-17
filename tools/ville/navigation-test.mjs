@@ -2,13 +2,18 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 const bundle = await build({
-  entryPoints: ['src/game/athlete/plan-ville.ts'],
+  stdin: {
+    contents: `export * from './src/game/athlete/plan-ville';
+               export * from './src/game/athlete/balades';
+               export * from './src/game/athlete/jardin';`,
+    resolveDir: process.cwd(),
+  },
   bundle: true,
   write: false,
   format: 'esm',
   platform: 'node',
 });
-const { planVille, sansDoublons, MONUMENTS, SUPPORTS } = await import(
+const { planVille, sansDoublons, MONUMENTS, SUPPORTS, BALADES, RAME, trajetVers, jardin, longueur } = await import(
   'data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64')
 );
 const donnees = JSON.parse(readFileSync('public/athlete/val-de-reuil.json', 'utf8'));
@@ -20,6 +25,21 @@ assert.equal(new Set(SUPPORTS.map((s) => s.id)).size, SUPPORTS.length);
 for (const adulte of [false, true]) {
   const { terrain, portes } = planVille(d, adulte);
   assert.equal(!!portes.parents, adulte);
+  assert.ok(terrain.direct(jardin(-49, -20.8), jardin(51, -20.8)), '100 m dégagés');
+  assert.ok(!terrain.libre(...jardin(-35, 10)), 'Station de musculation');
+  assert.ok(terrain.direct(jardin(0, -6), jardin(0, 24)), 'Terrains de basket traversables');
+  assert.ok(!terrain.libre(...RAME), 'Rame à quai');
+  assert.ok(terrain.direct(portes.gare, portes.deuxRives), 'Parvis accessible');
+  for (const lieu of Object.keys(BALADES)) {
+    const depart = portes[lieu];
+    const circuit = trajetVers(terrain, depart, lieu, depart);
+    assert.deepEqual(circuit.at(-1), depart, lieu);
+    assert.ok(longueur(depart, circuit, 0) > 400, lieu);
+    if (lieu === 'deuxRives') {
+      assert.ok(circuit.some(([x, z]) => x === 776 && z === -298.5));
+      assert.ok(circuit.some(([x, z]) => x === 827 && z === -160.3));
+    }
+  }
   for (const [a, b] of [
     [
       [-171.3, -46],
@@ -38,7 +58,7 @@ for (const adulte of [false, true]) {
     assert.ok(terrain.praticable(...p), origine);
     for (const [destination, q] of Object.entries(portes)) {
       if (origine === destination) continue;
-      const route = terrain.chemin(p, q);
+      const route = trajetVers(terrain, p, destination, q);
       assert.deepEqual(route.at(-1), q, origine + ' → ' + destination);
       let avant = p;
       for (const point of route) {

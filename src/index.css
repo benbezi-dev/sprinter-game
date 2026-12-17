@@ -230,6 +230,8 @@
 }
 
 @import 'tailwindcss';
+/* Les octets des GLB ne sont pas des classes CSS. */
+@source not '../public/modeles';
 @import 'tw-animate-css';
 @plugin "@tailwindcss/typography";
 
