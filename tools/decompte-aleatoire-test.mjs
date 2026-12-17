@@ -4,7 +4,7 @@
 //   - que le decompte s'affiche et bippe comme avant : 3 pendant une seconde, 2 pendant une seconde, deux bips aux
 //     memes instants, puis le 1 pendant le temps tire, et le GO au bout — jamais avant, jamais en retard d'une image.
 //   node tools/decompte-aleatoire-test.mjs             canal de test (DECOMPTE_ALEATOIRE vrai)
-//   node tools/decompte-aleatoire-test.mjs --public    version publique (rien ne change)
+//   node tools/decompte-aleatoire-test.mjs --public    version publique (le drapeau dit si elle l'a aussi)
 import { build } from 'esbuild';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,7 +17,7 @@ const dossier = mkdtempSync(join(tmpdir(), 'decompte-'));
 const sortie = join(dossier, 'd.mjs');
 const canal = PUBLIC ? '"production"' : '"test"';
 await build({
-  stdin: { contents: `export * from './src/game/decompte-aleatoire.ts';`, resolveDir: ICI, loader: 'ts' },
+  stdin: { contents: `export * from './src/game/decompte-aleatoire.ts'; export { DECOMPTE_ALEATOIRE } from './src/game/canal.ts';`, resolveDir: ICI, loader: 'ts' },
   bundle: true, format: 'esm', outfile: sortie, logLevel: 'error',
   define: { 'import.meta.env.VITE_CANAL': canal, 'import.meta.env': `{"VITE_CANAL":${canal}}` },
 });
@@ -28,10 +28,11 @@ rmSync(dossier, { recursive: true, force: true });
 const rate = []; const verif = (ok, quoi) => { if (!ok) rate.push(quoi); };
 
 // QUI A LE DECOMPTE ALEATOIRE
+const OUVERT = M.DECOMPTE_ALEATOIRE;
 const cas = [
-  ['carriere, etape 2', { mode: 'campaign' }, !PUBLIC],
+  ['carriere, etape 2', { mode: 'campaign' }, OUVERT],
   ['carriere, premiere course', { mode: 'campaign', premiereCourse: true }, false],
-  ['one shot', { mode: 'oneshot' }, !PUBLIC],
+  ['one shot', { mode: 'oneshot' }, OUVERT],
   ['one shot en direct', { mode: 'oneshot', liveOn: true }, false],
   ['serie du championnat en direct', { mode: 'oneshot', liveOn: true, champDirect: true }, false],
   ['championnat de France', { mode: 'oneshot', champFrance: true }, false],
@@ -97,7 +98,7 @@ for (const pas of [pasFixe, pasHeurte]) {
 { const { go } = derouler(1, pasFixe); verif(Math.abs(go - 3) <= 0.02, `un=1 : GO a ${go}`); }
 
 const q = p => uns.slice().sort((a, b) => a - b)[Math.floor(p * (N - 1))].toFixed(2);
-console.log(`canal ${PUBLIC ? 'public' : 'de test'} · duree du 1 : ${q(0)} a ${q(1)} s (mediane ${q(0.5)}) · GO entre ${(2 + +q(0)).toFixed(1)} et ${(2 + +q(1)).toFixed(1)} s apres le 3`);
+console.log(`canal ${PUBLIC ? 'public' : 'de test'} (${OUVERT ? 'ouvert' : 'ferme'}) · duree du 1 : ${q(0)} a ${q(1)} s (mediane ${q(0.5)}) · GO entre ${(2 + +q(0)).toFixed(1)} et ${(2 + +q(1)).toFixed(1)} s apres le 3`);
 console.log(`familles : ${D.familles.map((f, k) => `${f.de}-${f.a} s ${(familles[k] / N * 100).toFixed(1)} %`).join(' · ')}`);
 if (rate.length) { console.error(`ECHEC (${rate.length}) :\n  ` + rate.slice(0, 20).join('\n  ')); process.exit(1); }
 console.log('OK');

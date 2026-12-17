@@ -162,9 +162,10 @@ export const CDF_OUVERT = EST_TEST || true;
  * premiere course), en one shot et a la Legende, le 1 tient un temps tire au sort avant le GO : decompte-aleatoire.ts.
  * Le decompte garde son allure ; le starter reste au seul Championnat de France.
  *
- * Canal de test d'abord, comme toute nouveaute : `true` a la place de `EST_TEST` l'ouvre a tout le monde.
+ * Ouvert a tout le monde apres le Championnat de France (l'auteur, 17/12 : « fusion apres le championnat ») ;
+ * `EST_TEST` a la place de `true` le referme au seul canal de test.
  */
-export const DECOMPTE_ALEATOIRE = EST_TEST;
+export const DECOMPTE_ALEATOIRE = EST_TEST || true;
 
 /**
  * L'ARÈNE DES DUELS (30/11/2026, « remplace DuelRanking par ArenaDuels partout, lance-le
