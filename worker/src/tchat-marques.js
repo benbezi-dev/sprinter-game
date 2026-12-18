@@ -204,6 +204,9 @@ export async function ensureTchatTables(db) {
   // Les images (12/12) : la cle de l'image dans le seau, ou null.
   try { await db.prepare(`ALTER TABLE marques_tchat ADD COLUMN image TEXT`).run(); }
   catch (e) { if (!/duplicate column/i.test(String(e && e.message || e))) throw e; }
+  try { await db.prepare('ALTER TABLE marques_tchat ADD COLUMN video TEXT').run(); }
+  catch (e) { if (!/duplicate column/i.test(String(e && e.message || e))) throw e; }
+  await db.prepare('CREATE INDEX IF NOT EXISTS idx_tchat_video ON marques_tchat(id) WHERE video IS NOT NULL').run();
   pret.add(db);
 }
 
@@ -386,6 +389,7 @@ function enLigne(m, moi) {
     texte: m.texte,
     // la cle de l'image reste au serveur : le jeu la demande par l'id du message
     image: !!m.image,
+    video: !!m.video && !!m.prive && m.camp === OFFICIEL.camp && !JSON.parse(m.video).retiree,
     modifie: m.modifie || null,
     aimes: 0, aime: false,
     officiel: m.camp === OFFICIEL.camp,
@@ -430,7 +434,7 @@ export async function lire(db, { cleLecteur, depuis = 0 }) {
   }
   const lus = cleLecteur ? await mesLus(db, cleLecteur) : [];
   const modifies = (await modifiesRecents(db, cleLecteur)).filter(m => !bloques.has(m.auteur_key))
-    .map(m => ({ id: m.id, texte: m.texte, modifie: m.modifie }));
+    .map(m => ({ id: m.id, texte: m.texte, modifie: m.modifie, video: !!m.video && !JSON.parse(m.video).retiree }));
   return {
     messages, dernier: messages.length ? messages[messages.length - 1].id : d, aimes, lus, modifies,
     epingle: await epingle(db), coachs: await coachs(db),
@@ -509,7 +513,7 @@ async function modifiesRecents(db, cleLecteur) {
   ).bind(EVENEMENT).first();
   if (!bas || bas.id == null) return [];
   const { results } = await db.prepare(
-    `SELECT id, auteur_key, texte, modifie FROM marques_tchat
+    `SELECT id, auteur_key, texte, modifie, video FROM marques_tchat
       WHERE evenement = ? AND id >= ? AND retire = 0 AND modifie IS NOT NULL
         AND (prive = 0 OR auteur_key = ? OR pour_key = ?)`
   ).bind(EVENEMENT, bas.id, moi, moi).all();

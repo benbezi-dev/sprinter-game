@@ -33,9 +33,10 @@ export type Message = {
   modifie?: number | null;
   /** Le message porte une image (12/12) : elle se lit par `urlImage(id)`. */
   image?: boolean;
+  video?: boolean;
 };
 /** Un message modifie, rendu a chaque lecture : il arrive sur un message deja recu. */
-export type Modifie = { id: number; texte: string; modifie: number };
+export type Modifie = { video?: boolean; id: number; texte: string; modifie: number };
 /** Le compteur de j'aime d'un message, rendu a chaque lecture. */
 export type Aimes = { id: number; n: number; moi: boolean };
 /** Une conversation privee lue (18/10) : la cle de l'autre, le dernier prive recu de lui qu'on a vu. */

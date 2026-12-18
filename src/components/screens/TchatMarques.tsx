@@ -1,3 +1,4 @@
+import { EnvoiVideo, RetraitVideo } from './VideoPrivee';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useDragControls, useMotionValue, animate } from 'motion/react';
@@ -168,7 +169,7 @@ function useTchat(deplie: boolean, replieMs = RELIRE_REPLIE_MS) {
       if (!neufs.length && !r.aimes && !modifies.size) return m;
       return [...m, ...neufs].slice(-300).map(x0 => {
         const md = modifies.get(x0.id);
-        const x = md && (md.modifie || 0) > (x0.modifie || 0) ? { ...x0, texte: md.texte, modifie: md.modifie } : x0;
+        const x = md && (md.modifie || 0) > (x0.modifie || 0) ? { ...x0, video: md.video ?? x0.video, texte: md.texte, modifie: md.modifie } : x0;
         if (enVol.current.has(x.id)) return x;
         const a = aimes.get(x.id);
         const n = a ? a.n : 0, moi = a ? a.moi : false;
@@ -368,6 +369,7 @@ function Ligne({ m, fr, present, onMenu, onAimer, peutModifier = false, onModifi
         </span>
       ) : (
       <>
+      {m.video && m.prive && m.officiel && m.pour_moi && <RetraitVideo id={m.id} fr={fr}/>}
       {m.image && (
         <div data-image-tchat role="button" tabIndex={0}
                 aria-label={fr ? 'Agrandir l’image' : 'Enlarge the image'}
@@ -947,7 +949,8 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
 
   // SprinterGame n'ecrit que dans TOUS, et n'a pas besoin d'un camp pour cela
   const enJeu = cleJeu && voixDuJeu && onglet === 'tous';
-  const peutEcrire = (moi.inscrit || enJeu) && !t.refus && (onglet === 'tous' || !!avec);
+  const receptionOfficielle = onglet === 'prives' && avec && cleDe(avec) === 'sprintergame';
+  const peutEcrire = !receptionOfficielle && (moi.inscrit || enJeu) && !t.refus && (onglet === 'tous' || !!avec);
   const nonLusPrives = conversations.filter(c => c.nonLu).length;
 
   const ressort = reduit ? { duration: 0 } : RESSORT.panneau;
@@ -1122,6 +1125,7 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
 
             {peutEcrire && (
               <div className="flex flex-col gap-1.5">
+                {cleJeu && onglet === 'prives' && avec && <EnvoiVideo key={avec} pour={avec} fr={fr}/>}
                 {cleJeu && onglet === 'tous' && (
                   <button onClick={() => { setVoixDuJeu(v => !v); setErreur(null); }} disabled={!moi.inscrit}
                           className={`self-start flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black border

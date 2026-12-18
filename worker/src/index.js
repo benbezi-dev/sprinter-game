@@ -1,3 +1,4 @@
+import { deposerVideo, retirerVideo, purgerVideos, LIMITE_VIDEO } from './tchat-video.js';
 import { tribunes, profilPublic } from './tribunes.js';
 import { sauts } from './sauts.js';
 import { PANNEAUX, panneauxDuMoment, noterVue, bilanPanneau } from './panneaux.js';
@@ -388,7 +389,7 @@ function estRouteDeJeu(request, url) {
  * ou du corps JSON — lu sur une copie, la route relira l'original.
  */
 async function gardePseudo(request, url, db) {
-  if (!estRouteDeJeu(request, url)) return null;
+  if (!estRouteDeJeu(request, url) || url.pathname === '/marques/tchat/officiel/video') return null;
   let nom = url.searchParams.get('name') || url.searchParams.get('nom') || '';
   if (!nom && request.method === 'POST') {
     try {
@@ -1339,6 +1340,7 @@ export default {
    */
   async scheduled(event, env, ctx) {
     const quand = event.scheduledTime || Date.now();
+    ctx.waitUntil(purgerVideos(env).catch(() => console.warn('Purge vidéo différée')));
 
     ctx.waitUntil(
       envoyerObjectifs(env, new Date(quand))
@@ -1616,7 +1618,7 @@ async function servir(request, env, ctx, porteur) {
     // une seule fois (`noterPays` ne remplace rien), et seulement si le nom
     // est a cet appareil : sinon n'importe qui, derriere un VPN, poserait le
     // pays d'un nom qu'il ne porte pas.
-    if (request.method === 'POST' && request.cf && request.cf.country) {
+    if (request.method === 'POST' && request.cf && request.cf.country && url.pathname !== '/marques/tchat/officiel/video') {
       ctx.waitUntil(noterAuPassage(request.clone(), env.DB, request.cf.country)
         .catch(e => console.log('pays auto KO', String(e && e.message || e))));
     }
@@ -3819,6 +3821,19 @@ async function servir(request, env, ctx, porteur) {
          passent avant la fermeture. Les invitations se ferment avec le duel. */
       // La voix du jeu (compte SprinterGame) : la cle TCHAT_CLE, ou le nom
       // reserve d'un compte de la liste (AUTEURS_OFFICIELS, l'auteur).
+      if (url.pathname === '/marques/tchat/officiel/video' && request.method === 'POST') {
+        if (Number(request.headers.get('Content-Length')) > LIMITE_VIDEO + 16384) return json({error:'taille'},413);
+        let form;
+        try { form = await request.formData(); } catch { return json({error:'fichier'},400); }
+        const auteur = cleanName(String(form.get('name') || '')).trim().toLowerCase();
+        if (!estTchatOfficiel(request, env) && !(AUTEURS_OFFICIELS.has(auteur)
+            && await nomReserveIci(env.DB, auteur, form.get('device_id')))) return json({error:'refuse'},403);
+        const r = await deposerVideo(env, form.get('pour'), form.get('video'));
+        if (r.sonner) ctx.waitUntil((async () => {
+          for (const appareil of await appareilsDe(env.DB, [r.sonner])) await sonnerEtPush(env, appareil, 'marques_tchat', canal.test);
+        })());
+        return json(r.corps,r.status);
+      }
       if (url.pathname === '/marques/tchat/officiel' && request.method === 'POST') {
         let body = {};
         try { body = await request.json(); } catch { return json({ error: 'json invalide' }, 400); }
@@ -3885,6 +3900,10 @@ async function servir(request, env, ctx, porteur) {
           }
         })());
 
+        if (url.pathname === '/marques/tchat/video' && request.method === 'POST') {
+          const r = await retirerVideo(env, key, body);
+          return r.reponse ? cors(r.reponse) : json(r.corps,r.status);
+        }
         if (url.pathname === '/marques/tchat' && request.method === 'GET') {
           const r = await lireTchat(env.DB, { cleLecteur: key, depuis: Number(url.searchParams.get('depuis') || 0) });
           if (url.searchParams.get('avec') === 'tout') {

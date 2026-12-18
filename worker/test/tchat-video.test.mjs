@@ -1,0 +1,83 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import worker from '../src/index.js';
+import {baseD1} from './d1-sqlite.mjs';
+import {ensureModerationTables} from '../src/moderation.js';
+import {ensureTchatTables,lire} from '../src/tchat-marques.js';
+import {purgerVideos, retirerVideo, deposerVideo} from '../src/tchat-video.js';
+
+const octets = Buffer.from('000000106674797069736f6d000000000000000c6d6f6f76000000000000000c6d646174cafebabe','hex');
+const film=new File([octets],'test.mp4',{type:'video/mp4'});
+const sha=createHash('sha256').update(octets).digest('hex');
+const ticket='a'.repeat(32);
+async function base(){
+  const DB=baseD1(), seau=new Map();
+  await ensureTchatTables(DB);
+  await ensureModerationTables(DB);
+  await DB.exec(`CREATE TABLE players(name_key TEXT PRIMARY KEY, name TEXT, code TEXT, created_at INTEGER);
+     INSERT INTO players VALUES('ana','Ana','abc',0),('bob','Bob','bbc',0);
+     CREATE TABLE player_devices(name_key TEXT,device_id TEXT,added_at INTEGER,PRIMARY KEY(name_key,device_id));
+     INSERT INTO player_devices VALUES('ana','appareil-ana',0),('bob','appareil-bob',0);
+     INSERT INTO marques_sonneries VALUES ('ana','marques_tchat',${Date.now()+1e6});`);
+  const env={DB, TCHAT_CLE:'officiel-fictif-12345', EPISODES:{
+    put:async(k,v)=>seau.set(k,v),get:async k=>seau.has(k)?{body:seau.get(k)}:null,delete:async k=>seau.delete(k)}};
+  const appel=(route,body,headers={})=>worker.fetch(new Request('https://local.test/marques/tchat/'+route,{method:'POST',body,headers}),env,{waitUntil:()=>{}});
+  const envoyer=(autorise,pour='ana',file=film)=>{
+    const f=new FormData();
+    f.set('name','Bob'); f.set('device_id','appareil-bob'); f.set('pour',pour); f.set('video',file);
+    return appel('officiel/video',f,autorise?{'X-Sprinter-Tchat':env.TCHAT_CLE}:{});
+  };
+  const retrait=(name,action,options={})=>appel('video',JSON.stringify({name,device_id:'appareil-'+name,action,id:1,ticket,...options}),{'Content-Type':'application/json'});
+  return {env, DB, seau, envoyer, retrait};
+}
+test('Vidéo officielle privée, réservée au destinataire, supprimée après réception intégrale',async()=>{
+  const {DB, seau, envoyer, retrait}=await base();
+  assert.equal((await envoyer(false)).status,403);
+  assert.equal((await envoyer(true,'')).status,400);
+  assert.equal((await envoyer(true,'inconnu')).status,404);
+  assert.equal((await envoyer(true,'ana',new File(['faux'],'x.mp4'))).status,422);
+  assert.equal(seau.size,0);
+  assert.equal((await envoyer(true)).status,200);
+  assert.equal(seau.size,1);
+  assert.equal((await lire(DB,{cleLecteur:'bob'})).messages.length,0);
+  const a=await lire(DB,{cleLecteur:'ana'});
+  assert.equal(a.messages.length,1);
+  assert.equal(a.messages[0].video,true);
+  assert.equal(a.messages[0].prive,true);
+  assert.equal(a.messages[0].officiel,true);
+  assert(!JSON.stringify(a).includes('tchat-videos/'));
+  assert.equal((await retrait('bob','ouvrir')).status,404);
+  assert.equal((await retrait('ana','ouvrir',{device_id:'appareil-bob'})).status,403);
+  const rep=await retrait('ana','ouvrir');
+  assert.equal(rep.status,200);
+  assert.equal(rep.headers.get('access-control-allow-origin'),'*');
+  assert.match(rep.headers.get('cache-control'),/no-store/);
+  assert.deepEqual(Buffer.from(await rep.arrayBuffer()),octets);
+  const autre='b'.repeat(32);
+  assert.equal((await retrait('ana','ouvrir',{ticket:autre})).status,409);
+  assert.equal((await retrait('ana','confirmer',{sha:'incorrect'})).status,422);
+  assert.equal(seau.size,1);
+  assert.equal((await retrait('ana','annuler')).status,200);
+  assert.equal((await retrait('ana','ouvrir',{ticket:autre})).status,200);
+  assert.equal((await retrait('ana','confirmer',{ticket:autre,sha})).status,200);
+  assert.equal(seau.size,0);
+  assert.equal((await retrait('ana','ouvrir')).status,404);
+  assert.equal((await lire(DB,{cleLecteur:'ana'})).messages[0].video,false);
+  assert.equal((await lire(DB,{cleLecteur:'ana',depuis:1})).modifies[0].video,false);
+});
+test('Coupure et panne du stockage : retrait renouvelable, accès bloqué puis purge',async()=>{
+  const {env,seau}=await base();
+  const {corps:{id}}=await deposerVideo(env,'ana',film);
+  const autre='c'.repeat(32);
+  await retirerVideo(env,'ana',{id,ticket,action:'ouvrir'},0);
+  assert.equal((await retirerVideo(env,'ana',{id,ticket:autre,action:'ouvrir'},301000)).status,200);
+  const supprimer=env.EPISODES.delete;
+  env.EPISODES.delete=async()=>{throw Error('panne')};
+  assert.equal((await retirerVideo(env,'ana',{id,ticket:autre,action:'confirmer',sha})).status,200);
+  assert.equal(seau.size,1);
+  assert.equal((await retirerVideo(env,'ana',{id,ticket,action:'ouvrir'})).status,404);
+  env.EPISODES.delete=supprimer;
+  await purgerVideos(env);
+  assert.equal(seau.size,0);
+});
