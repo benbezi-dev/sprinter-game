@@ -158,6 +158,9 @@ export type Athlete = {
   apparence?: Apparence;
   /** Ou l'athlete se tient dans la ville (ville.ts), entre deux visites. */
   position?: [number, number];
+  versionPlan?: number;
+  /** Empêche une ancienne qualification de remplacer un résultat ou un forfait synchronisé. */
+  finChampionnat?: number;
   /** Le dernier vrai championnat (id d'edition) couru ou declare forfait : on ne le court qu'une fois. */
   rendezVous?: string | null;
   /** Qualifie pour la demie ou la finale de ce dimanche : on la reprend sans repayer (carriere.ts). */
@@ -1084,6 +1087,8 @@ export function conclureLaCompetition(a: Athlete, epreuve: Epreuve, place: numbe
   a.reputation += rep;
   a.abonnes += rep * (a.niveau >= NATIONAL ? 40 : 10);
   a.moral = borne(a.moral + (place === 1 ? 15 : podium ? 8 : -10), 0, 100);
+  a.finChampionnat = a.semaine;
+  delete a.tourAttendu;
   a.palmares.unshift({ s: a.semaine, niveau, epreuve, place, chrono });
   // le record personnel : le meilleur chrono de l'epreuve
   const rec = a.records ||= {};
@@ -1175,6 +1180,7 @@ export function conclureLeMeeting(a: Athlete, epreuve: Course, place: number, ch
 
 /** Ne pas aller a la competition (pas les moyens, blesse, ou choix). */
 export function declarerForfait(a: Athlete) {
+  a.finChampionnat = a.semaine;
   delete a.tourAttendu;
   // forfait aux Jeux : ils sont passes, retour aux Mondes (sans changement de discipline : on ne les a pas courus)
   if (a.niveau === JEUX) a.niveau = MONDE;

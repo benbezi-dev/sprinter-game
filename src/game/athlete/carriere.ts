@@ -54,10 +54,19 @@ export function sauver(a: Athlete | null) {
   try {
     if (a) {
       // Un geste sans avance de l'horloge (achat, annulation, départ) doit aussi être daté.
-      const texte = JSON.stringify(a);
-      if (texte === localStorage.getItem(CLE)) return;
-      a.revisionJeu = (a.revisionJeu ?? 0) + 1;
-      localStorage.setItem(CLE, JSON.stringify(a));
+      const stocke = localStorage.getItem(CLE);
+      if (JSON.stringify(a) === stocke) return;
+      // Sur pagehide, la carte peut encore détenir la copie d'avant la
+      // qualification. Ne jamais écraser une révision plus récente du même athlète.
+      if (stocke && a.nee != null) {
+        try {
+          const dernier = JSON.parse(stocke);
+          if (dernier?.nee === a.nee && dernier.revisionJeu > (a.revisionJeu ?? 0)) return;
+        } catch { /* une sauvegarde illisible peut être remplacée */ }
+      }
+      const revisionJeu = (a.revisionJeu ?? 0) + 1;
+      localStorage.setItem(CLE, JSON.stringify({ ...a, revisionJeu }));
+      a.revisionJeu = revisionJeu;
     }
     else localStorage.removeItem(CLE);
   } catch { /* stockage ferme : la carriere vit le temps de la visite */ }

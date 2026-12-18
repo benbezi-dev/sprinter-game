@@ -61,11 +61,19 @@ function reprendreAthlete(a,b) {
   const na = nombre(a.nee) || 0, nb = nombre(b.nee) || 0;
   if (na !== nb) return nb > na ? b : a;
   const t = c => ((nombre(c.semaine) || 0) * 7 + (nombre(c.jour) || 0)) * 1440 + (nombre(c.heure) || 0);
-  // À heure et révision égales, garder la progression sportive. Le change de
-  // l'autre appareil peut être rejoué, une qualification ou un départ ne le peut pas.
-  const tour = c => c.tourAttendu?.semaine === c.semaine ? (c.tourAttendu.tour === 'finale' ? 2 : 1) : 0;
-  const ordre = t(a) - t(b) || (nombre(a.revisionJeu) || 0) - (nombre(b.revisionJeu) || 0)
-    || tour(a) - tour(b)
+  // Les horloges de deux appareils peuvent diverger. À semaine égale, une
+  // finale prime sur une demie et une course clôturée sur un tour en attente.
+  const tour = c => {
+    if (!Number.isInteger(c.semaine)) return 0;
+    if (c.finChampionnat === c.semaine || (Array.isArray(c.palmares) &&
+        c.palmares.some(p => p?.s === c.semaine && !p.meeting))) return 3;
+    if (c.tourAttendu?.semaine !== c.semaine) return 0;
+    return c.tourAttendu.tour === 'finale' ? 2 : 1;
+  };
+  const ta = tour(a), tb = tour(b);
+  const sportif = a.semaine === b.semaine && ta && tb ? ta - tb : 0;
+  const ordre = sportif || t(a) - t(b) || (nombre(a.revisionJeu) || 0) - (nombre(b.revisionJeu) || 0)
+    || ta - tb
     || (nombre(a.change?.jour) || 0) - (nombre(b.change?.jour) || 0)
     || (nombre(a.change?.total) || 0) - (nombre(b.change?.total) || 0)
     || (nombre(a.secondesActives) || 0) - (nombre(b.secondesActives) || 0);

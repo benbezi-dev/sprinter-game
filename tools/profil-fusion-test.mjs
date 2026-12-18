@@ -106,6 +106,16 @@ console.log('\n── LA CARRIERE D\'ATHLETE ──');
   ok('trajet déjà payé et change simultané',reprise.tourAttendu?.tour === 'demie' &&
     reprise.benbedollars === 9 && reprise.argent === 50 && J(reprise) === J(fusion(a,demi)));
   const fin = {...reprise,revisionJeu:4,tourAttendu:undefined,benbedollars:8};
+  const finale = {...demi, tourAttendu:{...demi.tourAttendu,tour:'finale'}};
+  const retard = {...demi,heure:1400,revisionJeu:30};
+  const classe = {...fin,palmares:[{s:3,niveau:3,epreuve:'100',place:1,chrono:10.1}]};
+  const forfait = {...fin,finChampionnat:3};
+  for (const [moins,plus] of [[retard,finale],[retard,classe],[finale,forfait],[classe,{...classe,semaine:4}]]) {
+    ok('ordre sportif entre deux appareils, sans remonter une semaine', [fusion(moins,plus),fusion(plus,moins)].every(r =>
+      r.semaine===plus.semaine && r.tourAttendu?.tour===plus.tourAttendu?.tour && r.benbedollars===plus.benbedollars));
+  }
+  const autreMeeting = {...demi, palmares:[{s:3,meeting:'Lille'}]};
+  ok('un meeting ne clôture pas un championnat',fusion(autreMeeting,finale).tourAttendu?.tour==='finale');
   ok('une qualification utilisée ne réapparaît pas', !fusion(reprise,fin).tourAttendu && fusion(fin,reprise).benbedollars === 8);
 }
 

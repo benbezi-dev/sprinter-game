@@ -433,6 +433,16 @@ function entreeSurMur(d: Donnees, terrain: Terrain, lieu: Lieu, adulte: boolean)
 }
 
 // Même point d'arrivée et même itinéraire en vue légère et en 3D.
+// Les sauvegardes d'avant les façades ne contiennent que des coordonnées.
+// Ces positions sont les points d'arrivée du plan f2d5421, arrondis au cm.
+const ANCIENNES_PORTES: Partial<Record<Lieu, P2>> = {
+  maison: [840.90, -334.05], parents: [-155.37, -47.95], college: [163.93, -196.66],
+  lycee: [-583.72, 343.55], club_quartier: [-1058.57, 57.90], club_horizon: [467.40, 488.80],
+  kine: [221.44, -51.14], boutique: [-233.97, 237.87], marche: [-10.30, 338.78],
+  livraison: [-502.63, 550.03], babysitting: [422.33, -491.62], travail: [-98.56, -577.61],
+  fitness: [-436, 541],
+};
+
 export function planVille(d: Donnees, adulte: boolean) {
   const [lat0, lon0] = d.origine;
   const xz = (ll: P2): P2 => [(ll[1] - lon0) * Math.cos((lat0 * Math.PI) / 180) * 111320, -(ll[0] - lat0) * 110540];
@@ -685,8 +695,24 @@ export function planVille(d: Donnees, adulte: boolean) {
     for (const u of [-1, 0, 1]) terrain.obstacle(x + u * Math.sin(a), z + u * Math.cos(a), 1);
     return true;
   });
+  function positionInitiale(depart: P2 | null, ancienPlan = false): P2 {
+    if (!Array.isArray(depart) || !Number.isFinite(depart[0]) || !Number.isFinite(depart[1])) return portes.maison;
+    if (ancienPlan) {
+      // Ne déplacer que les arrivées précises. Une promenade près du lieu reste intacte.
+      for (const lieu of Object.keys(ANCIENNES_PORTES) as Lieu[]) {
+        if (lieu === 'maison' && !adulte) continue;
+        const [x, z] = ANCIENNES_PORTES[lieu]!;
+        if (Math.hypot(depart[0] - x, depart[1] - z) < .1) {
+          const cible = lieu === 'parents' && !adulte ? 'maison' : lieu;
+          if (portes[cible]) return portes[cible];
+        }
+      }
+    }
+    return terrain.proche(depart) || portes.maison;
+  }
   return {
     terrain,
+    positionInitiale,
     portes,
     entreesVille,
     pietons,

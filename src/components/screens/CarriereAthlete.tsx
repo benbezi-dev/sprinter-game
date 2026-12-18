@@ -1084,7 +1084,7 @@ function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffa
               : cout === 0 ? mot('paye') : mot('deplacement', { n: cout })}
           </p>}
           {/* on court au depart du stade ou de la gare, le jour J (DansLeLieu, gare) */}
-          <Bouton plein className="py-3 text-sm" disabled={!!ev} onClick={() => vers('stade', jourAuProgramme(a) ?? DIMANCHE)}>{dans(['ALLER AU STADE', 'GO TO THE STADIUM'])}</Bouton>
+          {!reprise && <Bouton plein className="py-3 text-sm" disabled={!!ev} onClick={() => vers('stade', jourAuProgramme(a) ?? DIMANCHE)}>{dans(['ALLER AU STADE', 'GO TO THE STADIUM'])}</Bouton>}
         </> : a.niveau >= 1 && (() => {
           const refus = meetingPossible(a, false);
           return (
@@ -1214,7 +1214,18 @@ function SuiteSemaine({ a, changer, vers }: { a: Athlete; changer: (f: () => voi
   const j = JOURS.find(j => !seancePossible(a, j));
   const rdv = jourDeLAthlete(a);
   const dimanche = jourDe(a) === DIMANCHE;
-  if (rdv.jour || a.tourAttendu?.semaine === a.semaine)
+  const reprise = a.tourAttendu;
+  if (reprise?.semaine === a.semaine) {
+    // Le trajet a déjà été validé au premier tour, y compris depuis la gare.
+    const nom = reprise.tour === 'demie' ? dans(['Demi-finale', 'Semi-final']) : dans(['Finale', 'Final']);
+    return <button disabled={!!a.activite || !!a.evenement || a.blessure > 0}
+      className="font-black rounded-lg bg-[#3DDC84] text-black px-2 py-2 disabled:opacity-50"
+      aria-label={dans([`Reprendre la compétition · ${nom} · ${reprise.epreuve} m`, `Resume competition · ${nom} · ${reprise.epreuve} m`])}
+      onClick={() => {
+        if (partirALaCompetition(a, reprise.epreuve, reprise.tour)) demanderReouverture();
+      }}>{nom} · {reprise.epreuve} m ›</button>;
+  }
+  if (rdv.jour)
     return <button className="font-bold py-1 text-[#ffd267]" onClick={() => vers(jourDe(a), 'stade')}>{dans(['Compétition · Stade ›','Race · Stadium ›'])}</button>;
   if (j) return <button className="font-bold py-1 truncate" onClick={() => vers(JOUR_DE[j], lieuDeLExercice(a, exerciceDuJour(a, j)) as Lieu)}>
     {dans(['Séance libre','Train now'])} · {dans(EXOS[exerciceDuJour(a,j)].nom)} ›
@@ -1278,7 +1289,8 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   const [proche, setProche] = useState<Personne | VoisinId | null>(null);
   const [pret, setPret] = useState(false);
   // la vitesse du temps : minutes de jeu par seconde (0 : pause), comme les Sims
-  const [vitesse, setVitesse] = useState(1);
+  // Un retour entre deux tours ne doit pas faire passer minuit au chargement.
+  const [vitesse, setVitesse] = useState(() => a.tourAttendu?.semaine === a.semaine ? 0 : 1);
   // la ville couvre l'ecran : le moteur ne redessine pas son accueil derriere elle
   useEffect(() => { suspendreLeDessin(true); return () => suspendreLeDessin(false); }, []);
   // courir partout (« le personnage peut aussi courir pour aller plus vite », l'auteur, 25/10)
@@ -1308,6 +1320,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
     const o: ConstructorParameters<typeof Ville>[1] = {
       look: lookDe(apparenceDe(a), true),
       depart: a.position || null,
+      ancienPlan: !a.versionPlan,
       nom: l => nomLieu(l, a),
       adulte: etape(a) === 'adulte',
       // (24/11, l'auteur : « on ne sait pas quoi faire ni comment ») en entrant, ce qu'on fait ici s'ouvre tout de suite,
@@ -1315,7 +1328,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
       // la vue legere n'a pas de piece en 3D : le panneau du lieu porte tout ce qu'on y fait
       surLieu: l => { sauver(a); if (AMENAGEMENT[l] && !leger) setDedans(l); setVise(null); setLieu(l); },
       surBlocage: l => { setVise(l); setJourChoisi(jourDe(a)); setBloque(true); },
-      surPosition: p => { a.position = p; },
+      surPosition: p => { a.position = p; a.versionPlan = 1; },
       surPret: () => setPret(true),
       surErreur: () => setErreurVille(true),
       surPersonne: id => { setLieu(null); setTel(null); setPersonne(id as Personne); },
@@ -1382,6 +1395,9 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
     if (fige || !pret) return;
     let n = 0;
     const id = setInterval(() => {
+      // Les activités utilisent leur propre échéance réelle. Le calendrier du jeu
+      // reste en pause quand le joueur verrouille son téléphone ou change d'onglet.
+      if (document.hidden) return;
       // Même allure de référence que le trajet affiché sur la carte (75 m/min).
       const metres = ville.current?.metresParcourus() || 0;
       const couru = ville.current?.metresCourus() || 0;

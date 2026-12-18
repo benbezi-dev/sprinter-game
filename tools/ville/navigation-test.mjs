@@ -29,7 +29,17 @@ let n = 0,
   acces = 0;
 assert.equal(new Set(SUPPORTS.map((s) => s.id)).size, SUPPORTS.length);
 for (const adulte of [false, true]) {
-  const { terrain, portes, entreesVille } = planVille(d, adulte);
+  const { terrain, portes, entreesVille, positionInitiale } = planVille(d, adulte);
+  assert.deepEqual(positionInitiale(null), portes.maison);
+  assert.deepEqual(positionInitiale([NaN, 1]), portes.maison);
+  assert.deepEqual(positionInitiale([-155.37327,-47.94781],true), adulte ? portes.parents : portes.maison);
+  assert.deepEqual(positionInitiale([-233.96613,237.86542],true), portes.boutique);
+  const ancienAppart = [840.9000000000001,-334.04999999999995];
+  assert.deepEqual(positionInitiale(ancienAppart,true), adulte ? portes.maison : terrain.proche(ancienAppart));
+  assert.deepEqual(positionInitiale(ancienAppart,false), terrain.proche(ancienAppart));
+  const promenade = [840.5, -334];
+  assert.deepEqual(positionInitiale(promenade,true), terrain.proche(promenade));
+  assert.deepEqual(positionInitiale(portes.maison,false), portes.maison);
   assert.equal(entreesVille.maison.residence,adulte);
   for(const lieu of ['maison','college','lycee','club_horizon','club_quartier','boutique','kine','travail','livraison','marche','fitness','babysitting']){
     const {mur:[x,z],angle}=entreesVille[lieu];

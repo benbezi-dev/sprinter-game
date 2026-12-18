@@ -24,7 +24,7 @@ export class VilleLegere implements VueVille {
       const plan = planVille(d, !!o.adulte);
       this.terrain = plan.terrain;
       this.portes = plan.portes;
-      this.ici = (o.depart && plan.terrain.proche(o.depart)) || this.portes.maison;
+      this.ici = plan.positionInitiale(o.depart, o.ancienPlan);
       o.surPosition?.(this.ici);
       o.surPret?.();
     }).catch(() => { if (!this.arrete) o.surErreur?.(); });

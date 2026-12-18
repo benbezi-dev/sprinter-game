@@ -516,6 +516,7 @@ type Options = {
   look: any;
   /** Ou l'on se tient (metres), ou null : devant la maison. */
   depart: P2 | null;
+  ancienPlan?: boolean;
   nom: (l: Lieu) => string;
   surLieu: (l: Lieu) => void;
   surBlocage?: (l: Lieu) => void;
@@ -937,7 +938,7 @@ export class Ville {
     const KX = Math.cos(lat0 * Math.PI / 180) * 111320, KZ = 110540;
     const xz = (ll: P2): P2 => [(ll[1] - lon0) * KX, -(ll[0] - lat0) * KZ];
     const g = this.monde;
-    const { terrain, pietons, portes, entreesVille, arbres, bancs, lampes, garees } = planVille(d, !!this.o.adulte);
+    const { terrain, positionInitiale, pietons, portes, entreesVille, arbres, bancs, lampes, garees } = planVille(d, !!this.o.adulte);
     this.entreesVille=entreesVille;
     this.terrain = terrain;
     this.donneesEau = d.eau;
@@ -1271,7 +1272,7 @@ export class Ville {
         };
       }
     });
-    const [dx, dz] = (this.o.depart && this.terrain.proche(this.o.depart)) || this.portes.maison;
+    const [dx, dz] = positionInitiale(this.o.depart, this.o.ancienPlan);
     this.o.surPosition?.([dx, dz]);
     this.moi = new Personne(this.o.look, dx, dz, this.scene, 320, true);
     for(const l of Object.keys(entreesVille) as Lieu[]) {
