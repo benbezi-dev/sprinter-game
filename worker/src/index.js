@@ -1,3 +1,4 @@
+import { tribunes, profilPublic } from './tribunes.js';
 import { sauts } from './sauts.js';
 import { PANNEAUX, panneauxDuMoment, noterVue, bilanPanneau } from './panneaux.js';
 import {
@@ -2486,6 +2487,25 @@ async function servir(request, env, ctx, porteur) {
         return json({ error: 'championnats reserves au canal de test' }, 403);
       }
       const sous = url.pathname.slice('/champ/'.length);
+
+      if (sous === 'tribunes' && ['GET', 'POST'].includes(request.method)) {
+        const edition = url.searchParams.get('edition');
+        if (edition !== '8FSNUVQP') return json({ error: 'edition' }, 404);
+        let bulletin = null;
+        if (request.method === 'POST') {
+          if (!request.headers.get('Content-Type')?.startsWith('application/json')) return json({ error: 'format' }, 415);
+          try { bulletin = await request.json(); } catch { /* rejet ci-dessous */ }
+          if (!bulletin || typeof bulletin !== 'object') return json({ error: 'bulletin' }, 400);
+        } else if (url.searchParams.has('athlete')) {
+          const cle = url.searchParams.get('athlete');
+          if (!cle || cle.length > 128) return json({ error: 'athlete' }, 400);
+          await ensureScoreGhost(env.DB);
+          const fiche = await profilPublic(env.DB, edition, cle);
+          return fiche ? json(fiche) : json({ error: 'athlete' }, 404);
+        }
+        const r = await tribunes(env.DB, edition, bulletin);
+        return json(r, r.code || 200);
+      }
 
       /* LA COURSE EN DIRECT D'UNE SERIE : /champ/salle/<edition>/<phase>/<course>
          suivi de rien (la WebSocket), de /etat ou de /lancer.

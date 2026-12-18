@@ -1,6 +1,7 @@
+import { Tribunes } from './Tribunes';
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Play, Share2, Radio, ChevronDown, Crown, Loader2 } from 'lucide-react';
+import { Play, Share2, Radio, ChevronRight, ChevronDown, Crown, Loader2 } from 'lucide-react';
 import { OuvrirDansLeNavigateur } from '@/components/OuvrirDansLeNavigateur';
 import { MONTEE } from '@/lib/mouvement';
 import { SprinterApp, useGameStore } from '@/game/engine';
@@ -57,11 +58,12 @@ function heure(at: number): string {
 
 /* --------------------------------------------------------------- une course */
 
-function CarteCourse({ c, ouverte, onBasculer, onRegarder, neuve }: {
-  c: CourseDuProgramme; ouverte: boolean; neuve: boolean;
+function CarteCourse({ c, ouverte, onBasculer, onRegarder, ouvrir, neuve }: {
+  c: CourseDuProgramme; ouverte: boolean; neuve: boolean; ouvrir?: (cle: string) => void;
   onBasculer: () => void; onRegarder: () => void;
 }) {
   const { N } = SprinterApp;
+  const Ligne = ouvrir ? "button" : "div";
   const podium = c.arrivee.slice(0, 3);
   return (
     <div className={`rounded-xl border px-3 py-2.5 flex flex-col gap-2
@@ -100,10 +102,10 @@ function CarteCourse({ c, ouverte, onBasculer, onRegarder, neuve }: {
       {c.courue && !ouverte && (
         <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-muted-foreground">
           {podium.map(r => (
-            <span key={r.place} className="truncate">
+            <Ligne key={r.place} onClick={() => ouvrir?.(r.cle)} className="truncate">
               <span className="font-mono text-primary">{r.place}</span> {r.nom}
               <span className="font-mono opacity-70"> {chrono(r.ms)}</span>
-            </span>
+            </Ligne>
           ))}
         </div>
       )}
@@ -112,22 +114,24 @@ function CarteCourse({ c, ouverte, onBasculer, onRegarder, neuve }: {
         <div className="flex flex-col gap-1">
           {c.courue
             ? c.arrivee.map(r => (
-                <div key={r.place} className="flex items-center gap-2 text-[11px]">
+                <Ligne key={r.place} onClick={() => ouvrir?.(r.cle)} className={ouvrir ? "flex items-center text-left gap-2 text-[13px] min-h-11 border-b border-white/10" : "flex items-center gap-2 text-[11px]"}>
                   <span className="font-mono w-4 text-primary tabular-nums">{r.place}</span>
                   <span className="font-mono text-[9px] w-4 h-4 grid place-items-center rounded
                                    border border-white/12 text-muted-foreground/70">{r.couloir ?? '—'}</span>
                   <span className="flex-1 truncate font-bold">{r.nom}</span>
                   <span className="font-mono tabular-nums text-muted-foreground">{chrono(r.ms)}</span>
-                </div>
+                  {ouvrir && <ChevronRight size={16} className="text-teal-300"/>}
+                </Ligne>
               ))
             : c.couloirs.length > 0
               ? c.couloirs.map(p => (
-                  <div key={p.couloir} className="flex items-center gap-2 text-[11px]">
+                  <Ligne key={p.couloir} onClick={() => ouvrir?.(p.cle)} className={ouvrir ? "flex items-center text-left gap-2 text-[13px] min-h-11 border-b border-white/10" : "flex items-center gap-2 text-[11px]"}>
                     <span className="font-mono text-[9px] w-4 h-4 grid place-items-center rounded
                                      border border-white/12 text-muted-foreground/70">{p.couloir}</span>
                     <Drapeau pays={p.pays} className="text-[12px]" />
                     <span className="flex-1 truncate font-bold">{p.nom}</span>
-                  </div>
+                    {ouvrir && <ChevronRight size={16} className="text-teal-300"/>}
+                  </Ligne>
                 ))
               : <p className="text-[10px] text-muted-foreground">{N.t('regarder_attente')}</p>}
         </div>
@@ -140,6 +144,8 @@ function CarteCourse({ c, ouverte, onBasculer, onRegarder, neuve }: {
 
 function Programme({ e, focus }: { e: Edition; focus: string | null }) {
   const { N } = SprinterApp;
+  const tribunes = e.id === '8FSNUVQP' && e.partants.length > 0;
+  const [cible, choisir] = useState<string | null>(null);
   const prog = useMemo(() => programme(e), [e]);
   const [ouvertes, setOuvertes] = useState<Set<string>>(() => new Set(focus ? [focus] : []));
   const [maintenant, setMaintenant] = useState(Date.now());
@@ -196,10 +202,14 @@ function Programme({ e, focus }: { e: Edition; focus: string | null }) {
                       pt-[max(env(safe-area-inset-top),1.25rem)] pb-[max(env(safe-area-inset-bottom),1.5rem)]">
         <OuvrirDansLeNavigateur />
         <header className="flex flex-col items-center gap-1.5 text-center">
-          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-red-400/40
+          {tribunes ? (
+            <span className="flex items-center gap-2 text-teal-200 tracking-[0.18em] text-[10px] font-black">
+              <Play size={13} className="fill-current"/>{N.getLang() === 'en' ? 'FAN ZONE · REPLAYS' : 'TRIBUNES · REPLAYS'}
+            </span>
+          ) : <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-red-400/40
                            bg-red-500/15 text-red-300 text-[9px] font-black tracking-[0.25em]">
             <Radio className="w-3 h-3" /> {N.t('regarder_direct')}
-          </span>
+          </span>}
           <h1 className="font-display font-black tracking-wider text-2xl leading-tight flex items-center gap-2">
             <Drapeau pays={e.echelon === 'national' ? e.zone : null} className="text-xl" />
             {titre}
@@ -241,13 +251,15 @@ function Programme({ e, focus }: { e: Edition; focus: string | null }) {
           </div>
         )}
 
+        {tribunes && <Tribunes e={e} maintenant={maintenant} cible={cible} choisir={choisir}/>}
+
         {phases.map(({ p, courses }) => (
           <section key={p.cle} className="flex flex-col gap-2">
             <h2 className="text-[10px] font-bold tracking-[0.3em] text-muted-foreground px-1">
               {N.phaseNom(p.cle, p.nom)}
             </h2>
             {courses.map(c => (
-              <CarteCourse key={c.cle} c={c}
+              <CarteCourse key={c.cle} c={c} ouvrir={tribunes ? choisir : undefined}
                 neuve={neuves.includes(c.cle)}
                 ouverte={ouvertes.has(c.cle)}
                 onBasculer={() => setOuvertes(s => {

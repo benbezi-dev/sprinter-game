@@ -80,8 +80,8 @@ export type CourseDuProgramme = {
   at: number | null;
   courue: boolean;
   /** Les couloirs, s'ils sont connus : une phase pas encore tiree n'en a pas. */
-  couloirs: { couloir: number; nom: string; pays?: string | null }[];
-  arrivee: { place: number; nom: string; ms: number | null; couloir: number | null }[];
+  couloirs: { cle: string; couloir: number; nom: string; pays?: string | null }[];
+  arrivee: { cle: string; place: number; nom: string; ms: number | null; couloir: number | null }[];
 };
 
 /** La cle d'URL d'une course. */
@@ -142,9 +142,9 @@ export function programme(e: Edition): CourseDuProgramme[] {
         nom: N.courseNom(ph.cle, n, ph.courses, ph.nom),
         at: heureDe(cal, ph.cle, n),
         courue: fin.length > 0,
-        couloirs: partants.map((p, i) => ({ couloir: i + 1, nom: p.nom, pays: p.pays })),
+        couloirs: partants.map((p, i) => ({ cle: p.name_key, couloir: i + 1, nom: p.nom, pays: p.pays })),
         arrivee: fin.map((r, i) => ({
-          place: i + 1, nom: r.nom, ms: r.ms, couloir: couloirDe.get(r.name_key) ?? null,
+          cle: r.name_key, place: i + 1, nom: r.nom, ms: r.ms, couloir: couloirDe.get(r.name_key) ?? null,
         })),
       });
     }

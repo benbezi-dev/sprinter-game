@@ -76,6 +76,7 @@ export const REGISTRE = [
   { table: 'champ_mots', paires: [['name_key', 'nom']] },
   { table: 'champ_partants', paires: [['name_key', 'nom']] },
   { table: 'champ_resultats', paires: [['name_key', null]] },
+  { table: 'champ_votes', paires: [['name_key', null]] },
   { table: 'champ_selection', paires: [['name_key', 'nom']] },
   { table: 'champ_titres', paires: [['name_key', 'nom']] },
   // duels par epreuve
