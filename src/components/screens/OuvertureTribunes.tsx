@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Volume2, VolumeX, X } from 'lucide-react';
+import { useMusiqueTribunes } from '@/game/musique-tribunes';
 import { SprinterApp } from '@/game/engine';
 import { renduCourant, suivreRendu } from '@/game/canal';
 import type { Edition } from '@/game/championnats';
@@ -109,6 +110,10 @@ export function useOuverture(e: Edition, maintenant: number, debut: number | nul
   etat.current = { e, son };
   const t0 = debut != null && offset != null ? debut - offset : null;
   const dans = t0 == null ? Infinity : t0 - maintenant;
+  const enTribunes = e.id === '8FSNUVQP' && e.etat === 'ouverte';
+  const spectaclePrevu = debut != null && !sorti && !erreur && rendu === '3d' && dans > -DUREE;
+  useMusiqueTribunes(enTribunes, son && (!spectaclePrevu || t0 != null),
+    spectaclePrevu ? t0 : null, maintenant);
   const proche = dans <= PREPARATION + 2000 && dans > -DUREE;
   useEffect(() => {
     if (t0 == null || !proche || sorti || erreur || rendu !== '3d') return;
@@ -149,7 +154,7 @@ export function useOuverture(e: Edition, maintenant: number, debut: number | nul
       A.init();
       await A.ctx?.resume();
       if (A.ctx?.state !== 'running') return;
-      void charger();
+      if (debut != null && dans > -DUREE) void charger();
       setSon(true); sonDesTribunes(true);
     } catch { /* Le bouton reste disponible si le navigateur bloque le son. */ }
   }
@@ -190,5 +195,9 @@ export function useOuverture(e: Edition, maintenant: number, debut: number | nul
       </button>
     </div>
   </> : null;
-  return { carte, spectacle, scene };
+  const musique = enTribunes && (!carte || indisponible) && !direct
+    ? <div className="flex items-center justify-between gap-2 text-xs font-bold text-teal-200">
+        {fr ? 'Son des tribunes' : 'Fan zone audio'}{sonBouton}
+      </div> : null;
+  return { carte, spectacle, scene, musique };
 }

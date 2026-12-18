@@ -245,6 +245,7 @@ function Programme({ e, focus }: { e: Edition; focus: string | null }) {
         </AnimatePresence>
 
         {ouverture.carte}
+        {ouverture.musique}
         {suivante && suivante.at != null && (
           <div className="flex items-center justify-between px-4 py-3 rounded-xl
                           border border-primary/35 bg-primary/10">
