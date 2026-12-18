@@ -1,3 +1,4 @@
+import { getDeviceId } from '@/game/leaderboard';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
@@ -40,7 +41,7 @@ export function Portefeuille({ a, changer }: Props) {
             className="flex-1 rounded-xl p-3 text-xs bg-[#f5c542] font-bold text-black"
             disabled={a.argent < choix * TAUX_CHANGE || choix > changeRestant(a)}
             onClick={() => {
-              changer(() => acheterBenbedollars(a, choix));
+              changer(() => acheterBenbedollars(a, choix, Date.now(), getDeviceId()));
               setChoix(0);
             }}
           >

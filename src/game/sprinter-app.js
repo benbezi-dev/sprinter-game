@@ -2265,6 +2265,10 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     // Une marche de la carriere d'athlete peut porter ses chronos (game/athlete/regles.ts).
     const impose = G.reglagesJoueur && G.reglagesJoueur.plateau;
     const [lo, hi] = (impose && impose[R.key]) || (lvl.plateau && lvl.plateau[R.key]) || plateauDuNiveau(R, idx) || plateauDuNiveau(R, MONDIAUX);
+    if (G.reglagesJoueur && G.etiquette === 'athlete') {
+      const facteur = enTroisD(K.CONVERSION_ADVERSAIRES, R.key) || 1;
+      G.reglagesJoueur.bornesSeries = [lo * facteur, hi * facteur];
+    }
     // UN CHRONO FIXE, pour qui en a un. Un athlete reel qu'on vient defier
     // (voir `cibles`, STADES_HORS_SERIE) court le meme temps a chaque
     // tentative : sans cela, « le battre » dependrait du tirage.

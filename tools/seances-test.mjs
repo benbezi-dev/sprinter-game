@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 const { outputFiles } = await build({
-  entryPoints: ['src/game/athlete/postures.ts'],
+  stdin: { contents: "export * from './src/game/athlete/postures'; export * from './src/game/athlete/rythme-seance';",resolveDir:process.cwd() },
   bundle: true,
   write: false,
   format: 'esm',
 });
-const { POSTURES, appuiCote, educatif } = await import(
+const { POSTURES, appuiCote, educatif, noteForce, amorti, avancerCote, QualiteSeance } = await import(
   'data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64')
 );
 
@@ -45,3 +45,33 @@ for (let i = 0; i <= 100; i++) {
   assert.equal(POSTURES.gainage(0.1 * u).appui, 'coudes');
 }
 console.log('Séances OK · 59 appuis, 4 éducatifs, alternance des bonds et appuis au sol');
+
+for (const fps of [15,30,60,120]) {
+  let cible=0, metres=0, appuis=0;
+  for(let i=0;i<fps*8;i++){
+    if(i*8>=appuis*fps){cible=appuiCote(cible);appuis++;}
+    const suivant=avancerCote(metres,cible,1/fps);
+    assert.ok(suivant>=metres && suivant<=cible && suivant-metres<=11.5/fps+1e-8);
+    metres=suivant;
+  }
+  assert.equal(metres,60);
+}
+assert.deepEqual([.2,.7,.82,.97,.99,1.01].map(noteForce),[0,.5,1,1,.5,0]);
+assert.ok(amorti(.01)<.001 && amorti(.99)>.999);
+for(const gagne of [true,false]){
+  for(let t=0;t<3;t+=.01){
+    const pose=POSTURES.recuperation(t,gagne);
+    for(const [bras,avant] of pose.bras) {
+      assert.ok(Math.abs(bras)<.4 && avant>bras && avant-bras<1.6);
+      if(t>1.65)assert.ok(avant<.3);
+    }
+  }
+}
+const q=new QualiteSeance(2);
+for(let i=0;i<45;i++)q.image(1/20);
+assert.equal(q.ratio,1.75);
+for(let i=0;i<440;i++)q.image(1/60);
+assert.equal(q.ratio,2);
+for(let i=0;i<400;i++)q.image(.08);
+assert.equal(q.ratio,1);
+console.log('Arrivée, prise de charge, récupération et adaptation graphique vérifiées.');

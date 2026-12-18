@@ -304,6 +304,7 @@ titre('le telephone');
   }
   ok('compétition en direct le mardi, sans doublon le dimanche', R.agenda(a,1)[1].some(r=>r.competition && r.ou==='stade') && !R.agenda(a,1)[6].length);
   ad.niveau=4; ad.sponsors=['magasin','equipementier'];
+  ok('les devoirs ne sont plus proposés aux adultes',R.actionPossible(ad,'devoirs')==='etape');
   ok('quand le sport est le métier, aucun trajet au bureau imposé', !R.agenda(ad).flat().some(r=>r.ou==='travail') && R.conseil(ad,false).lieu!=='travail');
   const r = R.conclureLaCompetition(a, '100', 2, 11.5);
   R.messagesDeCourse(a, r);
@@ -385,6 +386,13 @@ titre('le calage sur le direct, a partir de la France');
   ok('France annoncee : pas avant sa date reelle', !R.jourCale(a, rdv, 999_999).jour && R.jourCale(a, rdv, 0).date === 1_000_000);
   ok('France le jour venu : on court', R.jourCale(a, rdv, 1_000_000).jour);
   ok('sans championnat annonce : les semaines de jeu', R.jourCale(a, null, 0).jour);
+  R.datesDesChampionnats([[3,{id:'futur',debut:Date.now()+86400000}]]);
+  const b = {...a,jour:6,heure:1439,age:17};
+  ok('un dimanche libre avant les France permet un meeting', !R.jourDeCompetition(b) && R.meetingPossible(b,false) === null);
+  R.avancer(b,2);
+  ok('pas de forfait anticipé avant la date réelle', b.semaine === 21 && b.prochaine === 10 && !R.jourDeCompetition(b));
+  R.datesDesChampionnats([]);
+  ok('sans calendrier en ligne la semaine reste jouable', R.jourDeCompetition(b));
   a.rendezVous = 'ED1';
   ok('un vrai championnat ne se court qu\'une fois', R.jourCale(a, rdv, 2_000_000).date === null);
 }
@@ -424,13 +432,41 @@ titre('la vitesse suit les stats (carriere)');
 
 titre('les tours : series, demies, finale (format du direct)');
 {
-  const t = R.apresLeTour;
-  ok('1er et 2e de serie : demi-finale, en direct', t('serie', 2).suivant === 'demie' && !t('serie', 2).auTemps);
-  ok('3e et 4e de serie : demi-finale au temps', t('serie', 4).suivant === 'demie' && t('serie', 3).auTemps);
-  ok('5e de serie : elimine, 21e', t('serie', 5).suivant === null && t('serie', 5).placeFinale === 21);
-  ok('4e de demie : finale au temps', t('demie', 4).suivant === 'finale' && t('demie', 4).auTemps);
-  ok('8e de demie : 16e', t('demie', 8).suivant === null && t('demie', 8).placeFinale === 16);
-  ok('la finale ne qualifie pour rien', t('finale', 1).suivant === null && t('finale', 1).placeFinale === 1);
+  const rapide = [10,10.01,10.02,10.03,10.04,10.05,10.06,10.07];
+  const lente = rapide.map(t => t + .4);
+  const t = (tour, place, course, rivaux) => R.apresLeTour(tour, place, course,
+    Array(tour === 'serie' ? 3 : 1).fill(rivaux));
+  ok('les deux premiers passent même dans une série lente', !t('serie',2,lente,rapide).auTemps && t('serie',2,lente,rapide).suivant === 'demie');
+  ok('un 5e rapide passe au temps', t('serie',5,rapide,lente).auTemps);
+  ok('un 3e lent peut sortir en série', t('serie',3,lente,rapide).suivant === null);
+  ok('le 4e de demie peut rester hors finale', !t('demie',4,lente,rapide).suivant);
+  ok('un 6e rapide peut accéder à la finale', t('demie',6,rapide,lente).suivant === 'finale');
+  ok('8e de demie la plus lente finit 16e', t('demie',8,lente,rapide).placeFinale === 16);
+  ok('la finale ne qualifie pour rien', R.apresLeTour('finale',1,rapide,[]).suivant === null);
+  for(const [tour,n] of [['serie',4],['demie',2]]) {
+    const autres = R.autresSeries(tour,127,[9.9,10.5]);
+    ok('simulation stable ' + tour, autres.length === n-1 && JSON.stringify(autres) === JSON.stringify(R.autresSeries(tour,127,[9.9,10.5])));
+    const egalite = Array(8).fill(10);
+    const bord = t(tour,4,egalite,egalite);
+    ok('égalité sans place excédentaire ' + tour, bord.auTemps && !t(tour,5,egalite,egalite).suivant);
+  }
+  const b = R.nouvelAthlete('X','modeste','polyvalent',null,undefined,23);
+  b.argent=1000; b.benbedollars=0; b.niveau=3; b.jour=6;
+  R.acheterBenbedollars(b,10); R.debiterBenbedollars(b,3);
+  const aide = R.billetCourse(b,R.coutDuDeplacement(b,3));
+  ok('7 B$ disponibles, trajet à 8 et change épuisé', R.changeRestant(b)===0 && aide.solidaire && aide.prix===0);
+  ok('sans crédit ni débit',R.debiterBenbedollars(b,aide.prix) && b.benbedollars===7);
+  ok('le billet reste payant si le solde suffit',R.billetCourse(b,7).prix===7);
+  b.benbedollars=0;
+  ok('meeting possible sans budget',R.meetingPossible(b,false)===null && R.billetCourse(b,2).solidaire);
+  b.tourAttendu={semaine:b.semaine,tour:'finale',epreuve:'100'};
+  ok('pas de meeting entre les tours', !!R.meetingPossible(b,false));
+  const m=R.nouvelAthlete('X','modeste','polyvalent',null);
+  for (const k of R.STATS) m.stats[k]=30;
+  const avant=m.reputation;
+  ok('maîtrise au plafond sans augmenter les stats',R.faireLaSeance(m,'lundi',.95,()=>.99).maitrise && m.reputation===avant+1 && R.moyenneDes(m)===30);
+  ok('pas de double récompense',!R.faireLaSeance(m,'lundi',1,()=>.99)&&m.reputation===avant+1);
+  ok('pas de bonus sur séance ratée',!R.faireLaSeance(m,'mercredi',.2,()=>.99).maitrise);
 }
 
 titre('vie de quartier');
@@ -567,6 +603,9 @@ titre('le guide du moment');
   ok('…le lendemain, plus rien de coche hors seances', !R.journee(a, false).find(x => x.texte[0] === 'Douche').fait);
   a.jour = R.DIMANCHE; a.heure = 9 * 60;
   ok('jour de compétition au stade', R.conseil(a, true).lieu === 'stade');
+  a.tourAttendu = { tour:'demie', semaine:a.semaine, epreuve:'100' };
+  a.heure = 22*60;
+  ok('même le soir, le guide rappelle le tour en attente sans nouveau trajet', R.conseil(a,true).titre[0] === 'Demi-finale au stade');
   ok('bus du club et voiture sur place', R.transportsCompetition('quartier','stade',3.9).join() === 'bus,voiture');
   ok('sans club, voiture uniquement', R.transportsCompetition(null,'stade',0).join() === 'voiture');
   ok('aucun départ à distance', [4,100,Infinity,NaN].every(d => !R.transportsCompetition('quartier','stade',d).length));

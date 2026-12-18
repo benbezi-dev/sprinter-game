@@ -5,7 +5,7 @@ const bundle = await build({
   stdin: {
     contents: `export * from './src/game/athlete/plan-ville';
                export * from './src/game/athlete/balades';
-               export * from './src/game/athlete/jardin';`,
+               export * from './src/game/athlete/sol-ville'; export * from './src/game/athlete/jardin';`,
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -13,17 +13,30 @@ const bundle = await build({
   format: 'esm',
   platform: 'node',
 });
-const { planVille, sansDoublons, MONUMENTS, SUPPORTS, BALADES, RAME, trajetVers, jardin, longueur } = await import(
+const { SolVille, planVille, sansDoublons, MONUMENTS, SUPPORTS, BALADES, RAME, trajetVers, jardin, longueur } = await import(
   'data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64')
 );
 const donnees = JSON.parse(readFileSync('public/athlete/val-de-reuil.json', 'utf8'));
 const d = sansDoublons(donnees);
 console.log(donnees.batiments.length - d.batiments.length, 'emprises exclues (doublons et passage couvert)');
+const sol = new SolVille();
+sol.ajouter([-1,0,-1, 1,0,-1, -1,0,1],.1);
+assert.equal(sol.hauteur(-.2,-.4),.1);
+assert.equal(sol.hauteur(.8,.8),-.05);
+for(const x of [-49,0,51])assert.equal(sol.hauteur(...jardin(x,-20.8)),.15);
+assert.equal(sol.hauteur(...jardin(1,0)),.112);
 let n = 0,
   acces = 0;
 assert.equal(new Set(SUPPORTS.map((s) => s.id)).size, SUPPORTS.length);
 for (const adulte of [false, true]) {
-  const { terrain, portes } = planVille(d, adulte);
+  const { terrain, portes, entreesVille } = planVille(d, adulte);
+  assert.equal(entreesVille.maison.residence,adulte);
+  for(const lieu of ['maison','college','lycee','club_horizon','club_quartier','boutique','kine','travail','livraison','marche','fitness','babysitting']){
+    const {mur:[x,z],angle}=entreesVille[lieu];
+    const [u,v]=portes[lieu];
+    assert.ok(terrain.praticable(u,v) && Math.hypot(x-u,z-v)<=3.41,lieu);
+    assert.ok(!terrain.libre(x-1.2*Math.sin(angle),z-1.2*Math.cos(angle)),lieu+' sur un bâtiment');
+  }
   assert.equal(!!portes.parents, adulte);
   assert.ok(terrain.direct(jardin(-49, -20.8), jardin(51, -20.8)), '100 m dégagés');
   assert.ok(!terrain.libre(...jardin(-35, 10)), 'Station de musculation');

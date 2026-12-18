@@ -21,6 +21,18 @@ export const POSTURES = {
   debout(): Posture {
     return { w: 1, jambes: [debout, [-0.02, 0, 0]], bras: [[0.06, 0.18], [-0.03, 0.12]], buste: 0 };
   },
+  // Après le freinage, le bras redescend complètement. La petite inspiration
+  // reste visible même quand le joueur laisse le bilan ouvert.
+  recuperation(t: number, succes: boolean): Posture {
+    const rampe = (x:number) => .5 - .5*Math.cos(Math.PI*Math.max(0,Math.min(x,1)));
+    const oui = succes ? rampe((t-.3)/.32)*(1-rampe((t-1.08)/.54)) : 0;
+    const souffle = Math.sin(t*3.3) * .014;
+    return {
+      w:rampe(t/.52), jambes:[[.045,.02,0],[-.045,-.02,0]],
+      bras:[[.06+souffle,.23+souffle], [.04+.27*oui,.22+1.66*oui]],
+      buste: -.025+souffle, tete:.02-.07*oui,
+    };
+  },
   /** Assis sur une chaise, un banc, un canape (29/10) : les cuisses a l'horizontale, le bassin descendu et recule
    *  d'une cuisse sur les pieds, les mains posees sur les cuisses. */
   assis(): Posture {

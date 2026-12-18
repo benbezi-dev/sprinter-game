@@ -38,7 +38,12 @@ export function conseil(a: Athlete, competition: boolean): Conseil {
   if (a.blessure > 0 && !a.diagnostic) return { titre: ['Va voir le médecin du sport', 'See the sports doctor'], pourquoi: ['Tu es blessé·e et sans diagnostic : l’arrêt s’allonge.', 'You’re injured with no diagnosis: time out grows.'], lieu: 'kine', urgent: true };
   if (b.energie < 15) return { titre: ['Rentre dormir', 'Go home and sleep'], pourquoi: ['Plus d’énergie : tu vas t’effondrer.', 'Out of energy: you’re about to collapse.'], lieu: chezSoi, urgent: true, action: 'dormir' };
   if (b.faim < 20) return { titre: ['Mange quelque chose', 'Eat something'], pourquoi: ['Le ventre vide, la séance ne vaut rien.', 'On an empty stomach, training is worthless.'], lieu: chezSoi, urgent: true, action: 'manger' };
-  if (competition && h < 18 * 60) return { titre: a.club ? ['Bus du club au stade', 'Team bus at the stadium'] : ['Départ en voiture au stade', 'Car departure at the stadium'], pourquoi: ['Échauffe-toi là-bas, puis cours.', 'Warm up there, then race.'], lieu: 'stade', urgent: true };
+  if (a.tourAttendu?.semaine === a.semaine) return {
+    titre: a.tourAttendu.tour === 'demie' ? ['Demi-finale au stade', 'Semi-final at the stadium'] : ['Finale au stade', 'Final at the stadium'],
+    pourquoi: ['Reprends la compétition cette semaine. Ton trajet est déjà pris en charge.', 'Resume this week. Your travel is already covered.'],
+    lieu: 'stade', urgent: true,
+  };
+  if (competition) return { titre: a.club ? ['Bus du club au stade', 'Team bus at the stadium'] : ['Départ en voiture au stade', 'Car departure at the stadium'], pourquoi: ['Échauffe-toi là-bas, puis cours.', 'Warm up there, then race.'], lieu: 'stade', urgent: true };
   const ecole = ecoleDe(a);
   if (semaine && ecole && !a.cours && h < 9 * 60) return { titre: ecole.nom, pourquoi: ['Ça commence à 9 h. Absent·e, tu le paies.', 'It starts at 9. Miss it and you pay for it.'], lieu: ecole.lieu };
   const s = seanceDuJourDe(a);

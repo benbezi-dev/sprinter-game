@@ -9,6 +9,8 @@ const select = $('support') as HTMLSelectElement,
   visite = $('visite') as HTMLSelectElement;
 const etat = (s: string) => ($('etat').textContent = s);
 const vues: Record<string, [string, number, number, number, number]> = {
+  appartement: ['Appartement · Résidence des Rives', 467.4, -459.8, 461.7, -465.45],
+  jardin: ['Jardin sportif · Piste', -75.32, -175.5, -46.4, -190],
   mairie: ['Mairie · Rue Grande', 421, -110, 411, -124],
   astrolabe: ['Place de l’Astrolabe', -111, 73, -116, 69.8],
   eure: ['Passerelle sur l’Eure', 751, -286, 798, -321],
@@ -62,7 +64,7 @@ function situer() {
   $('nom').textContent = v ? v[0] : s.nom;
   if (!pret) return;
   if (v) {
-    ville.reperer(v[1], v[2], v[3], v[4], ['mairie', 'piscine', 'theatre'].includes(visite.value) ? 0.98 : 0.42);
+    ville.reperer(v[1], v[2], v[3], v[4], ['appartement', 'mairie', 'piscine', 'theatre'].includes(visite.value) ? 0.98 : 0.42);
     return;
   }
   const d = s.type === 'facade' ? 6 : s.type === 'abribus' ? 1.9 : 3.3;
@@ -83,7 +85,8 @@ const ville = new Ville($('ville'), {
   look: lookDe(apparenceDe(nouvelAthlete('Alex', 'aisee', 'polyvalent', null)), true),
   depart: null,
   regieLocale: true,
-  nom: (l) => l,
+  adulte: true,
+  nom: (l) => l === 'maison' ? 'Ton appart' : l,
   surLieu: () => {},
   surPret() {
     pret = true;

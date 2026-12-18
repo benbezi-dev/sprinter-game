@@ -12,7 +12,8 @@ import {
   Footprints, Bike, Bus, Wifi, BatteryFull, Phone, Newspaper, Check,
 } from 'lucide-react';
 import {
-  type Athlete, type Epreuve, COMPETITIONS, EPREUVES, libelleEpreuve, etape, categorie, jourDe, heureDe,
+  type Athlete, type Epreuve, COMPETITIONS, EPREUVES, MONDE, JEUX, SELECTION_JEUX, exigePourMonter,
+  moyenneDes, niveauMaxDe, ageQuiOuvre, plafondEffectif, HEURES_SOMMET, finDeuxCycles, libelleEpreuve, etape, categorie, jourDe, heureDe,
 } from '@/game/athlete/regles';
 import { type Personne, GENS, PERSONNES, ouEst, lienDe, etiquette, interagir, roleDe } from '@/game/athlete/gens';
 import { type Mode, type Auteur, type Echelle, ECHELLES, toutLire, nonLus, classement, nomDeLEchelle, trajet, agenda } from '@/game/athlete/telephone';
@@ -50,6 +51,7 @@ type Props = {
   a: Athlete;
   ville: VueVille | null;
   depart?: App;
+  attente?: string;
   ouvrirVoisin: (id: VoisinId) => void;
   /** Le lieu a montrer en ouvrant la carte. */
   vise?: Lieu | null;
@@ -78,6 +80,9 @@ export function Telephone(p: Props) {
           <span className="flex items-center gap-1.5"><Wifi size={13} /><BatteryFull size={16} /></span>
         </div>
         <div className="relative flex-1 min-h-0 flex flex-col" style={{ background: app === 'accueil' ? 'radial-gradient(120% 80% at 20% 0%,#1F6F4A 0%,#0E2A1E 55%,#071510 100%)' : '#0F1412' }}>
+          {p.attente && <button className="shrink-0 flex justify-between bg-emerald-300 px-4 py-2 text-xs font-bold text-[#092d20]" onClick={p.onFermer}>
+            <span className="tabular-nums">{p.attente}</span><span>{dans(['Retour', 'Back'])} ›</span>
+          </button>}
           {app === 'accueil' ? <Accueil a={p.a} ouvrir={ouvrir} /> : (
             <>
               <div className="flex items-center gap-1 px-2 py-2 border-b border-white/10">
@@ -113,13 +118,13 @@ export function Telephone(p: Props) {
 function Accueil({ a, ouvrir }: { a: Athlete; ouvrir: (x: App) => void }) {
   const n = nonLus(a);
   return (
-    <div className="flex-1 flex flex-col px-5 pt-6">
+    <div className="flex-1 min-h-0 overflow-y-auto flex flex-col px-5 py-5">
       <div className="text-center text-white">
         <div className="text-[13px] font-semibold opacity-80">{dans(JOURS[jourDe(a)])} · {mot('semaine', { n: a.semaine })}</div>
         <div className="font-black text-6xl tabular-nums tracking-tight">{hm(heureDe(a))}</div>
       </div>
       <div className="grid grid-cols-4 gap-x-3 gap-y-5 mt-8">
-        {APPS.map(x => {
+        {APPS.filter(x => !a.activite || x.id !== 'contacts').map(x => {
           const I = x.icone;
           return (
             <button key={x.id} onClick={() => ouvrir(x.id)} className="flex flex-col items-center gap-1.5 active:scale-95 transition-transform">
@@ -201,7 +206,7 @@ function ActusApp({ a, montrer }: { a: Athlete; montrer: (l: Lieu) => void }) {
         {aVenir(a).map((r, i) => (
           <button key={i} onClick={() => montrer(r.ou)} className="flex items-start gap-2 py-1 text-left">
             <span className="w-20 shrink-0 text-[11px] font-black" style={{ color: r.dans === 0 ? VERT : undefined }}>
-              {r.dans === 0 ? dans(['CETTE SEMAINE', 'THIS WEEK']) : dans([`DANS ${r.dans} SEM.`, `IN ${r.dans} WK`])}</span>
+              {r.debut ? new Date(r.debut).toLocaleString(dans(['fr-FR','en-GB']), {day:'numeric', month:'short',hour:'2-digit',minute:'2-digit'}) : r.dans === 0 ? dans(['CETTE SEMAINE', 'THIS WEEK']) : dans([`DANS ${r.dans} SEM.`, `IN ${r.dans} WK`])}</span>
             <span className="flex-1 min-w-0">
               <span className="block text-[13px] font-black">{dans(r.quoi)}</span>
               <span className="block text-[11px] text-white/55 leading-snug">{dans(r.detail)}</span>
@@ -251,6 +256,10 @@ function AgendaApp({ a, nom, montrer }: { a: Athlete; nom: (l: Lieu) => string; 
 
 function CarriereApp({ a }: { a: Athlete }) {
   const cat = categorie(a.age ?? 14), e = etape(a);
+  const moyenne = moyenneDes(a);
+  const seuil = a.niveau === MONDE ? SELECTION_JEUX : exigePourMonter(a.niveau);
+  const age = a.niveau >= niveauMaxDe(a.age ?? 14) ? ageQuiOuvre(a.niveau) : null;
+  const jours = Math.max(0,Math.ceil((finDeuxCycles(a.nee ?? Date.now()) - Date.now()) / 86400000));
   const vie: [string, string] = e === 'college' ? ['Collégien', 'Secondary school'] : e === 'lycee' ? ['Lycéen', 'High school'] : ['Vie active', 'Working life'];
   return (
     <div className="flex flex-col gap-3 p-4 text-white">
@@ -260,7 +269,21 @@ function CarriereApp({ a }: { a: Athlete }) {
       </div>
       <Bloc t={['NIVEAU', 'LEVEL']}>
         <div className="text-sm font-black">{mot(COMPETITIONS[a.niveau].cle)}</div>
-        <div className="text-[12px] text-white/60">{dans(['Un podium fait monter d’un niveau.', 'A podium moves you up a level.'])} {a.niveau < COMPETITIONS.length - 1 && `${dans(['Ensuite :', 'Next:'])} ${mot(COMPETITIONS[a.niveau + 1].cle)}`}</div>
+        {a.niveau < JEUX ? <>
+          <div className="text-xs text-white/70">{dans(['Prochaine étape', 'Next level'])} · {mot(COMPETITIONS[a.niveau+1].cle)}</div>
+          <div className="flex items-center justify-between mt-2 text-xs">
+            <strong>{dans(['Moyenne', 'Average'])}</strong><b className="tabular-nums text-emerald-200">{moyenne.toFixed(1)} / {seuil}</b>
+          </div>
+          <progress className="w-full h-1.5 accent-emerald-400" value={Math.min(moyenne,seuil)} max={seuil} aria-label={dans(['Moyenne', 'Average'])}/>
+          <p className="text-xs text-white/80">{a.niveau === MONDE
+            ? dans([`Podium aux Mondes de la saison des Jeux et ${seuil} de moyenne.`,`Worlds podium in a Games season and a ${seuil} average.`])
+            : dans([`Vise le podium et ${seuil} de moyenne.`, `Aim for a podium and a ${seuil} average.`])}
+            {age && dans([` Dès ${age} ans.`,` From age ${age}.`])}</p>
+        </> : <p className="text-xs text-emerald-200">{dans(['Objectif or aux Jeux', 'Go for gold at the Games'])}</p>}
+      </Bloc>
+      <Bloc t={['PROGRESSION','PROGRESS']}>
+        <div className="flex justify-between text-sm font-bold"><span>{dans(['Plafond actuel','Current cap'])}</span><span className="text-emerald-200">{plafondEffectif(a)} / 100</span></div>
+        <p className="text-xs text-white/75">{((a.secondesActives ?? 0)/3600).toFixed(1)} / {HEURES_SOMMET} h {dans(['actives','active'])} · {jours} {dans(['jours restants sur les deux cycles', 'days left across both cycles'])}</p>
       </Bloc>
       <Bloc t={['RECORDS PERSONNELS', 'PERSONAL BESTS']}>
         <div className="grid grid-cols-3 gap-2">
@@ -581,6 +604,7 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
             <span className="font-black">{nom(vise)}</span>
             <span className="text-[11px] text-white/55">{LIEUX[vise].vrai || 'Val-de-Reuil'} · {metres} m</span>
           </div>
+          {a.activite && <p className="text-xs text-emerald-200">{dans(['Tu pourras partir dès la fin de ton activité.', 'You can leave once your activity ends.'])}</p>}
           <div className="grid grid-cols-3 gap-2 mt-2">
             {([['pied', Footprints, ['À pied', 'Walk']], ['velo', Bike, ['Vélo', 'Bike']], ['bus', Bus, ['Bus', 'Bus']]] as [Mode, typeof Bus, [string, string]][]).map(([m, I, t]) => {
               const tr = trajet(a, m, metres);
@@ -589,7 +613,7 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
               if (boucle && m !== 'pied') return null;
               if (devant && m !== 'pied') return null;
               return (
-                <button key={m} disabled={!!tr.refus || (!devant && m === 'pied' && !route.length)} onClick={() => aller(vise, m)}
+                <button key={m} disabled={!!a.activite || !!tr.refus || (!devant && m === 'pied' && !route.length)} onClick={() => aller(vise, m)}
                         className={`rounded-xl disabled:opacity-50 py-2 px-1 flex flex-col items-center gap-0.5 ${devant || boucle ? 'col-span-3' : ''} ${m === 'pied' ? 'bg-[#3ddc84] text-black' : 'bg-white/10'}`}>
                   <I size={18} />
                   <span className="text-[11px] font-black">{devant ? dans(['Entrer','Enter']) : boucle ? dans(['Suivre la balade à pied','Follow the walk']) : dans(t)}</span>

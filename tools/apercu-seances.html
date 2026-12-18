@@ -22,7 +22,9 @@
   import { nouvelAthlete, PROGRAMME, JOUR_DE, SEUL } from '/src/game/athlete/regles.ts';
   import { EXOS } from '/src/game/athlete/mots.ts';
   const q = new URLSearchParams(location.search);
-  const corps = q.get('corps') === 'm' ? 'm' : 'f';
+  import { ATHLETES_PRO } from '/src/game/athlete/athletes-pro.ts';
+  const modele = ATHLETES_PRO.find(a=>a.corps===q.get('modele'));
+  const corps = modele ? (modele.genre==='female'?'f':'m') : q.get('corps') === 'm' ? 'm' : 'f';
   const ex = q.get('ex');
   const jour = Object.keys(PROGRAMME).find(j => PROGRAMME[j].includes(ex));
   if (!jour) {
@@ -37,9 +39,9 @@
       <h2>En solo</h2>${Object.values(SEUL).map(x=>lien(x,false)).join('')}
       <h2>Variantes hors programme</h2>${lien('muscu',false)}${lien('virage',false)}</main>`;
   } else {
-    const a = nouvelAthlete('NOVA', 'modeste', 'polyvalent', null, { corps, peau:'cacao', coiffure:'braids', cheveux:'noir', taille:1.72, couleur:1 });
+    const a = nouvelAthlete('NOVA', 'modeste', 'polyvalent', null, { corps, peau:modele?.peau ?? 'cacao', coiffure:'braids', cheveux:'noir', taille:1.72, couleur:1 });
     a.semaine = PROGRAMME[jour].indexOf(ex) + PROGRAMME[jour].length;
-    a.heure = JOUR_DE[jour]*1440 + 17*60;
+    a.jour = JOUR_DE[jour]; a.heure = 17*60;
     if (q.get('club')) { a.club='quartier'; a.coach='dede'; }
     const onFin = () => location.search = '?corps=' + corps;
     const root = createRoot(document.getElementById('r'));

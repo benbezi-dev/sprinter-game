@@ -34,6 +34,8 @@ type Squelette = {
   /** `ouv` : le roulis de la cuisse et de la jambe, qui les ecarte (look.ouverture). */
   jambes: { side: number; th: number; sk: number; ft: number; yT: number; yS: number; yF: number; ouv?: number }[];
   bras: { side: number; a: number; f: number; rB: number; rAv: number }[];
+  // Mouvement de la ceinture scapulaire, en radians, propre aux exercices en appui.
+  epaules?: { elevation: number; avance: number };
   mains: 'poing' | 'plat' | 'sol' | 'souple' | 'prise';
 };
 
@@ -498,8 +500,9 @@ function poser(m: Modele, sq: Squelette, enVille = false) {
   viser('spine_01', sq.lean, 0, sq.yawTop);
   viser('spine_02', sq.lean, 0, sq.yawTop);
   viser('spine_03', sq.lean, 0, sq.yawTop);
-  viser('clavicle_l', sq.lean, 0, sq.yawTop);
-  viser('clavicle_r', sq.lean, 0, sq.yawTop);
+  const elevation = sq.epaules?.elevation ?? 0, avance = sq.epaules?.avance ?? 0;
+  viser('clavicle_l', sq.lean, elevation, sq.yawTop - avance);
+  viser('clavicle_r', sq.lean, -elevation, sq.yawTop + avance);
   viser('neck_01', sq.lean + sq.tete * 0.4, 0, sq.yawTop * 0.5);
   viser('head', sq.lean + sq.tete, 0, sq.yawTop * 0.2);
   for (let i = 0; i < sq.jambes.length; i++) {

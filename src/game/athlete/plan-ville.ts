@@ -146,7 +146,7 @@ export const LIEUX: Record<Lieu, { ll?: P2; xz?: P2; vrai?: string }> = {
   club_quartier: { ll: [49.27125, 1.1964] },
   club_horizon: { ll: [49.26749, 1.21765] },
   kine: { ll: [49.27205, 1.2142] },
-  boutique: { xz: [-231.5, 237.8] },
+  boutique: { xz: [-204, 169] },
   marche: { xz: [-7, 336.9], vrai: 'Promenade du Marché' },
   livraison: { ll: [49.26679, 1.20413] },
   babysitting: { ll: [49.2762, 1.2168] },
@@ -157,12 +157,12 @@ export const LIEUX: Record<Lieu, { ll?: P2; xz?: P2; vrai?: string }> = {
   piscine: { ll: [49.27233, 1.21526], vrai: 'Piscine Alice Milliat' },
   mairie: { ll: [49.27293, 1.21662], vrai: 'Mairie' },
   travail: { xz: [-96, -580], vrai: 'Zone d’activité des Lacs' },
-  // chez les parents : la maison de l'enfance ; un adulte habite son appartement, pres de la gare
+  // chez les parents : la maison de l'enfance ; un adulte habite son appartement sur la rive résidentielle
   parents: { ll: [49.2722, 1.2088] },
   ...SORTIES,
 };
-/** L'appartement d'un athlete adulte (Options.adulte) : la ou la maison de l'enfance etait. */
-export const APPARTEMENT: P2 = [49.2748, 1.2226];
+/** L'appartement d'un athlete adulte (Options.adulte) dans un immeuble résidentiel de la carte. */
+export const APPARTEMENT: P2 = [49.2759566, 1.2173607];
 
 /* ------------------------------------------------------------- le reseau */
 
@@ -385,11 +385,59 @@ export class Reseau {
   }
 }
 
+export type EntreeVille = { mur: P2; angle: number; nom: string; residence: boolean };
+const FACADES: Partial<Record<Lieu, [P2,string]>> = {
+  parents: [[-155.2,-35.15], 'Les Tilleuls'],
+  boutique: [[-204.3,167.7], 'Sport'],
+  college: [[162,-209.6], 'Collège Alphonse Allais'],
+  lycee: [[-586,343], 'Lycée Marc Bloch'],
+  travail: [[-85,-586], 'Les Lacs'],
+  livraison: [[-503,548], 'Pizzeria'],
+  babysitting: [[431,-487], 'Résidence'],
+  kine: [[225,-46.5], 'Espace santé'],
+  club_horizon: [[469,489], 'Club Horizon'],
+  club_quartier: [[-1079,62], 'Club du quartier'],
+  marche: [[-14,350], 'Marché'],
+  fitness: [[-436,541], 'Fitness'],
+};
+
+// Les points désignent un pan de façade et non le centre d'un trottoir.
+// Utiliser sa vraie normale pour partager l'entrée entre le guidage et le décor.
+function entreeSurMur(d: Donnees, terrain: Terrain, lieu: Lieu, adulte: boolean) {
+  const residence = lieu === 'maison' && adulte;
+  const cible = residence ? [[461.7,-465.45] as P2,'Résidence des Rives'] as const
+    : FACADES[lieu === 'maison' ? 'parents' : lieu];
+  if (!cible) return;
+  const [[x,z], nom] = cible;
+  let meilleur = 6, resultat: {porte:P2; entree:EntreeVille} | undefined;
+  for (const {p} of d.batiments) {
+    for (let i=0; i<p.length; i++) {
+      const [a,b]=p[i], [u,v]=p[(i+1)%p.length];
+      if (x<Math.min(a,u)-6 || x>Math.max(a,u)+6 || z<Math.min(b,v)-6 || z>Math.max(b,v)+6) continue;
+      const dx=u-a, dz=v-b, l=Math.hypot(dx,dz);
+      if (l<4) continue;
+      const t=Math.max(1.8/l,Math.min(1-1.8/l,((x-a)*dx+(z-b)*dz)/(l*l)));
+      const m=a+t*dx,n=b+t*dz, ecart=Math.hypot(m-x,n-z);
+      if (ecart>=meilleur) continue;
+      const k=(aire(p)>0?1:-1)/l, nx=dz*k,nz=-dx*k;
+      for(const recul of [3.4,2.7,2.1]) {
+        const porte:P2=[m+nx*recul,n+nz*recul];
+        if(!terrain.praticable(...porte) || !terrain.direct(porte,[m+nx*1.25,n+nz*1.25])) continue;
+        resultat={porte,entree:{mur:[m,n],angle:Math.atan2(nx,nz),nom,residence}};
+        meilleur=ecart;
+        break;
+      }
+    }
+  }
+  return resultat;
+}
+
 // Même point d'arrivée et même itinéraire en vue légère et en 3D.
 export function planVille(d: Donnees, adulte: boolean) {
   const [lat0, lon0] = d.origine;
   const xz = (ll: P2): P2 => [(ll[1] - lon0) * Math.cos((lat0 * Math.PI) / 180) * 111320, -(ll[0] - lat0) * 110540];
   const portes = {} as Record<Lieu, P2>;
+  const entreesVille: Partial<Record<Lieu,EntreeVille>> = {};
   const terrain = new Terrain(d);
   // Façade de la galerie des Chalands.
   for(let i=-9;i<=9;i+=.45) terrain.obstacle(92 + .456*i,30+.89*i,1);
@@ -461,6 +509,12 @@ export function planVille(d: Donnees, adulte: boolean) {
   const pietons = new Reseau(lignesPietons);
   for (const l of Object.keys(LIEUX) as Lieu[]) {
     if (l === 'parents' && !adulte) continue;
+    const acces = entreeSurMur(d,terrain,l,adulte);
+    if(acces) {
+      portes[l]=acces.porte;
+      entreesVille[l]=acces.entree;
+      continue;
+    }
     const L = l === 'maison' && adulte ? { ll: APPARTEMENT } : LIEUX[l],
       [x, z] = L.xz || xz(L.ll!);
     const k = pietons.proche(x, z, 200);
@@ -547,6 +601,7 @@ export function planVille(d: Donnees, adulte: boolean) {
   // les deux vues. Toujours laisser un passage libre devant les portes.
   const libre = (x: number, z: number) =>
     !aireDeJeu(x, z) &&
+    Object.values(entreesVille).every(({mur:[u,v]})=>Math.hypot(x-u,z-v)>3.2) &&
     terrain.praticable(x, z) &&
     SUPPORTS.every((s) => Math.hypot(s.x - x, s.z - z) > 4) &&
     Object.values(portes).every(([u, v]) => Math.hypot(u - x, v - z) > 2.5);
@@ -633,6 +688,7 @@ export function planVille(d: Donnees, adulte: boolean) {
   return {
     terrain,
     portes,
+    entreesVille,
     pietons,
     arbres: plantes,
     bancs: sieges,

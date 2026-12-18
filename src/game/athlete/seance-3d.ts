@@ -1,3 +1,4 @@
+import { QualiteSeance } from './rythme-seance';
 import { batimentDuParc } from './parc-sports';
 import { cielVivant } from './ciel';
 /* ---------------------------------------------------------------------------
@@ -107,6 +108,8 @@ export class Seance3D {
   private barriereAvant: THREE.Group | null = null;
   private bornesCote: THREE.Group[] = [];
   private profilCote = false;
+  private qualite: QualiteSeance;
+  private dernierRendu = 0;
   private m3: ReturnType<typeof corps3D> = null;
   private barre: THREE.Group | null = null;
   private zone: THREE.Mesh | null = null;
@@ -121,7 +124,8 @@ export class Seance3D {
   constructor(private lieu: Lieu3D, private look: any, private P: Pinceaux, simple = false) {
     const bas = simple || faible();
     this.R = new THREE.WebGLRenderer({ antialias: !bas, powerPreference: simple ? 'default' : 'high-performance' });
-    this.R.setPixelRatio(Math.min(window.devicePixelRatio || 1, bas ? 1.25 : 2));
+    this.qualite = new QualiteSeance(Math.min(window.devicePixelRatio || 1, bas ? 1.25 : 2));
+    this.R.setPixelRatio(this.qualite.ratio);
     this.R.outputColorSpace = THREE.SRGBColorSpace;
     this.R.toneMapping = THREE.ACESFilmicToneMapping;
     this.R.toneMappingExposure = 1.05;
@@ -354,6 +358,12 @@ export class Seance3D {
       taillis.setMatrixAt(980+i, mat.compose(v,q,s));
       taillis.setColorAt(980+i,teinte.setHSL(.23 + .1*fixe(i+5),.43,.09 + .12*fixe(i+41)));
     }
+    // Deux lignes de craie sur le chemin, à la même abscisse que le compteur.
+    const craie = this.mat({color:0xfff8d7, roughness:1});
+    for (const x of [0,60]) {
+      this.sol(x-.055,x+.055,-1.62,1.62,craie,.012);
+      if (x===60) this.sol(x+.15,x+.19,-1.62,1.62,craie,.012);
+    }
     const bois=this.mat({color:0x674225});
     const borne=this.mat({color:0xffcb38});
     // Les deux demi-barrières ouvertes et le large accotement de la vue du départ.
@@ -533,6 +543,9 @@ export class Seance3D {
 
   rendre(e: Etat3D, t: number, W: number, H: number): Projection {
     const w = Math.max(1, Math.round(W)), h = Math.max(1, Math.round(H));
+    const ratio = this.qualite.image(this.dernierRendu ? t - this.dernierRendu : 0);
+    this.dernierRendu = t;
+    if (ratio !== this.R.getPixelRatio()) this.R.setPixelRatio(ratio);
     const sz = this.R.getSize(this._v2);
     const tailleChangee = sz.x !== w || sz.y !== h;
     if (tailleChangee || this.profilCote !== e.profilCote) {
@@ -610,6 +623,10 @@ export class Seance3D {
       A.personCapsules(c, 0, e.incline, false, false, 0);
       if (c.squelette) {
         const sq = c.squelette;
+        // Les omoplates se rapprochent sous la barre et avancent quand les bras
+        // repoussent le tapis. La prise des mains est résolue après les épaules.
+        sq.epaules = e.barre !== null ? {elevation:.075, avance:-.075}
+          : c.posture?.appui ? {elevation:.022, avance:.095-.115*(c.posture.profondeur || 0)} : undefined;
         sq.mains = e.barre !== null ? 'prise' : c.posture?.appui ? 'plat' : 'souple';
         if (this.lieu === 'cote') {
           // L'avant-pied épouse la montée et la descente, sans retourner
@@ -657,7 +674,7 @@ export class Seance3D {
           }
         }
         const correction = e.vol + (this.lieu === 'cote' || this.lieu === 'parc' ? .009 : .004) - bas;
-        if (correction > 0) {
+        if (correction > 0 || (c.debout===1 && c.v===0 && !c.marche && !e.vol && isFinite(bas))) {
           racine.matrix.elements[13] += correction;
           racine.matrixWorldNeedsUpdate = true;
         }
@@ -708,6 +725,7 @@ export class Seance3D {
 
   // La pointe des chaussures sert de pivot. La longueur des bras du modèle
   // détermine la hauteur des épaules. Les poignets visent deux appuis fixes.
+  private ancrageMains?: number;
   private appuisTapis(planche:boolean, profondeur:number, k:number) {
     const {os,racine}=this.m3!.m;
     const point=(nom:string)=>os.get(nom)!.getWorldPosition(new THREE.Vector3());
@@ -726,7 +744,14 @@ export class Seance3D {
     pivot.setPosition(ancre.clone().sub(pied.clone().setZ(0).applyMatrix4(pivot)));
     racine.matrix.premultiply(pivot);
     racine.updateMatrixWorld(true);
-    const xMain=ancre.x+Math.sqrt(Math.max(0,longueur**2-(yMain+(a+b)*.976-yPied)**2));
+    // Le pivot incline aussi la semelle. Recaler son point le plus bas après
+    // rotation, sans déplacer la cible des poignets pendant la descente.
+    const appui = this.basDesChaussures();
+    if (isFinite(appui)) {
+      racine.matrix.elements[13] += sol - appui;
+      racine.updateMatrixWorld(true);
+    }
+    const xMain=this.ancrageMains ??= ancre.x+Math.sqrt(Math.max(0,longueur**2-(yMain+(a+b)*.976-yPied)**2));
     for(const c of ['l','r']){
       const bras=os.get('upperarm_'+c),avant=os.get('lowerarm_'+c),main=os.get('hand_'+c);
       if(!bras||!avant||!main) continue;
@@ -743,25 +768,30 @@ export class Seance3D {
   /**
    * LES MAINS SUR LA BARRE (16/11, l'auteur : « les bras ça va pas », « les mains ça va toujours pas »). La pose du
    * moteur est celle de la 2D, vue de profil : en 3D les mains se croisaient devant la poitrine. Chaque bras est replie
-   * par deux os (bras, avant-bras) vers la prise, a 55 cm du milieu de la barre (42 pliait le coude en pointe, 24/11), coude vers le bas. Puis la main :
+   * par deux os (bras, avant-bras) vers une prise adaptée au gabarit, coude vers le bas. Puis la main :
    * la main que `poser` préforme (COURBE.prise) est tourne pour que son creux suive l'axe de la barre, doigts
    * par-dessus, et le bras est recale pour que la barre passe DANS le poing, pas a cote.
    */
+  private demiPrise?: number;
   private tenirLaBarre() {
     if (!this.m3 || !this.barre) return;
     const os = this.m3.m.os as Map<string, THREE.Object3D>;
     this.barre.updateMatrixWorld(true);
     const axe = new THREE.Vector3(0, 0, 1).applyQuaternion(this.barre.quaternion).normalize();
     const yaw = this.barre.rotation.y, arriere = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw));
-    const prises = [-0.55, 0.55].map(z => this.barre!.localToWorld(new THREE.Vector3(0, 0, z)));
+    const centre = this.barre.position;
     const P = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
     for (const c of ['l', 'r']) {
       const bras = os.get('upperarm_' + c), avant = os.get('lowerarm_' + c), main = os.get('hand_' + c);
       const d1 = os.get('middle_01_' + c), d3 = os.get('middle_03_' + c);
       if (!bras || !avant || !main) continue;
       const S = P(bras);
-      const prise = prises[0].distanceTo(S) < prises[1].distanceTo(S) ? prises[0] : prises[1];
       const a = S.distanceTo(P(avant)), b = P(avant).distanceTo(P(main));
+      // Mesurer une fois le modèle. Une largeur fixe casse les poignets des
+      // petits gabarits. Les deux mains restent ensuite au même endroit.
+      const lateral = S.clone().sub(centre).dot(axe);
+      const largeur = this.demiPrise ??= THREE.MathUtils.clamp(Math.abs(lateral) + .62*(a+b),.415,.56);
+      const prise = centre.clone().addScaledVector(axe, Math.sign(lateral)*largeur);
       // (24/11, l'auteur : « la main est à l'envers et ne tient pas la barre ») la vraie prise de squat : la paume DERRIERE
       // la barre, tournee vers l'avant ; vue de face on voit le dos des doigts enroules par-dessus. Le poignet sous la barre,
       // un peu en arriere ; deux passes : la seconde corrige de l'ecart poing-barre
@@ -795,6 +825,7 @@ export class Seance3D {
           const p = P(o), q = P(enfant), L = p.distanceTo(q);
           const r = p.clone().sub(prise); r.addScaledVector(axe, -r.dot(axe));
           // (24/11, « le doigt se lève toujours ») un doigt loin de la barre restait droit : on le ramene contre elle
+          if (r.lengthSq() < 1e-10 || L < 1e-6) continue;
           const rho = Math.min(Math.max(r.length(), RAYON_PRISE * 0.8), RAYON_PRISE * 1.3);
           const theta = 2 * Math.asin(Math.min(1, L / (2 * rho)));
           const vers = p.clone().sub(r).add(r.clone().setLength(rho).applyAxisAngle(axe, sens * theta));

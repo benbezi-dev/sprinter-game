@@ -14,7 +14,7 @@ import {
   BANCS_ARSENAL,
   SCULPTURE,
 } from './rolival';
-import { type Donnees, type P2, aire } from './plan-ville';
+import { type Donnees, type P2, type EntreeVille, type Lieu, aire } from './plan-ville';
 import { AffichageVille, ecran, lettrage } from './affichage-ville';
 
 const blanc = '#faf7ec',
@@ -39,7 +39,7 @@ export function edifice(b: Batiment) {
 }
 // Un lot de volumes par secteur. Seules les inscriptions et les surfaces
 // vitrées transparentes ont besoin de matériaux individuels.
-export function architecture(monde: T.Group, d: Donnees, local: boolean) {
+export function architecture(monde: T.Group, d: Donnees, local: boolean, entrees: Partial<Record<Lieu,EntreeVille>>, portes: Record<Lieu,P2>) {
   const lots = new Map<string, [T.Matrix4, string][]>();
   function bloc(g: T.Group, x: number, y: number, z: number, w: number, h: number, p: number, c: string) {
     const m = new T.Matrix4().makeScale(w, h, p).setPosition(x, y, z);
@@ -77,6 +77,52 @@ export function architecture(monde: T.Group, d: Donnees, local: boolean) {
     for (let i = 0; i <= lignes; i++) bloc(g, x, y - h / 2 + (h * i) / lignes, decalage + 0.14, w, 0.088, 0.12, blanc);
     for (let i = 0; i < n; i += 3)
       bloc(g, x - w / 2 + ((i + 0.5) * w) / n, y, decalage + 0.109, w / n - 0.1, h, 0.013, '#52778c');
+  }
+
+  // Entrées du jeu sur les murs du bâti cartographié. Les volumes partagent
+  // les lots de la rue, y compris les garde-corps et les boîtes aux lettres.
+  for (const [lieu, {mur,angle,nom,residence}] of Object.entries(entrees)) {
+    const g=repere(...mur,angle);
+    const ton=residence ? '#18565b' : lieu==='kine' ? '#15796c' : lieu==='livraison' ? '#a34032' : '#234960';
+    bloc(g,0,1.42,.09,3.55,2.77,.25,ton);
+    cadre(g,0,1.34,2.32,2.38,4,1,.21);
+    for(const s of [-1,1]) {
+      bloc(g,s*.1,1.21,.406,.042,.65,.056,'#ffc471');
+      bloc(g,s*1.52,1.41,.22,.33,2.7,.26,bois);
+      bloc(g,s*1.52,2.06,.39,.11,.44,.085,'#fff2bc');
+    }
+    bloc(g,0,2.9,.61,3.86,.19,1.48,ton);
+    bloc(g,0,2.78,.74,3.66,.08,1.15,'#edc68d');
+    bloc(g,0,.065,.79,3.74,.135,1.66,'#cebfaa');
+    lettrage(g,nom,3.6,.48,0,2.97,1.365,ton);
+    bloc(g,1.24,1.34,.38,.2,.34,.06,acier);
+    for(let i=0;i<4;i++)bloc(g,1.24,1.24+i*.055,.417,.105,.021,.01,blanc);
+    if (!residence) continue;
+    for (const s of [-1,1]) {
+      for(let etage=0;etage<3;etage++) {
+        const x=s*5, y=3.22+etage*3.04;
+        cadre(g,x,y+1.16,4.24,2.21,4,1,.045);
+        bloc(g,x,y,.68,5.25,.19,1.53,blanc);
+        bloc(g,x,y+1.08,1.38,5.26,.08,.09,ton);
+        for(let i=-9;i<=9;i++) bloc(g,x+i*.28,y+.57,1.38,.038,1,.038,ton);
+        for(const c of [-1,1]) bloc(g,x+c*2.59,y+.59,.69,.085,1.05,1.47,ton);
+        bloc(g,x+s*1.3,y+.32,1,1.42,.42,.48,'#bb5d42');
+        for(let i=-2;i<=2;i++)bloc(g,x+s*1.3+i*.28,y+.58,1,.29,.45+.18*Math.cos(i+etage),.38,'#486f38');
+      }
+      bloc(g,s*2.72,.35,.64,1.4,.52,.76,'#aa654c');
+      bloc(g,s*2.72,.82,.64,1.32,.55,.69,'#527947');
+    }
+    for (let i=0;i<13;i++)bloc(g,(i-6)*.24,7.61,.14,.12,8.94,.26,bois);
+    for (let i=0;i<3;i++)cadre(g,0,4.5+3*i,1.69,1.98,2,1,.25);
+    bloc(g,0,12.49,.21,18.9,.25,.55,ton);
+  }
+  // Pour les départs de sentiers, conserver le paysage et matérialiser le départ.
+  for(const [lieu,texte] of [['cote','Forêt de Bord'],['parc','Parc de Sztum'],['jardin','Jardin sportif'],['sentiers','Sentiers']] as const){
+    const [x,z]=portes[lieu], g=repere(x+1.6,z-1.6,.15);
+    for(const dx of [-.84,.84])bloc(g,dx,.97,0,.13,1.94,.13,'#815637');
+    bloc(g,0,1.64,0,2.08,.72,.15,'#805435');
+    lettrage(g,texte,1.99,.6,0,1.64,.09,'#144d3e','#fbefce');
+    bloc(g,0,2.05,0,2.22,.11,.41,'#533627');
   }
 
   // Les coques de l’Arsenal montent du foyer vers la grande salle.

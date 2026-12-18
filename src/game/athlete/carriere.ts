@@ -14,9 +14,9 @@ import { SprinterApp } from '../engine';
 import { CARRIERE_ATHLETE_OUVERTE } from '../canal';
 import {
   debiterBenbedollars, type Athlete, type Epreuve, COMPETITIONS, NATIONAL, reglages, coutDuDeplacement,
-  conclureLaCompetition, finirLaSemaine, noter, declarerForfait, jourCale, type Resultat,
+  conclureLaCompetition, finirLaSemaine, noter, declarerForfait, jourCale, datesDesChampionnats, type Resultat,
   faireUneAction, avancer, heureDe, DIMANCHE, payer, tirerLeCorps, BLESSURES,
-  type RendezVousReel, type Tour, apresLeTour, HEURE_DU_TOUR, SEMAINES_AVANT_FRANCE, rendezVousAvantFrance,
+  type RendezVousReel, type Tour, apresLeTour, autresSeries, billetCourse, HEURE_DU_TOUR, SEMAINES_AVANT_FRANCE, rendezVousAvantFrance,
   conclureLeMeeting, meetingPossible, meetingDe, coutDuMeeting, type Course, enSalle, libelleEpreuve, saisonEnSalle,
   etape, salaireDe, soulager, jourDe, REVEIL, BESOINS_PLEINS, SAISON,
 } from './regles';
@@ -52,7 +52,13 @@ export function charger(): Athlete | null {
 
 export function sauver(a: Athlete | null) {
   try {
-    if (a) localStorage.setItem(CLE, JSON.stringify(a));
+    if (a) {
+      // Un geste sans avance de l'horloge (achat, annulation, départ) doit aussi être daté.
+      const texte = JSON.stringify(a);
+      if (texte === localStorage.getItem(CLE)) return;
+      a.revisionJeu = (a.revisionJeu ?? 0) + 1;
+      localStorage.setItem(CLE, JSON.stringify(a));
+    }
     else localStorage.removeItem(CLE);
   } catch { /* stockage ferme : la carriere vit le temps de la visite */ }
 }
@@ -140,7 +146,11 @@ let calendrier: { id: string; echelon: string; zone: string; debut: number }[] |
 /** Relire les championnats annonces et en cours. Hors ligne : on reste aux semaines de jeu. */
 export async function chargerCalendrier(): Promise<void> {
   const m = await recapMondial();
-  if (m) calendrier = [...m.annoncees, ...m.encours].map(l => ({ id: l.edition, echelon: l.echelon, zone: l.zone, debut: l.debut }));
+  calendrier = m ? [...m.annoncees, ...m.encours].map(l => ({ id: l.edition, echelon: l.echelon, zone: l.zone, debut: l.debut })) : null;
+  datesDesChampionnats(COMPETITIONS.flatMap((_, niveau) => {
+    const rdv = rendezVousDe(niveau);
+    return rdv ? [[niveau, rdv] as [number, RendezVousReel]] : [];
+  }));
 }
 
 /** Le prochain vrai championnat du niveau `niveau`, ou null. */
@@ -155,6 +165,7 @@ export function rendezVousDe(niveau: number): RendezVousReel | null {
 
 /** Le jour de competition de cet athlete, cale sur le direct quand il y a lieu. */
 export function jourDeLAthlete(a: Athlete, maintenant = Date.now()) {
+  if (a.tourAttendu?.semaine === a.semaine) return {jour: true, cetteSemaine: true, date: null};
   const c = jourCale(a, rendezVousDe(a.niveau), maintenant);
   // la journee existe : on ne court que le dimanche (sauf un vrai championnat, a sa date)
   if (c.date === null && a.jour !== undefined) return { jour: c.jour && a.jour === DIMANCHE, date: null, cetteSemaine: c.jour };
@@ -199,15 +210,16 @@ export function demanderReouverture() { rouvrir = true; }
  */
 export function partirALaCompetition(a: Athlete, epreuve: Epreuve, tour?: 'demie' | 'finale'): boolean {
   if (!CARRIERE_ATHLETE_OUVERTE) return false;
-  if (a.blessure > 0) return false;
+  if (enCourse || a.blessure > 0 || a.activite) return false;
   // qualifie ce dimanche puis sorti avant le tour suivant : on le reprend, sans repayer ni recourir la serie
-  const reprise = !tour && a.tourAttendu && a.tourAttendu.semaine === a.semaine ? a.tourAttendu : null;
+  const reprise = a.tourAttendu?.semaine === a.semaine ? a.tourAttendu : null;
+  if (tour && (tour !== reprise?.tour || epreuve !== reprise.epreuve)) return false;
   if (reprise) { tour = reprise.tour; epreuve = reprise.epreuve; }
   // le tour part : quitte en route, c'est un forfait (rangerLaCourse), pas une reprise
   delete a.tourAttendu;
   if (!tour) {
     const cout = coutDuDeplacement(a, a.niveau);
-    if (!jourDeLAthlete(a).jour || certificatRequis(a) || !debiterBenbedollars(a, cout)) return false;
+    if (!jourDeLAthlete(a).jour || certificatRequis(a) || !debiterBenbedollars(a, billetCourse(a, cout).prix)) return false;
     marquerLeRendezVous(a);
   }
   sauver(a);
@@ -225,10 +237,10 @@ export function partirALaCompetition(a: Athlete, epreuve: Epreuve, tour?: 'demie
 
 /** Partir au meeting du dimanche (meetingPossible, regles.ts) : une course unique au plateau du niveau. */
 export function partirAuMeeting(a: Athlete, epreuve: Course): boolean {
-  if (!CARRIERE_ATHLETE_OUVERTE || meetingPossible(a, jourDeLAthlete(a).jour)) return false;
+  if (enCourse || a.activite || !CARRIERE_ATHLETE_OUVERTE || meetingPossible(a, jourDeLAthlete(a).jour)) return false;
   // la salle n'ouvre que l'hiver (regles.ts, saisonEnSalle)
   if (enSalle(epreuve) && !saisonEnSalle(a)) return false;
-  if (!debiterBenbedollars(a, coutDuMeeting(a))) return false;
+  if (!debiterBenbedollars(a, billetCourse(a, coutDuMeeting(a)).prix)) return false;
   a.meeting = a.semaine;
   sauver(a);
   const G = SprinterApp.G;
@@ -287,10 +299,17 @@ function conclure(a: Athlete): Resultat | null {
   if (!enCourse || !G) return null;
   const moi = G.player && G.player.finishTime != null ? G.player.finishTime : null;
   const ordre: any[] = G.ranking || [];
-  const place = moi === null ? (G.runners || []).length : Math.max(1, ordre.indexOf(G.player) + 1);
-  // SERIE ET DEMI-FINALE (a partir des France) : les quatre premiers passent au tour
-  // suivant, l'apres-midi puis le soir ; les autres sont elimines (apresLeTour)
-  const t = enCourse.tour, suite = t === 'unique' || moi === null ? null : apresLeTour(t, place);
+  const t = enCourse.tour;
+  const dernierRang = t === 'serie' ? 32 : t === 'demie' ? 16 : G.runners.length;
+  const place = moi === null ? dernierRang : Math.max(1, ordre.indexOf(G.player) + 1);
+  const suite = (() => {
+    if (t === 'unique' || moi === null) return null;
+    const temps = ordre.map(r => r.finishTime ?? Infinity);
+    const graine = (a.nee ?? 0) ^ Math.imul(a.semaine, 7919) ^ (a.niveau << 18)
+      ^ Number(enCourse.epreuve) ^ (t === 'demie' ? 0x13579 : 0);
+    const bornes = G.reglagesJoueur?.bornesSeries ?? SprinterApp.RACES[enCourse.epreuve].ranges[COMPETITIONS[a.niveau].plateau];
+    return apresLeTour(t, place, temps, autresSeries(t, graine, bornes));
+  })();
   if (t !== 'unique' && suite && suite.suivant) {
     const vent = enCourse.vent, homologue = vent === null || vent <= 2.0, rec = a.records ||= {};
     const record = homologue && (rec[enCourse.epreuve] === undefined || moi! < rec[enCourse.epreuve]!);
@@ -298,14 +317,15 @@ function conclure(a: Athlete): Resultat | null {
     const corps = tirerLeCorps(a, 'course');
     const blesse = !!corps.blessure;
     const r: Resultat = { niveau: a.niveau, epreuve: enCourse.epreuve, place, chrono: moi, qualifie: false, prime: 0, reputation: 0, sommet: false,
-      record, vent, homologue, tour: t, suivant: blesse ? undefined : suite.suivant, auTemps: suite.auTemps, blessure: corps.blessure };
+      record, vent, homologue, tour: t, suivant: blesse ? undefined : suite.suivant, auTemps: suite.auTemps, barrage: suite.barrage, blessure: corps.blessure };
     const [nfr, nen] = t === 'serie' ? ['Série', 'Heat'] : ['Demi-finale', 'Semi-final'];
     const [vfr, ven] = suite.suivant === 'demie' ? ['la demi-finale', 'the semi-final'] : ['la finale', 'the final'];
     noter(a, `${nfr} : ${place === 1 ? '1er' : `${place}e`} en ${moi!.toFixed(2)} s — qualifié${suite.auTemps ? ' au temps' : ''} pour ${vfr}.`,
              `${nen}: P${place} in ${moi!.toFixed(2)} s — through to ${ven}${suite.auTemps ? ' on time' : ''}.`);
     // le tour suivant a son heure, celle du dimanche du direct
-    avancer(a, Math.max(30, HEURE_DU_TOUR[suite.suivant] - heureDe(a)), { energie: -10 });
-    if (!blesse) a.tourAttendu = { epreuve: enCourse.epreuve as Epreuve, tour: suite.suivant as 'demie' | 'finale', semaine: a.semaine };
+    avancer(a, Math.max(0, HEURE_DU_TOUR[suite.suivant] - heureDe(a)), { energie: -10 });
+    if (blesse) declarerForfait(a);
+    else a.tourAttendu = { epreuve: enCourse.epreuve as Epreuve, tour: suite.suivant as 'demie' | 'finale', semaine: a.semaine };
     sauver(a);
     enCourse = null; concluPour = G.runners; dernier = r;
     return r;
@@ -323,7 +343,7 @@ function conclure(a: Athlete): Resultat | null {
   }
   const tour = enCourse.tour;
   const r = conclureLaCompetition(a, enCourse.epreuve as Epreuve, suite ? suite.placeFinale : place, moi, enCourse.vent);
-  if (tour !== 'unique') r.tour = tour;
+  if (tour !== 'unique') { r.tour = tour; r.barrage = suite?.barrage; }
   messagesDeCourse(a, r);
   suivreAspiration(a);
   suivreNiveau(a);

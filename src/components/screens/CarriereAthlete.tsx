@@ -21,18 +21,18 @@ import { conseil, journee, seanceDuJourDe, heureSeance } from '@/game/athlete/gu
 import { suspendreLeDessin } from '@/game/dessin-suspendu';
 import { type Moment, type Tenue, TENUES, tenue, tenuesDu, GARDE_ROBE_DE_DEPART, momentDe } from '@/game/athlete/garde-robe';
 import { SprinterApp, useGameStore } from '@/game/engine';
-import { getSavedName } from '@/game/leaderboard';
+import { getDeviceId, getSavedName } from '@/game/leaderboard';
 import {
   type Athlete, type Jour, type Stat, type Epreuve, type Origine, type Voie,
   MONDE, JEUX, SELECTION_JEUX, SEMAINE_DES_JEUX, semaineDesProchainsJeux, anneeDesJeux, semaineDeSaison, changerDeDiscipline, garderSaDiscipline,
   moyenneDes, exigePourMonter, EPREUVES_SALLE, saisonEnSalle, niveauMaxDe, ageQuiOuvre, semainesAvantLaSalle, libelleEpreuve, type Course, STATS, JOURS, JOUR_DE, EPREUVES, BOULOTS, MATERIEL, COMPETITIONS, SEANCES, NIVEAU_OBJECTIF, ecart,
-  nouvelAthlete, seancePossible, faireLaSeance, achatPossible, acheter,
+  nouvelAthlete, secondeActive, seancePossible, faireLaSeance, achatPossible, acheter,
   bonusMateriel, coutDuDeplacement, picDeForme, usureDuMateriel,
   type Resultat, type Apparence, APPARENCE, CORPS, PEAUX, COULEURS,
   exerciceDuJour, lieuDeLExercice, prixDuKine,
   type Besoin, BESOINS, ACTIONS, actionPossible, soldeCarriere, intervenant, plafondEffectif, besoinsDe, jourDe, heureDe, avancer, DIMANCHE,
   soulager, REVEIL, boulotFait, BOULOTS_PAR_SEMAINE, paieDu, etape, categorie, LOYER, METIERS, metierDe, salaireDe, payer, BLESSURES, usureDe, SEUIL_BLESSURE, NOMS_ZONES, ZONES, SEUIL_GENE, type Zone, chargeDe,
-  transportsCompetition, meetingPossible, meetingDe, coutDuMeeting, prixDuMateriel, statutDe, STATUTS, PART_DE_TA_POCHE, revenuDuSport, sponsor, sponsorisable, KINE, type Statut, humeurDe, HUMEURS, causeHumeur,
+  transportsCompetition, billetCourse, meetingPossible, meetingDe, coutDuMeeting, prixDuMateriel, statutDe, STATUTS, PART_DE_TA_POCHE, revenuDuSport, sponsor, sponsorisable, KINE, type Statut, humeurDe, HUMEURS, causeHumeur,
 } from '@/game/athlete/regles';
 import { evenement, repondre } from '@/game/athlete/recit';
 import { ASPIRATIONS, aspiration, suivreAspiration, peutRaccrocher, raccrocher, bilan, ranger, vitrine, AGE_FIN, type AspirationId, type Trophee,
@@ -697,7 +697,8 @@ const NOMS_ACTIONS: Record<string, [string, string]> = {
   couloirs: ['Les couloirs : foulées libres', 'The lanes: easy strides'], sautoir: ['Le sautoir : quelques sauts dans le sable', 'The pit: a few jumps in the sand'],
   tribune: ['La tribune : regarder les autres', 'The stand: watch the others'], muscu: ['La salle de muscu : gainage', 'The weights room: core work'],
 };
-function titreActivite(id:string){
+function titreActivite(id:string, a:Athlete){
+  if(id==='manger' && etape(a)==='adulte') return dans(['Prendre un repas','Have a meal']);
   if(id.startsWith('boulot:')) return mot(id.slice(7));
   return dans(NOMS_ACTIONS[id] ?? sortie(id.slice(7))?.action ?? [id,id]);
 }
@@ -737,7 +738,7 @@ function Actions({ a, lieu, ev, changer, ids, titre }: { a: Athlete; lieu: strin
                   <motion.span key="ok" initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={RESSORT.trophee}
                                className="w-4 h-4 rounded-full flex items-center justify-center text-black shrink-0" style={{ background: VERT }}><Check size={11} strokeWidth={3} /></motion.span>
                 )}</AnimatePresence>
-                {dans(NOMS_ACTIONS[x.id] || [x.id, x.id])}
+                {titreActivite(x.id,a)}
               </span>
               <span className="text-[10px] text-white/55">{duree} · {secondesActivite(x.id)} s {dans(['réelles','real time'])}{x.cout ? ` · ${x.cout} BC` : ''}{effetsTexte(x.effets) ? ` · ${effetsTexte(x.effets)}` : ''}</span>
               {r && r !== 'fait' && <span className="text-[10px] text-amber-300/80">{dans(RAISONS[r])}</span>}
@@ -958,9 +959,12 @@ function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffa
   // raccrocher (CarteFin) : la ceremonie, tout de suite
   if (a.retraite) return <Ceremonie a={a} onFermer={onFermer} onNouvelle={() => { ranger(a); onEffacer(true); }} />;
   const comp = COMPETITIONS[a.niveau];
-  const { jour: leJour, cetteSemaine, date } = jourDeLAthlete(a);
-  const cout = coutDuDeplacement(a, a.niveau), payable = soldeCarriere(a) >= cout;
-  const sansCertificat = leJour && certificatRequis(a);
+  const rdv = jourDeLAthlete(a);
+  const reprise = a.tourAttendu?.semaine === a.semaine;
+  const { cetteSemaine, date } = rdv;
+  const leJour = rdv.jour || reprise;
+  const cout = reprise ? 0 : coutDuDeplacement(a, a.niveau), solidaire = billetCourse(a, cout).solidaire;
+  const sansCertificat = leJour && !reprise && certificatRequis(a);
   const ev = evenement(a.evenement);
 
   return (
@@ -1033,6 +1037,13 @@ function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffa
             {date ? quand(date) : leJour ? dans(['Aujourd’hui', 'Today']) : cetteSemaine ? mot('ce_dimanche') : mot('dans', { n: Math.max(1, a.prochaine - a.semaine) })}
           </span>
         </div>
+        {date && !leJour && !a.blessure && a.meeting !== a.semaine && <div className="bg-white/5 rounded-xl p-3 flex flex-col gap-2">
+          <p className="text-xs text-white/80">{dans(['Le championnat garde sa date. En attendant, cours un meeting pour améliorer ton record.', 'The championship keeps its date. Race a meet for a personal best in the meantime.'])}</p>
+          <Bouton plein disabled={!!ev} onClick={() => {
+            changer(() => passerAuDimanche(a));
+            vers('stade', DIMANCHE);
+          }}>{dans(['Rejoindre le meeting du dimanche','Head to the Sunday meet'])}</Bouton>
+        </div>}
         {a.objectif && (
           <p className="text-[11px] text-white/60">
             {mot('objectif', { o: mot(COMPETITIONS[NIVEAU_OBJECTIF[a.objectif]].cle) })} · {mot('assiduite', { f: a.assiduite.faites, p: a.assiduite.proposees })}
@@ -1066,11 +1077,12 @@ function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffa
           );
         })()}
         {leJour ? <>
+          {reprise && <p className="text-xs font-bold text-emerald-200">{dans(['Tour suivant en attente · Trajet déjà réglé', 'Next round pending · Travel already covered'])}</p>}
           {sansCertificat && <p className="text-[11px] text-amber-300/90">{dans(['Pas de certificat médical pour cette saison : passe d’abord par l’espace santé.', 'No medical certificate this season: go through the health space first.'])}</p>}
-          <p className="text-[11px] text-white/60">
-            {cout === 0 ? mot('paye') : mot('deplacement', { n: cout })}
-            {!payable && <span className="text-red-400"> · {mot('pas_moyens')}</span>}
-          </p>
+          {!reprise && <p className="text-[11px] text-white/60">
+            {solidaire ? dans(['Trajet solidaire gratuit · Stade ou gare', 'Free travel assistance · Stadium or station'])
+              : cout === 0 ? mot('paye') : mot('deplacement', { n: cout })}
+          </p>}
           {/* on court au depart du stade ou de la gare, le jour J (DansLeLieu, gare) */}
           <Bouton plein className="py-3 text-sm" disabled={!!ev} onClick={() => vers('stade', jourAuProgramme(a) ?? DIMANCHE)}>{dans(['ALLER AU STADE', 'GO TO THE STADIUM'])}</Bouton>
         </> : a.niveau >= 1 && (() => {
@@ -1222,12 +1234,13 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   const [compte, setCompte] = useState(0);
   // Seul le temps au premier plan avec une interaction récente compte pour le plafond.
   useEffect(() => {
+    const appareil = getDeviceId();
     let geste = -Infinity;
     const actif = () => { geste = performance.now(); };
     const types = ['pointerdown', 'keydown', 'touchmove', 'wheel'];
     types.forEach(type => window.addEventListener(type, actif, { passive: true }));
     const id = setInterval(() => {
-      if (!document.hidden && !a.activite && performance.now() - geste < 45000) a.secondesActives = (a.secondesActives ?? 0) + 1;
+      if (!document.hidden && !a.activite && performance.now() - geste < 45000) secondeActive(a, appareil);
     }, 1000);
     return () => { clearInterval(id); types.forEach(type => window.removeEventListener(type, actif)); };
   }, [a]);
@@ -1312,13 +1325,28 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
     try { v = leger ? new VilleLegere(o) : new Ville(hote.current, o); }
     catch { choisirVueLegere(true); setLeger(true); return; }   // la 3D refuse de demarrer : la vue legere
     ville.current = v;
-    const enregistrer = () => sauver(a);
+    // Une reprise du profil remplace l'objet. Ne pas réécrire l'ancien au démontage.
+    const enregistrer = () => { if (courant === a) sauver(a); };
+    const masquer = () => { if (document.hidden) enregistrer(); };
     window.addEventListener('pagehide', enregistrer);
-    return () => { window.removeEventListener('pagehide', enregistrer); sauver(a); v.detruire(); ville.current = null; };
-  }, [essai, leger, adulte]);
+    document.addEventListener('visibilitychange', masquer, true);
+    return () => {
+      window.removeEventListener('pagehide', enregistrer);
+      document.removeEventListener('visibilitychange', masquer, true);
+      enregistrer(); v.detruire(); ville.current = null;
+    };
+  }, [a, essai, leger, adulte]);
   useEffect(() => { if (pret) ville.current?.courir(course); }, [pret, course]);
   useEffect(() => { if (pret) ville.current?.changerDeVue(vue); }, [pret, vue]);
-  useEffect(() => { chargerCalendrier().then(maj); }, []);
+  useEffect(() => {
+    let ouvert = true;
+    const relire = () => {
+      if (!document.hidden) void chargerCalendrier().then(() => { if (ouvert) maj(); });
+    };
+    relire();
+    document.addEventListener('visibilitychange', relire);
+    return () => { ouvert = false; document.removeEventListener('visibilitychange', relire); };
+  }, []);
 
   const ev = evenement(a.evenement);
   // la ville se fige tant qu'un lieu, une seance, un dialogue ou le menu est ouvert
@@ -1380,10 +1408,16 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
       maj();
     }, 1000);
     return () => clearInterval(id);
-  }, [fige, vitesse, pret]);
+  }, [a, fige, vitesse, pret]);
 
   const comp = COMPETITIONS[a.niveau];
-  const { jour: leJour, date: direct, cetteSemaine } = jourDeLAthlete(a);
+  const { jour: courseDuJour, date: direct, cetteSemaine } = jourDeLAthlete(a);
+  const leJour = courseDuJour || a.tourAttendu?.semaine === a.semaine;
+  useEffect(() => {
+    if (!direct || leJour) return;
+    const id = setInterval(() => { if (Date.now() >= direct) maj(); }, 1000);
+    return () => clearInterval(id);
+  }, [direct, leJour]);
   // le lieu du guide : son enseigne en or et la fleche au bord de l'ecran (ville.ts, guider)
   const leConseil = conseil(a, leJour);
   const programme = agenda(a, jourAuProgramme(a));
@@ -1422,6 +1456,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   // partir vers un lieu : a pied on y marche dans la ville ; a velo ou en bus on y est,
   // le temps du trajet passe et le ticket se paie (telephone.ts, trajet)
   const aller = (l: Lieu, mode: Mode = 'pied') => {
+    if (a.activite) return;
     const v = ville.current;
     if (!v?.porte(l)) return;
     const distance = v.distance(l), avant = a.semaine;
@@ -1471,7 +1506,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
           {meuble.m === 'miroir' ? <>
             <ChoixApparence ap={apparenceDe(a)} onChange={ap => changer(() => { a.apparence = ap; ville.current?.habiller(lookDe(ap, true, tenueVue)); })} />
             <GardeRobe a={a} changer={changer} />
-          </> : <Actions a={a} lieu={dedans} ids={meuble.ids} ev={!!ev} changer={changer} />}
+          </> : <Actions a={a} lieu={dedans} ids={adulte && meuble.m==='bureau' ? ['telephone'] : meuble.ids} ev={!!ev} changer={changer} />}
           <button onClick={() => { setMeuble(null); setLieu(dedans); }} className="text-[11px] font-black tracking-widest text-white/60 underline self-center">
             {dans(['TOUT CE QU’ON FAIT ICI', 'EVERYTHING HERE'])}</button>
         </Feuille>
@@ -1613,7 +1648,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
 
       {/* le telephone : messages, agenda, carriere, classement, banque, contacts, carte */}
       {tel && (
-        <Telephone a={a} ouvrirVoisin={id=>{setTel(null);setPersonne(id)}} ville={ville.current} depart={tel} nom={l => nomLieu(l, a)} changer={changer}
+        <Telephone a={a} attente={a.activite ? `${titreActivite(a.activite.id,a)} · ${compte} s` : undefined} ouvrirVoisin={id=>{setTel(null);setPersonne(id)}} ville={ville.current} depart={tel} nom={l => nomLieu(l, a)} changer={changer}
                    onFermer={() => { sauver(a); setTel(null); }} aller={aller} />
       )}
 
@@ -1691,14 +1726,20 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
       {rencontre && <RencontreCoach suite={() => {
         a.presentationCoach = a.semaine; sauver(a); setSeance(rencontre); setRencontre(null);
       }}/>}
-      {a.activite && <div className="absolute inset-0 z-[90] bg-black/55 flex items-center justify-center p-4">
-        <div className="rounded-2xl bg-[#10251c] text-white text-center w-full max-w-sm p-5 flex flex-col gap-3 shadow-xl" role="dialog">
-          <h3 className="font-bold">{titreActivite(a.activite.id)}</h3>
-          <strong className="text-3xl tabular-nums">{compte} s</strong>
-          <p className="text-xs text-white/75">{dans(['Le décompte continue même jeu fermé.', 'Time keeps running while you’re away.'])} · {soldeCarriere(a)} B$</p>
-          <Bouton plein disabled={soldeCarriere(a)<1} onClick={() => terminer(true)}>{dans(['Terminer maintenant','Finish now'])} · 1 B$</Bouton>
-          <Bouton onClick={() => changer(() => { delete a.activite; })}>{dans(['Annuler sans frais','Cancel for free'])}</Bouton>
-          <Bouton onClick={onFermer}>{dans(['Quitter et laisser le temps passer','Leave and keep the timer running'])}</Bouton>
+      {a.activite && !tel && <div className="absolute inset-0 z-[90] bg-black/60 flex items-center justify-center p-3">
+        <div className="rounded-2xl bg-[#10251c] border border-white/15 text-white text-center w-full max-w-sm max-h-full overflow-auto p-4 flex flex-col gap-3 shadow-xl" role="dialog" aria-labelledby="titre-attente">
+          <div className="flex items-center justify-between gap-2">
+            <h3 id="titre-attente" className="font-bold text-left">{titreActivite(a.activite.id,a)}</h3>
+            <strong className="text-2xl tabular-nums text-emerald-200 whitespace-nowrap">{compte} s</strong>
+          </div>
+          <progress aria-label={dans(['Temps écoulé', 'Elapsed time'])} className="w-full h-1.5 shrink-0 accent-emerald-400" max={secondesActivite(a.activite.id)} value={Math.max(0, secondesActivite(a.activite.id) - compte)}/>
+          <p className="text-xs text-white/80">{dans(['Le temps passe aussi sur ton téléphone et quand tu quittes le jeu.', 'Time keeps running on your phone and while away.'])}</p>
+          <Bouton plein className="min-h-11" onClick={() => setTel('accueil')}>{dans(['Ouvrir mon téléphone', 'Open my phone'])}</Bouton>
+          <Bouton className="min-h-11" disabled={soldeCarriere(a)<1} onClick={() => terminer(true)}>{dans(['Terminer maintenant','Finish now'])} · 1 B$</Bouton>
+          <div className="flex items-center justify-between gap-3 text-xs text-white/80">
+            <button className="min-h-10" onClick={() => changer(() => { delete a.activite; })}>{dans(['Annuler sans frais','Cancel for free'])}</button>
+            <button className="min-h-10" onClick={onFermer}>{dans(['Fermer la carrière','Leave career'])}</button>
+          </div>
         </div>
       </div>}
       {ev && <Dialogue a={a} onRepondu={() => { sauver(a); maj(); }} />}
@@ -1955,7 +1996,8 @@ function DepartCompetition({ a, lieu, distanceStade, leJour, ev, changer }: {
   const cout = leJour ? coutDuDeplacement(a, a.niveau) : coutDuMeeting(a);
   const refus = leJour ? null : meetingPossible(a, false);
   const certificat = leJour && certificatRequis(a);
-  const bloque = ev || !!refus || a.blessure > 0 || soldeCarriere(a) < cout || certificat;
+  const {solidaire} = billetCourse(a, cout);
+  const bloque = ev || !!refus || a.blessure > 0 || certificat;
 
   // Le jeu débite et démarre la course une seule fois, à la fin du trajet ou sur « Passer ».
   function courir() {
@@ -1971,7 +2013,7 @@ function DepartCompetition({ a, lieu, distanceStade, leJour, ev, changer }: {
   }
 
   if (reprise) return <Bouton plein disabled={ev || a.blessure > 0} onClick={courir}>
-    {dans(['Reprendre la compétition', 'Resume competition'])} · {ep} m
+    {dans(['Reprendre la compétition', 'Resume competition'])} · {reprise.tour === 'demie' ? dans(['Demi-finale','Semi-final']) : dans(['Finale','Final'])} · {ep} m
   </Bouton>;
   if (!leJour && (jourDe(a) !== DIMANCHE || a.niveau < 1)) return (
     <p className="text-xs text-white/70">{dans([
@@ -1991,10 +2033,13 @@ function DepartCompetition({ a, lieu, distanceStade, leJour, ev, changer }: {
         <Actions a={a} lieu={lieu} ids={['echauffement']} ev={ev} changer={changer} />
         <p className="text-[11px] text-white/65">{a.echauffe ? dans(['Échauffé·e, prêt·e à courir.', 'Warmed up and ready.']) : dans(['Sans échauffement, le risque de claquage monte.', 'Without a warm-up, the risk of a strain goes up.'])}</p>
       </>}
-      <p className="text-xs text-white/75">
-        {cout === 0 ? mot('paye') : mot('deplacement', { n: cout })}
-        {leJour && soldeCarriere(a) < cout && <span className="text-red-400"> · {mot('pas_moyens')}</span>}
-      </p>
+      {solidaire ? <div className="rounded-xl border border-emerald-300/30 bg-emerald-300/10 px-3 py-2 text-xs">
+        <strong className="text-emerald-200">{dans(['Trajet solidaire · Gratuit', 'Travel assistance · Free'])}</strong>
+        <p className="mt-1 text-white/85">{dans([
+          `Le trajet de ${cout} B$ est pris en charge. Choisis ton transport, tu gardes tes ${soldeCarriere(a)} B$.`,
+          `Your ${cout} B$ fare is covered. Choose a ride and keep your ${soldeCarriere(a)} B$.`,
+        ])}</p>
+      </div> : <p className="text-xs text-white/75">{cout === 0 ? mot('paye') : mot('deplacement', { n: cout })}</p>}
       <div className="flex flex-wrap gap-2">
         {transports.map((mode, i) => {
           const Icone = mode === 'bus' ? BusFront : mode === 'train' ? TrainFront : Car;
@@ -2007,7 +2052,6 @@ function DepartCompetition({ a, lieu, distanceStade, leJour, ev, changer }: {
         })}
         {leJour && <Bouton disabled={ev} onClick={() => changer(() => forfait(a))}>{mot('forfait')}</Bouton>}
       </div>
-      {soldeCarriere(a) < cout && <Portefeuille a={a} changer={changer} />}
       {erreur && <p role="alert">{dans(['Départ indisponible. Vérifie le calendrier.', 'Departure unavailable. Check your schedule.'])}</p>}
       {voyage && <TrajetCompetition mode={voyage} club={a.club ? nomDuClub(a.club, mot(a.club)) : ''}
         course={titre + ' · ' + ep + ' m'} onFin={courir} />}
@@ -2356,6 +2400,11 @@ export function FinDeCourseAthlete() {
                 : mot('place', { o: ordPlace(r.place) })}
             </span>
             {r.chrono !== null && <span className="font-black tabular-nums text-xl">{r.chrono.toFixed(2)} s{r.suivant ? ` · ${ord(r.place)}` : ''}</span>}
+            {r.barrage && <div className="rounded-xl bg-white/10 px-4 py-2 text-sm text-white/90 tabular-nums">
+              <strong>{dans(['Repêchage au temps', 'Time qualifiers'])} · {r.barrage.rang} / {r.barrage.places} {dans(['places', 'spots'])}</strong>
+              <p>{dans(['Ton temps', 'Your time'])} {r.chrono?.toFixed(3)} s · {dans(['Dernier qualifié', 'Cutoff'])} {r.barrage.limite.toFixed(3)} s</p>
+              <p className="text-xs text-white/65">{dans(['Les deux premiers passent directement. Autres courses simulées.', 'Top two qualify directly. Other races simulated.'])}</p>
+            </div>}
             {r.vent != null && (
               <span className="text-xs" style={{ color: r.homologue ? undefined : '#F5A623' }}>
                 {dans(['Vent', 'Wind'])} {r.vent > 0 ? '+' : ''}{r.vent.toFixed(1)} m/s{!r.homologue && dans([' · trop de vent : record non homologué', ' · wind too strong: not a legal record'])}
@@ -2383,7 +2432,7 @@ export function FinDeCourseAthlete() {
           </>
         )}
         {r?.suivant && <Bouton plein className="px-8 py-3 mt-2" onClick={tourSuivant}>{dans(['COURIR', 'RUN'])} {dans(vers)}</Bouton>}
-        <Bouton plein={!r?.suivant} className="px-8 py-3 mt-2" onClick={retour}>{r?.suivant ? dans(['Renoncer', 'Withdraw']) : mot('retour_carriere')}</Bouton>
+        <Bouton plein={!r?.suivant} className="px-8 py-3 mt-2" onClick={retour}>{r?.suivant ? dans(['Reprendre plus tard cette semaine', 'Resume later this week']) : mot('retour_carriere')}</Bouton>
       </motion.div>
     </TenirDansLEcran>
   );
