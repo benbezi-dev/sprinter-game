@@ -369,7 +369,9 @@ function Ligne({ m, fr, present, onMenu, onAimer, peutModifier = false, onModifi
         </span>
       ) : (
       <>
-      {m.video && m.prive && m.officiel && m.pour_moi && <RetraitVideo id={m.id} fr={fr}/>}
+      {m.video && m.prive && m.officiel && m.pour_moi && <RetraitVideo key={m.id} id={m.id} fr={fr}
+        titre={m.texte?.startsWith('🧷 Ton dossard') ? (fr ? 'Voir mon dossard · MP4' : 'View my bib · MP4')
+          : m.texte?.startsWith('🔊 Départ') ? (fr ? 'Voir le départ · MP4' : 'Watch the start · MP4') : undefined}/>}
       {m.image && (
         <div data-image-tchat role="button" tabIndex={0}
                 aria-label={fr ? 'Agrandir l’image' : 'Enlarge the image'}

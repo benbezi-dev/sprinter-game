@@ -76,13 +76,20 @@ const base64 = (f: File) => new Promise<string>((ok,ko) => {
   r.readAsDataURL(f);
 });
 
-export function RetraitVideo({ id, fr }: { id: number; fr: boolean }) {
+export function RetraitVideo({ id, fr, titre }: { id: number; fr: boolean; titre?: string }) {
   const [ticket] = useState(() => hex(crypto.getRandomValues(new Uint8Array(16))));
   const [pret, charger] = useState<{ file: File; sha: string } | null>(null);
   const [occupe, attente] = useState(false);
   const [erreur, dire] = useState('');
   const [sauve, demander] = useState(false);
   const [fini, terminer] = useState(false);
+  const [source, setSource] = useState('');
+  useEffect(() => {
+    if (!pret) { setSource(''); return; }
+    const url = URL.createObjectURL(pret.file);
+    setSource(url);
+    return () => URL.revokeObjectURL(url);
+  }, [pret]);
   const requete = (action: string, sha?: string) => fetch(API+'video', {
     method:'POST', cache:'no-store', headers:{'Content-Type':'application/json'},
     body:JSON.stringify({...identite(), action, id, ticket, sha}),
@@ -143,8 +150,12 @@ export function RetraitVideo({ id, fr }: { id: number; fr: boolean }) {
   };
   if (fini) return <p className="text-xs">{fr?'Vidéo retirée du tchat.':'Video removed from chat.'}</p>;
   return <div className="my-2 flex flex-col gap-2 text-xs" onPointerUp={e=>e.stopPropagation()} onClick={e=>e.stopPropagation()}>
-    <button className={bouton} disabled={occupe} onClick={pret?enregistrer:ouvrir}><Download size={15}/>
-      {occupe?'…':!pret?(fr?'Récupérer la vidéo':'Get video'):(fr?'Enregistrer la vidéo':'Save video')}</button>
+    {pret && source && <video src={source} controls playsInline preload="metadata"
+      aria-label={titre || (fr ? 'Vidéo privée' : 'Private video')}
+      className="w-full max-h-72 rounded-lg bg-black" />}
+    <button className={bouton} disabled={occupe} onClick={pret?enregistrer:ouvrir}>
+      {pret ? <Download size={15}/> : <Film size={15}/>}
+      {occupe?'…':!pret?(titre || (fr?'Récupérer la vidéo':'Get video')):(fr?'Enregistrer la vidéo':'Save video')}</button>
     {sauve ? <>
       <p>{fr?'Vérifie le fichier avant de confirmer. La vidéo sera supprimée du tchat.':'Check your saved file first. The video will be removed from chat.'}</p>
       <button disabled={occupe} className="font-bold text-sky-200 py-2" onClick={confirmer}>
