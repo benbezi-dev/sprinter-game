@@ -51,6 +51,7 @@ type Spectacle = {
   /** « SERIE 2 », sur l'ecran geant a la fin. */
   serie: string;
   passable: boolean;
+  sonTribunes?: boolean;
   onDepart?: (t0: number) => void;
   onFin?: () => void;
 };
@@ -72,11 +73,11 @@ export function spectaclePossible(): boolean {
  * Ouvrir le spectacle. `finA` : l'heure ou il doit s'achever (l'appel de la salle) ; null : il part des que le stade
  * est pret, et `onDepart` dit a quelle heure (championnat accelere, rejeu).
  */
-export function ouvrirLeSpectacle(o: { finA: number | null; pays?: string | null; nom?: string; serie?: string; passable?: boolean;
+export function ouvrirLeSpectacle(o: { finA: number | null; pays?: string | null; nom?: string; serie?: string; passable?: boolean; sonTribunes?: boolean;
                                        onDepart?: (t0: number) => void; onFin?: () => void }) {
   fermerLeSpectacle();
   courant = { t0: o.finA == null ? null : o.finA - DUREE_SPECTACLE * 1000, ouvertA: Date.now(), pret: false,
-              pays: o.pays || null, nom: o.nom || '', serie: o.serie || '', passable: !!o.passable, onDepart: o.onDepart, onFin: o.onFin };
+              pays: o.pays || null, nom: o.nom || '', serie: o.serie || '', passable: !!o.passable, sonTribunes: o.sonTribunes, onDepart: o.onDepart, onFin: o.onFin };
   void charger();
   veille = setInterval(() => {
     const s = secondeDuSpectacle();
@@ -173,7 +174,7 @@ export async function charger() {
 }
 function jouer() {
   const A = app()?.Audio_, b = tampons[langue()], s = courant;
-  if (!b || !s || s.t0 == null || !A?.ok || !A.on || !A.ctx || !A.sortie || joue) return;
+  if (!b || !s || s.t0 == null || !A?.ok || !(s.sonTribunes ?? A.on) || !A.ctx || !A.sortie || joue) return;
   const ctx: AudioContext = A.ctx, dans = (s.t0 - Date.now()) / 1000;
   if (-dans > b.duration - 0.3) return;
   const src = ctx.createBufferSource(), gain = ctx.createGain();
@@ -182,6 +183,12 @@ function jouer() {
   if (dans >= 0) src.start(ctx.currentTime + dans);
   else { gain.gain.setValueAtTime(0.0001, ctx.currentTime); gain.gain.exponentialRampToValueAtTime(NIVEAU, ctx.currentTime + 0.15); src.start(ctx.currentTime, -dans); }
   joue = { src, gain };
+}
+// Réglage local au spectateur, sans modifier la préférence audio du jeu.
+export function sonDesTribunes(son: boolean) {
+  if (courant?.sonTribunes == null) return;
+  courant.sonTribunes = son;
+  if (son) jouer(); else taire(0.08);
 }
 function taire(fondu = 0.35) {
   const j = joue, ctx = app()?.Audio_?.ctx as AudioContext | undefined;

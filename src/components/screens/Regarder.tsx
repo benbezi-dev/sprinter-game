@@ -1,3 +1,4 @@
+import { debutOuverture, useHeureTribunes, useOuverture } from './OuvertureTribunes';
 import { Tribunes } from './Tribunes';
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -150,6 +151,10 @@ function Programme({ e, focus }: { e: Edition; focus: string | null }) {
   const [ouvertes, setOuvertes] = useState<Set<string>>(() => new Set(focus ? [focus] : []));
   const [maintenant, setMaintenant] = useState(Date.now());
   const [copie, setCopie] = useState(false);
+  const debut = debutOuverture(e);
+  const offset = useHeureTribunes(debut);
+  const ouverture = useOuverture(e, maintenant, debut, offset);
+  const horloge = maintenant + (offset ?? 0);
 
   // Les courses qui viennent d'arriver pendant que la page etait ouverte. On
   // les souligne plutot que de les lancer : un rejeu qui part tout seul, son
@@ -170,7 +175,7 @@ function Programme({ e, focus }: { e: Edition; focus: string | null }) {
     return () => clearInterval(t);
   }, []);
 
-  const suivante = prog.find(c => !c.courue && c.at != null && c.at > maintenant) || null;
+  const suivante = prog.find(c => !c.courue && c.at != null && c.at > horloge) || null;
   const derniere = neuves.length ? prog.find(c => c.cle === neuves[neuves.length - 1]) : null;
   const titre = N.titreEdition(e) || e.titre;
 
@@ -190,12 +195,14 @@ function Programme({ e, focus }: { e: Edition; focus: string | null }) {
     regarderLaCourse(e, c);
   };
 
+  if (ouverture.spectacle) return ouverture.spectacle;
+
   const phases = e.phases.map(p => ({
     p, courses: prog.filter(c => c.phase === p.cle),
   }));
 
   return (
-    <motion.div {...MONTEE}
+    <motion.div {...MONTEE} style={ouverture.scene ? { background: '#060913' } : undefined}
       className="absolute inset-0 z-20 pointer-events-auto overflow-y-auto
                  bg-[#060913]/80 backdrop-blur-[2px]">
       <div className="mx-auto w-full max-w-md px-4 flex flex-col gap-4
@@ -237,6 +244,7 @@ function Programme({ e, focus }: { e: Edition; focus: string | null }) {
           )}
         </AnimatePresence>
 
+        {ouverture.carte}
         {suivante && suivante.at != null && (
           <div className="flex items-center justify-between px-4 py-3 rounded-xl
                           border border-primary/35 bg-primary/10">
@@ -246,7 +254,7 @@ function Programme({ e, focus }: { e: Edition; focus: string | null }) {
               <span className="text-[10px] text-muted-foreground">{heure(suivante.at)}</span>
             </div>
             <span className="font-mono font-bold text-lg tabular-nums text-primary">
-              {N.t('regarder_dans', { d: delai(suivante.at - maintenant) })}
+              {N.t('regarder_dans', { d: delai(suivante.at - horloge) })}
             </span>
           </div>
         )}
