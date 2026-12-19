@@ -27,6 +27,7 @@ import {
 } from './pieces.js';
 import { identifiantsTurn } from './turn.js';
 import { notifierAppareil, notifierAppareils, diagnostiquerAppareil } from './push.js';
+import { notifierRepechages } from './notif-repechages.js';
 import { prevenirRecordsBattus, ordreDesDuels, prevenirDepassesAuxDuels } from './depassement.js';
 import { cleDiscipline as disciplineDuDuel } from './epreuves.js';
 import {
@@ -1340,6 +1341,12 @@ export default {
    */
   async scheduled(event, env, ctx) {
     const quand = event.scheduledTime || Date.now();
+    // Les repechages du Championnat de France, 19/12 : une notification, une fois.
+    ctx.waitUntil(
+      notifierRepechages(env, quand)
+        .then(b => { if (b) console.log('notif repechages', JSON.stringify(b)); })
+        .catch(e => console.log('notif repechages KO', String(e && e.message || e)))
+    );
     ctx.waitUntil(purgerVideos(env).catch(() => console.warn('Purge vidéo différée')));
 
     ctx.waitUntil(
