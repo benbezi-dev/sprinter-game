@@ -33,7 +33,7 @@ import {
   entrerDansLeTour, presentationAnnoncee, pistoletAnnonce, rappelSiffle, tempsDuTour,
   verdictRendu, arreterLaMusique,
 } from './musique-championnat';
-import { auStarter, rythmeDuStarter } from './depart-starter';
+import { auStarter, rythmeDuStarter, entreeDuTour, AVANT_DEPART_STARTER_MS } from './depart-starter';
 import { charger as chargerLeSpectacle, DUREE_SPECTACLE, fermerLeSpectacle, ouvrirLeSpectacle, spectaclePossible } from './spectacle-ouverture';
 
 const SprinterApp: any = (globalThis as any).SprinterApp;
@@ -323,6 +323,12 @@ function ecouteurs() {
       // Une reconnexion pendant la presentation la recoit une seconde fois :
       // celle qui tourne continue, on ne la relance pas.
       if (presEnCours) return;
+      // Garder les bulles pour les resultats. Le meme message donne l'heure du
+      // pistolet a onDepart, sans passer par le defile des couloirs.
+      if (SprinterApp.G.champNoir === 'noir') {
+        publier({ presentes: p.ordre });
+        return;
+      }
       if (etat.etape === 'echauffement') finirEchauffement();
       presEnCours = true;
       publier({ etape: 'presentation', presentes: p.ordre });
@@ -351,7 +357,15 @@ function ecouteurs() {
       cibleDepart = Date.now() + dansMs;
       dateDepart = departA;
       pistoletAnnonce(dansMs, ordresDuStarter(departA));
-      if (!presEnCours) lancerCourse();
+      // Rester en chambre d'appel jusqu'au starter afin de ne pas armer les
+      // faux departs pendant les secondes reservees aux presentations.
+      if (SprinterApp.G.champNoir === 'noir' && dansMs > AVANT_DEPART_STARTER_MS) {
+        if (minuteurScene) clearTimeout(minuteurScene);
+        minuteurScene = setTimeout(() => {
+          minuteurScene = null;
+          if (etat.etape === 'attente') lancerCourse();
+        }, dansMs - AVANT_DEPART_STARTER_MS);
+      } else if (!presEnCours) lancerCourse();
     },
     onPos: (id: string, d: number, c?: number) => SprinterApp.liveDistDe(id, d, c),
     onFini: (_n: string, ms: number, abandon: boolean, id?: string) => {
@@ -441,19 +455,19 @@ export function entrerEnDirect(ed: string, phase: string, course: number,
   if (opts.echelon === 'national' && opts.zone === 'FR') entrerDansLeTour(phase, EPREUVES_EN_SALLE.includes((opts.epreuve || '100') as any));
   else arreterLaMusique();
   // LA COMPETITION DANS LE NOIR (l'auteur, 8/11) : au Championnat de France en salle, la serie s'eteint
-  // apres l'entree des athletes, les demies et la finale se courent deja dans le noir (course-3d.ts, tourDuChamp).
+  // apres l'entree des athletes. Des les repechages, la salle est deja noire.
   // le starter seul y donne le depart, sans 3, 2, 1 (depart-starter.ts)
   SprinterApp.G.champFrance = opts.echelon === 'national' && opts.zone === 'FR';
   if (SprinterApp.G.champFrance) SprinterApp.Audio_?.chargerLeStarter?.();
   SprinterApp.G.tempsMusique = SprinterApp.G.champFrance ? tempsDuTour(phase, EPREUVES_EN_SALLE.includes(epreuve as any)) : null;
-  SprinterApp.G.champNoir = opts.echelon === 'national' && opts.zone === 'FR' && EPREUVES_EN_SALLE.includes(epreuve as any)
-    ? (phase === 'series' ? 'serie' : 'noir') : null;
+  SprinterApp.G.champNoir = SprinterApp.G.champFrance && EPREUVES_EN_SALLE.includes(epreuve as any)
+    ? entreeDuTour(phase, course) : null;
   entree = { ed, phase, course };
   essaisReconnexion = 0;
   publier({ ...VIDE, ouvert: true });
   // `publier` : entre apres la course, le mot est a l'ecran avant cette reponse.
   void tousLesBloques().then(() => publier({}));
-  void chargerLeSpectacle();
+  if (SprinterApp.G.champNoir === 'serie') void chargerLeSpectacle();
   // LE CHAMPIONNAT ACCELERE : la course part vingt-cinq secondes apres mon entree dans la salle. Le spectacle se joue donc
   // AVANT d'y entrer, et l'on y entre a temps pour que l'appel tombe sur son dernier coup. Une seule fois par course : si
   // je reviens apres avoir quitte, le compte de la salle court deja.

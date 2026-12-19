@@ -34,7 +34,7 @@ import { programmerLeFilm, arreterLeFilm } from './film-course';
 import { EPREUVES_EN_SALLE } from './jeux';
 import { entrerDansLeTour, presentationAnnoncee, pistoletAnnonce, rappelSiffle, arreterLaMusique, tempsDuTour } from './musique-championnat';
 import { chargerFiches, type SourceFiches } from './fiches-champ';
-import { auStarter } from './depart-starter';
+import { auStarter, entreeDuTour, AVANT_DEPART_STARTER_MS } from './depart-starter';
 import { fermerLeSpectacle, ouvrirLeSpectacle, spectaclePossible } from './spectacle-ouverture';
 import { poserLeTempo, rendreLeTempo } from './tempo';
 import { FACTEUR_RALENTI } from './marque-ralenti';
@@ -361,13 +361,14 @@ export function rejouerCourse(
   // `autres: []` est volontaire — on ne branche aucun adversaire reseau, on
   // garde les sept coureurs que `buildLevel` a poses et on les repeint.
   // LA SALLE NOIRE AUSSI EN REJEU (05/12) : « Regarder » et « Revoir la course » montaient la salle allumee.
-  // Meme regle que la course en direct (champ-direct.ts) : la serie s'eteint, demies et finale dans le noir.
+  // Comme en direct, des les repechages le starter ouvre la course dans le noir.
   const phaseR = intitule.course?.phase;
   if (intitule.fr) app.Audio_?.chargerLeStarter?.();
   G.champFrance = !!intitule.fr;   // (le starter donne le depart, sans 3, 2, 1 : depart-starter.ts)
   G.tempsMusique = intitule.fr && phaseR ? tempsDuTour(phaseR, EPREUVES_EN_SALLE.includes(epreuve as any)) : null;
   G.champNoir = intitule.fr && phaseR && EPREUVES_EN_SALLE.includes(epreuve as any)
-    ? (phaseR === 'series' ? 'serie' : 'noir') : null;
+    ? entreeDuTour(phaseR, intitule.course!.numero) : null;
+  const sansPresentation = G.champNoir === 'noir' || !!intitule.ralenti;
   app.startLive([epreuve], { levelIdx: niveau, adversaire: '', autres: [] });
   // Au starter, les memes quatre secondes que la salle : a 3,5 s, « a vos marques » etait deja du, et tombait a cote.
   if (auStarter(G)) dansMs = Math.max(dansMs, 4000);
@@ -488,7 +489,7 @@ export function rejouerCourse(
   G.rejeu = true;
   G.entreeEnScene = {};   // (une serie de plus dans le meme stade : la salle se rallume et s'eteint de nouveau, salle-noire.ts)
   // LE SPECTACLE D'OUVERTURE D'UNE SERIE, aussi en rejeu : le geant est celui qu'on suit. La presentation l'attend.
-  if (G.champNoir === 'serie' && spectaclePossible()) {
+  if (!sansPresentation && G.champNoir === 'serie' && spectaclePossible()) {
     ouvrirLeSpectacle({ finA: null, passable: true, pays: suivi.pays, nom: suivi.nom, serie: intitule.titre });
   }
 
@@ -520,14 +521,14 @@ export function rejouerCourse(
     .sort((a, b) => a.couloir - b.couloir);
   // Les fiches partent maintenant, pas a l'arrivee du premier athlete : le
   // generique leur laisse deux secondes et demie pour revenir.
-  const fiches = intitule.course?.edition
+  const fiches = !sansPresentation && intitule.course?.edition
     ? { edition: intitule.course.edition, avant: intitule.quand ?? null, epreuve }
     : null;
   if (fiches) {
     void chargerFiches(fiches, grille.map(g => g.cle).filter((c): c is string => !!c));
   }
   poser({
-    actif: true, phase: 'presentation',
+    actif: true, phase: sansPresentation ? 'course' : 'presentation',
     titre: intitule.titre, sousTitre: intitule.sousTitre, epreuve,
     grille, fiches, arrivee: null,
     course: intitule.course ?? null,
@@ -623,8 +624,8 @@ export function rejouerCourse(
       // route : le rappel se joue a vitesse normale.
       armer: fautifs.length ? 'apres-rappel' : 'tout-de-suite',
     };
-    lancerLeDepartDuRejeu();
   }
+  if (sansPresentation) lancerLeDepartDuRejeu();
   return true;
 }
 
@@ -786,9 +787,13 @@ export function lancerLeDepartDuRejeu() {
   if (!d) return;
   departProgramme = null;
   poser({ ...etat, phase: 'course' });
-  SprinterApp.liveDepart(d.dansMs, null);
-  departEnMusique(d.dansMs);
-  if (d.filmer) programmerLeFilm('direct', d.dansMs);
+  // Apres les series, montrer l'entree complete du starter une seule fois.
+  // Au ralenti ou apres un faux depart, seuls ses ordres restent a donner.
+  const premierDepart = SprinterApp.G.champNoir === 'noir' && !etat.ralenti
+    ? AVANT_DEPART_STARTER_MS : d.dansMs;
+  SprinterApp.liveDepart(premierDepart, null);
+  departEnMusique(premierDepart);
+  if (d.filmer) programmerLeFilm('direct', premierDepart);
   demarrerLeRalenti();
   if (!d.fautifs.length) return;
   minuteursRappel.push(setTimeout(() => {
@@ -809,7 +814,7 @@ export function lancerLeDepartDuRejeu() {
       departEnMusique(d.dansMs);
       poser({ ...etat, rappel: null });
     }, RAPPEL_MS));
-  }, d.dansMs + RAPPEL_APRES_COUP_MS));
+  }, premierDepart + RAPPEL_APRES_COUP_MS));
 }
 
 /** Vrai si une course rejouee est en train de se derouler. */

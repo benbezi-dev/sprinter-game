@@ -277,7 +277,8 @@ function debutDeLAppel(): number | null {
 }
 
 function programmerLaPresentation() {
-  if (!plan) return;
+  // Sans defile, le pistolet ne doit pas relancer la bande des huit athletes.
+  if (!plan || app()?.G?.champNoir === 'noir') return;
   const debut = debutDeLAppel();
   if (debut == null) return;
   // Deja lancee par le depart, la presentation qui arrive juste apres ne la
