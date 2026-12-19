@@ -608,6 +608,18 @@ export function grille(e: Edition): { course: number; couloirs: Partant[] }[] {
     if (!par.has(p.course)) par.set(p.course, []);
     par.get(p.course)!.push(p);
   }
+  // UNE COURSE DEJA COURUE GARDE SES COUREURS (repechages du 19/12). Un partant
+  // n'a qu'un numero de course par phase : l'envoyer au repechage (courses 5 a
+  // 7) le retire de sa serie. Sa ligne d'arrivee, elle, est restee : on le
+  // remet dans la serie qu'il a courue, au meme couloir qu'alors.
+  for (const r of e.resultats || []) {
+    if (r.phase !== e.phase || r.course == null) continue;
+    const p = e.partants.find(x => x.name_key === r.name_key && x.phase === e.phase);
+    if (!p || p.course === r.course) continue;
+    if (!par.has(r.course)) par.set(r.course, []);
+    const l = par.get(r.course)!;
+    if (!l.some(x => x.name_key === p.name_key)) l.push({ ...p, course: r.course });
+  }
   return [...par.entries()]
     .sort((a, b) => a[0] - b[0])
     .map(([course, couloirs]) => ({
