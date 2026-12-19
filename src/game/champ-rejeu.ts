@@ -361,14 +361,14 @@ export function rejouerCourse(
   // `autres: []` est volontaire — on ne branche aucun adversaire reseau, on
   // garde les sept coureurs que `buildLevel` a poses et on les repeint.
   // LA SALLE NOIRE AUSSI EN REJEU (05/12) : « Regarder » et « Revoir la course » montaient la salle allumee.
-  // Comme en direct, des les repechages le starter ouvre la course dans le noir.
+  // Comme en direct, des les repechages on presente les athletes dans le noir.
   const phaseR = intitule.course?.phase;
   if (intitule.fr) app.Audio_?.chargerLeStarter?.();
   G.champFrance = !!intitule.fr;   // (le starter donne le depart, sans 3, 2, 1 : depart-starter.ts)
   G.tempsMusique = intitule.fr && phaseR ? tempsDuTour(phaseR, EPREUVES_EN_SALLE.includes(epreuve as any)) : null;
   G.champNoir = intitule.fr && phaseR && EPREUVES_EN_SALLE.includes(epreuve as any)
     ? entreeDuTour(phaseR, intitule.course!.numero) : null;
-  const sansPresentation = G.champNoir === 'noir' || !!intitule.ralenti;
+  const sansPresentation = !!intitule.ralenti;
   app.startLive([epreuve], { levelIdx: niveau, adversaire: '', autres: [] });
   // Au starter, les memes quatre secondes que la salle : a 3,5 s, « a vos marques » etait deja du, et tombait a cote.
   if (auStarter(G)) dansMs = Math.max(dansMs, 4000);

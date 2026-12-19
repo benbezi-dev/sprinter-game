@@ -281,8 +281,8 @@ export function laPresentationAuSol(T: any, groupe: THREE.Group, fleches?: (k: n
     // AU VRAI CHAMPIONNAT, la presentation est celle de la salle (champ-direct.ts) : meme ordre (par couloir), memes
     // 3 s par athlete (salle-championnat.js), et le premier nom quand la salle le dit (dansMs) ; la serie s'est
     // eteinte des l'entree dans la salle (lExtinction part au decompte suspendu).
-    // Le rejeu peut sauter les cartes : ne pas lancer leur animation au sol
-    // de facon autonome pendant l'entree du starter.
+    // Apres les series, la camera suit l'athlete de sa fiche, sans
+    // animation lumineuse au sol. Le starter prend la suite.
     const pc = G?.champNoir === 'noir' || (G?.rejeu && G.countT > -90) ? null
       : G?.champDirect ? presentationCourante() : undefined;
     const avant = pc !== undefined ? !!pc && G.state === 'count'

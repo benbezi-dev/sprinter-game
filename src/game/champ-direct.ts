@@ -33,7 +33,7 @@ import {
   entrerDansLeTour, presentationAnnoncee, pistoletAnnonce, rappelSiffle, tempsDuTour,
   verdictRendu, arreterLaMusique,
 } from './musique-championnat';
-import { auStarter, rythmeDuStarter, entreeDuTour, AVANT_DEPART_STARTER_MS } from './depart-starter';
+import { auStarter, rythmeDuStarter, entreeDuTour } from './depart-starter';
 import { charger as chargerLeSpectacle, DUREE_SPECTACLE, fermerLeSpectacle, ouvrirLeSpectacle, spectaclePossible } from './spectacle-ouverture';
 
 const SprinterApp: any = (globalThis as any).SprinterApp;
@@ -323,12 +323,6 @@ function ecouteurs() {
       // Une reconnexion pendant la presentation la recoit une seconde fois :
       // celle qui tourne continue, on ne la relance pas.
       if (presEnCours) return;
-      // Garder les bulles pour les resultats. Le meme message donne l'heure du
-      // pistolet a onDepart, sans passer par le defile des couloirs.
-      if (SprinterApp.G.champNoir === 'noir') {
-        publier({ presentes: p.ordre });
-        return;
-      }
       if (etat.etape === 'echauffement') finirEchauffement();
       presEnCours = true;
       publier({ etape: 'presentation', presentes: p.ordre });
@@ -357,15 +351,7 @@ function ecouteurs() {
       cibleDepart = Date.now() + dansMs;
       dateDepart = departA;
       pistoletAnnonce(dansMs, ordresDuStarter(departA));
-      // Rester en chambre d'appel jusqu'au starter afin de ne pas armer les
-      // faux departs pendant les secondes reservees aux presentations.
-      if (SprinterApp.G.champNoir === 'noir' && dansMs > AVANT_DEPART_STARTER_MS) {
-        if (minuteurScene) clearTimeout(minuteurScene);
-        minuteurScene = setTimeout(() => {
-          minuteurScene = null;
-          if (etat.etape === 'attente') lancerCourse();
-        }, dansMs - AVANT_DEPART_STARTER_MS);
-      } else if (!presEnCours) lancerCourse();
+      if (!presEnCours) lancerCourse();
     },
     onPos: (id: string, d: number, c?: number) => SprinterApp.liveDistDe(id, d, c),
     onFini: (_n: string, ms: number, abandon: boolean, id?: string) => {
