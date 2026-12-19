@@ -558,6 +558,20 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
         const tour = 0.32 + 0.3 * Math.sin(tt * 0.55 - 0.6), dx = axe * Math.cos(tour) + ex * Math.sin(tour), dy = aye * Math.cos(tour) + ey * Math.sin(tour);
         voulu.set(c[0] + dx * D, -(c[1] + dy * D), 1.45 + 0.15 * Math.sin(tt * 0.4));
         vise.set(c[0], -c[1], 1.15);
+      } else if (lui.attitudeBoss) {
+        // Trois quarts avant, à l'intérieur du couloir. De profil, les autres
+        // partants masquaient le genou de Kerem et le salut de Sora.
+        const { cle, t } = lui.attitudeBoss;
+        const u = Math.min(1, Math.max(0, (t - 2.6) / 1.2));
+        const angle = cle === 'crabe' ? 1.13 - 0.59 * u * u * (3 - 2 * u)
+          : cle === 'reverence' ? 0.68 : 0.48;
+        const dx = axe * Math.cos(angle) + ex * Math.sin(angle);
+        const dy = aye * Math.cos(angle) + ey * Math.sin(angle);
+        // Une envergure complète en portrait et les mains levées en paysage.
+        const D = Math.max(camera.aspect < 1 ? 3.05 : 3.75, 1.78 / camera.aspect);
+        const vol = Math.max(0, lui.posture?.leve || 0);
+        voulu.set(c[0] + dx * D, -(c[1] + dy * D), 1.17 + vol);
+        vise.set(c[0], -c[1], 1.06 + vol);
       } else {
         const D = 11 / z;
         voulu.set(c[0] + ex * D + axe * D * 0.3, -(c[1] + ey * D + aye * D * 0.3), 1.6);

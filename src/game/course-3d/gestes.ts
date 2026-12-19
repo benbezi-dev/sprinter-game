@@ -27,7 +27,7 @@ export type Geste = { source: string; nom: string; t: number; w: number; bassin?
 
 /** Le haut du corps (masque 'haut') : un geste des bras par-dessus la marche que pose un autre clip ou le jeu.
  * (masque 'bas', 6/12 : l'inverse — les jambes d'un clip sous les bras de la posture : le crabe de Kouassi.) */
-const HAUT_RE = /^(spine_0[1-5]|neck_0[12]|head|clavicle_|upperarm_|lowerarm_|hand_)/;
+const HAUT_RE = /^(spine_0[1-5]|neck_0[12]|head|clavicle_|upperarm_|lowerarm_|hand_|index_|middle_|ring_|pinky_|thumb_)/;
 
 /** Les os qui donnent la direction de chaque os (son enfant dans la chaine), dans l'ordre de preference : le
  * premier present dans les deux squelettes. Le rig complet (86 os, tripo-vers-jeu.mjs --complet) a cinq os de
@@ -279,7 +279,7 @@ const _M = new THREE.Matrix4(), _M3 = new THREE.Matrix3();
  * Pose le geste sur le corps du jeu, par-dessus la pose que poser() vient de lui donner.
  * Rend faux si la source ou le clip manque (rien n'est touche).
  */
-export function appliquerGeste(m: Modele, g: Geste): boolean {
+export function appliquerGeste(m: Modele, g: Geste, entreeBoss = false): boolean {
   const w = Math.max(0, Math.min(1, g.w));
   if (!(w > 0.001)) return false;
   const s = sourceDe(g.source);
@@ -315,7 +315,13 @@ export function appliquerGeste(m: Modele, g: Geste): boolean {
     if (K && qc && (!g.masque || (g.masque === 'haut') === HAUT_RE.test(b.name)) && (g.doigts === true || !DOIGT.test(b.name))) {
       _qa.copy(lien.G).multiply(qc).multiply(K);
       if (qm.dot(_qa) < 0) _qa.set(-_qa.x, -_qa.y, -_qa.z, -_qa.w);
-      qm.slerp(_qa, w * (RETENUE[b.name] ?? 1));
+      // Les entrées Mixamo laissent les deux épaules suivre le pas. Limiter les
+      // grands écarts (bras croisés) avant d'ajouter les accents de chaque boss.
+      const epaule = RETENUE[b.name];
+      const part = entreeBoss && epaule != null
+        ? Math.min(0.78, 0.32 / Math.max(0.001, qm.angleTo(_qa)))
+        : epaule ?? 1;
+      qm.slerp(_qa, w * part);
       b.quaternion.copy(qp ? qp.clone().invert().multiply(qm) : qm);
     }
     mondeJeu.set(b, qm);
