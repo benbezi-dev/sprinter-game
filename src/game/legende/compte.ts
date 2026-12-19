@@ -185,7 +185,70 @@ export function legendeForcee(): boolean {
  * carrieres. A appeler derriere `LEGENDE_OUVERTE && ...`.
  */
 export function legendeAccessible(): boolean {
+  const essai = fissuresDEssai();
+  if (essai !== null) return essai >= CARRIERES_REQUISES;
   return LIBRE_SUR_LE_CANAL_DE_TEST || legendeMeritee() || legendeForcee();
+}
+
+/* --------------------------------------- la carriere qui se fissure */
+
+// LA LEGENDE SE DECOUVRE (l'auteur, 19/12/2026) : « tu dois passer 30 fois le
+// mode carriere classique pour acceder au mode carriere de legende. Et a chaque
+// fois que tu te rapproches, le mode carriere classique se fissure et finit par
+// casser et par faire decouvrir le mode carriere des legendes. » Avant d'etre
+// decouverte, la Legende ne se montre pas : ni carte, ni compte. La carriere
+// classique a son aspect de toujours, et chaque carriere gagnee y ajoute une
+// fissure (screens/LegendeFissures.tsx). A la 30e, elle casse une fois pour
+// toutes ; l'appareil retient qu'elle est decouverte.
+const CLE_DECOUVERTE = 'sprinter_legende_decouverte_v1';
+const CLE_FISSURES_VUES = 'sprinter_legende_fissures_vues_v1';
+const CLE_ESSAI = 'sprinter_legende_fissures_essai';
+
+/** La Legende a-t-elle deja casse la carriere classique sur cet appareil ? */
+export function legendeDecouverte(): boolean {
+  try { return localStorage.getItem(CLE_DECOUVERTE) === '1'; } catch { return false; }
+}
+
+export function marquerLegendeDecouverte(): void {
+  try { localStorage.setItem(CLE_DECOUVERTE, '1'); } catch { /* sans stockage */ }
+}
+
+/**
+ * L'ESSAI DES FISSURES, pour l'auteur sur le canal de test : `?fissures=12`
+ * montre la carriere comme apres 12 victoires (et oublie la decouverte, pour
+ * revoir la casse a 30) ; `?fissures=-1` rend le vrai compte. Retenu sur
+ * l'appareil. Appele seulement derriere `LEGENDE_OUVERTE && ...`.
+ */
+export function fissuresDEssai(): number | null {
+  try {
+    const q = new URLSearchParams(location.search).get('fissures');
+    if (q !== null) {
+      const n = Math.round(Number(q));
+      if (Number.isFinite(n) && n >= 0) {
+        if (localStorage.getItem(CLE_ESSAI) !== String(n)) {
+          localStorage.setItem(CLE_ESSAI, String(n));
+          localStorage.removeItem(CLE_DECOUVERTE);
+          localStorage.removeItem(CLE_FISSURES_VUES);
+        }
+      } else localStorage.removeItem(CLE_ESSAI);
+    }
+    const v = localStorage.getItem(CLE_ESSAI);
+    return v === null ? null : Math.max(0, Number(v) || 0);
+  } catch { return null; }
+}
+
+/** Combien de fissures porte la carriere classique (30 = elle casse). */
+export function fissures(): number {
+  return Math.min(CARRIERES_REQUISES, fissuresDEssai() ?? carrieresGagnees());
+}
+
+/** Les fissures deja vues : les suivantes se dessinent sous les yeux du joueur. */
+export function fissuresVues(): number {
+  try { return Math.max(0, Number(localStorage.getItem(CLE_FISSURES_VUES)) || 0); } catch { return 0; }
+}
+
+export function retenirFissuresVues(n: number): void {
+  try { localStorage.setItem(CLE_FISSURES_VUES, String(n)); } catch { /* sans stockage */ }
 }
 
 // OUVERTE A TOUS SUR LE CANAL DE TEST, le temps de l'essayer (l'auteur,

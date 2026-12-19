@@ -51,8 +51,8 @@ const ICONES: Record<Transport, typeof Bike> = { velo: Bike, voiture: Car, car: 
    gagnees, la Legende est FERMEE — un cadenas et le compte, rien a toucher.
    Sur le canal de test, `?legende=99` l'ouvre (compte.ts, legendeForcee). */
 
-export function ChoixDeCarriere({ ouverte, onChoisir }:
-  { ouverte: boolean; onChoisir: (c: ChoixCarriere) => void }) {
+export function ChoixDeCarriere({ ouverte, cachee = false, onChoisir }:
+  { ouverte: boolean; cachee?: boolean; onChoisir: (c: ChoixCarriere) => void }) {
   const k = carrieresGagnees();
   const carte = 'w-full rounded-2xl border-2 px-4 py-4 md:py-5 flex items-center gap-3 text-left shadow-2xl';
   return (
@@ -69,7 +69,9 @@ export function ChoixDeCarriere({ ouverte, onChoisir }:
         <ChevronRight size={20} className="shrink-0 text-primary/80" />
       </button>
 
-      {ouverte ? (
+      {/* Pas encore decouverte (la carriere classique ne s'est pas cassee) :
+          la Legende ne se montre pas du tout (19/12/2026). */}
+      {cachee ? null : ouverte ? (
         <button onClick={() => onChoisir('legende')}
                 className={`${carte} hover:brightness-125 transition-[filter]`}
                 style={{ borderColor: OR, background: 'linear-gradient(160deg, #2A1C40F2, #0B0A1AE6)', boxShadow: `0 0 26px ${OR}33` }}>
