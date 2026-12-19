@@ -1324,6 +1324,14 @@ async function envoyerObjectifs(env, maintenant) {
   return bilan;
 }
 
+// Les deux premieres tentatives annulees gardent leur ancienne salle en memoire.
+// Un nouvel identifiant isole le direct rejoue, y compris pour le mot du vainqueur.
+function nomSalleChampionnat(test, edition, phase, course) {
+  const nom = (test ? 'CHT-' : 'CH-') + edition + '-' + phase + '-' + course;
+  return !test && edition === '8FSNUVQP' && phase === 'series' && (course === 5 || course === 6)
+    ? nom + '-report2230' : nom;
+}
+
 export default {
   /**
    * Le declencheur horaire. Deux travaux, et ils n'ont pas la meme portee.
@@ -2552,7 +2560,7 @@ async function servir(request, env, ctx, porteur) {
           if (verifie) cible.searchParams.set('verifie', '1');
         }
         const id = env.SALLES_CHAMP.idFromName(
-          (canal.test ? 'CHT-' : 'CH-') + edition + '-' + phase + '-' + course);
+          nomSalleChampionnat(canal.test, edition, phase, course));
         const rep = await env.SALLES_CHAMP.get(id).fetch(new Request(cible, request));
         if (rep.status === 101) return rep;
         return cors(new Response(rep.body, { status: rep.status,
@@ -2601,7 +2609,7 @@ async function servir(request, env, ctx, porteur) {
             try {
               const n = Number(course);
               const id = env.SALLES_CHAMP.idFromName(
-                (canal.test ? 'CHT-' : 'CH-') + edition + '-' + phase + '-' + n);
+                nomSalleChampionnat(canal.test, edition, phase, n));
               await env.SALLES_CHAMP.get(id).fetch(new Request('https://salle/mot', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-Interne': '1' },
