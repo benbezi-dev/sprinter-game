@@ -1889,8 +1889,8 @@ export function calendrierDe(id, debut, decalageMin = 0, express = false) {
   if (id === '8FSNUVQP') {
     const minutes = {
       'serie-1': 1185, 'serie-2': 1200, 'serie-3': 1215, 'serie-4': 1230,
-      // 22:35 et non plus 21:50 (19/12, 21:20) : apres les trois repechages (COURSES_EXTRA).
-      'reveal-demies': 1295,
+      // 23:05 et non plus 21:50 (19/12) : apres les trois repechages (COURSES_EXTRA, 22:30-22:50).
+      'reveal-demies': 1325,
       'demie-1': 1200, 'demie-2': 1215, 'reveal-finale': 1235,
       finale: 1260, sacre: 1280,
     };
