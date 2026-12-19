@@ -11,6 +11,7 @@ import { lireRejeu } from '@/game/champ-rejeu';
 import { useChampDirect } from '@/game/champ-direct';
 import { useSpectacle } from '@/game/spectacle-ouverture';
 import { lireLeBandeau, quandDeLaCourse } from '@/game/bandeau-rejeu';
+import { presenceDuRalenti, motDuRalenti } from '@/game/marque-ralenti';
 import { HaiesHUD } from './HaiesHUD';
 import FeuDeDepart from './FeuDeDepart';
 import { HalloweenHUD, reboursDeLaNuit, couleurDuRebours, texteDuRebours } from './HalloweenHUD';
@@ -147,6 +148,8 @@ export function RaceHUD() {
    */
   const bandeau = rejeu ? lireLeBandeau() : null;
   const bandeauQuand = bandeau ? quandDeLaCourse(bandeau.quand) : null;
+  /** « RALENTI » sous la barre, tant que le rejeu etire le temps (19/12) — le film le repeint pareil. */
+  const ralenti = rejeu ? presenceDuRalenti() : 0;
   
   /**
    * L'ECRAN DU DEPART — deux departs, deux ecrans.
@@ -267,6 +270,14 @@ export function RaceHUD() {
       
       {/* Top HUD Bar */}
       <div className="absolute top-0 left-0 w-full bg-card/80 landscape:bg-transparent backdrop-blur-md landscape:backdrop-blur-none border-b-2 landscape:border-b-0 border-primary/50 landscape:shadow-none text-foreground flex flex-row flex-wrap landscape:flex-nowrap justify-between items-center px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)] pt-[max(env(safe-area-inset-top),0.5rem)] pb-2 sm:pt-[max(env(safe-area-inset-top),0.75rem)] sm:pb-3 shadow-lg gap-y-2">
+        {ralenti > 0.01 && (
+          <div style={{ opacity: ralenti }}
+               className="absolute left-1/2 -translate-x-1/2 top-full mt-3 h-[26px] sm:h-[30px] pl-[17px] pr-[13px] sm:pl-5 sm:pr-[15px]
+                          flex items-center rounded-full bg-black/60 border border-primary/75
+                          font-display font-extrabold text-xs sm:text-sm tracking-[4px] sm:tracking-[5px] text-primary">
+            {motDuRalenti()}
+          </div>
+        )}
         <div className="flex justify-between w-1/2 landscape:w-auto landscape:flex-1 items-center gap-2 sm:gap-4 order-1 min-w-0">
           <div className="flex-1 min-w-0 font-bold text-muted-foreground text-[10px] sm:text-xs md:text-sm tracking-widest uppercase truncate landscape:drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
             {course ? (course.titre || course.sousTitre) : N.levelName(levelIdx)}
