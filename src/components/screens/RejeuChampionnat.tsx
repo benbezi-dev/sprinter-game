@@ -439,6 +439,7 @@ function Arrivee({ titre, sousTitre, lignes: toutes, course, mot, grille, compet
       carte: course ? {
         phase: course.phase, numero: course.numero, quand,
         drapeau: fr ? '🇫🇷' : undefined,
+        competition: competition || sousTitre, epreuve: EPREUVE(epreuve),
         lignes: toutes.map(r => ({ nom: r.nom, ms: r.ms, motif: r.motif ?? null })),
       } : undefined,
       competition: competition || sousTitre,

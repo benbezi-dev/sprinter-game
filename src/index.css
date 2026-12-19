@@ -12,6 +12,14 @@
    retour reseau a chaque demarrage a froid — et une adresse IP de moins
    envoyee a un tiers. */
 
+/* Anton : les titres des cartes de resultats des championnats (voix des publications). */
+@font-face {
+  font-family: 'Anton';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/Anton-Regular.ttf') format('truetype');
+}
 @font-face {
   font-family: 'Outfit';
   font-style: normal;
