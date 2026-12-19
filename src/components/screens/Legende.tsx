@@ -7,7 +7,6 @@ import { SprinterApp, useGameStore } from '@/game/engine';
 import { drapeauDe } from '@/components/Insignes';
 import { getSavedName } from '@/game/leaderboard';
 import { CARRIERES_REQUISES, carrieresGagnees, type ChoixCarriere } from '@/game/legende/compte';
-import { EST_TEST } from '@/game/canal';
 import { ETAPES, type Transport } from '@/game/legende/etapes';
 import {
   commencerLaLegende, recommencerLaLegende, lancerLEtape, conclureLEtape, etapeSuivante, rangerLaLegende,
@@ -34,9 +33,9 @@ import { TenirDansLEcran } from '@/components/TenirDansLEcran';
    decide de la suite. La carte du monde entre deux etapes viendra
    se poser AVANT l'affiche (projets/carriere-legende/PLAN.md, etape 2).
 
-   Ce fichier n'est atteint que par deux `lazy` (TitleScreen.tsx, App.tsx)
-   derriere `LEGENDE_OUVERTE && ...` — ouverte a tous depuis le 17/12/2026.
-   Les boutons ESSAI (partir d'une etape) restent au canal de test (EST_TEST).
+   CANAL DE TEST SEULEMENT. Ce fichier n'est atteint que par deux `lazy`
+   (TitleScreen.tsx, App.tsx) derriere `LEGENDE_OUVERTE && ...` : en
+   production le drapeau vaut `false` en dur, et rien d'ici n'est emis.
 --------------------------------------------------------------------------- */
 
 const OR = '#E8B84A';
@@ -183,8 +182,8 @@ export function PanneauLegende() {
         </p>
 
         {/* LE CANAL DE TEST PART D'OU IL VEUT : six boutons pour essayer une
-            etape sans courir celles d'avant. Pas en production (EST_TEST). */}
-        {EST_TEST && <div className="flex items-center justify-center gap-1.5">
+            etape sans courir celles d'avant. Ce fichier n'existe que la. */}
+        <div className="flex items-center justify-center gap-1.5">
           <span className="text-[8px] font-bold tracking-[0.18em] text-white/45 mr-1">{mot('essai')}</span>
           {ETAPES.map((_, i) => (
             <button key={i} onClick={() => commencer(i)}
@@ -193,7 +192,7 @@ export function PanneauLegende() {
               {i + 1}
             </button>
           ))}
-        </div>}
+        </div>
       </div>
 
       <button onClick={() => commencer(0)}

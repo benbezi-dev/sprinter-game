@@ -84,9 +84,7 @@ const FICHIERS_DU_MOLOSSE = ['assets/molosse.mp3', 'assets/molosse.glb', 'assets
 // donc la liste ; le laisser aurait servi les sauts sans fosse ni empreintes.
 // LA MUSIQUE DU CHAMPIONNAT EN SALLE ET LE STARTER en sont sortis le 14/12/2026 (canal.ts, CDF_OUVERT) : les laisser
 // ici aurait servi le championnat sans musique, sans voix et sans starter, sans une erreur.
-// LA LEGENDE EN SORT AUSSI (17/12/2026, canal.ts, LEGENDE_OUVERTE = true) : 'assets/legende/' laisse ici aurait
-// servi ses six etapes sans decors, sans vehicules et sans boss.
-const HORS_PRODUCTION = [...(HALLOWEEN_PUBLIC ? [] : FICHIERS_DU_MOLOSSE)];
+const HORS_PRODUCTION = [...(HALLOWEEN_PUBLIC ? [] : FICHIERS_DU_MOLOSSE), 'assets/legende/'];
 const musiqueHorsProduction = (canal: string) => canal === 'test' ? [] : [{
   name: 'sprinter-musique-hors-production',
   enforce: 'pre' as const,

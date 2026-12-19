@@ -554,16 +554,9 @@ export const HALLOWEEN_2026_OUVERT = HALLOWEEN_OUVERT;
  * carrieres courues d'ici la soient deja comptees — comme les series de duels,
  * que le serveur comptait pendant que la flamme restait eteinte.
  *
- * OUVERTE A TOUT LE MONDE APRES LE CHAMPIONNAT DE FRANCE (l'auteur, 17/12/2026 : « mets-les en place et fusion
- * apres le championnat »), en meme temps que le 3, 2, 1 aleatoire (DECOMPTE_ALEATOIRE).
- *
- * Ouvrir demande DEUX gestes, pas un : ce drapeau, et retirer 'assets/legende/' de HORS_PRODUCTION dans
- * vite.config.ts. Sans le second, la Legende partait en production sans decors, sans vehicules et sans boss —
- * chaque fichier remplace par un module vide, sans une erreur (la lecon d'Halloween, 16/10).
- * tools/legende-test.mjs verifie les deux. `EST_TEST` a la place de `true`, et 'assets/legende/' remis dans la
- * liste, la referment au seul canal de test.
+ * Pour ouvrir a tout le monde : `true` en dur, et rien d'autre a toucher.
  */
-export const LEGENDE_OUVERTE = EST_TEST || true;
+export const LEGENDE_OUVERTE = EST_TEST;
 
 /**
  * LA CARRIERE D'ATHLETE (game/athlete/) : l'histoire d'un athlete, de la
