@@ -10,6 +10,7 @@
 // encore vu, sans trou ni doublon, meme si deux annonces tombent dans la meme
 // milliseconde et meme si le telephone s'est endormi entre-temps.
 
+import { ordreDesCouloirs } from '../../worker/src/couloirs-champ.js';
 import { getDeviceId } from './leaderboard';
 
 const API_BASE = 'https://sprinter-leaderboard.benbezi-sprinter.workers.dev';
@@ -624,9 +625,7 @@ export function grille(e: Edition): { course: number; couloirs: Partant[] }[] {
     .sort((a, b) => a[0] - b[0])
     .map(([course, couloirs]) => ({
       course,
-      // Le mieux classe au duel prend le couloir du milieu, comme sur une
-      // vraie piste : les couloirs 4 et 5 sont les plus favorables.
-      couloirs: couloirs.sort((x, y) => (x.rang_duel || 99) - (y.rang_duel || 99)),
+      couloirs: couloirs.sort(ordreDesCouloirs(e.id, e.phase, course)),
     }));
 }
 

@@ -13,6 +13,7 @@
    ou derriere un VPN ne doit pas changer de nationalite sportive.
 --------------------------------------------------------------------------- */
 
+import { ordreDesCouloirs } from './couloirs-champ.js';
 import { crediter as crediterPieces, creditDuTitre } from './pieces.js';
 import {
   FORMAT, formatDe, ECHELONS, TITRE_MOIS, REPLI_PAYS_TROP_PETIT, CALENDRIER, MIN_DOFFICE, ENGAGEMENT_REQUIS, COURSES_EXTRA,
@@ -2891,7 +2892,7 @@ export async function contexteCourse(db, edition, phase, course) {
   if (e.phase !== phase) return { erreur: 'ce n est pas la phase en cours', phase: e.phase };
   const grille = e.partants
     .filter(p => p.phase === phase && p.course === course)
-    .sort((x, y) => (x.rang_duel || 99) - (y.rang_duel || 99))
+    .sort(ordreDesCouloirs(edition, phase, course))
     .map((p, i) => ({ cle: p.name_key, nom: p.nom, couloir: i + 1, fictif: false }));
   if (!grille.length) return { erreur: 'course inconnue' };
   // LES PARTANTS FICTIFS — ceux que `tools/champ-combler.mjs` a poses pour
