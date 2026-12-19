@@ -16,7 +16,6 @@
    podium, peloton groupe, faux depart (19/12 : plus de « sans appel » sur une
    course serree).
 =========================================================================== */
-import { tailler } from './pinceau-film';
 import { lireLaCourse } from './carte-accroche';
 
 /* Les couleurs des cartes (`:root` de carte-resultats.mjs). */
@@ -185,6 +184,14 @@ export function dessinerCarte(cv: HTMLCanvasElement, c: Carte, fr: boolean) {
     ctx.save(); ctx.font = `${gras} ${taille}px ${OUTFIT}`; (ctx as any).letterSpacing = esp + 'px';
     const w = ctx.measureText(s).width; ctx.restore(); return w;
   };
+  // UN NOM S'ECRIT EN ENTIER (19/12, demande de l'auteur) : jamais coupe par
+  // « … ». Trop long, il descend en taille jusqu'a 55 % ; au-dela seulement,
+  // fillText le resserre a peine pour tenir dans sa colonne.
+  const nomEntier = (s: string, x: number, y: number, taille: number, max: number, col: string) => {
+    let t = taille;
+    while (t > Math.round(taille * 0.55) && larg(s, t) > max) t--;
+    txt(s, x, y, t, max, col, 'left');
+  };
 
   // --- LE FOND : nuit unie, a peine eclaircie en haut. Ni illustration, ni
   // traits de vitesse, ni titre penche : une feuille de resultats (19/12).
@@ -271,7 +278,7 @@ export function dessinerCarte(cv: HTMLCanvasElement, c: Carte, fr: boolean) {
     rect(X, y, W, hv, grad(X, y, R, y + hv, S.panneau1, S.panneau2), 18);
     rect(X, y, 10, hv, S.or);
     txt(finale ? (fr ? 'CHAMPION DE FRANCE' : 'FRENCH CHAMPION') : (fr ? 'VAINQUEUR' : 'WINNER'), X + 44, y + 50, 22, W * 0.5, S.or, 'left', 5);
-    txt(tailler(ctx, dr + p1.nom, W * 0.52, { taille: 46, gras: 900, police: OUTFIT }), X + 44, y + 112, 48, W * 0.52, S.blanc, 'left');
+    nomEntier(dr + p1.nom, X + 44, y + 112, 48, W * 0.54, S.blanc);
     txt(`${chronoTxt(p1.ms!, fr)} s`, R - 40, y + 92, 80, W * 0.42, S.or, 'right');
     if (p2 && ec != null) txt(`${fr ? '2E' : '2ND'}  ${ec === 0 ? '=' : '+' + chronoTxt(ec, fr) + ' s'}`, R - 40, y + 146, 22, W * 0.42, S.gris, 'right', 2);
     y += hv;
@@ -297,8 +304,7 @@ export function dessinerCarte(cv: HTMLCanvasElement, c: Carte, fr: boolean) {
     const cy = ry + hl / 2;
     rect(X, ry + 2, W, hl - 4, vainqueur ? grad(X, 0, R, 0, '#4a3c12', S.ligneA) : i % 2 ? S.ligneB : S.ligneA, 6);
     txt(rang, X + 28, cy + 2, Math.round(tNom * 0.95), 60, marque ? S.gris : vainqueur ? S.or : S.blanc, 'center');
-    txt(tailler(ctx, dr + nom, xTemps - 170 - xNom, { taille: tNom, gras: 900, police: OUTFIT }), xNom, cy + 2, tNom, 2000,
-        marque ? S.gris : S.blanc, 'left');
+    nomEntier(dr + nom, xNom, cy + 2, tNom, xTemps - 150 - xNom, marque ? S.gris : S.blanc);
     txt(chrono, xTemps, cy + 2, tNom, 200, marque ? S.gris : vainqueur ? S.or : S.blanc, 'right');
     txt(ecart, xEcart, cy + 2, Math.round(tNom * 0.72), 140, S.gris, 'right', 0, 700);
     if (q) {
