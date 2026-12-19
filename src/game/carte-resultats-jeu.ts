@@ -10,12 +10,14 @@
    veut une seule voix (26/09) : c'est celle des cartes, reproduite ici au
    pinceau, dans le meme format story (1080 x 1920) et avec les memes regles.
 
-   Memes couleurs, memes polices (Oswald, Space Mono, Work Sans), memes
-   accroches tirees des chiffres : l'ecart entre les deux premiers choisit le
-   titre (« au millième près », « sans appel »), un faux depart s'ecrit s'il a
-   eu lieu, les absents a l'appel se comptent.
+   Memes couleurs, memes polices (Oswald, Space Mono, Work Sans). L'accroche
+   (titre, surtitre, phrase) est tiree de TOUTE la course par carte-accroche.ts :
+   ecart 1er-2e rapporte au chrono, bataille pour la qualification ou pour le
+   podium, peloton groupe, faux depart (19/12 : plus de « sans appel » sur une
+   course serree).
 =========================================================================== */
-import { ecrire, largeur, tailler, type Ecriture } from './pinceau-film';
+import { tailler } from './pinceau-film';
+import { lireLaCourse, ecartTxt } from './carte-accroche';
 
 /* Les couleurs des cartes (`:root` de carte-resultats.mjs). */
 export const C = {
@@ -27,7 +29,7 @@ export const MONO = '"Space Mono", ui-monospace, monospace';
 export const WORK = '"Work Sans", system-ui, sans-serif';
 
 /* Le format story et ses mesures (`V` de carte-resultats.mjs, STORY). */
-const L = 1080, H = 1920, TOP = 250, BAS = 250, MX = 78, U = 28;
+const L = 1080, H = 1920;
 
 export type LigneCarte = {
   nom: string; ms: number | null;
@@ -45,21 +47,19 @@ export type Carte = {
   titreChampion?: string;
   /** Le drapeau de la zone, pose devant chaque nom (edition nationale). */
   drapeau?: string;
+  /** « Championnats de France », pour le bandeau. */
+  competition?: string;
+  /** « 60 m », dans la pastille du bandeau. */
+  epreuve?: string;
   lignes: LigneCarte[];
 };
 
 const COURSES: Record<string, number> = { series: 4, demies: 2, finale: 1 };
 const DIRECTS: Record<string, number> = { series: 2, demies: 2, finale: 0 };
 const PAR_COURSE = 8;
-/** Les revelations, en minutes UTC apres minuit du jour de la course (CALENDRIER). */
-const REVELATION_UTC: Record<string, number> = { series: 19 * 60, demies: 14 * 60 + 30 };
 const MOTIF: Record<string, string> = { faux_depart: 'DQ', forfait: 'DNS', abandon: 'DNF' };
 
 export const deux = (n: number) => String(n).padStart(2, '0');
-const ecartTxt = (ms: number, fr: boolean) => {
-  const s = (Math.abs(ms) / 1000).toFixed(Math.abs(ms) < 10 ? 3 : 2);
-  return fr ? s.replace('.', ',') : s;
-};
 export const chronoTxt = (ms: number, fr: boolean) => {
   const s = (ms / 1000).toFixed(3);
   return fr ? s.replace('.', ',') : s;
@@ -113,27 +113,6 @@ export function peindreFond(ctx: CanvasRenderingContext2D, L = 1080, H = 1920) {
 
 /* ------------------------------------------------------- le texte riche */
 
-type Morceau = { t: string; b?: boolean };
-
-/** Ecrit un paragraphe a morceaux gras, coupe aux espaces, et rend le y suivant. */
-function paragraphe(ctx: CanvasRenderingContext2D, morceaux: Morceau[], x: number, y: number,
-                    max: number, taille: number, interligne: number, couleur: string = C.acc): number {
-  const eN: Ecriture = { taille, gras: 400, police: WORK, couleur };
-  const eB: Ecriture = { taille, gras: 700, police: WORK, couleur: C.texte };
-  const mots: { t: string; b: boolean }[] = [];
-  for (const m of morceaux) for (const w of m.t.split(/(\s+)/)) if (w) mots.push({ t: w, b: !!m.b });
-  let lx = x, ly = y;
-  for (const w of mots) {
-    const e = w.b ? eB : eN;
-    const l = largeur(ctx, w.t, e);
-    if (/^\s+$/.test(w.t)) { if (lx > x) lx += l; continue; }
-    if (lx + l > x + max && lx > x) { lx = x; ly += interligne; }
-    ecrire(ctx, w.t, lx, ly, e);
-    lx += l;
-  }
-  return ly + interligne;
-}
-
 export function arrondi(ctx: CanvasRenderingContext2D, x: number, y: number, l: number, h: number, r: number) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -146,11 +125,24 @@ export function arrondi(ctx: CanvasRenderingContext2D, x: number, y: number, l: 
 
 /* ----------------------------------------------------------- la carte */
 
+/* --------------------------------------------- la voix des publications */
+
+/* Les couleurs des cartes publiees en decembre (soiree-visuel.js de Codex,
+   « France - Soirée ») : bleu nuit, or, blanc, menthe pour le qualifie. */
+const S = {
+  nuit: '#040b1e', or: '#ffda65', or2: '#ffaf1e', blanc: '#fbfbff', bleuClair: '#dceaff',
+  menthe: '#58ffda', rouge: '#ff3853', gris: '#a7b6ce', doux: '#c9d4ea',
+  panneau1: '#1b2d53', panneau2: '#0b152d', tableau: '#08132af7', ligneA: '#1c2b49', ligneB: '#101e3b',
+};
+const ANTON = 'Anton, Oswald, "Arial Narrow", sans-serif';
+const OUTFIT = 'Outfit, system-ui, sans-serif';
+
+/* ----------------------------------------------------------- la carte */
+
 export function dessinerCarte(cv: HTMLCanvasElement, c: Carte, fr: boolean) {
   cv.width = L; cv.height = H;
   const ctx = cv.getContext('2d');
   if (!ctx) return;
-  peindreFond(ctx);
 
   const finale = c.phase === 'finale';
   const directs = DIRECTS[c.phase] ?? 0;
@@ -158,172 +150,242 @@ export function dessinerCarte(cv: HTMLCanvasElement, c: Carte, fr: boolean) {
   const hors = c.lignes.filter(l => l.ms == null);
   const [p1, p2] = arr;
   const ec = p1 && p2 ? p2.ms! - p1.ms! : null;
-  const fd = hors.filter(h => h.motif === 'faux_depart');
-  const ns = hors.filter(h => h.motif === 'forfait');
-  const w = L - MX * 2;
   const dr = c.drapeau ? c.drapeau + ' ' : '';
 
-  // L'ACCROCHE, tiree des chiffres de la course (memes seuils que les cartes).
+  // L'ACCROCHE, tiree de toute la course (carte-accroche.ts).
+  const lu = lireLaCourse({
+    phase: c.phase, directs,
+    arr: arr.map(l => ({ nom: l.nom, ms: l.ms! })),
+    fauxDeparts: hors.filter(h => h.motif === 'faux_depart').length,
+    forfaits: hors.filter(h => h.motif === 'forfait').length,
+  }, fr);
   const champion = (c.titreChampion || (fr ? 'Champion de France' : 'French Champion')).split(' ');
-  const [sur, l1, l2] = finale
-    ? [fr ? 'LA FINALE · 8 PARTANTS' : 'THE FINAL · 8 RUNNERS', champion[0], champion.slice(1).join(' ')]
-    : ec != null && ec < 10 ? ['PHOTO-FINISH', fr ? 'Au millième' : 'By a', fr ? 'près' : 'thousandth']
-    : ec != null && ec < 50 ? [fr ? 'UNE POITRINE D\'ÉCART' : 'BY A CHEST', fr ? 'À la' : 'On the', fr ? 'poitrine' : 'dip']
-    : fd.length ? [fr ? 'FAUX DÉPART · CARTON ROUGE' : 'FALSE START · RED CARD', fr ? 'Un départ' : 'One start', fr ? 'de trop' : 'too many']
-    : ec != null && ec >= 150 ? ['DOMINATION', fr ? 'Sans' : 'No', fr ? 'appel' : 'contest']
-    : ['VERDICT', fr ? 'La ligne' : 'The line', fr ? 'a parlé' : 'has spoken'];
+  const [l1, l2] = finale ? [champion[0], champion.slice(1).join(' ')] : [lu.l1, lu.l2];
 
-  let y = TOP;
-
-  // --- le kicker : « SÉRIE 3 / 4 »  …  « SAMEDI 16:00 ».
-  const eK: Ecriture = { taille: 26, gras: 700, police: MONO, couleur: C.or, espace: 26 * 0.3 };
-  const nomTour = finale ? (fr ? 'FINALE' : 'FINAL')
-    : `${(c.phase === 'series' ? (fr ? 'SÉRIE' : 'HEAT') : (fr ? 'DEMIE' : 'SEMI'))} ${c.numero} / ${COURSES[c.phase] ?? 1}`;
-  ecrire(ctx, nomTour, MX, y + 13, eK);
-  const { jour, heure } = jourHeure(c.quand, fr);
-  if (jour) {
-    ecrire(ctx, `${jour} ${heure}`.toUpperCase(), L - MX, y + 13,
-           { ...eK, couleur: C.gris, aligne: 'right' });
-  }
-  y += 26;
-
-  // --- le surtitre rouge.
-  y += Math.round(U * 1.1);
-  ecrire(ctx, `${fr ? 'RÉSULTATS' : 'RESULTS'} · ${sur}`, MX, y + 12,
-         { taille: 24, gras: 700, police: MONO, couleur: C.rouge, espace: 24 * 0.24 });
-  y += 24;
-
-  // --- le titre : deux lignes en Oswald, la seconde en or. Ajuste a la largeur.
-  y += 30;
-  let t1 = 104;
-  const mesurer = (t: number) => Math.max(
-    largeur(ctx, l1.toUpperCase(), { taille: t, gras: 700, police: OSWALD }),
-    largeur(ctx, l2.toUpperCase(), { taille: t, gras: 700, police: OSWALD }));
-  while (mesurer(t1) > w && t1 > 40) t1 -= 2;
-  const lh = Math.round(t1 * 0.95);
-  ecrire(ctx, l1.toUpperCase(), MX, y + lh / 2, { taille: t1, gras: 700, police: OSWALD, couleur: C.texte });
-  ecrire(ctx, l2.toUpperCase(), MX, y + lh * 1.5, { taille: t1, gras: 700, police: OSWALD, couleur: C.or });
-  y += lh * 2;
-
-  // --- l'accroche en phrase.
-  y += Math.round(U * 0.9) + 16;
-  const m: Morceau[] = [];
-  if (p1) {
-    m.push({ t: p1.nom, b: true }, { t: finale ? (fr ? ' est sacré en ' : ' is crowned in ') : (fr ? ' gagne en ' : ' wins in ') },
-           { t: chronoTxt(p1.ms!, fr), b: true });
-    if (p2) m.push({ t: ', ' }, { t: `${ecartTxt(ec!, fr)} s`, b: true }, { t: fr ? ' devant ' : ' ahead of ' }, { t: p2.nom, b: true });
-    m.push({ t: '.' });
-  }
-  if (directs && arr.length >= directs) {
-    m.push({ t: fr
-      ? ` Les ${directs} premiers passent ${c.phase === 'series' ? 'en demi-finale' : 'en finale'}.`
-      : ` The top ${directs} go through to the ${c.phase === 'series' ? 'semi-final' : 'final'}.` });
-  }
-  if (fd.length) m.push({ t: ' ' }, { t: fr ? `${fd.length} faux départ${fd.length > 1 ? 's' : ''}` : `${fd.length} false start${fd.length > 1 ? 's' : ''}`, b: true }, { t: '.' });
-  if (ns.length) m.push({ t: ' ' }, { t: fr ? `${ns.length} absent${ns.length > 1 ? 's' : ''}` : `${ns.length} no-show${ns.length > 1 ? 's' : ''}`, b: true }, { t: fr ? ' à l\'appel.' : ' at the call.' });
-  y = paragraphe(ctx, m, MX, y, Math.min(900, w), 31, Math.round(31 * 1.38));
-
-  // --- le duel des deux premiers.
-  if (p1 && p2) {
-    y += Math.round(U * 1.1);
-    const hv = 190;
+  const grad = (x: number, y: number, X: number, Y: number, ...cs: string[]) => {
+    const g = ctx.createLinearGradient(x, y, X, Y);
+    cs.forEach((v, i) => g.addColorStop(i / (cs.length - 1), v));
+    return g;
+  };
+  const rect = (x: number, y: number, w: number, h: number, col: string | CanvasGradient, r = 0) => {
+    ctx.fillStyle = col;
+    if (!r) ctx.fillRect(x, y, w, h);
+    else { arrondi(ctx, x, y, w, h, r); ctx.fill(); }
+  };
+  const txt = (s: string, x: number, y: number, taille: number, max: number, col = S.blanc,
+               align: CanvasTextAlign = 'center', esp = 0, gras = 900) => {
     ctx.save();
-    ctx.fillStyle = 'rgba(12,19,36,0.85)';
-    arrondi(ctx, MX, y, w, hv, 18); ctx.fill();
-    ctx.strokeStyle = C.bord; ctx.lineWidth = 2; arrondi(ctx, MX, y, w, hv, 18); ctx.stroke();
+    ctx.font = `${gras} ${taille}px ${OUTFIT}`;
+    ctx.fillStyle = col; ctx.textAlign = align; ctx.textBaseline = 'middle';
+    (ctx as any).letterSpacing = esp + 'px';
+    ctx.fillText(s, x, y, max);
     ctx.restore();
-    const px = 36, col = (w - px * 2) * 0.42;
-    const eLb: Ecriture = { taille: 18, gras: 400, police: MONO, couleur: C.gris, espace: 18 * 0.2 };
-    ecrire(ctx, '1ER', MX + px, y + 42, eLb);
-    ecrire(ctx, tailler(ctx, p1.nom.toUpperCase(), col, { taille: 36, gras: 600, police: OSWALD }),
-           MX + px, y + 84, { taille: 36, gras: 600, police: OSWALD, couleur: C.texte });
-    ecrire(ctx, chronoTxt(p1.ms!, fr), MX + px, y + 140, { taille: 58, gras: 700, police: MONO, couleur: C.or });
-    ecrire(ctx, '2E', L - MX - px, y + 42, { ...eLb, aligne: 'right' });
-    ecrire(ctx, tailler(ctx, p2.nom.toUpperCase(), col, { taille: 36, gras: 600, police: OSWALD }),
-           L - MX - px, y + 84, { taille: 36, gras: 600, police: OSWALD, couleur: C.texte, aligne: 'right' });
-    ecrire(ctx, chronoTxt(p2.ms!, fr), L - MX - px, y + 140, { taille: 58, gras: 700, police: MONO, couleur: C.texte, aligne: 'right' });
-    ecrire(ctx, 'VS', L / 2, y + 80, { taille: 54, gras: 700, police: OSWALD, couleur: C.or2, aligne: 'center' });
-    ecrire(ctx, `${ecartTxt(ec!, fr)} s`, L / 2, y + 128, { taille: 22, gras: 700, police: MONO, couleur: C.texte, aligne: 'center' });
+  };
+  const larg = (s: string, taille: number, gras = 900, esp = 0) => {
+    ctx.save(); ctx.font = `${gras} ${taille}px ${OUTFIT}`; (ctx as any).letterSpacing = esp + 'px';
+    const w = ctx.measureText(s).width; ctx.restore(); return w;
+  };
+
+  // --- LE FOND : nuit, lueur en haut, traits de vitesse. Pas d'illustration :
+  // la carte des resultats est un document officiel (19/12).
+  ctx.save();
+  ctx.imageSmoothingQuality = 'high';
+  rect(0, 0, L, H, S.nuit);
+  rect(0, 0, L, 1000, grad(0, 0, 0, 1000, finale ? '#40203e' : '#0b2a52', S.nuit));
+  // La lueur des deux couloirs (or a gauche, bleu a droite), figee.
+  for (let i = 0; i < 2; i++) {
+    const x = i * L, y = 520;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, 421);
+    g.addColorStop(0, i ? 'rgba(38,237,255,0.08)' : 'rgba(255,176,35,0.08)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    rect(0, 0, L, 1500, g);
+  }
+  for (let i = 0; i < 24; i++) {
+    const yy = 95 + (i * 283) % 1730, xx = ((1.3 * (665 + i * 19) + i * 316) % 1830) - 390;
+    ctx.save(); ctx.translate(xx, yy); ctx.rotate(-0.17);
+    rect(-260, 0, 260, 2 + i % 4, grad(-260, 0, 0, 0, S.or + '00', S.or + (yy > 595 && yy < 1175 ? '14' : '31')));
+    ctx.restore();
+  }
+
+  // --- LE BANDEAU : drapeau, competition, epreuve dans sa pastille.
+  ctx.save(); ctx.translate(L / 2, 221);
+  const comp = (c.competition || (fr ? 'Championnats de France' : 'French Championships')).toUpperCase();
+  const ep = (c.epreuve || '').toUpperCase();
+  const lComp = Math.min(560, larg(comp, 32, 900, 1));
+  const lEp = ep ? Math.max(120, larg(ep, 32, 900, 3) + 46) : 0;
+  const tot = 3 * 32 + 22 + lComp + (ep ? 22 + lEp : 0);
+  let x0 = -tot / 2;
+  for (let i = 0; i < 3; i++) {
+    ctx.save(); ctx.translate(x0 + 14 + i * 32, 0); ctx.transform(1, 0, -0.36, 1, 0, 0);
+    rect(-14, -14, 28, 28, ['#2966ff', S.blanc, S.rouge][i]); ctx.restore();
+  }
+  x0 += 3 * 32 + 22;
+  txt(comp, x0, 1, 32, 560, S.blanc, 'left', 1);
+  x0 += lComp + 22;
+  if (ep) { rect(x0, -26, lEp, 52, S.or, 26); txt(ep, x0 + lEp / 2, 1, 32, lEp - 20, S.nuit, 'center', 3); }
+  ctx.restore();
+
+  // --- LE TOUR ET L'HEURE.
+  const nomTour = finale ? (fr ? 'FINALE' : 'FINAL')
+    : `${(c.phase === 'series' ? (fr ? 'SÉRIE' : 'HEAT') : (fr ? 'DEMI-FINALE' : 'SEMI-FINAL'))} ${c.numero} / ${COURSES[c.phase] ?? 1}`;
+  const { jour, heure } = jourHeure(c.quand, fr);
+  const kicker = jour ? `${nomTour}   •   ${jour} ${heure}`.toUpperCase() : nomTour;
+  txt(kicker, L / 2, 300, 34, 900, S.or, 'center', 5);
+
+  // --- LE TITRE : Anton penche, en degrade, la seconde ligne en or.
+  const titre = (s: string, cy: number, maxW: number, h: number, col: string) => {
+    ctx.save();
+    ctx.font = `normal 140px ${ANTON}`; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    const m = ctx.measureText(s);
+    const hautT = (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) || 140;
+    const largT = (m.actualBoundingBoxLeft + m.actualBoundingBoxRight) || m.width;
+    const k = Math.min(h / hautT, maxW / largT);
+    ctx.translate(L / 2, cy);
+    ctx.transform(1, 0, -0.098, 1, 0, 0);
+    ctx.scale(k, k);
+    const ox = (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, oy = m.actualBoundingBoxAscent - hautT / 2;
+    ctx.fillStyle = '#01051499'; ctx.fillText(s, ox, oy + 6 / k);
+    ctx.fillStyle = grad(0, -hautT / 2, 0, hautT / 2, col, col === S.blanc ? S.bleuClair : S.or2);
+    ctx.fillText(s, ox, oy);
+    ctx.restore();
+  };
+  titre(l1.toUpperCase(), 408, 860, 112, S.blanc);
+  titre(l2.toUpperCase(), 532, 900, 112, S.or);
+
+  // --- LE SURTITRE (l'histoire de la course), en ruban sous le titre.
+  const sur = `${fr ? 'RÉSULTATS' : 'RESULTS'}  •  ${lu.sur}`;
+  const lSur = Math.min(920, larg(sur, 30, 900, 3) + 70);
+  ctx.save(); ctx.translate(L / 2, 650); ctx.rotate(-0.02); ctx.transform(1, 0, -0.12, 1, 0, 0);
+  rect(-lSur / 2, -30, lSur, 60, S.or, 8);
+  txt(sur, 0, 2, 30, lSur - 50, S.nuit, 'center', 3);
+  ctx.restore();
+
+  // --- LA PHRASE, centree, gras en blanc.
+  const morceaux = lu.morceaux;
+  const tP = 31, ilP = 42, maxP = 900;
+  // Les mots, et les GROUPES qu'on ne coupe pas : « zeze » et le point qui
+  // le suit sont deux morceaux (gras, maigre) mais un seul mot a l'oeil.
+  type Mot = { t: string; b: boolean; w: number };
+  const groupes: { mots: Mot[]; espace: boolean }[] = [];
+  for (const mo of morceaux) for (const t of mo.t.split(/(\s+)/)) {
+    if (!t) continue;
+    if (/^\s+$/.test(t)) { groupes.push({ mots: [{ t, b: false, w: larg(t, tP, 500) }], espace: true }); continue; }
+    const mot = { t, b: !!mo.b, w: larg(t, tP, mo.b ? 900 : 500) };
+    const der = groupes[groupes.length - 1];
+    if (der && !der.espace) der.mots.push(mot); else groupes.push({ mots: [mot], espace: false });
+  }
+  const lignesP: Mot[][] = [[]];
+  let lx = 0;
+  for (const g of groupes) {
+    const gw = g.mots.reduce((a, m) => a + m.w, 0);
+    const cur = lignesP[lignesP.length - 1];
+    if (g.espace) { if (cur.length) { cur.push(...g.mots); lx += gw; } continue; }
+    if (lx + gw > maxP && cur.length) {
+      while (cur.length && /^\s+$/.test(cur[cur.length - 1].t)) lx -= cur.pop()!.w;
+      lignesP.push([]); lx = 0;
+    }
+    lignesP[lignesP.length - 1].push(...g.mots); lx += gw;
+  }
+  let y = 740;
+  for (const lg of lignesP) {
+    const tw = lg.reduce((s, w) => s + w.w, 0);
+    let x = (L - tw) / 2;
+    for (const w of lg) { if (!/^\s+$/.test(w.t)) txt(w.t, x, y, tP, 2000, w.b ? S.blanc : S.doux, 'left', 0, w.b ? 900 : 500); x += w.w; }
+    y += ilP;
+  }
+
+  // --- LE DUEL DES DEUX PREMIERS : le panneau « VICTOIRE » des publications.
+  const MXp = 84, wP = L - MXp * 2;
+  if (p1) {
+    y += 8;
+    const hv = 168;
+    rect(MXp, y, wP, hv, grad(MXp, y, 940, y + hv, S.panneau1, S.panneau2), 30);
+    rect(MXp + 44, y, wP - 88, 8, S.or);
+    const px = 44, col = wP * 0.38;
+    txt(finale ? (fr ? 'CHAMPION' : 'CHAMPION') : (fr ? 'VAINQUEUR' : 'WINNER'), MXp + px, y + 44, 22, col, S.or, 'left', 4);
+    txt(tailler(ctx, p1.nom, col, { taille: 42, gras: 900, police: OUTFIT }), MXp + px, y + 86, 42, col, S.blanc, 'left');
+    txt(`${chronoTxt(p1.ms!, fr)} s`, MXp + px, y + 136, 56, col, S.or, 'left');
+    if (p2) {
+      const xr = L - MXp - px;
+      txt(fr ? '2E' : '2ND', xr, y + 44, 22, col, S.gris, 'right', 4);
+      txt(tailler(ctx, p2.nom, col, { taille: 36, gras: 900, police: OUTFIT }), xr, y + 86, 36, col, S.blanc, 'right');
+      txt(`${chronoTxt(p2.ms!, fr)} s`, xr, y + 136, 44, col, S.blanc, 'right');
+      ctx.save(); ctx.font = `normal 64px ${ANTON}`; ctx.fillStyle = S.or; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('VS', L / 2, y + 76); ctx.restore();
+      txt(`${ec === 0 ? '' : '+'}${ecartTxt(ec!, fr)} s`, L / 2, y + 130, 24, 160, S.blanc, 'center', 1);
+    }
     y += hv;
   }
 
-  // --- le tableau.
-  y += Math.round(U * 1.2);
-  const filet = (yy: number, fort = false) => {
-    ctx.save(); ctx.fillStyle = fort ? C.bord : 'rgba(31,42,69,0.8)'; ctx.fillRect(MX, yy, w, fort ? 2 : 1); ctx.restore();
-  };
-  filet(y, true);
-  const eT: Ecriture = { taille: 17, gras: 400, police: MONO, couleur: C.gris, espace: 17 * 0.18 };
-  const xN = MX + 78, xT = L - MX - 64;
-  ecrire(ctx, fr ? 'PL.' : 'PL.', MX, y + 22, eT);
-  ecrire(ctx, fr ? 'ATHLÈTE' : 'ATHLETE', xN, y + 22, eT);
-  ecrire(ctx, 'CHRONO', xT, y + 22, { ...eT, aligne: 'right' });
-  y += 44;
-  filet(y);
-  const hl = 60;
-  const ligne = (rang: string, nom: string, chrono: string, fort: boolean, q: boolean, marque: string | null) => {
-    const cy = y + hl / 2;
-    ecrire(ctx, rang, MX, cy, { taille: 22, gras: 700, police: MONO, couleur: C.or2 });
-    const eNom: Ecriture = { taille: 32, gras: 600, police: WORK, couleur: marque ? C.gris : C.texte };
-    const eCh: Ecriture = { taille: 32, gras: marque ? 400 : 700, police: MONO, couleur: marque ? C.gris : fort ? C.or : C.texte, aligne: 'right' };
-    const lCh = largeur(ctx, chrono, eCh);
-    ecrire(ctx, tailler(ctx, dr + nom, xT - lCh - 24 - xN, eNom), xN, cy, eNom);
-    ecrire(ctx, chrono, xT, cy, eCh);
+  // --- LE CLASSEMENT : lignes alternees, place en or, Q en menthe.
+  const yFinTableau = 1752 - (directs ? 26 : 0) - 46;
+  const n = Math.max(1, c.lignes.length);
+  y += 18;
+  const pad = 14;
+  const hl = Math.max(40, Math.min(72, Math.floor((yFinTableau - y - pad * 2) / n)));
+  const hT = n * hl + pad * 2;
+  rect(65, y, 950, hT, S.tableau, 26);
+  let ry = y + pad;
+  const tNom = Math.min(38, Math.round(hl * 0.6));
+  const ligne = (rang: string, nom: string, chrono: string, i: number, q: boolean, vainqueur: boolean, marque: string | null) => {
+    const cy = ry + hl / 2;
+    rect(91, ry + 4, 898, hl - 8, i % 2 ? S.ligneB : S.ligneA, 10);
+    if (vainqueur) rect(91, ry + 4, 6, hl - 8, S.or);
+    const cote = hl - 18;
+    rect(105, cy - cote / 2, cote + 6, cote, marque ? '#435372' : S.or, 7);
+    txt(rang, 108 + cote / 2, cy + 2, Math.round(cote * 0.62), cote, S.nuit);
+    const xNom = 105 + cote + 30, xCh = 880;
+    const eCh = Math.round(tNom * 1.02);
+    const lCh = larg(chrono, eCh);
+    txt(tailler(ctx, dr + nom, xCh - lCh - 24 - xNom, { taille: tNom, gras: 900, police: OUTFIT }), xNom, cy + 2, tNom, 2000,
+        marque ? S.gris : S.blanc, 'left');
+    txt(chrono, xCh, cy + 2, eCh, 400, marque ? S.gris : vainqueur ? S.or : q ? S.blanc : S.doux, 'right');
     if (q) {
-      ctx.save(); ctx.fillStyle = C.or; arrondi(ctx, L - MX - 40, cy - 20, 40, 40, 9); ctx.fill(); ctx.restore();
-      ecrire(ctx, 'Q', L - MX - 20, cy + 1, { taille: 24, gras: 700, police: OSWALD, couleur: C.fond, aligne: 'center' });
+      const hq = Math.min(40, hl - 12);
+      rect(905, cy - hq / 2, 62, hq, S.menthe, 9);
+      txt('Q', 936, cy + 2, Math.round(hq * 0.7), 50, S.nuit);
     } else if (marque) {
-      ecrire(ctx, marque, L - MX, cy, { taille: 19, gras: 400, police: MONO, couleur: C.rouge, aligne: 'right' });
+      txt(marque, 936, cy + 2, 22, 70, S.rouge, 'center', 1);
     }
-    y += hl;
-    filet(y);
+    ry += hl;
   };
-  arr.forEach((l, i) => {
-    const q = !!directs && i < directs;
-    ligne(deux(i + 1), l.nom, chronoTxt(l.ms!, fr), q || (finale && i === 0), q, null);
-  });
-  hors.forEach(l => ligne('—', l.nom, '—', false, false, MOTIF[l.motif || ''] || ''));
+  arr.forEach((l, i) => ligne(String(i + 1), l.nom, chronoTxt(l.ms!, fr), i, !!directs && i < directs, i === 0, null));
+  hors.forEach((l, j) => ligne('—', l.nom, '—', arr.length + j, false, false, MOTIF[l.motif || ''] || ''));
+  y += hT;
 
-  // --- la jauge des places directes.
+  // --- LA JAUGE DES PLACES DIRECTES, puis la regle.
   if (directs) {
-    y += Math.round(U * 1.2);
-    const total = c.lignes.length || PAR_COURSE;
+    y += 26;
     const on = Math.min(directs, arr.length);
-    const eM: Ecriture = { taille: 20, gras: 700, police: MONO, couleur: C.texte, espace: 20 * 0.14 };
-    const txt = fr ? ' QUALIFIÉS DIRECTS' : ' DIRECT QUALIFIERS';
-    const lTxt = largeur(ctx, txt, eM) + largeur(ctx, String(on), { ...eM, couleur: C.or });
-    const lJ = w - lTxt - 24, lb = (lJ - (total - 1) * 8) / total;
-    for (let i = 0; i < total; i++) {
-      ctx.save(); ctx.fillStyle = i < on ? C.or : C.bleu;
-      arrondi(ctx, MX + i * (lb + 8), y, lb, 10, 5); ctx.fill(); ctx.restore();
-    }
-    const xM = L - MX - lTxt;
-    const lOn = ecrire(ctx, String(on), xM, y + 5, { ...eM, couleur: C.or });
-    ecrire(ctx, txt, xM + lOn, y + 5, eM);
-    y += 10;
+    const total = c.lignes.length || PAR_COURSE;
+    const txtJ = `${on} ${fr ? 'QUALIFIÉS DIRECTS' : 'DIRECT QUALIFIERS'}`;
+    const lJ = larg(txtJ, 24, 900, 3);
+    const wB = 950 - 130 - lJ - 24, lb = (wB - (total - 1) * 8) / total;
+    for (let i = 0; i < total; i++) rect(65 + 65 + i * (lb + 8) - 65, y - 4, lb, 8, i < on ? S.menthe : '#435372', 4);
+    txt(txtJ, 1015, y, 24, lJ + 10, S.menthe, 'right', 3);
   }
-
-  // --- le pied, colle en bas de la zone lisible.
   const rep = c.phase === 'series' ? PAR_COURSE * 2 - 2 * 4 : c.phase === 'demies' ? PAR_COURSE - 2 * 2 : 0;
-  let revele = '';
-  if (!finale && c.quand != null && REVELATION_UTC[c.phase] != null) {
-    const j0 = new Date(c.quand); j0.setUTCHours(0, 0, 0, 0);
-    const r = jourHeure(j0.getTime() + REVELATION_UTC[c.phase] * 60000, fr);
-    revele = fr ? `, révélés ${r.jour} à ` : `, revealed ${r.jour} at `;
-    revele += '\u0000' + r.heure;
+  let regle: string;
+  if (finale) {
+    regle = fr ? 'Titre porté trois mois, remis en jeu au prochain championnat.' : 'Title held for three months, back at stake at the next championship.';
+  } else {
+    // Sans heure de revelation : elle changeait d'une edition a l'autre et la
+    // valeur figee (20 h pour les series) aurait ete fausse le 19/12.
+    const tour = c.phase === 'series' ? (fr ? 'des séries' : 'heats') : (fr ? 'des demies' : 'semi-finals');
+    regle = fr ? `Q : qualifié d'office  •  ${rep} repêchés au chrono sur l'ensemble ${tour}. Heures de Paris.`
+               : `Q: qualified directly  •  ${rep} fastest losers across all ${tour}. Paris time.`;
   }
-  const piedM: Morceau[] = finale
-    ? (fr ? [{ t: 'Titre porté ' }, { t: 'trois mois', b: true }, { t: ', remis en jeu au prochain championnat. Heures de Paris.' }]
-          : [{ t: 'Title held for ' }, { t: 'three months', b: true }, { t: ', back at stake at the next championship. Paris time.' }])
-    : [{ t: 'Q', b: true }, { t: fr ? ' qualifié d\'office. ' : ' qualified directly. ' },
-       { t: fr ? `${rep} repêchés` : `${rep} fastest losers`, b: true },
-       { t: (fr ? ' au chrono' : ' on time') + revele.split('\u0000')[0] },
-       ...(revele ? [{ t: revele.split('\u0000')[1], b: true }] : []),
-       { t: fr ? '. Heures de Paris.' : '. Paris time.' }];
-  const yPied = H - BAS - 96;
-  filet(yPied - 34, true);
-  paragraphe(ctx, piedM, MX, yPied, w - 220, 23, Math.round(23 * 1.42), C.gris);
-  ecrire(ctx, 'SPRINTER', L - MX, yPied + 16, { taille: 34, gras: 700, police: OSWALD, couleur: C.or2, espace: 34 * 0.08, aligne: 'right' });
+  txt(regle, L / 2, y + 46, 24, 940, S.gris, 'center', 0, 700);
+
+  // --- LA SIGNATURE.
+  txt('SPRINTER GAME', L / 2, 1812, 29, 400, S.blanc, 'center', 6);
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 7; j++) {
+    ctx.save();
+    ctx.globalAlpha = 0.35 + 0.6 * (1 + Math.sin(j * 0.7)) / 2;
+    ctx.translate(224 + 544 * i + 15 * j, 1812); ctx.transform(1, 0, -0.3, 1, 0, 0);
+    rect(-3, -10, 6, 20, S.or);
+    ctx.restore();
+  }
+  ctx.restore();
 }
 
 /** Les polices de la carte, chargees avant de dessiner. */
@@ -335,6 +397,7 @@ export async function policesDeLaCarte(): Promise<void> {
       f.load('700 100px Oswald'), f.load('600 36px Oswald'),
       f.load('700 26px "Space Mono"'), f.load('400 18px "Space Mono"'),
       f.load('400 31px "Work Sans"'), f.load('700 31px "Work Sans"'), f.load('600 32px "Work Sans"'),
+      f.load('400 140px Anton'), f.load('900 40px Outfit'), f.load('700 24px Outfit'), f.load('500 31px Outfit'),
     ]);
   } catch { /* on dessinera avec ce qu'on a */ }
 }
