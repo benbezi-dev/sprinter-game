@@ -37,6 +37,7 @@ import { chargerFiches, type SourceFiches } from './fiches-champ';
 import { auStarter } from './depart-starter';
 import { fermerLeSpectacle, ouvrirLeSpectacle, spectaclePossible } from './spectacle-ouverture';
 import { poserLeTempo, rendreLeTempo } from './tempo';
+import { FACTEUR_RALENTI } from './marque-ralenti';
 
 const SprinterApp: any = (globalThis as any).SprinterApp;
 const SprinterCore: any = (globalThis as any).SprinterCore;
@@ -615,7 +616,9 @@ export function rejouerCourse(
       mode: intitule.ralenti,
       premier: reguliers.length ? Math.min(...reguliers) : null,
       dernier: reguliers.length ? Math.max(...reguliers) : null,
-      metres: Number(epreuve) || 100,
+      // « 200s », « 400s » : les epreuves en salle portent un suffixe, que
+      // `Number` refusait — le ralenti d'un 200 m se calait alors sur 100 m.
+      metres: parseInt(epreuve, 10) || 100,
       // Avec un faux depart, le ralenti du depart attend la seconde mise en
       // route : le rappel se joue a vitesse normale.
       armer: fautifs.length ? 'apres-rappel' : 'tout-de-suite',
@@ -644,8 +647,8 @@ export function rejouerCourse(
 --------------------------------------------------------------------------- */
 export type Ralenti = 'depart' | 'arrivee' | null;
 
-/** Le facteur du ralenti : quatre fois moins vite. */
-export const FACTEUR_RALENTI = 0.25;
+/** Le facteur du ralenti : quatre fois moins vite (pose dans `marque-ralenti`, que le HUD lit aussi). */
+export { FACTEUR_RALENTI };
 
 let dernierRejeu: {
   epreuve: string; coureurs: CoureurRejeu[]; dansMs: number; filmer: boolean; intitule: Intitule;
@@ -683,6 +686,9 @@ export function facteurDuRalenti(
 function veillerLeRalenti() {
   const r = ralentiPrevu, G = SprinterApp?.G;
   if (!r || !G || !G.rejeu || G.rejeuFini) { arreterLeRalenti(); return; }
+  // Sur le tableau noir : la mention « RALENTI » du HUD et du film le lit
+  // (marque-ralenti.ts), avec le tempo du monde pour son intensite.
+  G.ralentiRejeu = r.mode;
   if (r.armer === 'arme' && G.state === 'race') {
     poserLeTempo(facteurDuRalenti(r.mode, G.elapsed || 0, r.premier, r.dernier, r.metres));
   } else {
@@ -702,6 +708,8 @@ function arreterLeRalenti() {
   cancelAnimationFrame(veille);
   veille = 0;
   ralentiPrevu = null;
+  const G = SprinterApp?.G;
+  if (G) G.ralentiRejeu = null;
   rendreLeTempo();
 }
 

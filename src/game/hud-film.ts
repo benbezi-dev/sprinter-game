@@ -35,6 +35,7 @@ import { departCanon, transitionParfaite } from './poussee-gestes';
 import { COUCHES_IMPACT, LARGEUR_IMPACT, HAUTEUR_IMPACT, mouvementImpact, peindreImpact, impactsOuverts, type Impact } from './impact-parfait';
 import { SprinterApp } from './engine';
 import { lireLeBandeau, quandDeLaCourse } from './bandeau-rejeu';
+import { presenceDuRalenti, motDuRalenti } from './marque-ralenti';
 import { recordConnu, s2 } from './record';
 import { DEPART_STARTER } from './canal';
 import {
@@ -75,7 +76,8 @@ export function peindreLeHud(ctx: CanvasRenderingContext2D, l: number, h: number
   // commence a 46 points, les retours a 80 — et c'est le bandeau qui gagne a
   // l'ecran. Peindre dans l'ordre inverse ferait un film qui ne ressemble pas
   // au jeu a l'endroit meme ou le joueur regardait.
-  barreDuHaut(ctx, l, { G, N, C, p, sm, paysage, M, etat });
+  const basDeLaBarre = barreDuHaut(ctx, l, { G, N, C, p, sm, paysage, M, etat });
+  if (G.rejeu) mentionRalenti(ctx, l, basDeLaBarre, sm);
   retours(ctx, l, { G, N, C, p, sm, paysage });
   if (etat === 'race' && G.ghost && !p.finished) bandeauFantome(ctx, l, { G, N, p, M, paysage });
   if (etat === 'race' && !G.rejeu) ecartAuVoisin(ctx, l, { G, N, p, sm, M, paysage });
@@ -86,7 +88,8 @@ export function peindreLeHud(ctx: CanvasRenderingContext2D, l: number, h: number
 
 /* --------------------------------------------------------- la barre du haut */
 
-function barreDuHaut(ctx: CanvasRenderingContext2D, l: number, o: any) {
+/** Peint la barre, et rend la hauteur ou elle s'arrete (de quoi poser ce qui vient dessous). */
+function barreDuHaut(ctx: CanvasRenderingContext2D, l: number, o: any): number {
   const { G, N, C, p, sm, paysage, M, etat } = o;
 
   // En paysage le rang passe en `text-sm` a peine gras : la place va a la
@@ -225,7 +228,7 @@ function barreDuHaut(ctx: CanvasRenderingContext2D, l: number, o: any) {
   // un instrument de pilotage ; sur une course qu'on regarde, c'est une barre
   // qui avance toute seule » (RaceHUD, qui la masque deja). Le film la peignait
   // quand meme, et montrait donc un instrument que l'ecran venait de retirer.
-  if (paysage || G.rejeu) return;
+  if (paysage || G.rejeu) return hautBarre;
   const total = (G.track && G.track.total) || 100;
   const lRegle = Math.min(l - 2 * M, 280);
   const xRegle = (l - lRegle) / 2;
@@ -241,6 +244,29 @@ function barreDuHaut(ctx: CanvasRenderingContext2D, l: number, o: any) {
   ctx.fillStyle = OR;
   ctx.fillRect(xRegle + 1, yBarre + 1, dedans * (Math.min(p.d || 0, total) / total), 6);
   ctx.restore();
+  return hautBarre;
+}
+
+/* ------------------------------------------------------ la mention du ralenti */
+
+/**
+ * « RALENTI », sous la barre, tant que le rejeu etire le temps (l'auteur,
+ * 19/12). Le meme cartouche que l'ecran (`RaceHUD`), lu a la meme source
+ * (`marque-ralenti.ts`) : il apparait et s'efface avec la rampe du tempo.
+ */
+function mentionRalenti(ctx: CanvasRenderingContext2D, l: number, basDeLaBarre: number, sm: boolean) {
+  const a = presenceDuRalenti();
+  if (a <= 0.01) return;
+  const h = sm ? 30 : 26;
+  const e = { taille: sm ? 14 : 12, gras: 800, police: AFFICHE, couleur: OR, espace: sm ? 5 : 4 };
+  ctx.save();
+  ctx.globalAlpha = a;
+  const lb = largeur(ctx, motDuRalenti(), e) + (sm ? 40 : 34);
+  const x = (l - lb) / 2, y = basDeLaBarre + 12;
+  remplir(ctx, x, y, lb, h, h / 2, 'rgba(0,0,0,0.62)', 'rgba(255,212,38,0.75)');
+  ctx.restore();
+  // `ecrire` remet l'opacite a 1 apres coup : on la lui passe.
+  ecrire(ctx, motDuRalenti(), l / 2 + (sm ? 2.5 : 2), y + h / 2, { ...e, aligne: 'center', alpha: a });
 }
 
 /* --------------------------------------------------- le rappel des couloirs */
