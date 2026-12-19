@@ -52,7 +52,13 @@ function manche(s, maintenant) {
   s.essai = 0;
   s.barrage = [];
   const n = enLice(s).length;
-  s.qualifies = s.tournoi && n === 16 && s.manche === 1 ? 8 : n - 1;
+  // LE MINI-CHAMPIONNAT (l'auteur, 19/12/2026 : « 16 personnes qui descendent
+  // à 8 »). Deux manches : les qualifications, où la moitié passe (huit au
+  // plus : 16 → 8), puis la finale, qui classe tout le monde. Avant, un seul
+  // sauteur sortait par manche : 16 joueurs, c'était neuf manches de trois
+  // essais. En finale, `qualifies` vaut 1 : seuls des ex aequo à la première
+  // place rejouent, pour le titre.
+  s.qualifies = !s.tournoi ? n - 1 : s.manche === 1 ? Math.min(8, Math.ceil(n / 2)) : 1;
   for (const j of enLice(s)) {
     j.marques = [];
     j.tirs = [];
@@ -81,6 +87,8 @@ function avancer(s, maintenant) {
     s.barrage = ordre.filter(j => comparer(j, ordre[k]) === 0).map(j => j.id);
     return ouvrirEssai(s, maintenant, 5000);
   }
+  // La finale est jouée : tout le monde est classé sur ses marques.
+  if (s.manche >= 2) return terminer(s, maintenant);
   s.precedente = ordre.map(j => ({ id: j.id, cm: Math.max(0, ...j.marques) }));
   for (const j of ordre.slice(k)) {
     j.place = 1 + ordre.filter(x => comparer(x, j) < 0).length;
@@ -117,8 +125,11 @@ export function jouer(s, j, m, maintenant) {
   }
   if (s.phase !== 'jeu' || m.t !== 'essai' || m.manche !== s.manche || m.essai !== s.essai ||
       maintenant < s.depart || maintenant >= s.limite || j.valide === s.essai ||
-      !attendus(s).includes(j) || !Number.isInteger(m.cm) || m.cm < 0 || m.cm > maxCm(s.epreuve)) return false;
-  (s.essai <= 3 ? j.marques : j.tirs).push(m.cm);
+      !attendus(s).includes(j) || !Number.isInteger(m.cm) || m.cm < 0) return false;
+  // Au-delà du record du monde, la marque est ramenée au record au lieu d'être
+  // refusée : refusée, le téléphone la renvoyait jusqu'à la fin du temps, et
+  // l'essai finissait à zéro (une appli d'avant la règle saute plus loin).
+  (s.essai <= 3 ? j.marques : j.tirs).push(Math.min(m.cm, maxCm(s.epreuve)));
   j.valide = s.essai;
   avancer(s, maintenant);
   return true;
@@ -139,7 +150,9 @@ export function echeance(s, maintenant) {
     j.valide = s.essai;
   }
   // Aucun téléphone ne peut immobiliser le tournoi en laissant le chrono filer.
-  if (s.essai >= 3) {
+  // Pas avant le barrage : un troisième essai arrivé en retard vaut zéro, et le
+  // sauteur garde ses deux premières marques au lieu d'être classé dernier.
+  if (s.essai > 3) {
     for (const j of retard) {
       j.place = enLice(s).length;
       j.forfait = true;

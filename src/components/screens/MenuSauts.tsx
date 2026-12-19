@@ -15,7 +15,7 @@ import { PLATEAU as PLATEAU_HAUTEUR, PLATEAU_RECORDS as PLATEAU_HAUTEUR_RECORDS 
 import { CartePage } from './Repliable';
 import { DefisRecusSauts } from './FantomeConcours';
 import { DUELS_OUVERTS } from '@/game/duels';
-import { lireTableau, lireRecordsSauts, publierSaut, defierSauteur, type ClassementSaut, type LigneSaut, type TableauSaut } from '@/game/sauts-classement';
+import { lireTableau, lireRecordsSauts, publierSaut, defierSauteur, renvoyerEnAttente, type ClassementSaut, type LigneSaut, type TableauSaut } from '@/game/sauts-classement';
 import { PanneauRecords } from './PanneauRecords';
 import { lireMemoire, type MemoireSaut } from './sauts-commun';
 import {
@@ -69,6 +69,8 @@ function useMemoire(e: EpreuveSaut): MemoireSaut {
   const partie = usePartieSaut();
   const [m, setM] = useState<MemoireSaut>(() => lireMemoire(CLES[e] || CLES.longueur));
   useEffect(() => { setM(lireMemoire(CLES[e] || CLES.longueur)); }, [e, partie]);
+  // Les records et les resultats de duel restes sans reseau repartent au retour au menu (sauts-classement.ts).
+  useEffect(() => { void renvoyerEnAttente(); }, [partie]);
   return m;
 }
 

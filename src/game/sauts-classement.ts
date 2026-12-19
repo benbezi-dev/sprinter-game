@@ -19,12 +19,71 @@ export type LigneSaut = { id: number; name: string; cm: number; place: number; m
 export type ClassementSaut = { lignes: LigneSaut[]; moi: LigneSaut | null };
 export type DuelSaut = { id: string; rival: string; cible: number };
 
+/** Une erreur d'envoi : son motif (une cle de texte) et le statut HTTP, 0 sans reseau. */
+export class ErreurSaut extends Error {
+  constructor(message: string, public statut: number) { super(message); }
+}
+
 async function requete<T>(route: string, init?: RequestInit): Promise<T> {
-  const reponse = await fetch(API + '/' + route, init);
-  if (route === 'fantome' && reponse.status === 404) throw new Error('sj_invalide');
-  if (!reponse.ok) throw new Error(reponse.status === 403 ? 'saut_identite'
-    : reponse.status === 409 ? 'saut_actualiser' : 'saut_indisponible');
+  let reponse: Response;
+  try { reponse = await fetch(API + '/' + route, init); }
+  catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e;
+    throw new ErreurSaut('saut_indisponible', 0);
+  }
+  if (route === 'fantome' && reponse.status === 404) throw new ErreurSaut('sj_invalide', 404);
+  // Une seule reponse par code : la rejouer avec d'autres marques est refuse (fantome-sauts.js).
+  if (route === 'fantome' && reponse.status === 409) throw new ErreurSaut('sf_deja', 409);
+  // 426 : la regle des records du monde manque a l'envoi, l'appli est d'avant le 16/12/2026.
+  if (!reponse.ok) throw new ErreurSaut(reponse.status === 403 ? 'saut_identite'
+    : reponse.status === 409 ? 'saut_actualiser' : reponse.status === 426 ? 'saut_mise_a_jour'
+    : 'saut_indisponible', reponse.status);
   return reponse.json();
+}
+
+/** Un identifiant de requete au format du serveur (8-4-4-4-12), meme sans crypto.randomUUID. */
+export function nouvelleRequete(): string {
+  try { if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID(); } catch { /* pas de crypto */ }
+  const h = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+  return `${h(8)}-${h(4)}-4${h(3)}-a${h(3)}-${h(12)}`;
+}
+
+/* LES ENVOIS EN ATTENTE. Un record ou le resultat d'un duel qui n'a pas pu
+   partir (pas de reseau, serveur indisponible) n'est plus perdu : il est
+   garde sur l'appareil et renvoye a la prochaine ouverture de Jumper. Un
+   refus du serveur (4xx) ne se rejoue pas : il refuserait encore. */
+const ATTENTE = 'sprinter_sauts_envois';
+type EnvoiGarde = { route: 'record' | 'resultat'; epreuve: EpreuveSaut; payload: object; nom: string; at: number };
+function lireAttente(): EnvoiGarde[] {
+  try { const v = JSON.parse(localStorage.getItem(ATTENTE) || '[]'); return Array.isArray(v) ? v : []; }
+  catch { return []; }
+}
+function ecrireAttente(l: EnvoiGarde[]) {
+  try { l.length ? localStorage.setItem(ATTENTE, JSON.stringify(l.slice(-20))) : localStorage.removeItem(ATTENTE); }
+  catch { /* stockage plein ou interdit */ }
+}
+const rejouable = (e: unknown) => e instanceof ErreurSaut && (e.statut === 0 || e.statut >= 500);
+async function envoyerOuGarder<T>(route: EnvoiGarde['route'], epreuve: EpreuveSaut, payload: object): Promise<T> {
+  try { return await envoyer<T>(route, epreuve, payload); }
+  catch (e) {
+    if (rejouable(e)) ecrireAttente([...lireAttente(), { route, epreuve, payload, nom: getSavedName(), at: Date.now() }]);
+    throw e;
+  }
+}
+let renvoiEnCours = false;
+/** Renvoie ce qui attend, sous le meme pseudonyme ; sans bruit. */
+export async function renvoyerEnAttente() {
+  if (renvoiEnCours) return;
+  renvoiEnCours = true;
+  try {
+    const reste: EnvoiGarde[] = [];
+    for (const g of lireAttente()) {
+      if (g.nom !== getSavedName() || Date.now() - g.at > 7 * 864e5) continue;
+      try { await envoyer(g.route, g.epreuve, g.payload); }
+      catch (e) { if (rejouable(e)) reste.push(g); }
+    }
+    ecrireAttente(reste);
+  } finally { renvoiEnCours = false; }
 }
 
 export function lireTableau(epreuve: EpreuveSaut, tableau: TableauSaut, signal: AbortSignal) {
@@ -48,7 +107,7 @@ function envoyer<T>(route: string, epreuve: EpreuveSaut, payload: object) {
 
 /** `stade` : la cle du stade ou le saut a ete fait (sauts-stades.js, cleDuStadeSaut), pour son record. */
 export function publierSaut(epreuve: EpreuveSaut, m: number, vent?: number, stade?: string | null) {
-  return envoyer('record', epreuve, { cm: Math.round(m * 100), vent, ...(SAUTS_RECORDS_DU_MONDE && stade ? { stade } : {}) });
+  return envoyerOuGarder('record', epreuve, { cm: Math.round(m * 100), vent, ...(SAUTS_RECORDS_DU_MONDE && stade ? { stade } : {}) });
 }
 
 export async function defierSauteur(epreuve: EpreuveSaut, ligne: LigneSaut): Promise<DuelSaut> {
@@ -57,7 +116,7 @@ export async function defierSauteur(epreuve: EpreuveSaut, ligne: LigneSaut): Pro
 }
 
 export function conclureDuel(epreuve: EpreuveSaut, duel: DuelSaut, essais: number[]) {
-  return envoyer('resultat', epreuve, { id: duel.id, essais });
+  return envoyerOuGarder('resultat', epreuve, { id: duel.id, essais });
 }
 
 export type DefiFantome = {

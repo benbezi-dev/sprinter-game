@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Trophy } from 'lucide-react';
 import { RESSORT, SURGISSEMENT, useAnimationsReduites } from '@/lib/mouvement';
-import { publierSaut, type DuelSaut } from '@/game/sauts-classement';
+import { publierSaut, conclureDuel, type DuelSaut } from '@/game/sauts-classement';
 import { traceSaut } from '@/game/fantome-saut.js';
 import { CibleDuel, FinDuel } from './DuelSaut';
 import { EnvoiFantomeConcours } from './FantomeConcours';
@@ -168,6 +168,18 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
   memoireRef.current = memoire;
 
   const joueur = c.current.athletes.findIndex((a: any) => a.joueur);
+  // UN DUEL QUITTE EN ROUTE SE CONCLUT QUAND MEME (19/12/2026). Seul l'ecran de
+  // fin (FinDuel) envoyait le resultat : quitter avant le troisieme essai, ou
+  // l'appli mise en arriere-plan, laissait le duel ouvert pour toujours (en
+  // production, aucun duel de saut n'avait jamais ete conclu). Les essais
+  // faits comptent, ceux qui manquent valent zero, comme un abandon au stade.
+  const duelFini = useRef(false);
+  const abandonnerDuel = () => {
+    if (!duel || duelFini.current) return;
+    duelFini.current = true;
+    const faits = c.current.athletes[joueur].essais.map((x: Essai) => x.mordu || !x.marque ? 0 : Math.round(x.marque * 100));
+    void conclureDuel(epreuve, duel, [0, 1, 2].map(i => faits[i] || 0)).catch(() => {});
+  };
   const cl = classement(c.current);
 
   /* --- l'armement du stade, et son rangement --- */
@@ -229,6 +241,7 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
   };
 
   const finir = () => {
+    duelFini.current = true;
     setTemps('fin');
     mettreAuRepos();
     const place = placeDuJoueur(c.current) || 99;
@@ -254,7 +267,7 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
   /* --- ce qui se passe sur la piste --- */
   useEffect(() => ecouterSaut((evt: any) => {
     if (evt.type === 'range') {
-      if (!quitte.current) { quitte.current = true; onQuitter(); }
+      if (!quitte.current) { quitte.current = true; abandonnerDuel(); onQuitter(); }
       return;
     }
     if (evt.type === 'appel') {
@@ -392,7 +405,7 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
     return () => cancelAnimationFrame(id);
   }, [temps]);
 
-  const quitter = () => { quitte.current = true; rangerConcoursSaut(); onQuitter(); };
+  const quitter = () => { quitte.current = true; abandonnerDuel(); rangerConcoursSaut(); onQuitter(); };
 
   const C = c.current;
   const total = fantome?.format ?? tours();
