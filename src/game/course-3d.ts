@@ -57,6 +57,7 @@ import { videoPub, stade, themeVu, formeVue, stadeVu, construireLeStade, ruelle,
 import { poserAttitude, placeMontree, placeAuSable } from './course-3d/attitude-saut';
 import { chargerLeCorps, chargerLeBloc, corps, poserLeCorps, sourcesEnCache, envDesCorps, eclairerLesCorps } from './course-3d/corps';
 import { ressources, ressourcesDe, liberer } from './course-3d/memoire';
+import { sourceDe } from './course-3d/gestes';
 import { gestesDuSaut } from './course-3d/gestes-saut';
 import { refaireLesCartes, aJour } from './course-3d/cartes-lumiere';
 import { poserLesHaies } from './course-3d/haies';
@@ -142,6 +143,9 @@ export function rendre(App: any, dt: number) {
     chargerLeBloc();
     chargerLePublic();
   }
+  // Profiter du plan du monument pour charger Mixamo avant le premier appui.
+  const sourceEntree = G.avantDepart?.entree?.sourceGestes;
+  if (sourceEntree && G.avantDepart.reste > 0) sourceDe(sourceEntree);
   // le stade de l'etape en cours (le theme a l'heure ou l'on joue, comme le dessin 2D)
   // (l'eclairage de l'heure rend un nouvel objet : c'est le theme brut qui dit si l'etape a change)
   // le stade force passe lui aussi par l'heure (?stade=plage&heure=nuit), comme App.theme()
