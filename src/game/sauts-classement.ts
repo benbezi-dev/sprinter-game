@@ -1,6 +1,6 @@
 import { getDeviceId, getSavedName } from './leaderboard';
 import type { EpreuveSaut } from './sauts-partie';
-import { SAUTS_RECORDS_DU_MONDE } from './canal';
+import { SAUTS_RECORDS_DU_MONDE, JUMPER_CORRECTIFS } from './canal';
 import { REGLE_SAUTS } from './sauts-records.js';
 
 const API = 'https://sprinter-leaderboard.benbezi-sprinter.workers.dev/sauts';
@@ -66,14 +66,14 @@ const rejouable = (e: unknown) => e instanceof ErreurSaut && (e.statut === 0 || 
 async function envoyerOuGarder<T>(route: EnvoiGarde['route'], epreuve: EpreuveSaut, payload: object): Promise<T> {
   try { return await envoyer<T>(route, epreuve, payload); }
   catch (e) {
-    if (rejouable(e)) ecrireAttente([...lireAttente(), { route, epreuve, payload, nom: getSavedName(), at: Date.now() }]);
+    if (JUMPER_CORRECTIFS && rejouable(e)) ecrireAttente([...lireAttente(), { route, epreuve, payload, nom: getSavedName(), at: Date.now() }]);
     throw e;
   }
 }
 let renvoiEnCours = false;
 /** Renvoie ce qui attend, sous le meme pseudonyme ; sans bruit. */
 export async function renvoyerEnAttente() {
-  if (renvoiEnCours) return;
+  if (!JUMPER_CORRECTIFS || renvoiEnCours) return;
   renvoiEnCours = true;
   try {
     const reste: EnvoiGarde[] = [];

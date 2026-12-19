@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { concours, entrer, jouer, quitter, echeance } from '../src/concours-sauts.js';
 
-function salle(n, tournoi = true, ep = 'longueur') {
-  const s = concours('ABC123', ep, n, tournoi, 1000);
+function salle(n, tournoi = true, ep = 'longueur', test = true) {
+  const s = concours('ABC123', ep, n, tournoi, 1000, test);
   for (let i = 0; i < n; i++) {
     const j = entrer(s, 'Joueur' + i);
     assert.ok(jouer(s, j, { t: 'pret', pret: true }, 2000));
@@ -115,6 +115,14 @@ assert.equal(lent.phase, 'fin');
 assert.equal(lent.joueurs[0].forfait, false);
 assert.deepEqual(lent.joueurs[0].marques, [850, 810, 0]);
 assert.equal(lent.joueurs[0].place, 1);
+// Le public garde l'ancienne regle tant que MINI_CHAMPIONNAT_PUBLIC vaut false.
+const ancien = salle(16, true, 'longueur', false);
+assert.equal(ancien.mini, false);
+for (const n of [16, 8, 7, 6, 5, 4, 3, 2]) { assert.equal(actifs(ancien).length, n); manche(ancien); }
+assert.equal(ancien.phase, 'fin');
+assert.equal(ancien.manche, 8);
+const ancienFort = salle(2, false, 'longueur', false);
+assert.equal(jouer(ancienFort, ancienFort.joueurs[0], note(ancienFort, 1044), ancienFort.depart + 10), false);
 const absent = salle(3);
 absent.joueurs[0].absent = 12000;
 echeance(absent, 12000);

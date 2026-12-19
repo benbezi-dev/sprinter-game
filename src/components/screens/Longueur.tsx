@@ -8,7 +8,7 @@ import { CibleDuel, FinDuel } from './DuelSaut';
 import { EnvoiFantomeConcours } from './FantomeConcours';
 import { SprinterApp } from '@/game/engine';
 import '@/game/sauts-mots.js'; // les mots des sauts, hors de la table commune
-import { EST_TEST, SAUTS_RECORDS_DU_MONDE } from '@/game/canal';
+import { EST_TEST, SAUTS_RECORDS_DU_MONDE, JUMPER_CORRECTIFS } from '@/game/canal';
 import { MascotteFin } from '@/components/MascotteFin';
 import { RECORDS, ESSAIS, lireVent, homologable } from '@/game/longueur.js';
 import { RECORDS as RECORDS_TRIPLE } from '@/game/triple.js';
@@ -175,7 +175,7 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
   // faits comptent, ceux qui manquent valent zero, comme un abandon au stade.
   const duelFini = useRef(false);
   const abandonnerDuel = () => {
-    if (!duel || duelFini.current) return;
+    if (!JUMPER_CORRECTIFS || !duel || duelFini.current) return;
     duelFini.current = true;
     const faits = c.current.athletes[joueur].essais.map((x: Essai) => x.mordu || !x.marque ? 0 : Math.round(x.marque * 100));
     void conclureDuel(epreuve, duel, [0, 1, 2].map(i => faits[i] || 0)).catch(() => {});

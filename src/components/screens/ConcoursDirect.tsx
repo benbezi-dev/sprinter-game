@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { JUMPER_CORRECTIFS } from '@/game/canal';
 import { Check, Copy, ListOrdered, Loader2, Radio, Trophy, UserRound } from 'lucide-react';
 import { SprinterApp } from '@/game/engine';
 import { nomPourLeDirect } from '@/game/identity';
@@ -42,7 +43,7 @@ function Configuration({ entrer }: { entrer: (i: Inscription) => void }) {
     } finally { patienter(false); }
   }
   return <>
-    <p className="text-xs leading-relaxed text-white/70">{N.t('sj_desc')}</p>
+    <p className="text-xs leading-relaxed text-white/70">{N.t(JUMPER_CORRECTIFS ? 'sj_desc_mini' : 'sj_desc')}</p>
     <div className="grid grid-cols-2 gap-2">
       {disciplines.map(e => <button key={e} onClick={() => choisirEpreuveSaut(e)} aria-pressed={e === epreuve}
         className={'rounded-xl border-b-2 py-3 text-xs tracking-wide font-bold ' + (e === epreuve
@@ -61,7 +62,7 @@ function Configuration({ entrer }: { entrer: (i: Inscription) => void }) {
       </div>
     </fieldset>
     <OptionTournoi tournoi={tournoi} tournoiPossible={possible} changer={changer}
-      aide={N.t('sj_tournoi', { n: String(Math.min(8, Math.ceil(places / 2))) })} minimum={N.t('sj_min')} />
+      aide={JUMPER_CORRECTIFS ? N.t('sj_tournoi', { n: String(Math.min(8, Math.ceil(places / 2))) }) : N.t(places === 16 ? 'sj_16' : 'tournoi_option')} minimum={N.t('sj_min')} />
     <p className="text-center text-[11px] text-white/70">{N.t(elimination ? 'sj_par_manche' : 'sj_regle')}</p>
     <button className="flex items-center gap-2 p-3 rounded-xl bg-black/30 border border-white/10 text-sm" onClick={() => identifier(true)}>
       <UserRound size={15} className="text-muted-foreground" /> {getSavedName() || N.t('your_name')}
@@ -200,7 +201,7 @@ export default function ConcoursDirect({ onQuitter }: { onQuitter: () => void })
     </header>
     {salon ? <>
       <Code code={s.code} />
-      <p className="text-xs text-center text-white/75">{s.tournoi ? N.t('sj_tournoi', { n: String(Math.min(8, Math.ceil(s.places / 2))) }) : N.t('sj_regle')}</p>
+      <p className="text-xs text-center text-white/75">{!s.tournoi ? N.t('sj_regle') : JUMPER_CORRECTIFS ? N.t('sj_tournoi', { n: String(Math.min(8, Math.ceil(s.places / 2))) }) : N.t(s.places === 16 ? 'sj_16' : 'tournoi_option')}</p>
       {/* Choisir ses adversaires dans le classement, comme dans le salon de
           Sprinter (LivePanel) : le code suppose qu'on a deja la personne
           quelque part ; ceci s'adresse a ceux qu'on ne connait que par leur

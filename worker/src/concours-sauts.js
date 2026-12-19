@@ -2,9 +2,16 @@
 // absent reste vide jusqu'à l'expiration de la fenêtre commune.
 import { maxCm } from './sauts.js';
 
-export function concours(code, epreuve, places, tournoi, maintenant) {
+/* LE MINI-CHAMPIONNAT ET SES CORRECTIFS (19/12/2026) : qualifications puis
+   finale, troisieme essai en retard sans forfait, marque ramenee au record.
+   D'abord sur le canal de test (salle-sauts.js passe le canal) : le public
+   garde l'ancienne regle tant que ceci vaut false. Une salle deja ouverte
+   garde la regle sous laquelle elle a ete creee (`s.mini`). */
+export const MINI_CHAMPIONNAT_PUBLIC = false;
+
+export function concours(code, epreuve, places, tournoi, maintenant, test = false) {
   if (!['longueur', 'triple'].includes(epreuve) || !Number.isInteger(places) || places < 2 || places > 16) return null;
-  return { code, epreuve, places, tournoi: places >= 3 && tournoi, phase: 'salon',
+  return { code, epreuve, places, tournoi: places >= 3 && tournoi, phase: 'salon', mini: MINI_CHAMPIONNAT_PUBLIC || !!test,
     joueurs: [], manche: 0, essai: 0, depart: 0, limite: maintenant + 20 * 60_000,
     barrage: [], qualifies: 0, precedente: [], prochainId: 1 };
 }
@@ -58,7 +65,8 @@ function manche(s, maintenant) {
   // sauteur sortait par manche : 16 joueurs, c'était neuf manches de trois
   // essais. En finale, `qualifies` vaut 1 : seuls des ex aequo à la première
   // place rejouent, pour le titre.
-  s.qualifies = !s.tournoi ? n - 1 : s.manche === 1 ? Math.min(8, Math.ceil(n / 2)) : 1;
+  s.qualifies = !s.mini ? (s.tournoi && n === 16 && s.manche === 1 ? 8 : n - 1)
+    : !s.tournoi ? n - 1 : s.manche === 1 ? Math.min(8, Math.ceil(n / 2)) : 1;
   for (const j of enLice(s)) {
     j.marques = [];
     j.tirs = [];
@@ -88,7 +96,7 @@ function avancer(s, maintenant) {
     return ouvrirEssai(s, maintenant, 5000);
   }
   // La finale est jouée : tout le monde est classé sur ses marques.
-  if (s.manche >= 2) return terminer(s, maintenant);
+  if (s.mini && s.manche >= 2) return terminer(s, maintenant);
   s.precedente = ordre.map(j => ({ id: j.id, cm: Math.max(0, ...j.marques) }));
   for (const j of ordre.slice(k)) {
     j.place = 1 + ordre.filter(x => comparer(x, j) < 0).length;
@@ -125,7 +133,8 @@ export function jouer(s, j, m, maintenant) {
   }
   if (s.phase !== 'jeu' || m.t !== 'essai' || m.manche !== s.manche || m.essai !== s.essai ||
       maintenant < s.depart || maintenant >= s.limite || j.valide === s.essai ||
-      !attendus(s).includes(j) || !Number.isInteger(m.cm) || m.cm < 0) return false;
+      !attendus(s).includes(j) || !Number.isInteger(m.cm) || m.cm < 0 ||
+      (!s.mini && m.cm > maxCm(s.epreuve))) return false;
   // Au-delà du record du monde, la marque est ramenée au record au lieu d'être
   // refusée : refusée, le téléphone la renvoyait jusqu'à la fin du temps, et
   // l'essai finissait à zéro (une appli d'avant la règle saute plus loin).
@@ -152,7 +161,7 @@ export function echeance(s, maintenant) {
   // Aucun téléphone ne peut immobiliser le tournoi en laissant le chrono filer.
   // Pas avant le barrage : un troisième essai arrivé en retard vaut zéro, et le
   // sauteur garde ses deux premières marques au lieu d'être classé dernier.
-  if (s.essai > 3) {
+  if (s.mini ? s.essai > 3 : s.essai >= 3) {
     for (const j of retard) {
       j.place = enLice(s).length;
       j.forfait = true;

@@ -7,7 +7,7 @@ import { SprinterApp, useGameStore, buzz } from '@/game/engine';
 import { sonArene, sonDefi } from '@/game/ui-son';
 import { DUREE, COURBE, RESSORT, useAnimationsReduites } from '@/lib/mouvement';
 import '@/game/sauts-mots.js'; // les mots des sauts, hors de la table commune
-import { LONGUEUR_OUVERTE, TRIPLE_OUVERT, HAUTEUR_OUVERTE, SAUTS_RECORDS_DU_MONDE } from '@/game/canal';
+import { LONGUEUR_OUVERTE, TRIPLE_OUVERT, HAUTEUR_OUVERTE, SAUTS_RECORDS_DU_MONDE, JUMPER_CORRECTIFS } from '@/game/canal';
 import { lireHauteur } from '@/game/hauteur.js';
 import { PLATEAU as PLATEAU_LONGUEUR, PLATEAU_RECORDS as PLATEAU_LONGUEUR_RECORDS } from '@/game/longueur-jeu.js';
 import { PLATEAU_TRIPLE, PLATEAU_TRIPLE_RECORDS } from '@/game/triple-jeu.js';
@@ -421,7 +421,7 @@ export function DefiSauts() {
   const { N } = SprinterApp;
   return <div className="flex flex-col gap-3 md:gap-4">
     <DefisRecusSauts ouvrir={code => ouvrirFantomeSaut(code)} />
-    <CartePage titre={N.t('sj_titre')} sous={N.t('sj_desc')} icone={<Radio size={17} />}
+    <CartePage titre={N.t('sj_titre')} sous={N.t(JUMPER_CORRECTIFS ? 'sj_desc_mini' : 'sj_desc')} icone={<Radio size={17} />}
       couleur="text-primary" ouverte={false} onOuvrir={() => ouvrirConcoursDirect()} />
     <CartePage titre={N.t('challenge_code')} sous={N.t('sf_code_sous')} icone={<Swords size={17} />}
       couleur="text-primary" ouverte={false} onOuvrir={() => ouvrirFantomeSaut()} />
