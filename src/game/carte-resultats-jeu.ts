@@ -17,7 +17,7 @@
    course serree).
 =========================================================================== */
 import { tailler } from './pinceau-film';
-import { lireLaCourse, ecartTxt } from './carte-accroche';
+import { lireLaCourse } from './carte-accroche';
 
 /* Les couleurs des cartes (`:root` de carte-resultats.mjs). */
 export const C = {
@@ -186,87 +186,59 @@ export function dessinerCarte(cv: HTMLCanvasElement, c: Carte, fr: boolean) {
     const w = ctx.measureText(s).width; ctx.restore(); return w;
   };
 
-  // --- LE FOND : nuit, lueur en haut, traits de vitesse. Pas d'illustration :
-  // la carte des resultats est un document officiel (19/12).
+  // --- LE FOND : nuit unie, a peine eclaircie en haut. Ni illustration, ni
+  // traits de vitesse, ni titre penche : une feuille de resultats (19/12).
   ctx.save();
-  ctx.imageSmoothingQuality = 'high';
   rect(0, 0, L, H, S.nuit);
-  rect(0, 0, L, 1000, grad(0, 0, 0, 1000, finale ? '#40203e' : '#0b2a52', S.nuit));
-  // La lueur des deux couloirs (or a gauche, bleu a droite), figee.
-  for (let i = 0; i < 2; i++) {
-    const x = i * L, y = 520;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, 421);
-    g.addColorStop(0, i ? 'rgba(38,237,255,0.08)' : 'rgba(255,176,35,0.08)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-    rect(0, 0, L, 1500, g);
-  }
-  for (let i = 0; i < 24; i++) {
-    const yy = 95 + (i * 283) % 1730, xx = ((1.3 * (665 + i * 19) + i * 316) % 1830) - 390;
-    ctx.save(); ctx.translate(xx, yy); ctx.rotate(-0.17);
-    rect(-260, 0, 260, 2 + i % 4, grad(-260, 0, 0, 0, S.or + '00', S.or + (yy > 595 && yy < 1175 ? '14' : '31')));
-    ctx.restore();
-  }
+  rect(0, 0, L, 1100, grad(0, 0, 0, 1100, finale ? '#2a1a36' : '#0a2246', S.nuit));
+  const X = 84, R = L - 84, W = R - X;
+  const filet = (yy: number, col: string = '#22314f', h = 2) => rect(X, yy, W, h, col);
 
-  // --- LE BANDEAU : drapeau, competition, epreuve dans sa pastille.
-  ctx.save(); ctx.translate(L / 2, 221);
+  // --- L'EN-TETE : drapeau, competition, epreuve.
+  let y = 214;
+  const bande = 14;
+  ['#2966ff', S.blanc, S.rouge].forEach((col, i) => rect(X + i * bande, y - 22, bande, 44, col));
   const comp = (c.competition || (fr ? 'Championnats de France' : 'French Championships')).toUpperCase();
   const ep = (c.epreuve || '').toUpperCase();
-  const lComp = Math.min(560, larg(comp, 32, 900, 1));
-  const lEp = ep ? Math.max(120, larg(ep, 32, 900, 3) + 46) : 0;
-  const tot = 3 * 32 + 22 + lComp + (ep ? 22 + lEp : 0);
-  let x0 = -tot / 2;
-  for (let i = 0; i < 3; i++) {
-    ctx.save(); ctx.translate(x0 + 14 + i * 32, 0); ctx.transform(1, 0, -0.36, 1, 0, 0);
-    rect(-14, -14, 28, 28, ['#2966ff', S.blanc, S.rouge][i]); ctx.restore();
-  }
-  x0 += 3 * 32 + 22;
-  txt(comp, x0, 1, 32, 560, S.blanc, 'left', 1);
-  x0 += lComp + 22;
-  if (ep) { rect(x0, -26, lEp, 52, S.or, 26); txt(ep, x0 + lEp / 2, 1, 32, lEp - 20, S.nuit, 'center', 3); }
-  ctx.restore();
+  const lEp = ep ? Math.max(110, larg(ep, 30, 900, 3) + 40) : 0;
+  txt(comp, X + 3 * bande + 22, y + 1, 34, W - 3 * bande - 22 - lEp - 24, S.blanc, 'left', 1);
+  if (ep) { rect(R - lEp, y - 24, lEp, 48, S.or, 8); txt(ep, R - lEp / 2, y + 1, 30, lEp - 16, S.nuit, 'center', 3); }
+  y += 50;
+  filet(y, S.or, 3);
 
-  // --- LE TOUR ET L'HEURE.
-  const nomTour = finale ? (fr ? 'FINALE' : 'FINAL')
-    : `${(c.phase === 'series' ? (fr ? 'SÉRIE' : 'HEAT') : (fr ? 'DEMI-FINALE' : 'SEMI-FINAL'))} ${c.numero} / ${COURSES[c.phase] ?? 1}`;
+  // --- « RÉSULTATS OFFICIELS » et l'heure.
+  y += 46;
+  txt(fr ? 'RÉSULTATS OFFICIELS' : 'OFFICIAL RESULTS', X, y, 26, W * 0.6, S.or, 'left', 7);
   const { jour, heure } = jourHeure(c.quand, fr);
-  const kicker = jour ? `${nomTour}   •   ${jour} ${heure}`.toUpperCase() : nomTour;
-  txt(kicker, L / 2, 300, 34, 900, S.or, 'center', 5);
+  if (jour) txt(`${jour} ${heure}`.toUpperCase(), R, y, 26, W * 0.4, S.gris, 'right', 4);
 
-  // --- LE TITRE : Anton penche, en degrade, la seconde ligne en or.
-  const titre = (s: string, cy: number, maxW: number, h: number, col: string) => {
+  // --- LE TOUR, en grand, puis l'histoire de la course.
+  const anton = (s: string, x: number, yb: number, taille: number, max: number, col: string | CanvasGradient) => {
     ctx.save();
-    ctx.font = `normal 140px ${ANTON}`; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-    const m = ctx.measureText(s);
-    const hautT = (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) || 140;
-    const largT = (m.actualBoundingBoxLeft + m.actualBoundingBoxRight) || m.width;
-    const k = Math.min(h / hautT, maxW / largT);
-    ctx.translate(L / 2, cy);
-    ctx.transform(1, 0, -0.098, 1, 0, 0);
-    ctx.scale(k, k);
-    const ox = (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, oy = m.actualBoundingBoxAscent - hautT / 2;
-    ctx.fillStyle = '#01051499'; ctx.fillText(s, ox, oy + 6 / k);
-    ctx.fillStyle = grad(0, -hautT / 2, 0, hautT / 2, col, col === S.blanc ? S.bleuClair : S.or2);
-    ctx.fillText(s, ox, oy);
+    ctx.font = `normal ${taille}px ${ANTON}`; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    const w = ctx.measureText(s).width;
+    if (w > max) { ctx.translate(x, yb); ctx.scale(max / w, 1); ctx.translate(-x, -yb); }
+    ctx.fillStyle = col; ctx.fillText(s, x, yb);
     ctx.restore();
   };
-  titre(l1.toUpperCase(), 408, 860, 112, S.blanc);
-  titre(l2.toUpperCase(), 532, 900, 112, S.or);
+  const nomTour = finale ? (fr ? 'FINALE' : 'FINAL')
+    : `${(c.phase === 'series' ? (fr ? 'SÉRIE' : 'HEAT') : (fr ? 'DEMI-FINALE' : 'SEMI-FINAL'))} ${c.numero}`;
+  const surTour = finale ? '' : ` / ${COURSES[c.phase] ?? 1}`;
+  y += 172;
+  anton(nomTour, X, y, 132, W - 160, S.blanc);
+  if (surTour) {
+    ctx.save(); ctx.font = `normal 132px ${ANTON}`; const lT = Math.min(W - 160, ctx.measureText(nomTour).width); ctx.restore();
+    anton(surTour, X + lT + 14, y, 64, 160, S.gris);
+  }
+  y += 82;
+  const histoire = finale ? `${champion.join(' ').toUpperCase()}  •  ${lu.sur}` : `${l1} ${l2}`.toUpperCase();
+  anton(histoire, X, y, 62, W, grad(0, y - 60, 0, y, S.or, S.or2));
 
-  // --- LE SURTITRE (l'histoire de la course), en ruban sous le titre.
-  const sur = `${fr ? 'RÉSULTATS' : 'RESULTS'}  •  ${lu.sur}`;
-  const lSur = Math.min(920, larg(sur, 30, 900, 3) + 70);
-  ctx.save(); ctx.translate(L / 2, 650); ctx.rotate(-0.02); ctx.transform(1, 0, -0.12, 1, 0, 0);
-  rect(-lSur / 2, -30, lSur, 60, S.or, 8);
-  txt(sur, 0, 2, 30, lSur - 50, S.nuit, 'center', 3);
-  ctx.restore();
-
-  // --- LA PHRASE, centree, gras en blanc.
-  const morceaux = lu.morceaux;
-  const tP = 31, ilP = 42, maxP = 900;
-  // Les mots, et les GROUPES qu'on ne coupe pas : « zeze » et le point qui
-  // le suit sont deux morceaux (gras, maigre) mais un seul mot a l'oeil.
+  // --- LA PHRASE, alignee a gauche.
+  const tP = 30, ilP = 41, maxP = W;
   type Mot = { t: string; b: boolean; w: number };
   const groupes: { mots: Mot[]; espace: boolean }[] = [];
-  for (const mo of morceaux) for (const t of mo.t.split(/(\s+)/)) {
+  for (const mo of lu.morceaux) for (const t of mo.t.split(/(\s+)/)) {
     if (!t) continue;
     if (/^\s+$/.test(t)) { groupes.push({ mots: [{ t, b: false, w: larg(t, tP, 500) }], espace: true }); continue; }
     const mot = { t, b: !!mo.b, w: larg(t, tP, mo.b ? 900 : 500) };
@@ -285,106 +257,91 @@ export function dessinerCarte(cv: HTMLCanvasElement, c: Carte, fr: boolean) {
     }
     lignesP[lignesP.length - 1].push(...g.mots); lx += gw;
   }
-  let y = 740;
+  y += 52;
   for (const lg of lignesP) {
-    const tw = lg.reduce((s, w) => s + w.w, 0);
-    let x = (L - tw) / 2;
+    let x = X;
     for (const w of lg) { if (!/^\s+$/.test(w.t)) txt(w.t, x, y, tP, 2000, w.b ? S.blanc : S.doux, 'left', 0, w.b ? 900 : 500); x += w.w; }
     y += ilP;
   }
 
-  // --- LE DUEL DES DEUX PREMIERS : le panneau « VICTOIRE » des publications.
-  const MXp = 84, wP = L - MXp * 2;
+  // --- LE VAINQUEUR : son nom et son chrono, sans mise en scene.
   if (p1) {
-    y += 8;
+    y += 10;
     const hv = 168;
-    rect(MXp, y, wP, hv, grad(MXp, y, 940, y + hv, S.panneau1, S.panneau2), 30);
-    rect(MXp + 44, y, wP - 88, 8, S.or);
-    const px = 44, col = wP * 0.38;
-    txt(finale ? (fr ? 'CHAMPION' : 'CHAMPION') : (fr ? 'VAINQUEUR' : 'WINNER'), MXp + px, y + 44, 22, col, S.or, 'left', 4);
-    txt(tailler(ctx, p1.nom, col, { taille: 42, gras: 900, police: OUTFIT }), MXp + px, y + 86, 42, col, S.blanc, 'left');
-    txt(`${chronoTxt(p1.ms!, fr)} s`, MXp + px, y + 136, 56, col, S.or, 'left');
-    if (p2) {
-      const xr = L - MXp - px;
-      txt(fr ? '2E' : '2ND', xr, y + 44, 22, col, S.gris, 'right', 4);
-      txt(tailler(ctx, p2.nom, col, { taille: 36, gras: 900, police: OUTFIT }), xr, y + 86, 36, col, S.blanc, 'right');
-      txt(`${chronoTxt(p2.ms!, fr)} s`, xr, y + 136, 44, col, S.blanc, 'right');
-      ctx.save(); ctx.font = `normal 64px ${ANTON}`; ctx.fillStyle = S.or; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('VS', L / 2, y + 76); ctx.restore();
-      txt(`${ec === 0 ? '' : '+'}${ecartTxt(ec!, fr)} s`, L / 2, y + 130, 24, 160, S.blanc, 'center', 1);
-    }
+    rect(X, y, W, hv, grad(X, y, R, y + hv, S.panneau1, S.panneau2), 18);
+    rect(X, y, 10, hv, S.or);
+    txt(finale ? (fr ? 'CHAMPION DE FRANCE' : 'FRENCH CHAMPION') : (fr ? 'VAINQUEUR' : 'WINNER'), X + 44, y + 50, 22, W * 0.5, S.or, 'left', 5);
+    txt(tailler(ctx, dr + p1.nom, W * 0.52, { taille: 46, gras: 900, police: OUTFIT }), X + 44, y + 112, 48, W * 0.52, S.blanc, 'left');
+    txt(`${chronoTxt(p1.ms!, fr)} s`, R - 40, y + 92, 80, W * 0.42, S.or, 'right');
+    if (p2 && ec != null) txt(`${fr ? '2E' : '2ND'}  ${ec === 0 ? '=' : '+' + chronoTxt(ec, fr) + ' s'}`, R - 40, y + 146, 22, W * 0.42, S.gris, 'right', 2);
     y += hv;
   }
 
-  // --- LE CLASSEMENT : lignes alternees, place en or, Q en menthe.
+  // --- LE CLASSEMENT, en colonnes : place, athlete, temps, ecart, Q.
+  y += 34;
+  const xNom = X + 86, xTemps = R - 250, xEcart = R - 100, xQ = R - 34;
+  const eH = 20;
+  txt(fr ? 'PL.' : 'PL.', X + 8, y, eH, 80, S.gris, 'left', 3);
+  txt(fr ? 'ATHLÈTE' : 'ATHLETE', xNom, y, eH, 300, S.gris, 'left', 3);
+  txt(fr ? 'TEMPS' : 'TIME', xTemps, y, eH, 160, S.gris, 'right', 3);
+  txt(fr ? 'ÉCART' : 'GAP', xEcart, y, eH, 130, S.gris, 'right', 3);
+  y += 22;
+  filet(y, S.or, 2);
+  y += 6;
   const yFinTableau = 1752 - (directs ? 26 : 0) - 46;
   const n = Math.max(1, c.lignes.length);
-  y += 18;
-  const pad = 14;
-  const hl = Math.max(40, Math.min(72, Math.floor((yFinTableau - y - pad * 2) / n)));
-  const hT = n * hl + pad * 2;
-  rect(65, y, 950, hT, S.tableau, 26);
-  let ry = y + pad;
-  const tNom = Math.min(38, Math.round(hl * 0.6));
-  const ligne = (rang: string, nom: string, chrono: string, i: number, q: boolean, vainqueur: boolean, marque: string | null) => {
+  const hl = Math.max(40, Math.min(78, Math.floor((yFinTableau - y) / n)));
+  const tNom = Math.min(36, Math.round(hl * 0.56));
+  let ry = y;
+  const ligne = (rang: string, nom: string, chrono: string, ecart: string, i: number, q: boolean, vainqueur: boolean, marque: string | null) => {
     const cy = ry + hl / 2;
-    rect(91, ry + 4, 898, hl - 8, i % 2 ? S.ligneB : S.ligneA, 10);
-    if (vainqueur) rect(91, ry + 4, 6, hl - 8, S.or);
-    const cote = hl - 18;
-    rect(105, cy - cote / 2, cote + 6, cote, marque ? '#435372' : S.or, 7);
-    txt(rang, 108 + cote / 2, cy + 2, Math.round(cote * 0.62), cote, S.nuit);
-    const xNom = 105 + cote + 30, xCh = 880;
-    const eCh = Math.round(tNom * 1.02);
-    const lCh = larg(chrono, eCh);
-    txt(tailler(ctx, dr + nom, xCh - lCh - 24 - xNom, { taille: tNom, gras: 900, police: OUTFIT }), xNom, cy + 2, tNom, 2000,
+    rect(X, ry + 2, W, hl - 4, vainqueur ? grad(X, 0, R, 0, '#4a3c12', S.ligneA) : i % 2 ? S.ligneB : S.ligneA, 6);
+    txt(rang, X + 28, cy + 2, Math.round(tNom * 0.95), 60, marque ? S.gris : vainqueur ? S.or : S.blanc, 'center');
+    txt(tailler(ctx, dr + nom, xTemps - 170 - xNom, { taille: tNom, gras: 900, police: OUTFIT }), xNom, cy + 2, tNom, 2000,
         marque ? S.gris : S.blanc, 'left');
-    txt(chrono, xCh, cy + 2, eCh, 400, marque ? S.gris : vainqueur ? S.or : q ? S.blanc : S.doux, 'right');
+    txt(chrono, xTemps, cy + 2, tNom, 200, marque ? S.gris : vainqueur ? S.or : S.blanc, 'right');
+    txt(ecart, xEcart, cy + 2, Math.round(tNom * 0.72), 140, S.gris, 'right', 0, 700);
     if (q) {
-      const hq = Math.min(40, hl - 12);
-      rect(905, cy - hq / 2, 62, hq, S.menthe, 9);
-      txt('Q', 936, cy + 2, Math.round(hq * 0.7), 50, S.nuit);
+      const hq = Math.min(36, hl - 14);
+      rect(xQ - 22, cy - hq / 2, 44, hq, S.menthe, 6);
+      txt('Q', xQ, cy + 2, Math.round(hq * 0.7), 40, S.nuit);
     } else if (marque) {
-      txt(marque, 936, cy + 2, 22, 70, S.rouge, 'center', 1);
+      txt(marque, xQ, cy + 2, 20, 70, S.rouge, 'center', 1);
     }
     ry += hl;
   };
-  arr.forEach((l, i) => ligne(String(i + 1), l.nom, chronoTxt(l.ms!, fr), i, !!directs && i < directs, i === 0, null));
-  hors.forEach((l, j) => ligne('—', l.nom, '—', arr.length + j, false, false, MOTIF[l.motif || ''] || ''));
-  y += hT;
+  arr.forEach((l, i) => ligne(String(i + 1), l.nom, chronoTxt(l.ms!, fr),
+    i === 0 ? '' : `+${chronoTxt(l.ms! - p1!.ms!, fr)}`, i, !!directs && i < directs, i === 0, null));
+  hors.forEach((l, j) => ligne('—', l.nom, '—', '', arr.length + j, false, false, MOTIF[l.motif || ''] || ''));
+  y = ry;
+  filet(y + 4, '#22314f', 2);
 
   // --- LA JAUGE DES PLACES DIRECTES, puis la regle.
   if (directs) {
-    y += 26;
+    y += 34;
     const on = Math.min(directs, arr.length);
     const total = c.lignes.length || PAR_COURSE;
     const txtJ = `${on} ${fr ? 'QUALIFIÉS DIRECTS' : 'DIRECT QUALIFIERS'}`;
-    const lJ = larg(txtJ, 24, 900, 3);
-    const wB = 950 - 130 - lJ - 24, lb = (wB - (total - 1) * 8) / total;
-    for (let i = 0; i < total; i++) rect(65 + 65 + i * (lb + 8) - 65, y - 4, lb, 8, i < on ? S.menthe : '#435372', 4);
-    txt(txtJ, 1015, y, 24, lJ + 10, S.menthe, 'right', 3);
+    const lJ = larg(txtJ, 22, 900, 3);
+    const wB = W - lJ - 30, lb = (wB - (total - 1) * 8) / total;
+    for (let i = 0; i < total; i++) rect(X + i * (lb + 8), y - 4, lb, 8, i < on ? S.menthe : '#2c3b5a', 4);
+    txt(txtJ, R, y, 22, lJ + 10, S.menthe, 'right', 3);
   }
   const rep = c.phase === 'series' ? PAR_COURSE * 2 - 2 * 4 : c.phase === 'demies' ? PAR_COURSE - 2 * 2 : 0;
   let regle: string;
   if (finale) {
     regle = fr ? 'Titre porté trois mois, remis en jeu au prochain championnat.' : 'Title held for three months, back at stake at the next championship.';
   } else {
-    // Sans heure de revelation : elle changeait d'une edition a l'autre et la
-    // valeur figee (20 h pour les series) aurait ete fausse le 19/12.
     const tour = c.phase === 'series' ? (fr ? 'des séries' : 'heats') : (fr ? 'des demies' : 'semi-finals');
-    regle = fr ? `Q : qualifié d'office  •  ${rep} repêchés au chrono sur l'ensemble ${tour}. Heures de Paris.`
-               : `Q: qualified directly  •  ${rep} fastest losers across all ${tour}. Paris time.`;
+    regle = fr ? `Q : qualifié d'office  •  ${rep} repêchés au chrono sur l'ensemble ${tour}.`
+               : `Q: qualified directly  •  ${rep} fastest losers across all ${tour}.`;
   }
-  txt(regle, L / 2, y + 46, 24, 940, S.gris, 'center', 0, 700);
+  txt(regle, X, y + 44, 23, W, S.gris, 'left', 0, 700);
 
-  // --- LA SIGNATURE.
-  txt('SPRINTER GAME', L / 2, 1812, 29, 400, S.blanc, 'center', 6);
-  for (let i = 0; i < 2; i++) for (let j = 0; j < 7; j++) {
-    ctx.save();
-    ctx.globalAlpha = 0.35 + 0.6 * (1 + Math.sin(j * 0.7)) / 2;
-    ctx.translate(224 + 544 * i + 15 * j, 1812); ctx.transform(1, 0, -0.3, 1, 0, 0);
-    rect(-3, -10, 6, 20, S.or);
-    ctx.restore();
-  }
+  // --- LE PIED : la mention officielle et la signature.
+  filet(1770, '#22314f', 2);
+  txt(fr ? 'CHRONOMÉTRAGE AU MILLIÈME  •  HEURES DE PARIS' : 'TIMED TO THE THOUSANDTH  •  PARIS TIME', X, 1812, 20, W * 0.62, S.gris, 'left', 3);
+  anton('SPRINTER GAME', R - (() => { ctx.save(); ctx.font = `normal 40px ${ANTON}`; const w = ctx.measureText('SPRINTER GAME').width; ctx.restore(); return w; })(), 1828, 40, 400, S.or);
   ctx.restore();
 }
 
