@@ -7,6 +7,7 @@ import { donnerLesPros } from './athlete/roster-course';
 import { sponsorDeLaCourse } from './panneaux';
 import { chargerLaVoixDuStarter } from './voix-starter';
 import { auStarter, rythmeDuStarter } from './depart-starter';
+import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-aleatoire';
 
 (function () {
   'use strict';
@@ -2157,7 +2158,9 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     // du coup (depart-starter.ts).
     if (auStarter(G)) return { ...rythmeDuStarter(d, graine, G.tempsMusique), dit: 0, seul: true };
     const duree = Math.min(d, DECOMPTE);
-    return { duree, tenue: Math.min(1, duree), dit: 0 };
+    // LE 1 TIENT UN TEMPS TIRE AU SORT en carriere, en one shot et a la Legende (decompte-aleatoire.ts) : `un`, sa
+    // duree jusqu'au GO ; nul, la seconde de toujours.
+    return { duree, tenue: Math.min(1, duree), dit: 0, un: decompteAleatoire(G) ? tirerLeUn() : null };
   }
 
   /**
@@ -2333,13 +2336,15 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     if (PREM()) { PREM().viderPoussiere(); PREM().viderFlashs(); }
     G.rafaleTiree = false;
     G.elapsed = 0; G.shake = 0; G.flash = 0;
+    // Le depart debout est l'affaire d'un mode (la nuit du molosse le pose
+    // apres la construction) : toute course neuve repart des blocs. Remis a
+    // zero AVANT de poser le depart, qui le lit (auStarter, decompteAleatoire) :
+    // reste de la nuit precedente, il faussait le depart de la course suivante.
+    G.departDebout = null;
     // Le depart de CETTE course : sa longueur, et l'heure de ses deux
     // commandes. Le direct et le relais le reposeront sur l'heure annoncee par
     // leur salle — voir liveDepart.
     poserLeDepart(tirerLeDepart());
-    // Le depart debout est l'affaire d'un mode (la nuit du molosse le pose
-    // apres la construction) : toute course neuve repart des blocs.
-    G.departDebout = null;
     // LES ATTITUDES D'AVANT LE DEPART (02/10, voir pose et engine.ts) :
     // chaque coureur tire les deux siennes, et son decalage. Math.random et
     // non K.alea : le tirage seme d'un defi decide du plateau, il ne doit
@@ -3073,6 +3078,10 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
   function avancerDecompte(dt) {
     if (G.liveOn && G.pistoletA != null) {
       G.countT = Math.max(G.countT, 3 - (G.pistoletA - performance.now()) / 1000);
+    } else if (G.depart && G.depart.un && decompteAleatoire(G)) {
+      // LE 1 QUI DURE (decompte-aleatoire.ts) : `countT` reste juste sous 3 jusqu'a ce que le temps tire soit ecoule
+      const r = avancerLeDecompte(G.countT, dt, G.depart.un, G.depart.dansLeUn || 0);
+      G.countT = r.countT; G.depart.dansLeUn = r.dansLeUn;
     } else G.countT += dt;
   }
 
