@@ -4,7 +4,7 @@ import { Image as ImageIcon } from 'lucide-react';
 import { MONTEE, FONDU } from '@/lib/mouvement';
 import { SprinterApp } from '@/game/engine';
 import { OuvrirDansLeNavigateur } from '@/components/OuvrirDansLeNavigateur';
-import { suivreRejeu, lireRejeu, fermerRejeu, lancerLeDepartDuRejeu, presentationDuRejeu } from '@/game/champ-rejeu';
+import { suivreRejeu, lireRejeu, fermerRejeu, lancerLeDepartDuRejeu, presentationDuRejeu, revoirAuRalenti } from '@/game/champ-rejeu';
 import { useFilmDeLaCourse, partagerLeFilm } from '@/game/film-course';
 import { ReviewVideo } from './ReviewVideo';
 import { LaisserUnMot } from './MotDuel';
@@ -585,6 +585,31 @@ function Arrivee({ titre, sousTitre, lignes: toutes, course, mot, grille, compet
         {course && <CartePhotoFinish fr={N.getLang() !== 'en'} course={{
           competition: competition || sousTitre, nomCourse: titre, epreuve: EPREUVE(epreuve), quand, lignes,
         }} />}
+
+        {/* LE RALENTI (19/12) : la meme course, filmee, ralentie au depart ou
+            sur les derniers metres — pour la story ou le reel de ceux qui ne
+            l'ont pas vue en direct. La video revient ici, a cote de la carte
+            et de la photo-finish. */}
+        {course && (
+          <div className="self-center flex flex-col items-center gap-1.5">
+            <span className="text-[9px] font-bold tracking-[0.25em] text-white/50">
+              {N.getLang() === 'en' ? 'SLOW MOTION REPLAY' : 'REVOIR AU RALENTI'}
+            </span>
+            <div className="flex gap-2">
+              {(['depart', 'arrivee'] as const).map(m => (
+                <button key={m} onClick={() => revoirAuRalenti(m)}
+                  className={`px-3 py-1.5 rounded-full border text-[10px] font-bold tracking-[0.15em]
+                              active:scale-95 transition ${lireRejeu().ralenti === m
+                                ? 'border-primary/60 bg-primary/20 text-primary'
+                                : 'border-white/20 bg-white/[0.06]'}`}>
+                  {m === 'depart'
+                    ? (N.getLang() === 'en' ? 'THE START' : 'LE DÉPART')
+                    : (N.getLang() === 'en' ? 'THE FINISH' : "L'ARRIVÉE")}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <button onClick={sortirLImage} disabled={image === 'en cours'}
           className="self-center flex items-center gap-2 px-4 py-2 rounded-full
