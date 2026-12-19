@@ -1889,14 +1889,16 @@ export function calendrierDe(id, debut, decalageMin = 0, express = false) {
   if (id === '8FSNUVQP') {
     const minutes = {
       'serie-1': 1185, 'serie-2': 1200, 'serie-3': 1215, 'serie-4': 1230,
-      'reveal-demies': 1250,
+      // 22:35 et non plus 21:50 (19/12, 21:20) : apres les trois repechages (COURSES_EXTRA).
+      'reveal-demies': 1295,
       'demie-1': 1200, 'demie-2': 1215, 'reveal-finale': 1235,
       finale: 1260, sacre: 1280,
     };
     const horaires = jour => jour.map(r => ({ ...r, minute: minutes[r.cle] ?? r.minute }));
+    const ex8 = COURSES_EXTRA[id] || [];
     return calendrier(debut, {
-      jour1: horaires(CALENDRIER.jour1),
-      jour2: horaires(CALENDRIER.jour2),
+      jour1: [...horaires(CALENDRIER.jour1), ...ex8.filter(x => x.jour !== 2)],
+      jour2: [...horaires(CALENDRIER.jour2), ...ex8.filter(x => x.jour === 2)],
     });
   }
   const ex = COURSES_EXTRA[id];
@@ -3425,13 +3427,23 @@ export async function cloturerPhase(db, edition, { test = false } = {}) {
     //      qualifies AU CHRONO de sa serie. Les qualifies directs (les deux
     //      premiers de chaque serie) ne la perdent jamais (decisions de
     //      l'organisateur, 26/09 18:15 et 18:30). Sans chrono, rien.
+    //      MEILLEUR DES DEUX CHRONOS (l'auteur, 19/12) : un qualifie au chrono
+    //      qui a recouru plus vite se defend avec ce chrono-la, jamais avec
+    //      celui de sa serie. Recourir ne fait donc jamais perdre une place.
+    const meilleurExtra = new Map();
+    for (const x of extras) {
+      if (x.ms == null) continue;
+      const v = meilleurExtra.get(x.cle);
+      if (v == null || x.ms < v) meilleurExtra.set(x.cle, x.ms);
+    }
+    const msDefendu = r => Math.min(r.ms, meilleurExtra.get(r.cle) ?? Infinity);
     for (const x of extras.filter(r => r.ms != null).sort(parMs)) {
       if ([...q.directs, ...q.repeches].some(r => r.cle === x.cle)) continue;
       if (nb() >= places) {
         const cible = q.repeches
           .filter(r => r.ms != null && !r.doffice && r.motif !== 'repechage' && r.motif !== 'organisation')
-          .sort(parMs).pop();
-        if (!cible || x.ms >= cible.ms) break;
+          .sort((a, b) => msDefendu(a) - msDefendu(b)).pop();
+        if (!cible || x.ms >= msDefendu(cible)) break;
         q.repeches.splice(q.repeches.indexOf(cible), 1);
         dehors.push(cible);
       }
