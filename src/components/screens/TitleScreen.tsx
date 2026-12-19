@@ -69,6 +69,10 @@ const ChoixDeCarriere = /* @__PURE__ */ lazy(() => import('./Legende')
   .then(m => ({ default: m.ChoixDeCarriere })));
 const RetourAuChoix = /* @__PURE__ */ lazy(() => import('./Legende')
   .then(m => ({ default: m.RetourAuChoix })));
+// La carriere classique qui se fissure jusqu'a la Legende (19/12/2026).
+const LegendeFissures = /* @__PURE__ */ lazy(() => import('./LegendeFissures'));
+const ApparitionLegende = /* @__PURE__ */ lazy(() => import('./LegendeFissures')
+  .then(m => ({ default: m.ApparitionLegende })));
 // La carriere d'athlete : canal de test seulement (CARRIERE_ATHLETE_OUVERTE).
 const CarteAthlete = /* @__PURE__ */ lazy(() => import('./CarriereAthlete')
   .then(m => ({ default: m.CarteAthlete })));
@@ -89,7 +93,7 @@ import { estHalloween } from '@/game/theme-accueil';
 import { MascotteAccueil, MASCOTTE_OUVERTE } from '@/components/MascotteFin';
 // Sans import lui-meme, et appele seulement derriere `LEGENDE_OUVERTE && ...` :
 // en production l'appel se replie et le bundler le retire.
-import { legendeAccessible, type ChoixCarriere } from '@/game/legende/compte';
+import { legendeAccessible, legendeDecouverte, marquerLegendeDecouverte, fissures, fissuresVues, type ChoixCarriere } from '@/game/legende/compte';
 
 // LA CARRIERE CHOISIE POUR LA VISITE (canal de test). Hors du composant : elle
 // survit au retour a l'accueil apres une course — on ne redemande pas le mode
@@ -235,12 +239,36 @@ export function TitleScreen() {
   // avant les 30. Canal de test seulement, et Sprinter seulement.
   const [carriere, setCarriere] = useState<ChoixCarriere | null>(() => carriereDeLaVisite);
   const choisirCarriere = (c: ChoixCarriere | null) => { carriereDeLaVisite = c; setCarriere(c); };
+  // Le panneau classique, fissure tant que la Legende n'est pas decouverte.
+  // Pendant le chargement du module, le panneau se montre intact.
+  const fissurer = (panneau: React.ReactNode) => !legendeOffre || decouverte ? panneau : (
+    <Suspense fallback={panneau}>
+      <LegendeFissures n={fissures()} vues={fissuresVues()} casser={aCasser}
+        onCasse={() => {
+          marquerLegendeDecouverte();
+          setDecouverte(true);
+          setVientDeCasser(true);
+          choisirCarriere('legende');
+        }}>
+        {panneau}
+      </LegendeFissures>
+    </Suspense>
+  );
   const legendeOffre = LEGENDE_OUVERTE && !autre;
-  const legendeOuverte = legendeOffre && legendeAccessible();
+  // LA LEGENDE SE DECOUVRE (l'auteur, 19/12/2026) : tant qu'elle n'a pas casse
+  // la carriere classique, elle ne se montre pas — ni carte, ni compte. La
+  // carriere classique se fissure a chaque victoire (LegendeFissures.tsx) et
+  // casse a la 30e ; la Legende prend alors sa place, puis le choix des deux
+  // revient comme avant.
+  const [decouverte, setDecouverte] = useState(() => LEGENDE_OUVERTE && legendeDecouverte());
+  const [vientDeCasser, setVientDeCasser] = useState(false);
+  const legendeMeritee_ = legendeOffre && legendeAccessible();
+  const legendeOuverte = legendeMeritee_ && decouverte;
+  const aCasser = legendeMeritee_ && !decouverte;
   // La carriere d'athlete, troisieme carte du choix (canal de test, Sprinter).
   const athleteOffre = CARRIERE_ATHLETE_OUVERTE && !autre;
-  const choixOffert = legendeOffre || athleteOffre;
-  const auChoix = choixOffert && carriere === null;
+  const choixOffert = (legendeOffre && decouverte) || athleteOffre;
+  const auChoix = choixOffert && carriere === null && !aCasser;
   const legendeChoisie = legendeOuverte && carriere === 'legende';
   const athleteChoisie = athleteOffre && carriere === 'athlete';
   const [showDuels, setShowDuels] = useState(false);
@@ -644,7 +672,8 @@ export function TitleScreen() {
                 la sienne. Canal de test seulement (LEGENDE_OUVERTE). */}
             {tab === 'career' && auChoix && (
               <Suspense fallback={null}>
-                <ChoixDeCarriere ouverte={legendeOuverte} onChoisir={choisirCarriere} />
+                {decouverte && <ChoixDeCarriere ouverte={legendeOuverte} onChoisir={choisirCarriere} />}
+                {!decouverte && <ChoixDeCarriere ouverte={false} cachee onChoisir={choisirCarriere} />}
                 {athleteOffre && <div className="mt-2 md:mt-3"><CarteAthlete onChoisir={() => choisirCarriere('athlete')} /></div>}
               </Suspense>
             )}
@@ -656,17 +685,19 @@ export function TitleScreen() {
               </Suspense>
             )}
 
-            {tab === 'career' && legendeOffre && !auChoix && !athleteChoisie && (
+            {tab === 'career' && choixOffert && !auChoix && !athleteChoisie && (
               <Suspense fallback={null}>
                 <RetourAuChoix mode={legendeChoisie ? 'legende' : 'classique'} onRetour={() => choisirCarriere(null)} />
               </Suspense>
             )}
 
             {tab === 'career' && legendeChoisie && (
-              <Suspense fallback={null}><PanneauLegende /></Suspense>
+              <Suspense fallback={null}>
+                {vientDeCasser ? <ApparitionLegende><PanneauLegende /></ApparitionLegende> : <PanneauLegende />}
+              </Suspense>
             )}
 
-            {tab === 'career' && !sauts && !auChoix && !legendeChoisie && !athleteChoisie && <>
+            {tab === 'career' && !sauts && !auChoix && !legendeChoisie && !athleteChoisie && fissurer(<>
             {/* Les meilleurs parcours, resserres.
                 Cette carte poussait COMMENCER sous la ligne de flottaison : il
                 fallait derouler pour lancer une course, sur l'ecran dont c'est
@@ -775,7 +806,7 @@ export function TitleScreen() {
             </button>
             </div>
 
-            </>}
+            </>)}
 
           </div>
           </div>
