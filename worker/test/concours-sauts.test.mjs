@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { concours, entrer, jouer, quitter, echeance } from '../src/concours-sauts.js';
 
-function salle(n, tournoi = true, ep = 'longueur') {
-  const s = concours('ABC123', ep, n, tournoi, 1000);
+function salle(n, tournoi = true, ep = 'longueur', test = true) {
+  const s = concours('ABC123', ep, n, tournoi, 1000, test);
   for (let i = 0; i < n; i++) {
     const j = entrer(s, 'Joueur' + i);
     assert.ok(jouer(s, j, { t: 'pret', pret: true }, 2000));
@@ -25,32 +25,39 @@ function manche(s, score = i => 820 - i) {
 }
 for (const n of [1, 17, 3.5]) assert.equal(concours('ABCD12', 'longueur', n, true, 0), null);
 assert.equal(concours('ABCD12', '100', 2, false, 0), null);
+// Le mini-championnat : 16 → 8 en qualifications, puis la finale classe tout le monde.
 const s = salle(16);
-for (const n of [16, 8, 7, 6, 5, 4, 3, 2]) {
-  assert.equal(actifs(s).length, n);
-  assert.equal(s.essai, 1);
-  assert.ok(actifs(s).every(j => j.marques.length === 0));
-  manche(s);
-  if (s.manche === 2) assert.equal(jouer(s, s.joueurs[8], note(s, 800), s.depart + 1), false);
-}
+assert.equal(s.qualifies, 8);
+manche(s);
+assert.equal(actifs(s).length, 8);
+assert.equal(s.manche, 2);
+assert.equal(s.essai, 1);
+assert.ok(actifs(s).every(j => j.marques.length === 0));
+assert.equal(jouer(s, s.joueurs[8], note(s, 800), s.depart + 1), false);
+manche(s);
 assert.equal(s.phase, 'fin');
-assert.equal(s.manche, 8);
+assert.equal(s.manche, 2);
 assert.deepEqual(s.joueurs.map(j => j.place), Array.from({ length: 16 }, (_, i) => i + 1));
 
-// En dessous de 16, la règle du tournoi classique s'applique dès la première manche.
+// Moins de 16 : la moitié passe (arrondie au-dessus), huit au plus, puis la finale.
 for (let n = 3; n < 16; n++) {
-  const classique = salle(n);
-  manche(classique);
-  assert.equal(actifs(classique).length, n - 1);
-  assert.equal(classique.joueurs[n - 1].place, n);
+  const t = salle(n);
+  manche(t);
+  const q = Math.min(8, Math.ceil(n / 2));
+  assert.equal(actifs(t).length, q, 'qualifiés à ' + n);
+  assert.equal(t.joueurs[n - 1].place, n);
+  manche(t);
+  assert.equal(t.phase, 'fin', 'finale à ' + n);
+  assert.deepEqual(t.joueurs.map(j => j.place), Array.from({ length: n }, (_, i) => i + 1));
 }
 
-// Les places se décident sur la manche en cours, y compris à la finale.
+// Les places de la finale se décident sur la finale, pas sur les qualifications.
 const inverse = salle(16);
 manche(inverse);
 manche(inverse, id => 800 + id);
 assert.equal(inverse.joueurs[0].place, 8);
-assert.equal(inverse.joueurs[7].place, null);
+assert.equal(inverse.joueurs[7].place, 1);
+// Des ex aequo pour le titre rejouent ; les autres places se partagent.
 const finale = salle(3);
 manche(finale);
 manche(finale, () => 805);
@@ -58,6 +65,7 @@ assert.deepEqual(finale.barrage, ['1', '2']);
 essai(finale, id => 790 + id);
 assert.equal(finale.phase, 'fin');
 assert.equal(finale.joueurs[1].place, 1);
+assert.equal(finale.joueurs[0].place, 2);
 
 const egal = salle(16);
 manche(egal, id => id === 9 ? 812 : 820 - id);
@@ -75,7 +83,7 @@ const duo = salle(2, true, 'triple');
 assert.equal(duo.tournoi, false);
 const j = duo.joueurs[0];
 assert.equal(jouer(duo, j, note(duo, 1500), duo.depart - 1), false);
-assert.equal(jouer(duo, j, note(duo, 2500), duo.depart), false);
+assert.equal(jouer(duo, j, note(duo, 1500), duo.depart - 100), false);
 const message = note(duo, 1560);
 assert.ok(jouer(duo, j, message, duo.depart + 5000));
 assert.equal(jouer(duo, j, message, duo.depart + 5100), false);
@@ -94,6 +102,27 @@ const forfait = salle(16);
 quitter(forfait, forfait.joueurs[0], forfait.depart);
 manche(forfait);
 assert.equal(actifs(forfait).length, 8);
+// Au-delà du record du monde, l'essai compte au record, il n'est plus perdu.
+const fort = salle(2, false);
+assert.ok(jouer(fort, fort.joueurs[0], note(fort, 1044), fort.depart + 10));
+assert.deepEqual(fort.joueurs[0].marques, [895]);
+// Un troisième essai en retard vaut zéro, sans forfait.
+const lent = salle(4, false);
+essai(lent, id => id === 1 ? 850 : 800); essai(lent, () => 810);
+for (const j of lent.joueurs.slice(1)) assert.ok(jouer(lent, j, note(lent, 790), lent.depart + 10));
+echeance(lent, lent.limite);
+assert.equal(lent.phase, 'fin');
+assert.equal(lent.joueurs[0].forfait, false);
+assert.deepEqual(lent.joueurs[0].marques, [850, 810, 0]);
+assert.equal(lent.joueurs[0].place, 1);
+// Le public garde l'ancienne regle tant que MINI_CHAMPIONNAT_PUBLIC vaut false.
+const ancien = salle(16, true, 'longueur', false);
+assert.equal(ancien.mini, false);
+for (const n of [16, 8, 7, 6, 5, 4, 3, 2]) { assert.equal(actifs(ancien).length, n); manche(ancien); }
+assert.equal(ancien.phase, 'fin');
+assert.equal(ancien.manche, 8);
+const ancienFort = salle(2, false, 'longueur', false);
+assert.equal(jouer(ancienFort, ancienFort.joueurs[0], note(ancienFort, 1044), ancienFort.depart + 10), false);
 const absent = salle(3);
 absent.joueurs[0].absent = 12000;
 echeance(absent, 12000);
@@ -101,4 +130,4 @@ assert.equal(absent.joueurs[0].forfait, true);
 echeance(absent, absent.limite);
 assert.equal(absent.essai, 2);
 assert.deepEqual(absent.joueurs[1].marques, [0]);
-console.log('OK · 16 → 8 → 7 → 6 → 5 → 4 → 3 → 2 → vainqueur, ex æquo, barrages, forfaits, duo et concours libre');
+console.log('OK · mini-championnat 16 → 8 → finale, ex æquo, barrages, forfaits, retard, plafond, duo et concours libre');

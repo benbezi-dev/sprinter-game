@@ -8,7 +8,7 @@ import { defierUnAmi } from '@/game/challenge';
 import { toast } from '@/hooks/use-toast';
 import { useRetour } from '@/hooks/use-retour';
 import { sonDefiance } from '@/game/ui-son';
-import { defiFantome, fantomesRecus, lireTableau, type DefiFantome, type FantomeRecu } from '@/game/sauts-classement';
+import { defiFantome, fantomesRecus, lireTableau, nouvelleRequete, type DefiFantome, type FantomeRecu } from '@/game/sauts-classement';
 import { surCourrier } from '@/game/boite';
 import type { EpreuveSaut } from '@/game/sauts-partie';
 import { Envoi, messageFantome } from './FantomeEnvoi';
@@ -45,20 +45,21 @@ export function EnvoiFantomeConcours({ epreuve, essais, trace, rival }: {
   const [cibles, viser] = useState<string[]>(rival ? [rival] : []);
   const [choisir, ouvrirChoix] = useState(false);
   const [occupe, patienter] = useState(false);
-  const [erreur, alerte] = useState(false);
+  // Le motif du refus (sauts-classement.ts) : tout passait pour une coupure de reseau.
+  const [erreur, alerte] = useState('');
   const [identite, identifier] = useState(false);
   const [defi, afficher] = useState<DefiFantome | null>(null);
   // Une requete par envoi : rejouee apres une coupure, elle rend le meme code.
   // Changer le format ou les adversaires en fait une autre.
   const requete = useRef('');
-  useEffect(() => { requete.current = crypto.randomUUID(); }, [format, cibles]);
+  useEffect(() => { requete.current = nouvelleRequete(); }, [format, cibles]);
 
   const meilleur = Math.max(0, ...essais);
   if ((epreuve !== 'longueur' && epreuve !== 'triple') || !meilleur || trace.length < 2) return null;
 
   const creer = async () => {
     if (occupe) return;
-    patienter(true); alerte(false);
+    patienter(true); alerte('');
     try {
       if (await nomPourLeDirect() !== 'ok') { identifier(true); return; }
       const marques = format === 1 ? [meilleur] : [0, 1, 2].map(i => essais[i] || 0);
@@ -69,8 +70,8 @@ export function EnvoiFantomeConcours({ epreuve, essais, trace, rival }: {
         const issue = await defierUnAmi(messageFantome(d));
         if (issue === 'copie') toast({ title: N.t('defi_ami_copie_titre'), description: N.t('defi_ami_copie_texte') });
       }
-    } catch {
-      alerte(true);
+    } catch (e) {
+      alerte(e instanceof Error && e.message.startsWith('saut_') ? e.message : 'challenge_net');
     } finally { patienter(false); }
   };
 
@@ -108,7 +109,7 @@ export function EnvoiFantomeConcours({ epreuve, essais, trace, rival }: {
           {N.t(occupe ? 'challenge_making' : 'sf_defier')}
         </button>
       </div>
-      {erreur && <p className="text-center text-xs text-destructive">{N.t('challenge_net')}</p>}
+      {erreur && <p role="alert" className="text-center text-xs text-destructive">{N.t(erreur === 'saut_indisponible' ? 'challenge_net' : erreur)}</p>}
     </> : <>
       {prevenus.length > 0 && <p className="text-center text-[10px] md:text-xs text-cyan-300">{N.t('target_sent', { n: prevenus.join(', ') })}</p>}
       {rates.length > 0 && <p className="text-center text-[10px] md:text-xs text-amber-300/90 leading-snug">{N.t('defi_non_joints', { n: rates.join(', ') })}</p>}

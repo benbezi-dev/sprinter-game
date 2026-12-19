@@ -28,7 +28,8 @@ export class SalleSauts {
     };
     if (q.get('creer') === '1') {
       if (this.s) return refuser('plein');
-      this.s = concours(q.get('code'), q.get('epreuve'), Number(q.get('places')), q.get('tournoi') === '1', maintenant);
+      this.s = concours(q.get('code'), q.get('epreuve'), Number(q.get('places')), q.get('tournoi') === '1', maintenant,
+        q.get('canal') === 'test');
     }
     const s = this.s;
     if (!s || s.phase === 'ferme') return refuser('introuvable');
