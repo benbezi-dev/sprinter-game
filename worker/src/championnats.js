@@ -1882,15 +1882,15 @@ export function calendrierDe(id, debut, decalageMin = 0, express = false) {
   }
   // France 60 m, 19–20 decembre : seuls les rendez-vous de cette edition changent.
   // Les minutes sont en UTC (heure de Paris moins une heure en decembre).
-  // Que des courses de soiree (l'auteur, 13/12) : samedi 20:45 -> 21:50, dimanche
+  // Que des courses de soiree (l'auteur, 13/12) : samedi 20:45 -> 22:50, dimanche
   // 21:00 -> 22:20, FINALE A 22:00 heure de Paris. Le dimanche garde ses ecarts :
   // vingt minutes entre la derniere demie et la revelation (le temps de ranger une
   // course sans joueur et de clore la phase), vingt entre la finale et le sacre.
   if (id === '8FSNUVQP') {
     const minutes = {
       'serie-1': 1185, 'serie-2': 1200, 'serie-3': 1215, 'serie-4': 1230,
-      // 23:05 et non plus 21:50 (19/12) : apres les trois repechages (COURSES_EXTRA, 22:30-22:50).
-      'reveal-demies': 1325,
+      // 22:50 a Paris, dix minutes apres le dernier repechage.
+      'reveal-demies': 1310,
       'demie-1': 1200, 'demie-2': 1215, 'reveal-finale': 1235,
       finale: 1260, sacre: 1280,
     };
@@ -3243,7 +3243,9 @@ export async function enregistrerCourse(db, { edition, phase, course, chronos })
 
   const ordre = ordonner(arrivee || []);
   // Les memes que `qualifier` : un chrono, et une place dans les premiers.
-  const directs = ordre.slice(0, (cfgPhase && cfgPhase.directsParCourse) || 0)
+  // La course de repechage ameliore un chrono, elle ne donne aucune place directe.
+  const repechage = edition === '8FSNUVQP' && phase === 'series' && course > 4;
+  const directs = ordre.slice(0, repechage ? 0 : (cfgPhase && cfgPhase.directsParCourse) || 0)
     .filter(r => r.ms != null);
   const ed = await db.prepare(
     `SELECT echelon, zone FROM champ_editions WHERE id = ?`).bind(edition).first();
@@ -3252,7 +3254,7 @@ export async function enregistrerCourse(db, { edition, phase, course, chronos })
     await annoncer(db, {
       edition, echelon: ed.echelon, zone: ed.zone,
       type: directs.length ? 'qualification-directe' : 'course-terminee',
-      titre: (cfgPhase ? cfgPhase.nom : phase) + ' — course ' + course,
+      titre: repechage ? 'Repêchage ' + (course - 4) : (cfgPhase ? cfgPhase.nom : phase) + ' — course ' + course,
       texte: directs.length
         ? directs.map(r => r.nom).join(' et ') + ' passent directement.'
         : 'Course terminée.',

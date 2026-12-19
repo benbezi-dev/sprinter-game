@@ -322,14 +322,14 @@ export const DECALAGE_PAR_EDITION_MIN = 45;
 export const COURSES_EXTRA = {
   // Championnat de France 60 m en salle, 19/12 (l'auteur, 21:20) : tous ceux qui
   // ne sont pas qualifies d'office (les deux premiers de chaque serie) peuvent
-  // recourir. Trois courses de huit, 22:30, 22:40, 22:50 heure de Paris (repoussees de 30 min a 21:50) (minutes
+  // recourir. Trois courses, 22:30, 22:35, 22:40 heure de Paris (minutes
   // en UTC : Paris moins une heure en decembre) ; la
-  // revelation passe a 23:05 (calendrierDe). Chacun garde le meilleur de ses
+  // revelation passe a 22:50 (calendrierDe). Chacun garde le meilleur de ses
   // deux chronos (cloturerPhase, regle 4).
   '8FSNUVQP': [
     { cle: 'repechage-2230', phase: 'series', course: 5, jour: 1, minute: 21 * 60 + 30 },
-    { cle: 'repechage-2240', phase: 'series', course: 6, jour: 1, minute: 21 * 60 + 40 },
-    { cle: 'repechage-2250', phase: 'series', course: 7, jour: 1, minute: 21 * 60 + 50 },
+    { cle: 'repechage-2235', phase: 'series', course: 6, jour: 1, minute: 21 * 60 + 35 },
+    { cle: 'repechage-2240', phase: 'series', course: 7, jour: 1, minute: 21 * 60 + 40 },
   ],
   HMW36AHQ: [
     { cle: 'repechage-1950', phase: 'series', course: 6, jour: 1, minute: 17 * 60 + 50 },

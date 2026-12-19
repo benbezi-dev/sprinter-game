@@ -11,8 +11,12 @@ test('repechages 8FSNUVQP : calendrier et meilleur des deux chronos', async () =
   const cal = calendrierDe('8FSNUVQP', debut, 0, false);
   const h = c => { const r = cal.find(x => x.cle === c); return new Date(r.at).toISOString().slice(11, 16); };
   assert.equal(h('repechage-2230'), '21:30');
-  assert.equal(h('repechage-2250'), '21:50');
-  assert.equal(h('reveal-demies'), '22:05');
+  assert.equal(h('repechage-2235'), '21:35');
+  assert.equal(h('repechage-2240'), '21:40');
+  assert.equal(h('reveal-demies'), '21:50');
+  assert.equal(h('demie-1'), '20:00');
+  assert.equal(h('demie-2'), '20:15');
+  assert.equal(h('finale'), '21:00');
 
   await db.prepare(`INSERT INTO champ_editions (id, echelon, zone, epreuve, debut, phase, etat, cree_le)
     VALUES ('8FSNUVQP','national','FR','60',?,'series','ouverte',?)`).bind(debut, debut).run();
