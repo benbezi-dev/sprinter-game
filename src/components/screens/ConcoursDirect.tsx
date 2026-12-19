@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Check, Copy, ListOrdered, Loader2, Radio, Trophy, UserRound } from 'lucide-react';
 import { SprinterApp } from '@/game/engine';
 import { nomPourLeDirect } from '@/game/identity';
+import { nomDeManche } from '@/game/tournoi-direct';
 import { getSavedName } from '@/game/leaderboard';
 import { TOURNOI_MIN } from '@/game/live';
 import { choisirEpreuveSaut, prendreCodeDirect, useEpreuveSaut } from '@/game/sauts-partie';
@@ -167,8 +168,13 @@ export default function ConcoursDirect({ onQuitter }: { onQuitter: () => void })
   const salon = s.phase === 'salon', fin = s.phase === 'fin';
   const actifs = s.joueurs.filter(j => !j.place);
   const joue = !moi.place && (!s.barrage.length || s.barrage.includes(moi.id));
-  // Le mini-championnat a deux manches : les qualifications, puis la finale (concours-sauts.js).
-  const manche = s.tournoi ? N.t(s.manche <= 1 ? 'sj_qualifs' : 'tournoi_finale') : N.t('sj_direct');
+  // Le mini-championnat a deux manches : les qualifications, puis la finale, ou
+  // `qualifies` vaut 1 (concours-sauts.js). Un serveur d'avant cette regle
+  // elimine encore un sauteur par manche : on garde alors l'ancien nom.
+  const manche = !s.tournoi ? N.t('sj_direct')
+    : s.manche >= 2 && s.qualifies === 1 ? N.t('tournoi_finale')
+    : s.manche <= 1 && s.qualifies === Math.min(8, Math.ceil(s.joueurs.length / 2)) ? N.t('sj_qualifs')
+    : nomDeManche(N, s.manche, s.manche + s.qualifies - 1, actifs.length);
   const titre = s.essai > 3 ? N.t('sj_barrage') : manche;
   if (s.phase === 'jeu' && joue && secondes <= 0 && moi.valide !== s.essai) {
     const autres = actifs.filter(j => j.id !== moi.id).sort((a, b) => meilleur(b) - meilleur(a));
