@@ -18,7 +18,7 @@
 // entre deux etapes dans carte.ts.
 
 import { SprinterApp, SprinterCore } from '../engine';
-import { LEGENDE_OUVERTE, RENDU_3D } from '../canal';
+import { LEGENDE_OUVERTE, RENDU_3D, EST_TEST } from '../canal';
 import { ETAPES, type Lieu } from './etapes';
 import { tirer, lieuDe, type Tirage } from './tirage';
 import { inscrireLesStades, indexDuLieu, DIFFICULTE } from './stades';
@@ -99,7 +99,8 @@ export function parcoursEnCours(): Readonly<Parcours> | null { return parcours; 
  */
 export function commencerLaLegende(depuis = 0, alea: () => number = Math.random) {
   if (!LEGENDE_OUVERTE) return;
-  const d = Math.max(0, Math.min(ETAPES.length - 1, Math.floor(depuis) || 0));
+  // partir plus loin que la plage : canal de test seulement (ouverte a tous le 17/12/2026)
+  const d = EST_TEST ? Math.max(0, Math.min(ETAPES.length - 1, Math.floor(depuis) || 0)) : 0;
   parcours = { tirage: tirer(alea), rang: d, depuis: d, chronos: [],
                id: nouveauParcours(), continues: 0, pubs: 0 };
 }
