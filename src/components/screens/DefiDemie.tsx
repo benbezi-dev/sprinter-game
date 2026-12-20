@@ -4,6 +4,7 @@ import { Gamepad2, Play, RotateCcw, Timer } from 'lucide-react';
 import { MONTEE } from '@/lib/mouvement';
 import { SprinterApp, useGameStore } from '@/game/engine';
 import { Drapeau } from '@/components/Insignes';
+import { verdictPublic, entrainementDepart } from '@/game/defi-tribunes';
 import { EST_TEST } from '@/game/canal';
 import { etatEdition, recapMondial, type Edition } from '@/game/championnats';
 import {
@@ -62,8 +63,14 @@ function useMaintenant(pas = 1000) {
 export function CarteDefiDemie({ e }: { e: Edition }) {
   const maintenant = useMaintenant();
   const d = defiOuvert(e, maintenant);
-  if (!d) return null;
-  return <Carte d={d} maintenant={maintenant} />;
+  const solo = e.etat === 'ouverte' ? entrainementDepart(e) : null;
+  return <>
+    {solo && <button onClick={() => courirLeDefi(solo)}
+      className="w-full min-h-12 rounded-xl font-bold text-sm border border-primary/40 bg-primary/10 text-primary">
+      {SprinterApp.N.getLang() === 'en' ? 'Practice the start · Dark track' : 'Travailler mon départ · Piste noire'}
+    </button>}
+    {d && <Carte d={d} maintenant={maintenant} />}
+  </>;
 }
 
 /**
@@ -237,8 +244,15 @@ export function FinDuDefi() {
   const ouvert = encoreOuvert(defi, maintenant);
   const vrai = placement.moi && placement.moi.ms != null ? placement.moi.ms : null;
 
+  const en = N.getLang() === 'en';
   let verdict = '';
-  if (r.fauxDepart) verdict = N.t(defi.genre === 'finale' ? 'defi_fd_finale' : 'defi_fd');
+  if (defi.tribunes && r.fauxDepart) verdict = en ? 'Wait for the signal, then alternate left and right.' : 'Attends le signal, puis alterne gauche et droite.';
+  else if (defi.genre === 'depart' && r.ms != null) {
+    const reaction = SprinterApp.G.player?.reaction;
+    verdict = reaction != null ? (en ? 'Reaction ' : 'Réaction ') + Math.round(1000 * reaction) + ' ms' : '';
+  }
+  else if (defi.tribunes && r.ms != null) verdict = verdictPublic(defi, r.ms, en);
+  else if (r.fauxDepart) verdict = N.t(defi.genre === 'finale' ? 'defi_fd_finale' : 'defi_fd');
   else if (r.ms == null) verdict = N.t('defi_sans_chrono');
   else if (defi.genre === 'finale') {
     // La finale ne qualifie pour rien : elle donne trois medailles.
@@ -273,20 +287,21 @@ export function FinDuDefi() {
         <div className="text-center flex flex-col items-center gap-1
                         court:landscape:col-start-1 court:landscape:row-start-1 court:landscape:self-end">
           <div className="text-[9px] font-bold tracking-[0.35em] text-white/45 uppercase">
-            {defi.genre === 'finale' ? N.t('defi_titre_finale') : `${N.t('defi_titre')} · ${defi.titre}`}
+            {defi.tribunes ? (en ? 'Unofficial · ' : 'Hors classement · ') + defi.titre
+              : defi.genre === 'finale' ? N.t('defi_titre_finale') : `${N.t('defi_titre')} · ${defi.titre}`}
           </div>
           <div className="font-display font-black text-4xl court:text-3xl tracking-wider leading-none"
                style={{ color: r.fauxDepart ? '#EF4444' : OR }}>
-            {r.fauxDepart ? N.t('champ_fd') : r.place != null ? N.ord(r.place) : '—'}
+            {r.fauxDepart ? N.t('champ_fd') : defi.genre === 'depart' ? chrono(r.ms) : r.place != null ? N.ord(r.place) : '—'}
           </div>
-          {r.ms != null && (
+          {r.ms != null && defi.genre !== 'depart' && (
             <div className="font-mono text-lg court:text-base font-bold tabular-nums text-white">
               {chrono(r.ms)}
             </div>
           )}
           <div className="text-[12px] font-bold tracking-wide text-white/85">{verdict}</div>
           {contreSoi && <div className="text-[11px] tracking-wide text-white/65">{contreSoi}</div>}
-          {placement.remplace && (
+          {placement.remplace && !defi.tribunes && (
             <div className="text-[10px] tracking-wide text-white/50">
               {N.t('defi_remplace_fin', { n: placement.remplace.nom, t: chrono(placement.remplace.ms) })}
             </div>
@@ -295,7 +310,7 @@ export function FinDuDefi() {
 
         <div className="flex flex-col gap-1
                         court:landscape:col-start-2 court:landscape:row-start-1 court:landscape:row-span-2">
-          {r.classement.map((l, i) => (
+          {r.classement.filter(() => defi.genre !== 'depart').map((l, i) => (
             <motion.div key={(l.moi ? 'moi' : l.nom) + l.couloir}
               initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }}
               transition={{ delay: i * 0.05, duration: 0.22 }}
@@ -303,11 +318,11 @@ export function FinDuDefi() {
                 ${l.moi ? 'border-primary/60 bg-primary/15' : 'border-white/8 bg-black/30'}`}>
               <span className="font-display font-black text-base w-5 shrink-0 tabular-nums"
                     style={{ color: l.ms != null && i === 0 ? OR : 'rgba(255,255,255,0.55)' }}>
-                {l.ms != null ? i + 1 : '—'}
+                {l.ms != null ? r.classement.findIndex(x => x.ms === l.ms) + 1 : '—'}
               </span>
               <span className="font-mono text-[10px] w-5 h-5 shrink-0 grid place-items-center
                                rounded border border-white/15 bg-white/[0.04] text-white/50">
-                {l.couloir}
+                {l.couloir || '–'}
               </span>
               <span className={`flex-1 min-w-0 truncate text-[12px] tracking-wide
                 ${l.moi ? 'font-black text-primary' : 'font-bold'}`}>{l.nom}</span>
@@ -326,7 +341,7 @@ export function FinDuDefi() {
           )}
           {r.meilleur != null && (
             <span>
-              {N.t('defi_meilleur', { t: chrono(r.meilleur), p: r.meilleurePlace ? N.ord(r.meilleurePlace) : '—' })}
+              {defi.genre === 'depart' ? (en ? 'Best ' : 'Ton record ') + chrono(r.meilleur) : N.t('defi_meilleur', { t: chrono(r.meilleur), p: r.meilleurePlace ? N.ord(r.meilleurePlace) : '—' })}
               {' · '}
               {r.essais > 1 ? N.t('defi_essais', { n: String(r.essais) }) : N.t('defi_essai')}
             </span>
@@ -350,7 +365,7 @@ export function FinDuDefi() {
           <button onClick={() => quitterLeDefi()}
             className="px-4 py-2 rounded-full border border-white/20 bg-white/5 text-white/80
                        text-[11px] font-bold tracking-widest active:scale-95 transition">
-            {N.t('defi_retour')}
+            {defi.tribunes && new URLSearchParams(location.search).has('regarder') ? (en ? 'BACK TO THE STANDS' : 'RETOUR AUX TRIBUNES') : N.t('defi_retour')}
           </button>
         </div>
         </div>

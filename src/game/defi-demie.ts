@@ -40,6 +40,7 @@ import { niveauDuLieu } from './champ-rejeu';
 import { quitterDirect } from './champ-direct';
 import { getSavedName } from './leaderboard';
 import { SprinterApp } from './engine';
+import type { ReperePublic } from './defi-tribunes';
 import { EST_TEST } from './canal';
 
 /**
@@ -62,7 +63,7 @@ const FERMETURE_AVANT_MS = 60_000;
 /** Les couloirs libres, du meilleur au moins bon : le centre d'abord. */
 const COULOIRS_PREFERES = [4, 5, 3, 6, 2, 7, 1, 8];
 
-export type GenreDefi = 'demie' | 'finale';
+export type GenreDefi = 'depart' | 'serie' | 'demie' | 'finale';
 
 export type CoureurDefi = {
   cle: string;
@@ -78,6 +79,7 @@ export type CoureurDefi = {
 export type Defi = {
   edition: string;
   genre: GenreDefi;
+  tribunes?: ReperePublic;
   /** La course qu'on court : `{ phase: 'demies', numero: 1 }`. */
   course: { phase: string; numero: number };
   epreuve: string;
@@ -224,7 +226,7 @@ export function encoreOuvert(d: Defi, maintenant = Date.now()): boolean {
 }
 
 /** La cle d'un defi : un meilleur chrono ne vaut que contre les memes chronos. */
-export const cleDuDefi = (d: Defi) => `${d.edition}:${d.course.phase}-${d.course.numero}`;
+export const cleDuDefi = (d: Defi) => (d.tribunes ? 'public:' : '') + `${d.edition}:${d.course.phase}-${d.course.numero}`;
 
 /**
  * LE LIEN DES CARTES POSTEES : `sprinter-game.com/?championnat`. Il ouvre
@@ -305,8 +307,8 @@ let essaiConclu = 0;
  */
 export function courirLeDefi(d: Defi): boolean {
   if (!encoreOuvert(d)) return false;
-  const p = placer(d);
-  if (!p.adversaires.length) return false;
+  const p = placer(d, d.tribunes ? '' : cleDuJoueur());
+  if (!p.adversaires.length && d.genre !== 'depart') return false;
   // Une salle ouverte (un direct regarde) se ferme : le moteur ne court
   // qu'une course a la fois, et le lien vers la salle ne doit rien recevoir
   // de celle-ci.
@@ -338,8 +340,9 @@ export function courirLeDefi(d: Defi): boolean {
   // l'accueil et a toute course neuve (goHome, buildLevel). Une sortie par le
   // menu de pause ne laisse donc pas l'ecran de fin du defi s'ouvrir sur le
   // one shot suivant. App le lit pour choisir cet ecran-la.
-  G.defiDemie = { edition: d.edition, essai: essaiEnCours };
-  SprinterApp.liveDepart(3000, null);
+  const france60 = d.edition === '8FSNUVQP' && d.epreuve === '60' && d.lieu === 'salle';
+  G.defiDemie = { edition: d.edition, essai: essaiEnCours, tribunes: !!d.tribunes, france60 };
+  SprinterApp.liveDepart(france60 ? 4000 : 3000, null);
   publier({ defi: d, placement: p, resultat: null });
   return true;
 }
@@ -364,13 +367,16 @@ export function conclureLeDefi(): ResultatDefi | null {
   const ft = G.player?.finishTime;
   const ms = !fauxDepart && ft != null && ft > 0 ? Math.round(ft * 1000) : null;
 
+  // Huit places à l'écran. Dans la comparaison publique, même le
+  // dernier coureur qui a cédé son couloir garde son chrono de référence.
+  const references = d.tribunes ? d.coureurs : p.adversaires;
   const classement: LigneDefi[] = [
-    ...p.adversaires.map(c => ({ nom: c.nom, ms: c.ms, couloir: c.couloir, moi: false })),
-    { nom: SprinterApp.N.t('you'), ms, couloir: p.couloir, moi: true },
+    ...references.map(c => ({ nom: c.nom, ms: c.ms, couloir: c.couloir, moi: false })),
+    { nom: SprinterApp.N.t('you'), ms, couloir: d.tribunes && p.remplace ? 0 : p.couloir, moi: true },
   // A chrono egal, le joueur passe devant a l'affichage — et partage la place :
   // un ex aequo au millieme n'a pas de photo-finish a trancher ici.
   ].sort((a, b) => (a.ms ?? Infinity) - (b.ms ?? Infinity) || Number(b.moi) - Number(a.moi));
-  const place = ms == null ? null : 1 + p.adversaires.filter(c => (c.ms as number) < ms).length;
+  const place = ms == null ? null : 1 + references.filter(c => (c.ms as number) < ms).length;
 
   const m = noterEssai(cleDuDefi(d), ms, place);
   const resultat: ResultatDefi = {
@@ -388,8 +394,8 @@ export function recourir(): boolean {
 
 /** Rentrer a l'accueil : le moteur eteint le defi (goHome). */
 export function quitterLeDefi() {
-  publier({ resultat: null });
   SprinterApp.goHome();
+  publier({ defi: null, placement: null, resultat: null });
 }
 
 /* -------------------------------------------------------- la memoire */

@@ -593,7 +593,8 @@ export function echauffer() {
   // de cerceau au sol — sans que le moteur se croie en course de championnat.
   G.echauffementChamp = true;
   SprinterApp.startLive([epreuve], { levelIdx: niveau, autres: [], sansOrdinateur: true });
-  SprinterApp.liveDepart(3000, null);
+  G.echauffementFrance60 = edition === '8FSNUVQP' && epreuve === '60' && G.champFrance;
+  SprinterApp.liveDepart(G.echauffementFrance60 ? 4000 : 3000, null);
   publier({ etape: 'echauffement' });
   let finiDepuis: number | null = null;
   if (veilleEchauffement) clearInterval(veilleEchauffement);
@@ -614,7 +615,7 @@ export function finirEchauffement() {
   if (etat.etape !== 'echauffement') return;
   const G = SprinterApp.G;
   G.liveOn = false;
-  G.echauffementChamp = false;
+  G.echauffementChamp = false; G.echauffementFrance60 = false;
   if (G.state !== 'title' && G.state !== 'open') SprinterApp.goHome();
   if (lien) { brancherSalle(lien); reinitialiserEnvoi(); }
   publier({ etape: 'attente' });
@@ -666,7 +667,7 @@ export function quitterDirect(accueil = true) {
   oublierLaScene();
   relacherLEcran();
   lien = null;
-  if (SprinterApp.G) { SprinterApp.G.echauffementChamp = false; SprinterApp.G.champNoir = null; SprinterApp.G.entreeEnScene = null; SprinterApp.G.champFrance = false; SprinterApp.G.tempsMusique = null; }
+  if (SprinterApp.G) { SprinterApp.G.echauffementChamp = false; SprinterApp.G.echauffementFrance60 = false; SprinterApp.G.champNoir = null; SprinterApp.G.entreeEnScene = null; SprinterApp.G.champFrance = false; SprinterApp.G.tempsMusique = null; }
   if (salle) {
     const s = salle; salle = null;
     s.ecouter({});
