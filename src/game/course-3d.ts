@@ -49,7 +49,7 @@ import * as THREE from 'three';
 import { uVent } from './drapeau-3d';
 import { STADE_FORCE, tourDuChamp, MAX_TRONCS, R_CORDE, Q } from './course-3d/reglages';
 import { oublierLaMesure, IPS, compterLesImages, tenirLaCadence, laisserCompiler } from './course-3d/paliers';
-import { camera, toile, renderer, vignetteDe, initialiser, monde, _a, _b, _d, _c, _q, AXE_Y, _m, _s, troncs, aR, joints, scene } from './course-3d/scene';
+import { camera, toile, renderer, vignetteDe, initialiser, monde, _a, _b, _d, _c, _q, AXE_Y, _m, _s, troncs, aR, joints, scene, uPisteNoire } from './course-3d/scene';
 import { ouCourt, caler, capIci, virageApres, ici } from './course-3d/repere';
 import { chargerLePublic, uFoule } from './course-3d/public';
 import { voute, pluie, filante } from './course-3d/decors';
@@ -329,7 +329,7 @@ export function rendre(App: any, dt: number) {
     if (f) { camera.position.set(f[0], f[1], f[2]); camera.lookAt(f[3], f[4], f[5]); }
     if (z) { const t = renderer!.getSize(new THREE.Vector2()); camera.setViewOffset(t.x, t.y, z[0] * t.x, z[1] * t.y, z[2] * t.x, z[3] * t.y); }
   }
-  dessinerLaCourse(renderer!, scene, camera);
+  dessinerLaCourse(renderer!, scene, camera, uPisteNoire.value);
   // LE FILM D'APRES COURSE (review.ts) recopie l'image 3D ici, juste apres son trace : plus tard
   // dans l'image, le navigateur a deja vide le tampon WebGL et la copie sortait noire
   const filmer = (globalThis as any).__filmer3D;
