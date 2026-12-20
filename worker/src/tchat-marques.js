@@ -25,7 +25,7 @@
 
    CE QUI TIENT LE TEXTE LIBRE :
    - le filtre de la chambre d'appel (`texteRecevable`, 140 caracteres) :
-     pas de lien, pas de contact, pas d'insulte ;
+     liens HTTPS uniquement, pas de contact, pas d'insulte ;
    - un nom RESERVE pour ecrire ou lire ses messages prives : un banni l'est
      par son nom, et un nom libre peut etre porte par n'importe qui ;
    - les bannis n'ecrivent plus (moderation.js) ;
@@ -94,6 +94,7 @@
      gagne pas, on ne le demande pas : il se donne et se retire a la main.
 --------------------------------------------------------------------------- */
 import { EVENEMENT, inscriptionDe, ensureMarquesTables } from './marques.js';
+import { sansLiensHttps } from './tchat-liens.js';
 import { texteRecevable, nettoyer, TCHAT_MAX } from './mot.js';
 import { estBanni, listeBloques, motifPropre, ensureModerationTables } from './moderation.js';
 import { IMAGES_PAR_JOUR } from './tchat-images.js';
@@ -256,7 +257,7 @@ async function cadenceImages(db, auteurKey, maintenant) {
 /** Le texte d'un message : vide permis s'il porte une image. */
 function texteDuMessage(texte, avecImage) {
   if (avecImage && !String(texte ?? '').trim()) return { ok: true, texte: '' };
-  return texteRecevable(texte, TCHAT_MAX, true);
+  return texteRecevable(texte, TCHAT_MAX, true, sansLiensHttps);
 }
 
 /** Le nom affiche d'un inscrit : celui qu'il a reserve, a defaut celui de ses courses. */
