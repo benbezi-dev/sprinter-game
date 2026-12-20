@@ -132,6 +132,7 @@ export const EXEMPTEES = {
   challenge_cibles: 'identifiants de defi', relay_scores: 'par equipe',
   reseaux_file: 'publications deja faites', reseaux_caps: 'seuils',
   reseaux_images: 'images', reseaux_programmes: 'publications programmees',
+  champ_notifs: 'clé de notification par édition et date, sans joueur',
   champ_annonces: 'textes publies, historiques', noel_eq_etapes: 'horloge',
   noel_eq_horloge: 'horloge', revenus_evenements: 'par appareil, sans nom', pseudo_journal: 'journal : garde les deux noms tels quels',
   pseudo_demandes: 'historique : garde les noms d origine, le jeu y retrouve son nouveau nom',
