@@ -15,6 +15,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { SprinterApp, SprinterCore, buzz } from '@/game/engine';
+import { EST_TEST } from '@/game/canal';
 import { arrivee, type Edition } from '@/game/championnats';
 import { nomEnLigne } from '@/game/jeux';
 import { getSavedName } from '@/game/leaderboard';
@@ -410,7 +411,27 @@ export function prechargerLeSacre(e: Edition) {
   import('@/game/ceremonie-3d').then((M) => M.prechargerPodium3D(trois.map((r) => lookDe(e, r, moi)))).catch(() => { /* le sacre attendra */ });
 }
 
-export function CeremonieNeon({ e, onFerme }: { e: Edition; onFerme: () => void }) {
+const Cloture = EST_TEST ? React.lazy(() => import('./ClotureChampionnat')) : null;
+type PropsPodium = { e: Edition; onFerme: () => void };
+
+export function CeremonieNeon(props: PropsPodium) {
+  if (Cloture && props.e.etat === 'terminee' && (props.e.id === '8FSNUVQP' ||
+      (props.e.expressJoueur && props.e.echelon === 'national' && props.e.zone === 'FR' && props.e.epreuve === '60'))) {
+    return <PodiumPuisCloture {...props} />;
+  }
+  return <PodiumNeon {...props} />;
+}
+
+function PodiumPuisCloture({ e, onFerme }: PropsPodium) {
+  const [suite, ouvrir] = useState(false);
+  const continuer = useCallback(() => ouvrir(true), []);
+  if (!suite || !Cloture) return <PodiumNeon e={e} onFerme={continuer} enchaine />;
+  return <React.Suspense fallback={<div className="fixed inset-0 z-50 bg-black" />}>
+    <Cloture onFerme={onFerme} />
+  </React.Suspense>;
+}
+
+function PodiumNeon({ e, onFerme, enchaine }: PropsPodium & { enchaine?: boolean }) {
   const doux = !!useReducedMotion();
   const trois = arrivee(e, 'finale', 1).slice(0, 3);
   const [mode, setMode] = useState<'attente' | '3d' | '2d'>(() => (trois.length === 3 ? 'attente' : '2d'));
@@ -443,6 +464,12 @@ export function CeremonieNeon({ e, onFerme }: { e: Edition; onFerme: () => void 
     return () => { fini = true; clearTimeout(minuteur); };
   }, []);   // (une fois : le sacre ne recommence pas)
   useEffect(() => () => { podium.current?.detruire(); podium.current = null; }, []);
+
+  useEffect(() => {
+    if (!EST_TEST || !enchaine || mode === 'attente') return;
+    const fin = window.setTimeout(onFerme, ((mode === '3d' ? T3.fin : T.fin) + 6) * 1000);
+    return () => clearTimeout(fin);
+  }, [enchaine, mode, onFerme]);
 
   if (mode === '2d') return <SacreDessine e={e} onFerme={onFerme} />;
   if (mode === 'attente' || !podium.current) return <div className="fixed inset-0 z-50" style={{ background: FOND }} />;

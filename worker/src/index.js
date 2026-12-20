@@ -1,4 +1,5 @@
 import { deposerVideo, retirerVideo, purgerVideos, LIMITE_VIDEO } from './tchat-video.js';
+import stadesMars2027 from './stades-mars-2027.json' with { type: 'json' };
 import { tribunes, profilPublic } from './tribunes.js';
 import { sauts } from './sauts.js';
 import { PANNEAUX, panneauxDuMoment, noterVue, bilanPanneau } from './panneaux.js';
@@ -2504,6 +2505,24 @@ async function servir(request, env, ctx, porteur) {
         return json({ error: 'championnats reserves au canal de test' }, 403);
       }
       const sous = url.pathname.slice('/champ/'.length);
+
+      if (sous === 'vote-stade-mars-2027') {
+        if (!canal.test || !env.DB_TEST) return json({ error: 'route inconnue' }, 404);
+        if (request.method !== 'POST') return json({ error: 'méthode' }, 405);
+        let bulletin;
+        try { bulletin = await request.json(); } catch { return json({ error: 'bulletin' }, 400); }
+        if (!isValidDeviceId(bulletin?.device_id) || !stadesMars2027.some(s => s.id === bulletin.stade)) {
+          return json({ error: 'bulletin' }, 400);
+        }
+        // Un choix modifiable par appareil, même si la confirmation du premier envoi se perd.
+        const dbTest = env.DB_TEST;
+        await dbTest.prepare(`CREATE TABLE IF NOT EXISTS champ_stade_mars_2027 (
+          appareil TEXT PRIMARY KEY, stade TEXT NOT NULL)`).run();
+        await dbTest.prepare(`INSERT INTO champ_stade_mars_2027 (appareil, stade) VALUES (?, ?)
+          ON CONFLICT(appareil) DO UPDATE SET stade = excluded.stade`)
+          .bind(bulletin.device_id, bulletin.stade).run();
+        return json({ stade: bulletin.stade });
+      }
 
       if (sous === 'tribunes' && ['GET', 'POST'].includes(request.method)) {
         const edition = url.searchParams.get('edition');
