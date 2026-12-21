@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Ghost, Loader2, RefreshCw, Swords, Zap } from 'lucide-react';
 import { SprinterApp } from '@/game/engine';
+import { DUEL_SAUT_ALTERNE } from '@/game/canal';
 import { nomPourLeDirect } from '@/game/identity';
 import { defiFantome, nouvelleRequete, type DefiFantome } from '@/game/sauts-classement';
 import { choisirEpreuveSaut, prendreCodeFantome, useEpreuveSaut } from '@/game/sauts-partie';
@@ -86,16 +87,17 @@ export default function FantomeSaut({ onQuitter }: { onQuitter: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function terminer(essais: number[], trace: number[][]) {
+  function terminer(essais: number[], trace: number[][], traces: (number[][] | null)[]) {
     jouer(false);
     if (!defi && !Math.max(...essais)) { echec(true); return; }
     const action: Action = defi ? { operation: 'repondre', code: defi.code, essais }
-      : { operation: 'creer', requete: nouvelleRequete(), essais, trace };
+      : { operation: 'creer', requete: nouvelleRequete(), essais, trace, traces };
     conserver(action);
     void ouvrir(action);
   }
   if (joue) return <Longueur etape={5} epreuve={defi?.epreuve ?? epreuve} carriere={false}
-    fantome={{ format: defi?.format ?? format, trace: defi?.trace ?? null, rival: defi?.nom, cible: defi?.cible ?? 0, terminer }}
+    fantome={{ format: defi?.format ?? format, trace: defi?.trace ?? null, rival: defi?.nom, cible: defi?.cible ?? 0,
+      marques: defi?.marques, traces: defi?.traces, terminer }}
     onQuitter={onQuitter} onSuivant={onQuitter} onCarriere={onQuitter} onRejouer={onQuitter} />;
 
   const retour = () => {
@@ -151,7 +153,7 @@ export default function FantomeSaut({ onQuitter }: { onQuitter: () => void }) {
           <span className="text-[10px] text-primary">{titre(defi.cible, r.cm)}</span>
         </div>)}
       </> : !resultat && <>
-        <p className="text-center text-[11px] md:text-xs text-muted-foreground">{N.t('sf_rejoue')}</p>
+        <p className="text-center text-[11px] md:text-xs text-muted-foreground">{N.t(DUEL_SAUT_ALTERNE ? 'sf_tour' : 'sf_rejoue')}</p>
         <button className={grand} onClick={() => jouer(true)}>{N.t('challenge_accept')}</button>
       </>}
       <button className={petit + ' py-3 text-white/70'} onClick={onQuitter}>{N.t('sj_terminer')}</button>

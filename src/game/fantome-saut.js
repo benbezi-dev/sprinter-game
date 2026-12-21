@@ -36,6 +36,57 @@ export function imageFantome(f) {
     alpha: a === b ? Math.max(0, 1 - (ms - a[0]) / 450) : 1 };
 }
 
+/**
+ * LE PLAN D'UN SAUT REJOUE SEUL (longueur-course.js, phase 'fantome') : les
+ * instants qui comptent, lus une fois dans la trace, en secondes.
+ *
+ * `contact` : les talons dans le sable. Le corps passe d'un coup de la vitesse
+ * du vol a zero ; un athlete qui casse son bond ou traverse la planche, lui,
+ * freine peu a peu — il n'a pas de contact.
+ */
+export function planDuSaut(images, elan) {
+  const s = (i) => images[i][0] / 1000;
+  let envol = null, contact = null;
+  for (let i = 1; i < images.length && contact == null; i++) {
+    if (envol == null && images[i][1] >= elan * 1000) envol = s(i);
+    if (images[i][2] === 0 && images[i - 1][2] > 3000) contact = i;
+  }
+  const fin = s(images.length - 1);
+  return { envol, fin, contact: contact == null ? null : s(contact),
+    chute: contact == null ? null : images[contact][1] / 1000 };
+}
+
+/** L'image du saut a l'instant voulu ; la derniere tient, sans s'effacer. */
+export function imageDuRejeu(f) {
+  const fin = f.lecture[f.lecture.length - 1][0] / 1000;
+  return imageFantome({ ...f, index: 0, t: Math.min(f.t, fin - 0.001) });
+}
+
+/**
+ * Le fantome qui saute seul, a sa place dans la profondeur. Peint plein sur une
+ * toile a part, puis pose en transparence : transparent facette par facette, il
+ * montrait son maillage.
+ */
+let toile = null;
+export function dessinerFantomeSeul(ctx, api, j, y0, A, Core) {
+  const k = api.scaleM() * j.look.h / Core.C.MODEL_H;
+  const [x, y] = api.ground(j.d, y0);
+  const cote = api.scaleM() * 5, ech = Math.abs(ctx.getTransform().a) || 1;
+  const px = Math.ceil(cote * ech);
+  if (!toile) toile = document.createElement('canvas');
+  if (toile.width !== px) toile.width = toile.height = px;
+  const c = toile.getContext('2d');
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, px, px);
+  const gx = x - cote / 2, gy = y - cote * 0.75;
+  c.setTransform(ech, 0, 0, ech, -gx * ech, -gy * ech);
+  A.drawFacetFigure(c, A.personCapsules(j, api.rot, j.roulis || 0, false, false, A.niveauDetail(k)), x, y, k);
+  ctx.save();
+  ctx.globalAlpha *= 0.6;
+  ctx.drawImage(toile, gx, gy, cote, cote);
+  ctx.restore();
+}
+
 export function dessinerFantome(ctx, api, e, A, Core) {
   const image = imageFantome(e.fantome);
   if (!image) return;
