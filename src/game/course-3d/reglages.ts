@@ -23,6 +23,7 @@ if (NOIR_DEMANDE && !EST_TEST) {
  *  prototype ouvert par le serveur. L'echauffement d'une serie garde la salle allumee : elle s'eteint pour la course. */
 export function tourDuChamp(): 'serie' | 'noir' | null {
   const G = (globalThis as any).SprinterApp?.G;
+  if (G?.echauffementChamp && (G.defiDemie?.france60 || G.echauffementFrance60)) return 'noir';
   if (G?.champNoir === 'noir') return 'noir';
   if (G?.champNoir === 'serie') return G.champDirect || G.rejeu ? 'serie' : null;
   return noirOuvert ? NOIR_DEMANDE : null;

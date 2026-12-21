@@ -1,3 +1,4 @@
+import { TexteTchat } from './TexteTchat';
 import { EnvoiVideo, RetraitVideo } from './VideoPrivee';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -82,7 +83,7 @@ type Onglet = 'tous' | 'prives' | 'inviter';
 function texteRefus(r: Refus, raison: string | undefined, fr: boolean): string {
   if (r === 'filtre') {
     const t: Record<string, [string, string]> = {
-      lien: ['Pas de lien dans le tchat.', 'No links in the chat.'],
+      lien: ['Utilise une adresse complète qui commence par https://.', 'Use a full URL starting with https://.'],
       contact: ['Pas de @pseudo, de numéro ni de compte d’un autre réseau.', 'No @handles, numbers or other social accounts.'],
       grossier: ['Ce message ne passe pas le filtre.', 'This message does not pass the filter.'],
       long: [`${MAX} caractères au plus.`, `${MAX} characters at most.`],
@@ -268,7 +269,7 @@ function Ligne({ m, fr, present, onMenu, onAimer, peutModifier = false, onModifi
   useEffect(() => () => { if (ouvrirImage.current) clearTimeout(ouvrirImage.current); }, []);
   const taper = (e: React.PointerEvent) => {
     const cible = e.target as HTMLElement;
-    if (cible.closest('button')) return;
+    if (cible.closest('button, a')) return;
     const surImage = !!cible.closest('[data-image-tchat]');
     const t = e.timeStamp;
     if (t - derniere.current < 320) {
@@ -383,7 +384,7 @@ function Ligne({ m, fr, present, onMenu, onAimer, peutModifier = false, onModifi
         </div>
       )}
       <span className="flex items-end gap-2">
-        <span className="flex-1 min-w-0 break-words whitespace-pre-wrap text-foreground/90">{m.texte}</span>
+        <span className="flex-1 min-w-0 break-words whitespace-pre-wrap text-foreground/90"><TexteTchat texte={m.texte} /></span>
         {/* Pas de coeur vide (17/10) : il n'apparait, rouge, qu'avec des j'aime.
             On aime d'un double tap ; toucher le coeur retire ou ajoute le sien. */}
         {n > 0 && (
@@ -513,9 +514,11 @@ function BandeauEpingle({ e, fr, peutDesepingler, onDesepingler, onTuto }: {
           <X className="w-3.5 h-3.5" />
         </button>
       </span>
-      <button onClick={() => setOuvert(o => !o)} aria-expanded={ouvert}
-              className={`text-left text-sm leading-snug whitespace-pre-wrap break-words text-foreground/90 ${ouvert ? '' : 'line-clamp-3'}`}>
-        {e.texte}
+      <div className={`text-left text-sm leading-snug whitespace-pre-wrap break-words text-foreground/90 ${ouvert ? '' : 'line-clamp-3'}`}>
+        <TexteTchat texte={e.texte} />
+      </div>
+      <button onClick={() => setOuvert(o => !o)} aria-expanded={ouvert} className="self-start text-xs text-[#5CC8FF]">
+        {ouvert ? (fr ? 'Réduire' : 'Less') : (fr ? 'Afficher le message' : 'Show message')}
       </button>
       <span className="flex items-center gap-1.5">
         <button onClick={onTuto}
@@ -1214,8 +1217,8 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
                   </button>
                 </div>
                 <p className="text-[9px] text-muted-foreground/60 text-center leading-snug">
-                  {fr ? 'Pas de lien, pas de contact, pas d’insulte, pas d’image sexuelle ou dégradante. Touche un nom pour répondre, écrire en privé, signaler ou bloquer. Double tap pour aimer.'
-                      : 'No links, no contacts, no insults, no sexual or degrading images. Tap a name to reply, write privately, report or block. Double-tap to like.'}
+                  {fr ? 'Liens HTTPS uniquement. Vérifie le site avant de l’ouvrir. Pas de coordonnées, d’insultes ou d’images sexuelles ou dégradantes. Touche un nom pour répondre, écrire en privé, signaler ou bloquer. Double tap pour aimer.'
+                      : 'HTTPS links only. Check the site before opening. No contact details, insults, or sexual or degrading images. Tap a name to reply, write privately, report or block. Double-tap to like.'}
                 </p>
               </div>
             )}

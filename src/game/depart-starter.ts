@@ -20,9 +20,20 @@ const DEMANDE = (() => {
  */
 export const ENTREE_DU_STARTER = { montee: 3.65, ouverture: 5.2 } as const;
 
+// Comme AVANT_DEPART_STARTER_MS dans salle-championnat.js : entree sur l'estrade puis ordres.
+export const AVANT_DEPART_STARTER_MS = 13_000;
+
+/** En salle aux France, seules les quatre series des 32 qualifies ont une ouverture.
+ * Le calendrier range aussi les repechages dans « series », a partir de la course 5. */
+export function entreeDuTour(phase: string, numero: number): 'serie' | 'noir' {
+  return phase === 'series' && numero <= 4 ? 'serie' : 'noir';
+}
+
 /** Vrai si c'est le starter seul qui donne ce depart : pose par champ-direct.ts et champ-rejeu.ts (G.champFrance). */
 export function auStarter(G: any): boolean {
-  return CDF_OUVERT && !!G && !G.departDebout && !G.echauffementChamp && (!!G.champFrance || (EST_TEST && DEMANDE));
+  if (!CDF_OUVERT || !G || G.departDebout) return false;
+  if (G.echauffementChamp) return !!(G.defiDemie?.france60 || G.echauffementFrance60);
+  return !!G.champFrance || (EST_TEST && DEMANDE);
 }
 
 /** « A vos marques » tombe au plus tot quatre secondes avant le coup : c'est ce que laisse la salle (AVANT_DEPART_MS). */

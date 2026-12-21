@@ -16,6 +16,7 @@
 // Ce que ce n'est PAS : un direct a la milliseconde. Une course se regarde des
 // que ses chronos sont ranges, pas pendant qu'elle se court.
 
+import { ordreDesCouloirs } from '../../worker/src/couloirs-champ.js';
 import {
   etatEdition, fluxDirect, grille, arrivee,
   type Edition, type Partant, type RendezVous,
@@ -110,7 +111,7 @@ export function couloirsDe(e: Edition, phase: string, numero: number): Partant[]
     .filter(r => r.phase === phase && r.course === numero)
     .map(r => par.get(r.name_key))
     .filter((p): p is Partant => !!p)
-    .sort((x, y) => (x.rang_duel || 99) - (y.rang_duel || 99));
+    .sort(ordreDesCouloirs(e.id, phase, numero));
 }
 
 function heureDe(cal: RendezVous[], phase: string, numero: number): number | null {

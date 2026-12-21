@@ -18,7 +18,7 @@ import { DROITE1, DROITE0_100, LANE_W, tourDuChamp, Q, R_CORDE, VIRAGE_SEG, PUBL
 import { ULTRA, palier, palierProgrammes } from './paliers';
 import { ANISOTROPIE, TELEPHONE } from './telephone';
 import { imagePeinte } from '../texture-stable';
-import { monde, texteCanvas, scene, hemi, soleil, renderer } from './scene';
+import { uPisteNoire, monde, texteCanvas, scene, hemi, soleil, renderer } from './scene';
 import { salleActive, ici, milieu, capIci } from './repere';
 import { chargerLaPlage, uFoule, atlasPlage, atlasPublic, P_SIL, P_GESTES, laFoule } from './public';
 import { construireNoel, toileDeNeige } from '../noel-3d';
@@ -264,6 +264,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
     // a Menole, pas de yachts : la lumiere qui porte les ombres est celle de la lune
     if (menole) { soleil.color.set(0xb8c8ff); soleil.intensity = 1.2; }
   }
+  uPisteNoire.value = 0;
   uLisere.value = luxe || cyber ? 1 : 0;
   eclairerLesCorps(null);
   uLisereCoul.value.set(cyber ? 0x30e8ff : 0xffc76b);
@@ -384,7 +385,8 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
       // DANS LE NOIR, LES CORPS PORTENT LEUR LUMIERE (13/12, l'auteur, capture de son telephone : « les personnages sont
       // sombres ») : une lumiere de face dans la matiere meme, qui ne depend d'aucune carte calculee par le telephone.
       // C'est elle qui garantit qu'on les voit partout ; la piece blanche n'ajoute plus que le modele.
-      uLisere.value = 1 - k; uLisereCoul.value.set(0xdfe8ff); uLisereForce.value = 0.16; uLisereFace.value = 0.9;
+      uPisteNoire.value = 1 - k;
+      uLisere.value = 1.48 * (1 - k); uLisereCoul.value.set(0xdfe8ff); uLisereForce.value = 0.17; uLisereFace.value = 1;
     };
     eclairerSalle(tourChamp === 'noir' ? 0 : 1);
     if (renderer) envPalais = pieceBlanche(renderer);

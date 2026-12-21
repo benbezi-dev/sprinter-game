@@ -244,7 +244,7 @@ export const reduire = (s) => s.replace(/([a-z])\1{2,}/g, '$1');
  * `{ ok: false, raison }` avec raison parmi 'vide', 'long', 'lien', 'contact',
  * 'grossier'.
  */
-export function texteRecevable(brut, max, lignes = false) {
+export function texteRecevable(brut, max, lignes = false, horsLiens = null) {
   if (typeof brut !== 'string') return { ok: false, raison: 'vide' };
   // Un texte qui depasse de tres loin la place n'a pas besoin d'etre lu en
   // entier pour etre refuse : un envoi d'un megaoctet ne doit rien couter.
@@ -253,9 +253,12 @@ export function texteRecevable(brut, max, lignes = false) {
   if (!texte) return { ok: false, raison: 'vide' };
   if (texte.length > max) return { ok: false, raison: 'long' };
 
+  // Seul le tchat des marques accepte les URL HTTPS. Conserver le texte
+  // complet pour les limites de longueur, les insultes et le stockage.
   const f = forme(texte);
-  if (LIENS.some(r => r.test(f))) return { ok: false, raison: 'lien' };
-  if (CONTACTS.some(r => r.test(f))) return { ok: false, raison: 'contact' };
+  const aFiltrer = horsLiens ? forme(horsLiens(texte)) : f;
+  if (LIENS.some(r => r.test(aFiltrer))) return { ok: false, raison: 'lien' };
+  if (CONTACTS.some(r => r.test(aFiltrer))) return { ok: false, raison: 'contact' };
 
   // La forme lue : chiffres et symboles rendus a leurs lettres, repetitions
   // ecrasees. Puis la meme, collee, pour les lettres espacees.

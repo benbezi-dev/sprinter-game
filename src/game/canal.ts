@@ -817,3 +817,19 @@ export function adressePublique(
   if (!EST_ENVELOPPE && !EST_NATIF) return ici;
   return 'https://sprinter-game.com/' + (EST_TEST ? 'test/' : '');
 }
+
+/**
+ * JUMPER, LES CORRECTIFS DU 19/12/2026 (l'auteur : « le saut en longueur doit
+ * etre viable et fonctionnel » ; puis « mets les correctifs Jumper en test »).
+ *
+ * Ce que le drapeau ouvre :
+ *  - un duel quitte en route se conclut avec les essais faits (Longueur.tsx) ;
+ *  - un record ou un resultat de duel reste sans reseau est garde et renvoye
+ *    (sauts-classement.ts, envois en attente) ;
+ *  - les textes du mini-championnat du direct (qualifications, puis finale) ;
+ *    la regle elle-meme est tenue par le serveur, sur le canal de test
+ *    seulement (worker/src/concours-sauts.js, MINI_CHAMPIONNAT_PUBLIC).
+ *
+ * Pour l'ouvrir au public : `true` ici, et MINI_CHAMPIONNAT_PUBLIC = true.
+ */
+export const JUMPER_CORRECTIFS = true;   // (ouverts au public le 21/12/2026, avec MINI_CHAMPIONNAT_PUBLIC)

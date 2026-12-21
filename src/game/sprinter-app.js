@@ -2376,7 +2376,7 @@ import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-alea
     // Et le defi de la demi : `defi-demie` le pose APRES startLive, comme le
     // rejeu. Une course lancee ensuite le trouve eteint, et son ecran de fin
     // n'est pas celui du defi.
-    G.defiDemie = null;
+    G.defiDemie = null; G.echauffementFrance60 = false;
     // nouvelle course : on repart sur une trace vierge
     G.recTrace = []; G.recNext = 0; G.ghost = null;
     // Et sur une piste sans adversaire en direct.
@@ -2516,7 +2516,7 @@ import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-alea
     if (G.viseCamera && G.viseCamera.cri) G.viseCamera = null;
     G.paused = false; G.menuChamp = false;
     G.echauffementChamp = false;
-    G.defiDemie = null;
+    G.defiDemie = null; G.echauffementFrance60 = false;
     G.falseOut = false;
     G.liveOn = false; G.liveNom = ''; G.liveFin = null; G.liveResultat = null;
     G.liveDuel = null; G.liveMot = null;
@@ -3896,6 +3896,14 @@ import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-alea
     const rank = order.indexOf(G.player) + 1;
     G.won = rank === 1 && G.player.finishTime !== null;
     G.badge = null; G.entryRank = null;
+    // Un essai en tribunes a son propre record local (defi-demie.ts).
+    // Ne pas l'inscrire au palmarès de l'appareil ni à l'historique distant.
+    if (G.defiDemie?.tribunes) {
+      Audio_.stop();
+      Audio_.sfx(G.player.finishTime != null ? 'win' : 'lose');
+      G.state = 'winall';
+      return;
+    }
     if (G.player.finishTime !== null) {
       const p = recordTime(G.levelIdx, G.player.finishTime);
       G.entryRank = p;

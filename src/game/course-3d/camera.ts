@@ -428,7 +428,10 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     // (24/10) la presentation de celui qui crie commence avec sa sequence d'avant-depart, pas au
     // moment ou le moteur pose sa camera (0,6 s plus tard) : on le voit plus longtemps
     const criEnCours = G.state === 'count' && !!(G.avantDepart && G.avantDepart.cri && G.avantDepart.reste > 0);
-    const entree = G.state === 'count' && (typeof G.viseCamera === 'function' || criEnCours) && !nuitDuMolosse;
+    // Dans la salle deja noire, cadrer le coureur annonce par sa fiche.
+    // G.presente suit la meme horloge en direct et en rejeu.
+    const portrait = G.champNoir === 'noir' && G.presente;
+    const entree = G.state === 'count' && (portrait || typeof G.viseCamera === 'function' || criEnCours) && !nuitDuMolosse;
     if (entree) {
       entreeVue = true;
       // le cri arrive pendant le survol deja lance : le survol cede, la camera glisse vers lui
@@ -443,7 +446,12 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       // lui, au centre : le moteur vise en 2D un point de son couloir ; en 3D, c'est son corps
       const c = ouCourt(T, lui), h = capIci(T.heading(Math.max(0, lui.d || 0), lui.lane | 0)) - virageApres(T, lui.lane | 0, Math.max(0, lui.d || 0));
       const ex = Math.sin(h), ey = -Math.cos(h), axe = Math.cos(h), aye = Math.sin(h);
-      if (crieur && lui === crieur) {
+      if (portrait) {
+        // De face, dans son axe : les voisins restent de part et d'autre.
+        const D = (camera.aspect < 1 ? 3.25 : 4.1) / z;
+        voulu.set(c[0] + axe * D + ex * 0.28, -(c[1] + aye * D + ey * 0.28), 1.35);
+        vise.set(c[0], -c[1], 0.98);
+      } else if (crieur && lui === crieur) {
         // SA PRESENTATION : dans son couloir, devant lui et face a lui — ses voisins restent sur les
         // cotes au lieu de passer devant —, assez loin pour le voir en pied, poings au ciel compris,
         // et un lent travelling qui tourne autour de lui pendant qu'il crie et applaudit

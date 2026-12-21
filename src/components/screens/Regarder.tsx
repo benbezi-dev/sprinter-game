@@ -1,3 +1,8 @@
+import { DefiTribunes } from './DefiTribunes';
+import { BandeauDefi, FinDuDefi } from './DefiDemie';
+import { FalseStartCut } from './FalseStartCut';
+import { TouchControls } from '@/components/TouchControls';
+import { quitterLeDefi, useDefiDemie } from '@/game/defi-demie';
 import { debutOuverture, useHeureTribunes, useOuverture } from './OuvertureTribunes';
 import { Tribunes } from './Tribunes';
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -143,7 +148,9 @@ function CarteCourse({ c, ouverte, onBasculer, onRegarder, ouvrir, neuve }: {
 
 /* ---------------------------------------------------------------- l'ecran */
 
-function Programme({ e, focus }: { e: Edition; focus: string | null }) {
+function Programme({ e, focus, choix, choisirCourse }: {
+  e: Edition; focus: string | null; choix: string; choisirCourse: (id: string) => void;
+}) {
   const { N } = SprinterApp;
   const tribunes = e.id === '8FSNUVQP' && e.partants.length > 0;
   const [cible, choisir] = useState<string | null>(null);
@@ -260,6 +267,7 @@ function Programme({ e, focus }: { e: Edition; focus: string | null }) {
           </div>
         )}
 
+        {tribunes && <DefiTribunes e={e} programme={prog} choix={choix} choisir={choisirCourse}/>}
         {tribunes && <Tribunes e={e} maintenant={maintenant} cible={cible} choisir={choisir}/>}
 
         {phases.map(({ p, courses }) => (
@@ -319,6 +327,9 @@ function Message({ texte, attente }: { texte: string; attente?: boolean }) {
 
 export function Regarder() {
   const [demande] = useState(demandeDeLUrl);
+  const [choix, choisirCourse] = useState(demande?.course ?? '');
+  const { defi } = useDefiDemie();
+  const joue = !!defi?.tribunes && !!SprinterApp.G.defiDemie;
   const [id, setId] = useState<string | null>(demande?.edition ?? null);
   const [e, setE] = useState<Edition | null>(null);
   const [perdu, setPerdu] = useState(false);
@@ -379,9 +390,20 @@ export function Regarder() {
         {rejeu.actif && (state === 'count' || state === 'race') && !(state === 'count' && countT <= -90)
           && <RaceHUD />}
         <RejeuChampionnat />
+        {joue && <>
+          {(state === 'count' || state === 'race') && <RaceHUD />}
+          <BandeauDefi />
+          {state === 'falseout' && <FalseStartCut />}
+          {state === 'winall' && <FinDuDefi />}
+        </>}
       </div>
-      {!rejeu.actif && (
-        e ? <Programme e={e} focus={demande?.course ?? null} />
+      {joue && (state === 'count' || state === 'race') && <>
+        <TouchControls />
+        <button className="absolute z-50 top-[calc(env(safe-area-inset-top)+4.25rem)] left-2 bg-black/70 text-white text-xs font-bold rounded-full min-h-10 px-3"
+          onClick={quitterLeDefi}>{N.getLang() === 'en' ? 'Exit' : 'Quitter'}</button>
+      </>}
+      {!rejeu.actif && !joue && (
+        e ? <Programme e={e} focus={demande?.course ?? null} choix={choix} choisirCourse={choisirCourse} />
           : perdu ? <Message texte={N.t('regarder_rien')} />
           : <Message texte={N.t('regarder_chargement')} attente />
       )}

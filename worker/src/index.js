@@ -27,6 +27,7 @@ import {
 } from './pieces.js';
 import { identifiantsTurn } from './turn.js';
 import { notifierAppareil, notifierAppareils, diagnostiquerAppareil } from './push.js';
+import { notifierRepechages } from './notif-repechages.js';
 import { prevenirRecordsBattus, ordreDesDuels, prevenirDepassesAuxDuels } from './depassement.js';
 import { cleDiscipline as disciplineDuDuel } from './epreuves.js';
 import {
@@ -1323,6 +1324,14 @@ async function envoyerObjectifs(env, maintenant) {
   return bilan;
 }
 
+// Les deux premieres tentatives annulees gardent leur ancienne salle en memoire.
+// Un nouvel identifiant isole le direct rejoue, y compris pour le mot du vainqueur.
+function nomSalleChampionnat(test, edition, phase, course) {
+  const nom = (test ? 'CHT-' : 'CH-') + edition + '-' + phase + '-' + course;
+  return !test && edition === '8FSNUVQP' && phase === 'series' && (course === 5 || course === 6)
+    ? nom + '-report2230' : nom;
+}
+
 export default {
   /**
    * Le declencheur horaire. Deux travaux, et ils n'ont pas la meme portee.
@@ -1340,6 +1349,12 @@ export default {
    */
   async scheduled(event, env, ctx) {
     const quand = event.scheduledTime || Date.now();
+    // Les repechages du Championnat de France, 19/12 : une notification, une fois.
+    ctx.waitUntil(
+      notifierRepechages(env, quand)
+        .then(b => { if (b) console.log('notif repechages', JSON.stringify(b)); })
+        .catch(e => console.log('notif repechages KO', String(e && e.message || e)))
+    );
     ctx.waitUntil(purgerVideos(env).catch(() => console.warn('Purge vidéo différée')));
 
     ctx.waitUntil(
@@ -2404,7 +2419,8 @@ async function servir(request, env, ctx, porteur) {
       const id = env.SALLES_SAUTS.idFromName((canal.test ? 'test-' : 'prod-') + code);
       const cible = new URL(request.url);
       cible.search = new URLSearchParams({ code, nom: name, creer: creer ? '1' : '0',
-        epreuve: q.get('epreuve') || '', places: q.get('places') || '', tournoi: q.get('tournoi') || '' });
+        epreuve: q.get('epreuve') || '', places: q.get('places') || '', tournoi: q.get('tournoi') || '',
+        canal: canal.test ? 'test' : 'prod' });
       return env.SALLES_SAUTS.get(id).fetch(new Request(cible, request));
     }
 
@@ -2545,7 +2561,7 @@ async function servir(request, env, ctx, porteur) {
           if (verifie) cible.searchParams.set('verifie', '1');
         }
         const id = env.SALLES_CHAMP.idFromName(
-          (canal.test ? 'CHT-' : 'CH-') + edition + '-' + phase + '-' + course);
+          nomSalleChampionnat(canal.test, edition, phase, course));
         const rep = await env.SALLES_CHAMP.get(id).fetch(new Request(cible, request));
         if (rep.status === 101) return rep;
         return cors(new Response(rep.body, { status: rep.status,
@@ -2594,7 +2610,7 @@ async function servir(request, env, ctx, porteur) {
             try {
               const n = Number(course);
               const id = env.SALLES_CHAMP.idFromName(
-                (canal.test ? 'CHT-' : 'CH-') + edition + '-' + phase + '-' + n);
+                nomSalleChampionnat(canal.test, edition, phase, n));
               await env.SALLES_CHAMP.get(id).fetch(new Request('https://salle/mot', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-Interne': '1' },

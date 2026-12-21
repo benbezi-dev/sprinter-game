@@ -33,7 +33,7 @@ import {
   entrerDansLeTour, presentationAnnoncee, pistoletAnnonce, rappelSiffle, tempsDuTour,
   verdictRendu, arreterLaMusique,
 } from './musique-championnat';
-import { auStarter, rythmeDuStarter } from './depart-starter';
+import { auStarter, rythmeDuStarter, entreeDuTour } from './depart-starter';
 import { charger as chargerLeSpectacle, DUREE_SPECTACLE, fermerLeSpectacle, ouvrirLeSpectacle, spectaclePossible } from './spectacle-ouverture';
 
 const SprinterApp: any = (globalThis as any).SprinterApp;
@@ -441,19 +441,19 @@ export function entrerEnDirect(ed: string, phase: string, course: number,
   if (opts.echelon === 'national' && opts.zone === 'FR') entrerDansLeTour(phase, EPREUVES_EN_SALLE.includes((opts.epreuve || '100') as any));
   else arreterLaMusique();
   // LA COMPETITION DANS LE NOIR (l'auteur, 8/11) : au Championnat de France en salle, la serie s'eteint
-  // apres l'entree des athletes, les demies et la finale se courent deja dans le noir (course-3d.ts, tourDuChamp).
+  // apres l'entree des athletes. Des les repechages, la salle est deja noire.
   // le starter seul y donne le depart, sans 3, 2, 1 (depart-starter.ts)
   SprinterApp.G.champFrance = opts.echelon === 'national' && opts.zone === 'FR';
   if (SprinterApp.G.champFrance) SprinterApp.Audio_?.chargerLeStarter?.();
   SprinterApp.G.tempsMusique = SprinterApp.G.champFrance ? tempsDuTour(phase, EPREUVES_EN_SALLE.includes(epreuve as any)) : null;
-  SprinterApp.G.champNoir = opts.echelon === 'national' && opts.zone === 'FR' && EPREUVES_EN_SALLE.includes(epreuve as any)
-    ? (phase === 'series' ? 'serie' : 'noir') : null;
+  SprinterApp.G.champNoir = SprinterApp.G.champFrance && EPREUVES_EN_SALLE.includes(epreuve as any)
+    ? entreeDuTour(phase, course) : null;
   entree = { ed, phase, course };
   essaisReconnexion = 0;
   publier({ ...VIDE, ouvert: true });
   // `publier` : entre apres la course, le mot est a l'ecran avant cette reponse.
   void tousLesBloques().then(() => publier({}));
-  void chargerLeSpectacle();
+  if (SprinterApp.G.champNoir === 'serie') void chargerLeSpectacle();
   // LE CHAMPIONNAT ACCELERE : la course part vingt-cinq secondes apres mon entree dans la salle. Le spectacle se joue donc
   // AVANT d'y entrer, et l'on y entre a temps pour que l'appel tombe sur son dernier coup. Une seule fois par course : si
   // je reviens apres avoir quitte, le compte de la salle court deja.
@@ -593,7 +593,8 @@ export function echauffer() {
   // de cerceau au sol — sans que le moteur se croie en course de championnat.
   G.echauffementChamp = true;
   SprinterApp.startLive([epreuve], { levelIdx: niveau, autres: [], sansOrdinateur: true });
-  SprinterApp.liveDepart(3000, null);
+  G.echauffementFrance60 = edition === '8FSNUVQP' && epreuve === '60' && G.champFrance;
+  SprinterApp.liveDepart(G.echauffementFrance60 ? 4000 : 3000, null);
   publier({ etape: 'echauffement' });
   let finiDepuis: number | null = null;
   if (veilleEchauffement) clearInterval(veilleEchauffement);
@@ -614,7 +615,7 @@ export function finirEchauffement() {
   if (etat.etape !== 'echauffement') return;
   const G = SprinterApp.G;
   G.liveOn = false;
-  G.echauffementChamp = false;
+  G.echauffementChamp = false; G.echauffementFrance60 = false;
   if (G.state !== 'title' && G.state !== 'open') SprinterApp.goHome();
   if (lien) { brancherSalle(lien); reinitialiserEnvoi(); }
   publier({ etape: 'attente' });
@@ -666,7 +667,7 @@ export function quitterDirect(accueil = true) {
   oublierLaScene();
   relacherLEcran();
   lien = null;
-  if (SprinterApp.G) { SprinterApp.G.echauffementChamp = false; SprinterApp.G.champNoir = null; SprinterApp.G.entreeEnScene = null; SprinterApp.G.champFrance = false; SprinterApp.G.tempsMusique = null; }
+  if (SprinterApp.G) { SprinterApp.G.echauffementChamp = false; SprinterApp.G.echauffementFrance60 = false; SprinterApp.G.champNoir = null; SprinterApp.G.entreeEnScene = null; SprinterApp.G.champFrance = false; SprinterApp.G.tempsMusique = null; }
   if (salle) {
     const s = salle; salle = null;
     s.ecouter({});

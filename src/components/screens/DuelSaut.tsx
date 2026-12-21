@@ -23,6 +23,7 @@ export function FinDuel({ duel, epreuve, essais, quitter, children }: {
 }) {
   const { N } = SprinterApp;
   const [etat, sauver] = useState<'envoi' | 'ok' | 'erreur'>('envoi');
+  const [motif, expliquer] = useState('saut_indisponible');
   const [tentative, reessayer] = useState(0);
   const [marques] = useState(essais);
   const meilleur = Math.max(...marques);
@@ -30,7 +31,11 @@ export function FinDuel({ duel, epreuve, essais, quitter, children }: {
     let actif = true;
     sauver('envoi');
     conclureDuel(epreuve, duel, marques).then(() => { if (actif) sauver('ok'); })
-      .catch(() => { if (actif) sauver('erreur'); });
+      .catch((e: unknown) => {
+        if (!actif) return;
+        expliquer(e instanceof Error && e.message.startsWith('saut_') ? e.message : 'saut_indisponible');
+        sauver('erreur');
+      });
     return () => { actif = false; };
   }, [duel, epreuve, marques, tentative]);
 
@@ -43,7 +48,7 @@ export function FinDuel({ duel, epreuve, essais, quitter, children }: {
     <p className="flex justify-between"><span className="truncate">{duel.rival}</span><span>{metres(duel.cible)}</span></p>
     <div aria-live="polite" className="text-xs text-white/70">
       {etat === 'erreur'
-        ? <button className="p-2" onClick={() => reessayer(t => t + 1)}>{N.t('saut_indisponible')} <strong className="text-primary">{N.t('saut_reessayer')}</strong></button>
+        ? <button className="p-2" onClick={() => reessayer(t => t + 1)}>{N.t(motif)} <strong className="text-primary">{N.t('saut_reessayer')}</strong></button>
         : N.t(etat === 'ok' ? 'saut_resultat_ok' : 'saut_envoi')}
     </div>
     {children}
