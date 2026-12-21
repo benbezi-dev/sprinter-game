@@ -1,8 +1,8 @@
-// LA CARRIERE LEGENDE — la regle des 30, le tirage, et le canal.
+// LA CARRIERE LEGENDE — la regle des 10 (30 avant le 21/12), le tirage, et le canal.
 //
 // Trois choses a tenir, et chacune s'est deja vue casser ailleurs dans le jeu :
 //
-//   1. LE COMPTE. 30 carrieres gagnees jusqu'au bout, toutes epreuves
+//   1. LE COMPTE. 10 carrieres gagnees jusqu'au bout, toutes epreuves
 //      confondues, et rien d'autre ne les compte. Un compte qui deraille sur
 //      une valeur pourrie du localStorage ouvrirait la Legende a tout le
 //      monde, ou la fermerait a qui l'a meritee.
@@ -84,7 +84,7 @@ titre('LE COMPTE DES CARRIERES GAGNEES');
 const { M: C } = await paquet('compte', [`export * from '${src('legende/compte.ts')}';`]);
 const CLE = 'sprinter_carrieres_gagnees_v1';
 
-ok('le seuil est 30', C.CARRIERES_REQUISES === 30);
+ok('le seuil est 10', C.CARRIERES_REQUISES === 10);
 ok('un appareil neuf part de zero', C.carrieresGagnees() === 0 && C.legendeMeritee() === false);
 
 C.compterCarriere('100', 1000);
@@ -95,10 +95,10 @@ ok('toutes epreuves confondues', c.total === 3, `total=${c.total}`);
 ok('et par epreuve', c.par['100'] === 2 && c.par['200'] === 1, JSON.stringify(c.par));
 ok('la premiere et la derniere sont datees', c.premiere === 1000 && c.derniere === 3000);
 
-for (let i = 0; i < 26; i++) C.compterCarriere('110h');
-ok('a 29 la Legende reste fermee', C.carrieresGagnees() === 29 && !C.legendeMeritee());
+for (let i = 0; i < 6; i++) C.compterCarriere('110h');
+ok('a 9 la Legende reste fermee', C.carrieresGagnees() === 9 && !C.legendeMeritee());
 C.compterCarriere('400');
-ok('a 30 elle s ouvre', C.carrieresGagnees() === 30 && C.legendeMeritee());
+ok('a 10 elle s ouvre', C.carrieresGagnees() === 10 && C.legendeMeritee());
 
 titre('UN COMPTE POURRI NE S OUVRE PAS TOUT SEUL');
 
@@ -163,8 +163,8 @@ ok('le total = comptees + retrouvees', C.carrieresGagnees() === 5 && C.lireCompt
 ok('on ne cherche qu une fois', C.poserLesCarrieresDAvant(plusRapide) === 0 && C.carrieresGagnees() === 5);
 C.compterCarriere('200', 6000);
 ok('les suivantes s ajoutent, les retrouvees restent', C.carrieresGagnees() === 6 && C.lireCompte().avant === 4);
-memoire.set(CLE, JSON.stringify({ total: 3, par: { '100': 3 }, premiere: 1, derniere: 2, avant: 27 }));
-ok('27 retrouvees + 3 comptees : la Legende est ouverte', C.carrieresGagnees() === 30 && C.legendeMeritee());
+memoire.set(CLE, JSON.stringify({ total: 3, par: { '100': 3 }, premiere: 1, derniere: 2, avant: 7 }));
+ok('7 retrouvees + 3 comptees : la Legende est ouverte', C.carrieresGagnees() === 10 && C.legendeMeritee());
 memoire.clear();
 
 /* -------------------------------------------------------------- le tirage */
@@ -351,7 +351,7 @@ const decorsEnProduction = !!hors && !hors[0].includes('assets/legende');
 ok(`en production : ${cp.M.LEGENDE_OUVERTE ? 'ouverte, avec ses decors' : 'fermee, ses decors gardes hors du paquet'}`,
    cp.M.LEGENDE_OUVERTE === decorsEnProduction);
 
-titre('EN PRODUCTION : LES 30 CARRIERES, SANS PORTE DE SERVICE');
+titre('EN PRODUCTION : LES 10 CARRIERES, SANS PORTE DE SERVICE');
 
 // Sur /test, la Legende est libre et `?legende=99` la force : ces deux portes
 // ne doivent pas partir en production avec elle (17/12/2026).
@@ -363,17 +363,17 @@ ok('en production, fermee sans carriere', Cp.legendeAccessible() === false);
 globalThis.location = { search: '?legende=99' };
 ok('en production, ?legende=99 n ouvre rien', Cp.legendeAccessible() === false);
 ok('...et n ecrit rien sur l appareil', !memoire.has('sprinter_legende_force_v2'));
-globalThis.location = { search: '?fissures=30' };
-ok('en production, ?fissures=30 n ouvre rien non plus', Cp.legendeAccessible() === false && Cp.fissures() === 0);
+globalThis.location = { search: '?fissures=10' };
+ok('en production, ?fissures=10 n ouvre rien non plus', Cp.legendeAccessible() === false && Cp.fissures() === 0);
 globalThis.location = { search: '' };
 memoire.clear();
-ok('sur /test, ?fissures= reste un essai', (globalThis.location = { search: '?fissures=12' }, Ct.fissures() === 12 && Ct.legendeAccessible() === false));
+ok('sur /test, ?fissures= reste un essai', (globalThis.location = { search: '?fissures=6' }, Ct.fissures() === 6 && Ct.legendeAccessible() === false));
 memoire.clear();
 delete globalThis.location;
-for (let i = 0; i < 29; i++) Cp.compterCarriere('100');
-ok('29 carrieres : toujours fermee', Cp.legendeAccessible() === false);
+for (let i = 0; i < 9; i++) Cp.compterCarriere('100');
+ok('9 carrieres : toujours fermee', Cp.legendeAccessible() === false);
 Cp.compterCarriere('200');
-ok('30 carrieres : ouverte', Cp.legendeAccessible() === true);
+ok('10 carrieres : ouverte', Cp.legendeAccessible() === true);
 memoire.clear();
 const { M: Lp } = await paquet('deroule-prod', [`export * from '${src('legende/legende.ts')}';`], 'production');
 Lp.commencerLaLegende(5);
