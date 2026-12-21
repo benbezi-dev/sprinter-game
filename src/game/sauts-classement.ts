@@ -121,14 +121,17 @@ export function conclureDuel(epreuve: EpreuveSaut, duel: DuelSaut, essais: numbe
 
 export type DefiFantome = {
   code: string; nom: string; createur: boolean; format: 1 | 3; epreuve: 'longueur' | 'triple';
-  trace: number[][] | null; cible: number; marques: number[];
+  trace: number[][] | null;
+  /** Le saut de chaque essai, a rejouer dans l'ordre ; absent des defis d'avant le 21/12/2026. */
+  traces?: (number[][] | null)[] | null;
+  cible: number; marques: number[];
   resultats: { name: string; cm: number; moi: number; essais: number[] }[];
   /** A la creation : les adversaires vises, et ceux qu'un appareil a recus. */
   cibles?: string[]; prevenus?: string[];
 };
 
 export function defiFantome(epreuve: DefiFantome['epreuve'], action:
-  | { operation: 'creer'; requete: string; essais: number[]; trace: number[][]; cibles?: string[] }
+  | { operation: 'creer'; requete: string; essais: number[]; trace: number[][]; traces?: (number[][] | null)[]; cibles?: string[] }
   | { operation: 'lire'; code: string }
   | { operation: 'repondre'; code: string; essais: number[] }) {
   return envoyer<DefiFantome>('fantome', epreuve, action);

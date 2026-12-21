@@ -809,6 +809,17 @@ export function adressePublique(
 }
 
 /**
+ * LE DUEL DE SAUT, CHACUN SON TOUR (l'auteur, 21/12/2026 : « il saute d'abord
+ * avec ses fantomes et ensuite, toi, tu sautes pour essayer de battre son
+ * fantome [...] comme un vrai concours en athletisme »).
+ *
+ * Le fantome de chaque essai de l'adversaire saute seul, puis on repond, essai
+ * par essai. Ferme : le fantome part en meme temps que le joueur, comme avant.
+ * Sur le canal de test d'abord.
+ */
+export const DUEL_SAUT_ALTERNE = EST_TEST;
+
+/**
  * JUMPER, LES CORRECTIFS DU 19/12/2026 (l'auteur : « le saut en longueur doit
  * etre viable et fonctionnel » ; puis « mets les correctifs Jumper en test »).
  *

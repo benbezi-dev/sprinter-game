@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Ghost, Loader2, RefreshCw, Swords, Zap } from 'lucide-react';
 import { SprinterApp } from '@/game/engine';
+import { DUEL_SAUT_ALTERNE } from '@/game/canal';
 import { nomPourLeDirect } from '@/game/identity';
 import { defiFantome, nouvelleRequete, type DefiFantome } from '@/game/sauts-classement';
 import { choisirEpreuveSaut, prendreCodeFantome, useEpreuveSaut } from '@/game/sauts-partie';
@@ -32,13 +33,13 @@ const choix = (actif: boolean) => 'flex items-center justify-center gap-1 py-2.5
 const metres = (cm: number) => cm ? (cm / 100).toFixed(2).replace('.', SprinterApp.N.getLang() === 'fr' ? ',' : '.') + ' m' : '–';
 type Action = Parameters<typeof defiFantome>[1];
 
-function Essais({ marques }: { marques: number[] }) {
+function Essais({ marques, cache = false }: { marques: number[]; cache?: boolean }) {
   if (marques.length === 1) return null;
   const best = Math.max(...marques);
   return <div className="grid grid-cols-3 gap-1 font-mono text-xs text-center">
     {marques.map((cm, i) => <span key={i} className={'rounded-md py-1.5 ' +
-      (cm && cm === best ? 'bg-primary/15 text-primary font-bold' : 'bg-white/5 text-white/65')}>
-      {cm ? metres(cm) : 'X'}
+      (!cache && cm && cm === best ? 'bg-primary/15 text-primary font-bold' : 'bg-white/5 text-white/65')}>
+      {cache ? '?' : cm ? metres(cm) : 'X'}
     </span>)}
   </div>;
 }
@@ -86,16 +87,17 @@ export default function FantomeSaut({ onQuitter }: { onQuitter: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function terminer(essais: number[], trace: number[][]) {
+  function terminer(essais: number[], trace: number[][], traces: (number[][] | null)[]) {
     jouer(false);
     if (!defi && !Math.max(...essais)) { echec(true); return; }
     const action: Action = defi ? { operation: 'repondre', code: defi.code, essais }
-      : { operation: 'creer', requete: nouvelleRequete(), essais, trace };
+      : { operation: 'creer', requete: nouvelleRequete(), essais, trace, traces };
     conserver(action);
     void ouvrir(action);
   }
   if (joue) return <Longueur etape={5} epreuve={defi?.epreuve ?? epreuve} carriere={false}
-    fantome={{ format: defi?.format ?? format, trace: defi?.trace ?? null, rival: defi?.nom, cible: defi?.cible ?? 0, terminer }}
+    fantome={{ format: defi?.format ?? format, trace: defi?.trace ?? null, rival: defi?.nom, cible: defi?.cible ?? 0,
+      marques: defi?.marques, traces: defi?.traces, terminer }}
     onQuitter={onQuitter} onSuivant={onQuitter} onCarriere={onQuitter} onRejouer={onQuitter} />;
 
   const retour = () => {
@@ -106,6 +108,9 @@ export default function FantomeSaut({ onQuitter }: { onQuitter: () => void }) {
   const titre = (cm: number, cible: number) =>
     N.t(cm > cible ? 'saut_gagne_duel' : cm === cible ? 'saut_nul_duel' : 'saut_perdu_duel');
   const valide = code.length === 6;
+  // LE SUSPENSE (21/12/2026) : les marques de l'adversaire se decouvrent saut
+  // apres saut. Tant qu'on n'a pas repondu, la carte ne les dit pas.
+  const secret = DUEL_SAUT_ALTERNE && !!defi && !defi.createur && !resultat;
 
   return <PagePleinEcran ouverte titre={N.t('challenge_code')} couleur="text-primary" icone={<Swords size={18} />}
     sous={N.t('versus_desc')} onRetour={occupe ? onQuitter : retour}>
@@ -131,9 +136,9 @@ export default function FantomeSaut({ onQuitter }: { onQuitter: () => void }) {
         </div>
         <div className="flex justify-between gap-2 font-bold text-sm">
           <span className="truncate">{resultat ? titre(resultat.cm, defi.cible) : N.t('sf_cible')}</span>
-          <span className="font-mono shrink-0">{defi.nom} · {metres(defi.cible)}</span>
+          <span className="font-mono shrink-0">{defi.nom} · {secret ? '?' : metres(defi.cible)}</span>
         </div>
-        <Essais marques={defi.marques} />
+        <Essais marques={defi.marques} cache={secret} />
         {resultat && <div className="flex justify-between text-primary font-bold text-sm">
           <span>{N.t('you')}</span><span className="font-mono">{metres(resultat.cm)}</span>
         </div>}
@@ -151,7 +156,7 @@ export default function FantomeSaut({ onQuitter }: { onQuitter: () => void }) {
           <span className="text-[10px] text-primary">{titre(defi.cible, r.cm)}</span>
         </div>)}
       </> : !resultat && <>
-        <p className="text-center text-[11px] md:text-xs text-muted-foreground">{N.t('sf_rejoue')}</p>
+        <p className="text-center text-[11px] md:text-xs text-muted-foreground">{N.t(DUEL_SAUT_ALTERNE ? 'sf_tour' : 'sf_rejoue')}</p>
         <button className={grand} onClick={() => jouer(true)}>{N.t('challenge_accept')}</button>
       </>}
       <button className={petit + ' py-3 text-white/70'} onClick={onQuitter}>{N.t('sj_terminer')}</button>

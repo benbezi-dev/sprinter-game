@@ -1,5 +1,9 @@
 // Un code par défi. Le créateur conserve uniquement la trace de son meilleur
 // saut. Chaque adversaire a une seule feuille, du même format que le créateur.
+// Depuis le 21/12/2026, la trace de CHAQUE essai est gardée à côté, dans
+// sauts_fantomes_traces : le duel se joue comme un concours, l'adversaire
+// saute son premier essai, on répond, puis le deuxième… Un défi plus ancien,
+// ou créé par une version plus ancienne, n'a que la trace du meilleur saut.
 // Le créateur peut viser des adversaires (15/12/2026, comme le défi de
 // Sprinter) : ils le retrouvent dans leurs défis reçus (`recus`), et index.js
 // les prévient sur leurs appareils.
@@ -12,7 +16,7 @@ export async function fantomeSauts(db, name, body, makeCode) {
   try {
     return await traiter(db, name, body, makeCode);
   } catch (e) {
-    if (!/no such table: (?:main\.)?sauts_fantomes(?:_cibles)?\b/i.test(String(e))) throw e;
+    if (!/no such table: (?:main\.)?sauts_fantomes(?:_cibles|_traces)?\b/i.test(String(e))) throw e;
     await db.batch([
       db.prepare(`CREATE TABLE IF NOT EXISTS sauts_fantomes (
         code TEXT NOT NULL, name_key TEXT NOT NULL, name TEXT NOT NULL,
@@ -24,6 +28,8 @@ export async function fantomeSauts(db, name, body, makeCode) {
         code TEXT NOT NULL, name_key TEXT NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL,
         PRIMARY KEY(code, name_key))`),
       db.prepare(`CREATE INDEX IF NOT EXISTS sauts_cibles_nom ON sauts_fantomes_cibles(name_key, at)`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS sauts_fantomes_traces (
+        code TEXT NOT NULL, rang INTEGER NOT NULL, trace TEXT NOT NULL, PRIMARY KEY(code, rang))`),
     ]);
     return traiter(db, name, body, makeCode);
   }
@@ -38,6 +44,9 @@ function traceValide(trace) {
       f[0] >= 0 && (i ? f[0] > trace[i - 1][0] : f[0] <= 100) &&
       f[1] >= 0 && f[6] >= 0 && f[6] <= 1000);
 }
+/** Une trace par essai, dans l'ordre ; null pour un essai jamais élancé. Facultatif. */
+const tracesValides = (traces, essais) => traces == null || (Array.isArray(traces) &&
+  traces.length === essais.length && traces.every((t, i) => (t === null && essais[i] === 0) || traceValide(t)));
 /** Cinquante adversaires au plus, le plafond du défi de Sprinter ; jamais soi-même. */
 export const MAX_CIBLES = 50;
 function ciblesValides(cibles, cle) {
@@ -56,6 +65,15 @@ const JOURS_RECUS = 30;
 
 const marquesValides = (ep, essais) => compatible(ep) && Array.isArray(essais) &&
   [1, 3].includes(essais.length) && essais.every(cm => Number.isInteger(cm) && cm >= 0 && cm <= maxCm(ep));
+
+/** Les sauts à rejouer, essai par essai ; null si le défi n'en a gardé aucun. */
+async function tracesDe(db, code, format) {
+  const { results } = await db.prepare('SELECT rang, trace FROM sauts_fantomes_traces WHERE code = ?').bind(code).all();
+  if (!results.length) return null;
+  const traces = Array(format).fill(null);
+  for (const l of results) if (l.rang < format) traces[l.rang] = JSON.parse(l.trace);
+  return traces;
+}
 
 async function traiter(db, name, body, makeCode) {
   const { operation, epreuve, essais, trace, requete } = body;
@@ -77,7 +95,7 @@ async function traiter(db, name, body, makeCode) {
   if ((operation === 'creer' || operation === 'repondre') && !envoiAJour(body)) return erreur(426);
   if (operation === 'creer') {
     code = null;
-    if (!marquesValides(epreuve, essais) || !Math.max(...essais) || !traceValide(trace) ||
+    if (!marquesValides(epreuve, essais) || !Math.max(...essais) || !traceValide(trace) || !tracesValides(body.traces, essais) ||
         typeof requete !== 'string' || !/^[a-f0-9-]{36}$/.test(requete)) return erreur(400);
     // Même après une coupure, rejouer la requête rend le même code.
     for (let i = 0; i < 3; i++) {
@@ -92,6 +110,10 @@ async function traiter(db, name, body, makeCode) {
       if (deja) { code = deja.code; break; }
     }
     if (!code) return erreur(409);
+    // Rejouée après une coupure, la requête ne remplace aucun saut.
+    const sauts = (body.traces || []).flatMap((t, i) => t ? [[i, JSON.stringify(t)]] : []);
+    if (sauts.length) await db.batch(sauts.map(([i, t]) => db.prepare(
+      'INSERT OR IGNORE INTO sauts_fantomes_traces(code, rang, trace) VALUES (?, ?, ?)').bind(code, i, t)));
     const visees = ciblesValides(body.cibles, cle);
     if (visees.length) {
       // Rejouée après une coupure, la requête ne vise personne deux fois.
@@ -121,8 +143,10 @@ async function traiter(db, name, body, makeCode) {
   const { results } = await db.prepare(`SELECT name, cm, essais, name_key = ? AS moi FROM sauts_fantomes
     WHERE code = ? AND trace IS NULL AND (name_key = ? OR ?) ORDER BY cm DESC, at LIMIT 100`)
     .bind(cle, code, cle, +createur).all();
+  const aRejouer = !createur && !results.length;
+  const traces = aRejouer ? await tracesDe(db, code, format) : null;
   return { status: 200, corps: { code, createur, nom: h.name, epreuve: h.epreuve, format, cible: h.cm,
     marques, resultats: results.map(r => ({ ...r, essais: JSON.parse(r.essais) })),
-    trace: !createur && !results.length ? JSON.parse(h.trace) : null,
+    trace: aRejouer ? JSON.parse(h.trace) : null, traces,
     ...(vises ? { cibles: vises } : {}) } };
 }

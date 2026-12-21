@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronRight, Ghost, Loader2, Swords, X, Zap } from 'lucide-react';
 import { SprinterApp, buzz } from '@/game/engine';
+import { DUEL_SAUT_ALTERNE } from '@/game/canal';
 import { getSavedName } from '@/game/leaderboard';
 import { nomPourLeDirect } from '@/game/identity';
 import { defierUnAmi } from '@/game/challenge';
@@ -31,12 +32,14 @@ const cle = (n: string) => n.trim().toLowerCase();
 const choix = (actif: boolean) => 'flex items-center justify-center gap-1 py-2 rounded-xl border-b-2 text-[11px] font-bold tracking-wider transition-colors ' +
   (actif ? 'bg-primary/20 text-primary border-primary' : 'bg-black/30 text-muted-foreground border-transparent hover:bg-white/10');
 
-export function EnvoiFantomeConcours({ epreuve, essais, trace, rival }: {
+export function EnvoiFantomeConcours({ epreuve, essais, trace, traces, rival }: {
   epreuve: EpreuveSaut;
   /** Les essais du concours, en centimetres (0 pour un nul). */
   essais: number[];
   /** Le meilleur saut, image par image (fantome-saut.js). */
   trace: number[][];
+  /** Le saut de chaque essai, pour un duel chacun son tour. */
+  traces?: (number[][] | null)[];
   /** Le rival d'un duel de l'arene : c'est a lui que le fantome part d'abord. */
   rival?: string;
 }) {
@@ -63,7 +66,8 @@ export function EnvoiFantomeConcours({ epreuve, essais, trace, rival }: {
     try {
       if (await nomPourLeDirect() !== 'ok') { identifier(true); return; }
       const marques = format === 1 ? [meilleur] : [0, 1, 2].map(i => essais[i] || 0);
-      const d = await defiFantome(epreuve, { operation: 'creer', requete: requete.current, essais: marques, trace, cibles });
+      const d = await defiFantome(epreuve, { operation: 'creer', requete: requete.current, essais: marques, trace, cibles,
+        ...(format === 3 && traces?.length === 3 ? { traces } : {}) });
       afficher(d);
       // Comme dans Sprinter : sans adversaire choisi, la feuille de partage s'ouvre aussitot.
       if (!cibles.length) {
@@ -279,7 +283,7 @@ export function DefisRecusSauts({ ouvrir }: { ouvrir: (code: string) => void }) 
         <div className="flex-1 min-w-0">
           <p className="text-sm font-bold truncate">{r.nom}</p>
           <p className="text-[10px] text-muted-foreground truncate">
-            {N.t('disc_' + r.epreuve)} · {N.t(r.format === 1 ? 'sf_n_un' : 'sf_n_trois')} · <span className="font-mono">{metres(r.cible)}</span>
+            {N.t('disc_' + r.epreuve)} · {N.t(r.format === 1 ? 'sf_n_un' : 'sf_n_trois')}{(r.fait || !DUEL_SAUT_ALTERNE) && <> · <span className="font-mono">{metres(r.cible)}</span></>}
           </p>
         </div>
         {r.fait
