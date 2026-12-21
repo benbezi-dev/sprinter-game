@@ -308,6 +308,33 @@ export const CLOTURE_HEURE_PARIS = { h: 23, m: 59 };
 export const DECALAGE_PAR_EDITION_MIN = 45;
 
 /**
+ * LA COURSE POUR LA 3e PLACE, APRES COUP (l'auteur, 21/12/2026).
+ *
+ * La finale du Championnat de France 60 m en salle (8FSNUVQP) n'a eu que deux
+ * chronos : le bronze est alle a un faux depart. Une course de plus, le lundi
+ * 21/12 a 21:00 heure de Paris (20:00 UTC), trente minutes avant la ceremonie
+ * de cloture : les finalistes sans chrono, sans Barnabe, avec Andiii. Le
+ * meilleur chrono prend la medaille de bronze (la ligne place 3 de
+ * champ_medailles change de titulaire) ; sans aucun chrono, rien ne change.
+ *
+ * L'edition reste 'terminee' en phase 'finale' : ni le cron (courirSansPersonne,
+ * cloturerAuxHeures, qui ne lisent que les editions 'ouvertes'), ni le sacre,
+ * ni la finale et son rejeu ne bougent. La course a sa propre phase ('bronze'),
+ * ses chronos vont dans champ_resultats sous cette phase, et etatEdition les
+ * sort de `resultats` pour les rendre a part (`petiteFinale`). Ses partants ne
+ * sont PAS dans champ_partants (cle edition + name_key : la ligne de finale de
+ * chacun doit rester telle quelle) ; ils sont listes ici.
+ */
+export const PETITES_FINALES = {
+  '8FSNUVQP': {
+    phase: 'bronze', course: 1, place: 3,
+    at: Date.UTC(2026, 11, 21, 20, 0),
+    titre: 'Course pour la 3e place', titreEn: 'Race for 3rd place',
+    partants: ["971'gee", 'lab1', 'lise', 'mickael zeze', 'nazarii', 'andiii'],
+  },
+};
+
+/**
  * DES COURSES HORS CALENDRIER, POUR UNE EDITION PRECISE.
  *
  * Le 26/09/2026, l'organisateur a ajoute au Championnat de France (HMW36AHQ)

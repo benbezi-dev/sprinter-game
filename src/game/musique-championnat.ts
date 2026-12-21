@@ -94,7 +94,8 @@ function plancheDe(cle: Cle): Planche {
 
 /** Le tour d'une phase de championnat. Une phase inconnue prend le morceau des series. */
 export function tourDeLaPhase(phase: string): Tour {
-  return phase === 'finale' ? 'finale' : phase === 'demies' ? 'demies' : 'series';
+  // La course pour la 3e place (phase 'bronze', 21/12) se court sur le morceau de la finale.
+  return phase === 'finale' || phase === 'bronze' ? 'finale' : phase === 'demies' ? 'demies' : 'series';
 }
 
 /**

@@ -20,7 +20,7 @@ import { ReviewVideo } from './ReviewVideo';
 import { CarteDefiDemie } from './DefiDemie';
 import { CeremonieNeon, prechargerLeSacre } from './CeremonieNeon';
 import {
-  etatEdition, fluxDirect, prochain, grille, arrivee, telephoneRelie,
+  etatEdition, fluxDirect, prochain, grille, arrivee, podiumDe, telephoneRelie,
   bossVu, marquerBossVu,
   type Edition, type Annonce, type Partant, type TenantEnTitre,
 } from '@/game/championnats';
@@ -310,6 +310,77 @@ function BoutonDirect({ e, course, at, partant }: {
   );
 }
 
+/* ------------------------------------------ la course pour la 3e place */
+
+/**
+ * LA COURSE POUR LA 3e PLACE (8FSNUVQP, lundi 21/12/2026 a 21:00 heure de
+ * Paris). Une course de plus sur une edition terminee : elle se court en direct
+ * dans la meme salle que les autres (phase `bronze`), et son vainqueur prend la
+ * medaille de bronze. La finale, son tableau et son rejeu ne changent pas.
+ */
+function CartePetiteFinale({ e, maintenant }: { e: Edition; maintenant: number }) {
+  const pf = e.petiteFinale;
+  if (!pf) return null;
+  const N = SprinterApp.N, en = N.getLang() === 'en';
+  const moi = (getSavedName() || '').trim().toLowerCase();
+  const partant = pf.partants.some(p => p.name_key === moi);
+  const ouverte = maintenant >= pf.at - OUVERTURE_DIRECT_MS && (EST_TEST || maintenant <= pf.at + RETARD_DIRECT_MS);
+  const heure = new Date(pf.at).toLocaleTimeString(en ? 'en-GB' : 'fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const fiche = (k: string) => e.partants.find(p => p.name_key === k);
+  const entrer = () => entrerEnDirect(e.id, pf.phase, pf.course, {
+    epreuve: e.epreuve, lieu: e.lieu, echelon: e.echelon, zone: e.zone,
+    plateau: pf.partants.map(p => ({ cle: p.name_key, nom: p.nom, couloir: p.couloir, pays: fiche(p.name_key)?.pays })),
+  });
+  const ligne = (k: string, nom: string): Partant => fiche(k) || {
+    name_key: k, nom, rang_duel: null, phase: pf.phase, course: pf.course, sorti_en: null,
+  } as Partant;
+  return (
+    <div className="flex flex-col gap-1.5 rounded-xl border px-2.5 py-2"
+         style={{ borderColor: 'rgba(205,127,50,0.45)', background: 'rgba(205,127,50,0.07)' }}>
+      <div className="flex items-baseline justify-between px-1">
+        <span className="flex items-center gap-1.5 text-[10px] font-bold tracking-widest" style={{ color: '#cd7f32' }}>
+          <Medal className="w-3 h-3" />
+          {(en ? pf.titreEn || pf.titre : pf.titre).toUpperCase()}
+        </span>
+        <span className="font-mono text-[10px] font-bold tabular-nums text-foreground/70">
+          {pf.courue ? '' : maintenant < pf.at ? `${heure} · ${delai(pf.at - maintenant)}` : heure}
+        </span>
+      </div>
+      {pf.courue ? (
+        <>
+          {pf.arrivee.map(r => (
+            <Couloir key={r.name_key} p={ligne(r.name_key, r.nom)}
+                     couloir={pf.partants.find(p => p.name_key === r.name_key)?.couloir}
+                     place={r.place} ms={r.ms} motif={r.motif} direct={r.place === 1 && r.ms != null} />
+          ))}
+          <span className="px-1 text-[10px] leading-snug text-muted-foreground">
+            {pf.vainqueur
+              ? (en ? `${pf.vainqueur.nom} takes the bronze medal.` : `${pf.vainqueur.nom} prend la médaille de bronze.`)
+              : (en ? 'No time: the bronze medal does not change.' : 'Aucun chrono : la médaille de bronze ne change pas.')}
+          </span>
+        </>
+      ) : (
+        <>
+          {pf.partants.map(p => (
+            <Couloir key={p.name_key} p={ligne(p.name_key, p.nom)} couloir={p.couloir} direct={false} />
+          ))}
+          {partant && <TelephoneNonRelie />}
+          {ouverte && (
+            <button onClick={entrer}
+              className={`mt-1 self-center flex items-center gap-1.5 px-3 py-1.5 rounded-full border
+                          text-[10px] font-bold tracking-widest active:scale-95 transition
+                          ${partant ? 'border-destructive/60 bg-destructive/15 text-destructive'
+                                    : 'border-primary/40 bg-primary/10 text-primary'}`}>
+              <Play className="w-3 h-3" />
+              {N.t(partant ? 'champ_entrer' : 'champ_regarder_dir')}
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 /* ------------------------------------------------------- revoir la course */
 
 /**
@@ -594,8 +665,7 @@ function Boss({ t, e, onFini }: { t: TenantEnTitre; e: Edition; onFini: () => vo
 
 function Podium({ e, onFerme }: { e: Edition; onFerme: () => void }) {
   const { N } = SprinterApp;
-  const fin = arrivee(e, 'finale', 1);
-  const trois = fin.slice(0, 3);
+  const trois = podiumDe(e);
   // Le pays de chacun : sur un podium continental ou mondial, c'est la moitie
   // de ce qu'on regarde.
   const paysDe = (cle: string) =>
@@ -730,8 +800,7 @@ function PodiumSurLaPiste({ e, onFerme }: { e: Edition; onFerme: () => void }) {
   // deja pose. Rien n'est retire pour autant — le podium se lit entier.
   const t = (secondes: number) => (doux ? 0 : secondes);
 
-  const fin = arrivee(e, 'finale', 1);
-  const trois = fin.slice(0, 3);
+  const trois = podiumDe(e);
 
   /**
    * LE SACRE SE TIENT DANS LE STADE DE L'EDITION.
@@ -1420,6 +1489,8 @@ export function Championnat({ edition, onQuitter }: {
         {film.genre === 'direct' && (film.phase === 'prete' || film.phase === 'expiree') && (
           <ReviewVideo etat={film} onPartager={partagerLeFilm} />
         )}
+
+        {e.etat === 'terminee' && <CartePetiteFinale e={e} maintenant={maintenant} />}
 
         <Grille e={e} />
 
