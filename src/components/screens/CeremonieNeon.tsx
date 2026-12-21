@@ -15,7 +15,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { SprinterApp, SprinterCore, buzz } from '@/game/engine';
-import { arrivee, type Edition } from '@/game/championnats';
+import { podiumDe, type Edition } from '@/game/championnats';
 import { nomEnLigne } from '@/game/jeux';
 import { getSavedName } from '@/game/leaderboard';
 import { avatarPose } from '@/game/vestiaire';
@@ -211,7 +211,7 @@ function useLargeur(): [(el: HTMLDivElement | null) => void, number] {
 function SacreDessine({ e, onFerme }: { e: Edition; onFerme: () => void }) {
   const { N } = SprinterApp;
   const doux = !!useReducedMotion();
-  const trois = arrivee(e, 'finale', 1).slice(0, 3);
+  const trois = podiumDe(e);
   const moi = (getSavedName() || '').trim().toLowerCase();
   const paysDe = (cle: string) => e.partants.find(p => p.name_key === cle)?.pays || null;
   const ordre = [trois[1], trois[0], trois[2]].filter(Boolean);
@@ -403,7 +403,7 @@ function lookDe(e: Edition, r: { name_key: string; nom: string }, moi: string): 
 const prechargees = new Set<string>();
 export function prechargerLeSacre(e: Edition) {
   if (prechargees.has(e.id)) return;
-  const trois = arrivee(e, 'finale', 1).slice(0, 3);
+  const trois = podiumDe(e);
   if (trois.length < 3) return;
   prechargees.add(e.id);
   const moi = (getSavedName() || '').trim().toLowerCase();
@@ -412,7 +412,7 @@ export function prechargerLeSacre(e: Edition) {
 
 export function CeremonieNeon({ e, onFerme }: { e: Edition; onFerme: () => void }) {
   const doux = !!useReducedMotion();
-  const trois = arrivee(e, 'finale', 1).slice(0, 3);
+  const trois = podiumDe(e);
   const [mode, setMode] = useState<'attente' | '3d' | '2d'>(() => (trois.length === 3 ? 'attente' : '2d'));
   const podium = useRef<Podium3D | null>(null);
 
@@ -451,7 +451,7 @@ export function CeremonieNeon({ e, onFerme }: { e: Edition; onFerme: () => void 
 
 function Sacre3D({ e, onFerme, podium, doux }: { e: Edition; onFerme: () => void; podium: Podium3D; doux: boolean }) {
   const { N } = SprinterApp;
-  const trois = arrivee(e, 'finale', 1).slice(0, 3);
+  const trois = podiumDe(e);
   const moi = (getSavedName() || '').trim().toLowerCase();
   const paysDe = (cle: string) => e.partants.find(p => p.name_key === cle)?.pays || null;
   const racine = useRef<HTMLDivElement>(null);

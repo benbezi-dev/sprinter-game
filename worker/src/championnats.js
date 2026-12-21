@@ -19,7 +19,7 @@ import {
   FORMAT, formatDe, ECHELONS, TITRE_MOIS, REPLI_PAYS_TROP_PETIT, CALENDRIER, MIN_DOFFICE, ENGAGEMENT_REQUIS, COURSES_EXTRA,
   ANNONCES, EPREUVES, EPREUVE_DEFAUT, epreuveParDefaut, epreuveAutorisee, CLOTURE_JOURS_AVANT, CLOTURE_HEURE_PARIS, SUIVANTS_GARDES, DECALAGE_PAR_EDITION_MIN,
   TENANT, lieuDeLEdition, PHASES_A_BULLE, CONFIRMATION_HEURES, LISTE_ATTENTE,
-  CALENDRIER_EXPRESS, RANGEMENT_EXPRESS_MIN,
+  CALENDRIER_EXPRESS, RANGEMENT_EXPRESS_MIN, PETITES_FINALES,
 } from './championnats-config.js';
 import { serpentin, qualifier, podium, calendrier, ordonner } from './championnats-moteur.js';
 import { sousLePlancher } from './plancher.js';
@@ -2773,9 +2773,13 @@ export async function etatEdition(db, id) {
   const { results: partants } = await db.prepare(
     `SELECT name_key, nom, rang_duel, phase, course, sorti_en, tenant
        FROM champ_partants WHERE edition = ? ORDER BY course, rang_duel`).bind(id).all();
-  const { results: res } = await db.prepare(
+  const { results: tous } = await db.prepare(
     `SELECT phase, course, name_key, ms, place, motif, motif_ms FROM champ_resultats
       WHERE edition = ? ORDER BY phase, course, place`).bind(id).all();
+  // La course pour la 3e place (PETITES_FINALES) se range a part : aucun ecran
+  // qui lit `resultats` (grille, finale, rejeu, podium) ne doit la voir.
+  const pf = PETITES_FINALES[e.id] || null;
+  const res = (tous || []).filter(r => !pf || r.phase !== pf.phase);
   // LES MOTS DES VAINQUEURS. La voix ne part pas d'ici : elle pese jusqu'a
   // deux cents kilooctets encodee, et l'edition entiere se recharge a chaque
   // ouverture de l'ecran. On annonce qu'elle existe ; qui veut l'entendre la
@@ -2869,7 +2873,150 @@ export async function etatEdition(db, id) {
     })(),
 
     calendrier: calendrierDe(e.id, e.debut, e.decalage_min, e.express),
+    petiteFinale: pf ? vuePetiteFinale(pf, partants || [], (tous || []).filter(r => r.phase === pf.phase)) : null,
   };
+}
+
+/* ---------------------------------------------------------------------------
+   LA COURSE POUR LA 3e PLACE (PETITES_FINALES, 21/12/2026).
+
+   Une course de plus sur une edition DEJA TERMINEE. Elle passe par la meme
+   salle en direct que les autres (contexteCourse, enregistrerCourse), sous sa
+   propre phase ; tout le reste de l'edition — etat, phase, finale, sacre,
+   titre — n'est ni relu ni reecrit. Une seule chose change, et seulement si un
+   autre que le medaille actuel gagne avec un chrono : le titulaire de la
+   medaille `place` de l'edition.
+--------------------------------------------------------------------------- */
+
+/** La petite finale d'une edition et de cette phase, ou null. */
+export function petiteFinaleDe(edition, phase) {
+  const pf = PETITES_FINALES[String(edition || '').toUpperCase()];
+  return pf && (phase == null || pf.phase === phase) ? pf : null;
+}
+
+/** Ce que le jeu en affiche : l'heure, les partants (dans l'ordre des couloirs), l'arrivee. */
+function vuePetiteFinale(pf, partants, resultats) {
+  const noms = new Map(partants.map(p => [p.name_key, p]));
+  const grille = pf.partants.map((k, i) => ({
+    name_key: k, nom: (noms.get(k) && noms.get(k).nom) || k, couloir: i + 1,
+  }));
+  const arrivee = ordonner(resultats.map(r => ({ ...r, cle: r.name_key,
+    rang: noms.get(r.name_key) ? noms.get(r.name_key).rang_duel : null })))
+    .map((r, i) => ({ place: i + 1, name_key: r.name_key,
+      nom: (noms.get(r.name_key) && noms.get(r.name_key).nom) || r.name_key,
+      ms: r.ms, motif: r.motif || null, motif_ms: r.motif_ms ?? null }));
+  const premier = arrivee[0] && arrivee[0].ms != null ? arrivee[0] : null;
+  return {
+    phase: pf.phase, course: pf.course, at: pf.at, place: pf.place,
+    titre: pf.titre, titreEn: pf.titreEn,
+    partants: grille, arrivee, courue: arrivee.length > 0,
+    vainqueur: premier ? { name_key: premier.name_key, nom: premier.nom, ms: premier.ms } : null,
+  };
+}
+
+/** contexteCourse pour la petite finale : la grille vient de PETITES_FINALES, personne n'est fictif. */
+async function contextePetiteFinale(db, pf, edition, course) {
+  const e = await etatEdition(db, edition);
+  if (!e) return { erreur: 'edition introuvable' };
+  // La finale doit etre close : avant, cette course n'a pas de sens.
+  if (e.etat !== 'terminee') return { erreur: 'ce n est pas la phase en cours', phase: e.phase };
+  if (course !== pf.course) return { erreur: 'course inconnue' };
+  const v = e.petiteFinale;
+  const grille = v.partants.map(p => ({
+    cle: p.name_key, nom: p.nom, couloir: p.couloir, fictif: false, bulle: null,
+  }));
+  return {
+    edition: e.id, echelon: e.echelon, zone: e.zone, expressJoueur: null,
+    phase: pf.phase, course: pf.course, epreuve: e.epreuve, lieu: e.lieu || null,
+    titre: e.titre, phaseNom: pf.titre, courses: 1,
+    at: pf.at, grille, deja: v.courue,
+  };
+}
+
+/**
+ * enregistrerCourse pour la petite finale. Une fois seulement : la premiere
+ * arrivee rangee est la bonne (pas d'ecrasement, donc pas de medaille qui
+ * change deux fois). Le meilleur chrono prend la medaille `pf.place` ; sans
+ * aucun chrono, la medaille ne bouge pas.
+ */
+async function enregistrerPetiteFinale(db, pf, { edition, course, chronos }) {
+  const e = await db.prepare(
+    `SELECT id, etat, echelon, zone, epreuve FROM champ_editions WHERE id = ?`).bind(edition).first();
+  if (!e) return { erreur: 'edition introuvable' };
+  if (e.etat !== 'terminee') return { erreur: 'ce n est pas la phase en cours' };
+  if (course !== pf.course) return { erreur: 'course inconnue' };
+  const deja = await db.prepare(
+    `SELECT COUNT(*) AS n FROM champ_resultats WHERE edition = ? AND phase = ?`).bind(edition, pf.phase).first();
+  if (deja && deja.n > 0) return { erreur: 'course deja courue' };
+
+  const attendus = new Set(pf.partants);
+  const epreuve = e.epreuve || EPREUVE_DEFAUT;
+  const vus = new Set();
+  const lignes = [];
+  for (const c of chronos || []) {
+    const k = String(c.cle || '').toLowerCase();
+    if (!attendus.has(k) || vus.has(k)) continue;
+    let ms = c.ms == null ? null : Math.round(Number(c.ms));
+    if (ms != null && (!Number.isFinite(ms) || ms < 1000 || ms > 600000 || sousLePlancher(epreuve, ms))) continue;
+    const motif = ms == null && MOTIFS.has(c.motif) ? c.motif : null;
+    const mm = motif && c.motif_ms != null && Number.isFinite(Number(c.motif_ms))
+      ? Math.round(Number(c.motif_ms)) : null;
+    vus.add(k);
+    lignes.push({ cle: k, ms, motif, motif_ms: mm });
+  }
+  if (!lignes.length) return { erreur: 'aucun chrono exploitable' };
+
+  const { results: fiches } = await db.prepare(
+    `SELECT name_key, nom, rang_duel FROM champ_partants WHERE edition = ?`).bind(edition).all();
+  const fiche = new Map((fiches || []).map(p => [p.name_key, p]));
+  const ordre = ordonner(lignes.map(l => ({ ...l, rang: fiche.get(l.cle) ? fiche.get(l.cle).rang_duel : null })));
+  const nomDe = k => (fiche.get(k) && fiche.get(k).nom) || k;
+  const maintenant = Date.now();
+  const ecrire = ordre.map((l, i) => db.prepare(
+    `INSERT INTO champ_resultats (edition, phase, course, name_key, ms, place, motif, motif_ms, couru_le)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(edition, pf.phase, pf.course, l.cle, l.ms, i + 1, l.motif, l.motif_ms, maintenant));
+
+  // LA MEDAILLE. La ligne existante change de titulaire : jamais deux bronzes.
+  const gagnant = ordre[0] && ordre[0].ms != null ? ordre[0] : null;
+  const actuelle = await db.prepare(
+    `SELECT id, name_key FROM champ_medailles WHERE edition = ? AND place = ? ORDER BY id LIMIT 1`
+  ).bind(edition, pf.place).first();
+  let medaille = 'inchangee';
+  if (gagnant && (!actuelle || actuelle.name_key !== gagnant.cle)) {
+    const pays = (await paysDe(db, [gagnant.cle])).get(gagnant.cle) || null;
+    if (actuelle) {
+      ecrire.push(db.prepare(
+        `UPDATE champ_medailles SET name_key = ?, nom = ?, pays = ? WHERE id = ?`
+      ).bind(gagnant.cle, nomDe(gagnant.cle), pays, actuelle.id));
+    } else {
+      const expire = new Date(maintenant); expire.setMonth(expire.getMonth() + TITRE_MOIS);
+      ecrire.push(db.prepare(
+        `INSERT INTO champ_medailles (echelon, zone, name_key, nom, place, edition, obtenu_le, expire_le, pays)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(e.echelon, e.zone, gagnant.cle, nomDe(gagnant.cle), pf.place, edition, maintenant,
+             expire.getTime(), pays));
+    }
+    medaille = 'changee';
+  } else if (gagnant) medaille = 'gardee';
+  await db.batch(ecrire);
+
+  const precedent = actuelle ? nomDe(actuelle.name_key) : null;
+  await annoncer(db, {
+    edition, echelon: e.echelon, zone: e.zone, type: 'petite-finale', titre: pf.titre,
+    texte: !gagnant
+      ? (precedent ? `Aucun chrono : la médaille de bronze reste à ${precedent}.` : 'Aucun chrono.')
+      : medaille === 'gardee'
+        ? `${nomDe(gagnant.cle)} gagne et garde la médaille de bronze.`
+        : `${nomDe(gagnant.cle)} remporte la médaille de bronze.`,
+    donnees: {
+      phase: pf.phase, course: pf.course, medaille,
+      arrivee: ordre.map((r, i) => ({ place: i + 1, nom: nomDe(r.cle), ms: r.ms, motif: r.motif || null })),
+      bronze: gagnant ? nomDe(gagnant.cle) : precedent,
+    },
+  });
+  return { ok: true, enregistres: lignes.length, sur: attendus.size, directs: [], medaille,
+           bronze: gagnant ? nomDe(gagnant.cle) : precedent };
 }
 
 /**
@@ -2886,6 +3033,8 @@ export async function etatEdition(db, id) {
  * a des resultats : une salle ne la recourt pas.
  */
 export async function contexteCourse(db, edition, phase, course) {
+  const pf = petiteFinaleDe(edition, phase);
+  if (pf) return contextePetiteFinale(db, pf, String(edition).toUpperCase(), course);
   const e = await etatEdition(db, edition);
   if (!e) return { erreur: 'edition introuvable' };
   if (e.etat === 'terminee') return { erreur: 'edition terminee' };
@@ -3188,6 +3337,8 @@ export const MOTIFS = new Set(['faux_depart', 'abandon', 'forfait']);
  */
 export async function enregistrerCourse(db, { edition, phase, course, chronos }) {
   await ensureChampTables(db);
+  const pf = petiteFinaleDe(edition, phase);
+  if (pf) return enregistrerPetiteFinale(db, pf, { edition: String(edition).toUpperCase(), course, chronos });
   const e = await db.prepare(
     `SELECT phase, etat FROM champ_editions WHERE id = ?`).bind(edition).first();
   if (!e) return { erreur: 'edition introuvable' };
