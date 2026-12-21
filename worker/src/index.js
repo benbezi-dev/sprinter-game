@@ -27,6 +27,7 @@ import {
 } from './pieces.js';
 import { identifiantsTurn } from './turn.js';
 import { notifierAppareil, notifierAppareils, diagnostiquerAppareil } from './push.js';
+import { coupesDe, poserCoupes, CATEGORIES as CATEGORIES_NOTIF } from './notif-reglages.js';
 import { notifierRepechages } from './notif-repechages.js';
 import { prevenirRecordsBattus, ordreDesDuels, prevenirDepassesAuxDuels } from './depassement.js';
 import { cleDiscipline as disciplineDuDuel } from './epreuves.js';
@@ -2018,6 +2019,21 @@ async function servir(request, env, ctx, porteur) {
       if (!nom) return json({ error: 'nom requis' }, 400);
       await noterOuverture(env.DB, nom.toLowerCase(), type);
       return json({ ok: true });
+    }
+
+    // LES REGLAGES DE NOTIFICATIONS (notif-reglages.js, 21/12/2026) : les
+    // familles coupees sur cet appareil. GET ?device_id= ; POST { device_id, coupes }.
+    if (url.pathname === '/notifications/reglages') {
+      if (request.method === 'GET') {
+        const d = url.searchParams.get('device_id');
+        if (!isValidDeviceId(d)) return json({ error: 'device_id invalide' }, 400);
+        return json({ coupes: await coupesDe(env.DB, d), categories: CATEGORIES_NOTIF });
+      }
+      if (request.method === 'POST') {
+        let body; try { body = await request.json(); } catch { body = {}; }
+        if (!isValidDeviceId(body?.device_id)) return json({ error: 'device_id invalide' }, 400);
+        return json({ ok: true, coupes: await poserCoupes(env.DB, body.device_id, body.coupes) });
+      }
     }
 
     // Une ou deux par jour. Le choix du joueur l'emporte sur celui qu'on fait

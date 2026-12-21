@@ -127,7 +127,7 @@ export const EXEMPTEES = {
   marques_tchat_epingle: 'un message du jeu, par son id',
   annonces: 'textes du jeu', arrivees: 'compteurs anonymes', visits: 'par appareil',
   reprises: 'par appareil', tunnel: 'par appareil', tunnel_appareil: 'par appareil',
-  panneaux_affichages: 'compteurs', push_subscriptions: 'par appareil', push_jetons: 'par appareil',
+  panneaux_affichages: 'compteurs', push_subscriptions: 'par appareil', push_jetons: 'par appareil', push_coupes: 'par appareil',
   rate_limits: 'par empreinte d IP', nations_semaine: 'par pays',
   challenge_cibles: 'identifiants de defi', relay_scores: 'par equipe',
   reseaux_file: 'publications deja faites', reseaux_caps: 'seuils',
