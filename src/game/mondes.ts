@@ -85,7 +85,7 @@ export const MONDES: Record<Monde, DescriptionMonde> = {
   },
   hurdlers: {
     cle: 'hurdlers', nom: 'HURDLERS', sous: 'monde_hurdlers_sous',
-    fond: '#0b1220', accent: 'rgb(31,155,255)',  // bleu electrique (21/12)
+    fond: '#0b1220', accent: 'rgb(79,179,255)',  // bleu ciel vif (21/12)
     disciplines: [
       // Jouables la ou les haies sont ouvertes (canal.ts), et jouees dans
       // l'accueil de Sprinter : ce monde n'a pas d'ecran de disciplines a lui
