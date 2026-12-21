@@ -427,7 +427,7 @@ export function TitleScreen() {
         <div id={ID_PASTILLES} ref={poserLaRangee}
              className="shrink-0 z-20 flex flex-wrap justify-end gap-2 mb-2 empty:hidden" />
 
-        <div className="flex-1 min-h-0 flex flex-col landscape:flex-row items-center landscape:items-stretch gap-2 landscape:gap-8 max-w-5xl mx-auto w-full">
+        <div className="flex-1 min-h-0 flex flex-col landscape:flex-row items-center landscape:items-stretch gap-2 landscape:gap-8 max-w-[calc(64rem*var(--menu-grand,1))] mx-auto w-full">
 
           {/* LE TITRE, ET LA SCENE DES TROIS COUREURS DU STADE.
 
@@ -483,7 +483,7 @@ export function TitleScreen() {
               les ouvre depuis sa carte). */}
           <div ref={n => { rouleau.current = n; menuCadre.current = n; }}
                className="flex-initial landscape:flex-1 min-h-0 overflow-y-auto [overflow-anchor:none] flex flex-col
-                          w-[calc(100%+4rem)] max-w-[calc(28rem+4rem)] -mx-8 px-8 -mb-4">
+                          w-[calc(100%+4rem)] max-w-[calc(28rem*var(--menu-grand,1)+4rem)] -mx-8 px-8 -mb-4">
           <div ref={menuContenu} className="my-auto flex flex-col gap-3 sm:gap-4 md:gap-6 serre:gap-2 w-full pt-2 pb-6 serre:pt-1 serre:pb-3">
 
             <EvenementsAccueil actif={EST_TEST && !autre}>
