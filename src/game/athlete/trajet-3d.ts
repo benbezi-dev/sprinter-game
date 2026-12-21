@@ -1,3 +1,4 @@
+import { profilGraphique, ratioRendu } from './graphismes';
 import { batimentDuParc } from './parc-sports';
 import { brancherKTX2 } from '../chargeur-gltf';
 import { cielVivant } from './ciel';
@@ -11,9 +12,10 @@ export const planDuTrajet = (t: number) => (t < 0.34 ? 0 : t < 0.68 ? 1 : 2);
 
 /** Trois plans de travelling. Le véhicule reste à l'origine, la chaussée défile sous ses roues. */
 export function filmer(canvas: HTMLCanvasElement, mode: Vehicule, club: string, entree: string) {
-  const rendu = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });
+  const profil = profilGraphique();
+  const rendu = new T.WebGLRenderer({ canvas, antialias: profil.lissage, alpha: false });
   brancherKTX2(rendu);
-  rendu.setPixelRatio(Math.min(1.6, window.devicePixelRatio || 1));
+  rendu.setPixelRatio(ratioRendu(profil, innerWidth, innerHeight, window.devicePixelRatio));
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(42, 1, 0.12, 240);
   const voute = cielVivant(scene);
@@ -319,6 +321,7 @@ export function filmer(canvas: HTMLCanvasElement, mode: Vehicule, club: string, 
     rendu.render(scene, camera);
   }
   function detruire() {
+    voute.dispose();
     halle.dispose();
     tribune.dispose();
     scene.traverse((m) => {

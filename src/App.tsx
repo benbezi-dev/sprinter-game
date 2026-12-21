@@ -380,7 +380,7 @@ function MainGame() {
 
   return (
     <div className="relative w-full h-[var(--app-height,100dvh)] bg-[#060913] overflow-hidden font-sans text-foreground select-none touch-none">
-      {EST_TEST && <PorteTest onOuvert={setAcces} />}
+      {EST_TEST && <PorteTest onOuvert={setAcces} enCourse={state === 'count' || state === 'race'} />}
       {acces && (<>
       <GameCanvas />
       

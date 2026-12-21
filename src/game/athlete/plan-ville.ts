@@ -1,3 +1,4 @@
+import { pointDuParc, bordTribune, bordEchauffement } from '../dimensions-amsalem';
 import { RETENUES, train } from './balades';
 import { aireDeJeu, jardin, obstaclesJardin } from './jardin';
 import { SORTIES, sortie, type Sortie } from './sorties';
@@ -422,7 +423,7 @@ function entreeSurMur(d: Donnees, terrain: Terrain, lieu: Lieu, adulte: boolean)
       const k=(aire(p)>0?1:-1)/l, nx=dz*k,nz=-dx*k;
       for(const recul of [3.4,2.7,2.1]) {
         const porte:P2=[m+nx*recul,n+nz*recul];
-        if(!terrain.praticable(...porte) || !terrain.direct(porte,[m+nx*1.25,n+nz*1.25])) continue;
+        if(!terrain.praticable(...porte) || !terrain.direct(porte,[m+nx*1.85,n+nz*1.85])) continue;
         resultat={porte,entree:{mur:[m,n],angle:Math.atan2(nx,nz),nom,residence}};
         meilleur=ecart;
         break;
@@ -474,10 +475,14 @@ export function planVille(d: Donnees, adulte: boolean) {
       terrain.obstacle(Math.round(a), Math.round(b), 0.5);
     }
   for (const z of [-6.25, 6.25]) for (let x = -8; x <= 8; x += 0.3) terrain.obstacle(...sousDalle(x, z), 0.76);
-  // Les gradins avancent de quatre mètres au-delà du mur côté piste.
-  for (let i = -12; i <= 12; i += 0.5)
-    for (let j = 0; j < 4.2; j += 0.5)
-      terrain.obstacle(Math.round(-1026.9 + i * 0.506 + j * 0.862), Math.round(163 + i * 0.862 - j * 0.506), 0.5);
+  // Laisser le parvis accessible jusqu'au soubassement. La toiture
+  // déborde des murs et les talus rejoignent les deux escaliers latéraux.
+  for (let a = -32; a <= 32; a += .5) {
+    const talus = Math.abs(a) > bordTribune - 3;
+    for (let n = talus ? 63.5 : 62; n <= 72; n += .5)
+      terrain.obstacle(...pointDuParc(a + .15, n), .75);
+  }
+  for (const a of [-1.74, 2.04]) terrain.obstacle(...pointDuParc(a, 61.29), .7);
   // les reseaux : a pied partout, en voiture sur les rues
   // LES PIETONS SUR LES TROTTOIRS (« le personnage est sur la route au lieu du trottoir », l'auteur,
   // 25/10) : le long d'une rue, deux traces au milieu de chaque trottoir (la bande de 1,6 m dessinee
@@ -529,8 +534,8 @@ export function planVille(d: Donnees, adulte: boolean) {
       [x, z] = L.xz || xz(L.ll!);
     const k = pietons.proche(x, z, 200);
     if (l === 'stade') {
-      // Accueil du parc, au bout de la tribune. Le point ll reste le repère du terrain.
-      const cible = terrain.proche([-1031, 142], 15);
+      // Accueil sur le parvis, devant la porte centrale. Le point ll reste le repère du terrain.
+      const cible = terrain.proche(pointDuParc(.15, 59.45), 3);
       if (cible) { portes[l] = cible; continue; }
     }
     if (sortie(l) || l === 'gare') {
@@ -625,6 +630,15 @@ export function planVille(d: Donnees, adulte: boolean) {
     terrain.obstacle(Math.round(x), Math.round(z), 0.45);
     return true;
   });
+  // L'allée du stade reste libre sur ses deux côtés et devant les portes.
+  for (const [a, n] of [[-32, 55], [-24, 56], [-19, 57.3], [19, 53], [29, 54]]) {
+    const [x, z] = pointDuParc(a, n);
+    if (!terrain.libre(x, z)) continue;
+    terrain.obstacle(x, z, .6);
+    plantes.push([x, z]);
+  }
+  for (const [a,n] of [[-18,49.3],[9,51],[16,54],[2.4,55.8]]) terrain.obstacle(...pointDuParc(a,n),.61);
+  for (let a=-16; a<=-4; a+=.25) terrain.obstacle(...pointDuParc(a,bordEchauffement(a)),.63);
   // Bosquets le long de la chaussée de Léry et route de Louviers.
   for (const [x, z] of [
     ...[-37, -43, -49, -55, -61].map((n) => parvis(-31, n)),

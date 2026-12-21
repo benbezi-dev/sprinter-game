@@ -47,7 +47,15 @@ export const RATIO = TELEPHONE ? [1.5, 1.5, 2, 3] : [1, 1.5, 2, 3];
 // n'y peut plus rien (deja au plancher, ou une baisse qui n'a pas aide : processeur lent, iPhone plafonne a 30).
 // Un telephone qui tient 60 images reste au plafond. ?echelle=0 rend le comportement d'avant (comparaison).
 const ECHELLE = Q.get('echelle') !== '0';
-const plafondRatio = () => Math.min(RATIO[palier], window.devicePixelRatio || 1);
+type RenduCarriere = { ratio: number; ombres: number; pixels: number };
+let carriere: RenduCarriere | undefined;
+export const tailleOmbres = () => carriere?.ombres ?? (palier >= 3 ? 2048 : palier === 2 ? 1024 : 512);
+export function plafondRatio() {
+  const dpr = window.devicePixelRatio || 1;
+  if (!carriere) return Math.min(RATIO[palier], dpr);
+  const surface = Math.max(1, window.innerWidth * window.innerHeight);
+  return Math.min(carriere.ratio, dpr, Math.sqrt(carriere.pixels / surface));
+}
 export const echelle = new EchelleAdaptative({
   plafond: plafondRatio,
   plancher: () => Math.min(plafondRatio(), TELEPHONE ? 1.5 : 1),
@@ -76,7 +84,7 @@ function appliquerLePalier() {
   if (!renderer) return;
   // (un nouveau palier repart de son plafond : l'echelle le reprend de la)
   renderer.setPixelRatio(echelle.reprendre());
-  const t = palier >= 3 ? 2048 : palier === 2 ? 1024 : 512;
+  const t = tailleOmbres();
   if (soleil && soleil.shadow.mapSize.x !== t) {
     soleil.shadow.mapSize.set(t, t);
     if (soleil.shadow.map) { soleil.shadow.map.dispose(); (soleil.shadow as any).map = null; }
@@ -84,6 +92,30 @@ function appliquerLePalier() {
   if (soleil) soleil.castShadow = OMBRES && palier > 0;
   dimensionner();
 }
+// La carrière emprunte la piste. Son choix ne doit pas modifier le palier
+// appris par les autres modes, même après un retour au menu entre deux tours.
+let precedent: { palier: number; ultra: boolean; fluide: number; aBaisse: boolean } | null = null;
+export function profilCourseCarriere(niveau?: RenduCarriere) {
+  if (PALIER_FORCE != null || QUALITE != null) return;
+  if (niveau != null) {
+    if (carriere === niveau) return;
+    precedent ??= { palier, ultra: ULTRA, fluide, aBaisse };
+    // Même stade, même foule et mêmes effets. Seuls les tampons changent.
+    palier = 2;
+    carriere = niveau;
+    ULTRA = false;
+    fluide = 0;
+    aBaisse = false;
+  } else {
+    if (!precedent) return;
+    ({palier, ultra: ULTRA, fluide, aBaisse} = precedent);
+    precedent = null;
+    carriere = undefined;
+  }
+  oublierLaMesure();
+  appliquerLePalier();
+}
+
 /** Une baisse durable sur 2,5 s de course allege le rendu ; une image isolee ne suffit pas. */
 export function tenirLaCadence(dt: number, enCourse: boolean) {
   // SEULE LA COURSE SE JUGE (retabli le 10/11, apres la video du Flip) : la presentation et le
@@ -92,6 +124,7 @@ export function tenirLaCadence(dt: number, enCourse: boolean) {
   // compiler. Un retour d'onglet (> 1 s) ne compte pas comme une cadence perdue.
   if (!renderer || !dt || dt > 1 || QUALITE === 'ultra' || PALIER_FORCE != null || !enCourse || performance.now() < qualiteApres) return;
   if (ECHELLE) echelle.image(dt * 1000);
+  if (carriere) return;
   mesure += dt; intervalles.push(dt);
   if (mesure < 2.5) return;
   const dureeMesuree = mesure, seuil = seuilImageLente(intervalles);

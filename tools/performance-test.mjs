@@ -75,20 +75,31 @@ try {
   const rendu = lire('src/game/course-3d.ts');
   const paliers = lire('src/game/course-3d/paliers.ts');
   const regle = paliers.replace(/^import .*$/gm, '').replace(/^export /gm, '').replace(/^const TELEPHONE = \(\(\) => \{[\s\S]*?^\}\)\(\);$/m, '');
-  const js = (await transform(regle, { loader: 'ts' })).code;
+  const echelle = lire('src/game/echelle-adaptative.ts').replace(/^export /gm, '');
+  const js = (await transform(echelle + '\n' + regle, { loader: 'ts' })).code;
   const cadence = (retenu = null, query = '') => new Function('retenu', 'query', `
     const Q = new URLSearchParams(query);
     const TELEPHONE = true, gpuDeLAppareil = () => '', gpuHautDeGamme = () => false, toile = null;
     const ecrits = [];
     const localStorage = { getItem: () => retenu, setItem(k, v) { ecrits.push(v); } };
-    const window = { devicePixelRatio: 3 };
+    const window = { devicePixelRatio: 3, innerWidth: 390, innerHeight: 844 };
     let ratio = 0, renderer = { setPixelRatio(r) { ratio = r; } }, soleil = null;
     const OMBRES = true, dimensionner = () => {};
     ${js}
-    return { image: tenirLaCadence, lire: () => ({ palier, ratio }), ecrits, appliquerLePalier, grace: () => { qualiteApres = performance.now() + 1000; } };
+    return { carriere: profilCourseCarriere, image: tenirLaCadence, lire: () => ({ palier, ratio }), ecrits, appliquerLePalier, grace: () => { qualiteApres = performance.now() + 1000; } };
   `)(retenu, query);
   // une course qui saccade : deux images a 16,7 ms, une a 50 ms — plus de la moitie du temps en images lentes
   const saccade = c => { for (let i = 0; i < 40; i++) { c.image(1/60, true); c.image(1/60, true); c.image(0.05, true); } };
+  const profil = cadence('1');
+  profil.carriere({ratio:1,ombres:512,pixels:650000});
+  assert.deepEqual(profil.lire(), {palier:2,ratio:1});
+  for (let i = 0; i < 700; i++) profil.image(1/60,true);
+  assert.deepEqual(profil.lire(), {palier:2,ratio:1}, 'même décor de course à résolution réduite');
+  profil.carriere({ratio:2,ombres:2048,pixels:2600000});
+  assert.deepEqual(profil.lire(), {palier:2,ratio:2});
+  profil.carriere();
+  assert.equal(profil.lire().palier, 1, 'le palier des autres modes est restauré');
+  assert.deepEqual(profil.ecrits, []);
   let c = cadence(); c.appliquerLePalier(); assert.equal(c.lire().ratio, 2);
   for (let i = 0; i < 200; i++) c.image(1/60, true);
   assert.equal(c.lire().palier, 2, '60 images/s gardent la qualite');
@@ -108,7 +119,10 @@ try {
   console.log('✓ Rendu : 60 et 40 images/s gardent la qualite, baisse durable, plancher 1,5 au telephone, memoire remise a zero');
   c = cadence(); for (let i = 0; i < 300; i++) c.image(1/30, true);
   assert.equal(c.lire().palier, 2, 'un ecran plafonne a 30 images/s (economie d energie) ne perd pas la qualite');
-  c = cadence(); for (let i = 0; i < 20; i++) c.image(0.2, true);
+  c = cadence(); c.appliquerLePalier();
+  for (let i = 0; i < 20; i++) c.image(0.2, true);
+  assert.ok(c.lire().ratio < 2 || c.lire().palier < 2, 'à 5 images/s la résolution ou le palier doit baisser');
+  c = cadence(null, 'echelle=0'); for (let i = 0; i < 20; i++) c.image(0.2, true);
   assert.ok(c.lire().palier < 2, 'une cadence de 5 images/s est comptee, pas ignoree');
   c = cadence(); for (let i = 0; i < 80; i++) c.image(0.042, true);
   assert.equal(c.lire().palier, 1, '24 images/s regulieres restent une cadence lente');

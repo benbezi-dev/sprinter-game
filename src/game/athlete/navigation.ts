@@ -17,7 +17,7 @@ export class Terrain {
   private sol = new Uint8Array(LARGEUR * HAUTEUR);
 
   constructor(d: Pick<Donnees, 'routes' | 'batiments' | 'eau'>) {
-    for (const p of d.eau) this.remplir(p, EAU);
+    for (const p of d.eau) this.emprise(p, EAU);
     for (const { l, w } of d.routes) {
       for (let i = 1; i < l.length; i++) {
         const [x, z] = l[i - 1],
@@ -34,7 +34,18 @@ export class Terrain {
         }
       }
     }
-    for (const { p } of d.batiments) this.remplir(p, MUR);
+    for (const { p } of d.batiments) this.emprise(p, MUR);
+  }
+
+  // Le remplissage seul ignore les cellules dont le centre tombe juste
+  // dehors. Réserver aussi le bord des façades et des berges avant les ponts.
+  private emprise(p: Point[], valeur: number) {
+    this.remplir(p, valeur);
+    for (let i = 0; i < p.length; i++) {
+      const [x, z] = p[i], [u, v] = p[(i + 1) % p.length];
+      const n = Math.ceil(Math.hypot(u - x, v - z) / 0.4);
+      for (let k = 0; k < n; k++) this.obstacle(x + (u - x) * k / n, z + (v - z) * k / n, 0.74, valeur);
+    }
   }
 
   private remplir(p: Point[], valeur: number) {
@@ -56,13 +67,21 @@ export class Terrain {
     }
   }
 
-  obstacle(x: number, z: number, r: number) {
+  obstacle(x: number, z: number, r: number, valeur = MUR) {
     for (let i = Math.floor(x - r); i <= x + r; i++)
-      for (let j = Math.floor(z - r); j <= z + r; j++) if (Math.hypot(i - x, j - z) <= r) this.sol[index(i, j)] = MUR;
+      for (let j = Math.floor(z - r); j <= z + r; j++) if (Math.hypot(i - x, j - z) <= r) this.sol[index(i, j)] = valeur;
   }
 
   libre(x: number, z: number) {
     return Math.abs(x) < LARGEUR / 2 - 2 && Math.abs(z) < HAUTEUR / 2 - 2 && !(this.sol[index(x, z)] & 1);
+  }
+
+  // Le regard peut survoler une rivière, même si le joueur ne peut pas la traverser.
+  reculCamera(x: number, z: number, cx: number, cz: number, max: number) {
+    for (let r = 0.2; r <= max + 0.2; r += 0.2) {
+      if (this.sol[index(x - cx * r, z - cz * r)] === MUR) return Math.max(0, r - 0.4);
+    }
+    return max;
   }
 
   voie(x: number, z: number) {

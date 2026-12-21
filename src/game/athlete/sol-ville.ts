@@ -4,7 +4,22 @@ import { AGRÈS, COURTS } from './jardin';
 // sa case de 16 mètres, sans lancer de rayon dans les immeubles ni les arbres.
 type Triangle = { x:number; z:number; ux:number; uz:number; vx:number; vz:number; y:number };
 const caseDe = (x:number,z:number) => x*1024+z;
+// Position et dimensions locales des deux modèles de marche, partagées avec le rendu.
+export const PERRON = [0, .065, .79, 3.74, .135, 1.66] as const;
+export const SEUIL = [0, .1, .38, 2.4, .15, .78] as const;
+
 export class SolVille {
+  marche(x: number, z: number, angle: number, dimensions: typeof PERRON | typeof SEUIL) {
+    const [, y, centre, largeur, epaisseur, profondeur] = dimensions;
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const coin = (i: number, j: number) => {
+      const u = i * largeur / 2, v = centre + j * profondeur / 2;
+      return [x + c*u + s*v, 0, z - s*u + c*v];
+    };
+    const a = coin(-1,-1), b = coin(1,-1), d = coin(-1,1), e = coin(1,1);
+    this.ajouter([...a,...b,...e,...a,...e,...d], y + epaisseur / 2);
+  }
+
   private cases = new Map<number,Triangle[]>();
   ajouter(p:number[],y:number) {
     for(let i=0;i<p.length;i+=9) {

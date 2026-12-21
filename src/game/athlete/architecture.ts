@@ -1,3 +1,4 @@
+import { PERRON } from './sol-ville';
 import { RAME, AXE_RAIL, RETENUES } from './balades';
 import { jardinSportif } from './jardin-3d';
 import * as T from 'three';
@@ -93,7 +94,7 @@ export function architecture(monde: T.Group, d: Donnees, local: boolean, entrees
     }
     bloc(g,0,2.9,.61,3.86,.19,1.48,ton);
     bloc(g,0,2.78,.74,3.66,.08,1.15,'#edc68d');
-    bloc(g,0,.065,.79,3.74,.135,1.66,'#cebfaa');
+    bloc(g,...PERRON,'#cebfaa');
     lettrage(g,nom,3.6,.48,0,2.97,1.365,ton);
     bloc(g,1.24,1.34,.38,.2,.34,.06,acier);
     for(let i=0;i<4;i++)bloc(g,1.24,1.24+i*.055,.417,.105,.021,.01,blanc);

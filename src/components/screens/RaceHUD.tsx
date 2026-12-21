@@ -220,6 +220,7 @@ export function RaceHUD() {
    */
   const rejeu = !!SprinterApp.G.rejeu;
   const course = rejeu ? lireRejeu() : null;
+  const titreCarriere = SprinterApp.G.etiquette === 'athlete' ? SprinterApp.G.reglagesJoueur?.titreCarriere : null;
 
   /**
    * L'EN-TETE DE LA RETRANSMISSION.
@@ -307,7 +308,7 @@ export function RaceHUD() {
    */
   const photoAttente = photo?.etat === 'attente';
   const photoTranche = photo?.etat === 'tranche' && photo.lui != null;
-  const posTxt = photoAttente ? '…' : N.ord(pos);
+  const posTxt = photoAttente || pos < 1 ? '…' : N.ord(pos);
   // Les deux lignes de la photo, dans l'ordre de passage. Les memes
   // millisecondes que la salle compare : le verdict ne peut pas differer.
   const photoLignes = photoTranche
@@ -358,10 +359,13 @@ export function RaceHUD() {
       {NOEL_OUVERT && isRace && SprinterApp.G.shotOpts?.avent && <Suspense fallback={null}><AventHUD /></Suspense>}
       
       {/* Top HUD Bar */}
-      <div className="absolute top-0 left-0 w-full bg-card/80 landscape:bg-transparent backdrop-blur-md landscape:backdrop-blur-none border-b-2 landscape:border-b-0 border-primary/50 landscape:shadow-none text-foreground flex flex-row flex-wrap landscape:flex-nowrap justify-between items-center px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)] pt-[max(env(safe-area-inset-top),0.5rem)] pb-2 sm:pt-[max(env(safe-area-inset-top),0.75rem)] sm:pb-3 shadow-lg gap-y-2">
+      <div style={EST_TEST ? { paddingTop: 'calc(env(safe-area-inset-top, 0px) + 16px)' } : undefined}
+           className="absolute top-0 left-0 w-full bg-card/80 landscape:bg-transparent backdrop-blur-md landscape:backdrop-blur-none border-b-2 landscape:border-b-0 border-primary/50 landscape:shadow-none text-foreground flex flex-row flex-wrap landscape:flex-nowrap justify-between items-center px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)] pt-[max(env(safe-area-inset-top),0.5rem)] pb-2 sm:pt-[max(env(safe-area-inset-top),0.75rem)] sm:pb-3 shadow-lg gap-y-2">
         <div className="flex justify-between w-1/2 landscape:w-auto landscape:flex-1 items-center gap-2 sm:gap-4 order-1 min-w-0">
-          <div className="flex-1 min-w-0 font-bold text-muted-foreground text-[10px] sm:text-xs md:text-sm tracking-widest uppercase truncate landscape:drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
-            {course ? (course.titre || course.sousTitre) : N.levelName(levelIdx)}
+          <div className="flex-1 min-w-0 font-bold text-muted-foreground text-[10px] sm:text-xs md:text-sm tracking-widest uppercase landscape:drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+            <span className={titreCarriere && !course ? 'line-clamp-2 leading-tight tracking-normal' : 'block truncate'}>
+              {course ? (course.titre || course.sousTitre) : titreCarriere || N.levelName(levelIdx)}
+            </span>
           </div>
           <div className={`shrink-0 font-black landscape:font-semibold font-display text-xl sm:text-2xl md:text-3xl landscape:!text-sm landscape:drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] ${pos === 1 && !photoAttente ? 'text-primary' : 'text-foreground'}`}>
             {posTxt}

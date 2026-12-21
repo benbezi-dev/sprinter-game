@@ -26,6 +26,7 @@
 // demi-lune est celui de l'arrivee : x = D1 - DEMI + a, y = n - R.
 
 import * as THREE from 'three';
+import { TRIBUNE_AMSALEM } from './dimensions-amsalem';
 import { texturePeinte, textureStable, type NomStable } from './texture-stable';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { chargeurGLTF } from './chargeur-gltf';
@@ -51,11 +52,7 @@ const DEMI = 84.39 / 2;
 /** La tribune : sa longueur et sa place le long de la ligne droite viennent d'OSM (a = -12,5 a 12,8) ; sa distance a
  *  la piste vient des photos (img-3, img-5 : le pied de la tribune a trois metres environ de la bande lie-de-vin) —
  *  le contour OSM la mettait 12 m plus loin (« les gradins sont trop eloignes de la piste », l'auteur, 27/10). */
-// LA TRIBUNE ETIREE (« le gradin est trop resserre sur lui-meme », l'auteur, 27/10) : le modele Tripo sort a 25,3 m de
-// long pour 13,8 m de haut et 12,3 m de profondeur — trapu, la ou les photos de l'auteur montrent une tribune longue et
-// basse. Il est etire de 35 % en longueur (34,2 m), ramene a 9,8 m de haut (OSM : 9,5) et 9,8 m de profondeur (OSM :
-// 9,9), autour de son milieu (a = 0,15). `echelle` : x long, y profondeur, z hauteur, dans le repere du modele.
-export const TRIBUNE_AMSALEM = { a0: 0.15 - 25.3 * 1.35 / 2, long: 25.3 * 1.35, n0: 53.7, prof: 9.9, haut: 9.5, echelle: [1.35, 0.8, 0.71] as [number, number, number] };
+export { TRIBUNE_AMSALEM } from './dimensions-amsalem';
 /** Les rangs du modele Tripo, dans son repere (x le long depuis son bord, y vers le fond depuis son centre,
  *  z en haut) : releves sur le modele exporte (tools/blender/amsalem/tribune_tripo.py). Les blocs de sieges, de
  *  part et d'autre de l'escalier central et des deux escaliers lateraux. */

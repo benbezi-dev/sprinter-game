@@ -1151,7 +1151,8 @@ export function billetCourse(a: Athlete, tarif: number) {
 export const DEPLACEMENT_MEETING = 2;
 /** Le meeting, selon la categorie (et les parents d'un mineur aise). */
 export const coutDuMeeting = (a: Athlete) => deTaPoche(a, DEPLACEMENT_MEETING);
-export const meetingDe = (a: Athlete) => MEETINGS[a.semaine % MEETINGS.length];
+export const meetingDe = (a: Athlete, epreuve?: Course): [string, string] =>
+  epreuve && enSalle(epreuve) ? ['Meeting en salle · Jesse Owens', 'Indoor meet · Jesse Owens'] : MEETINGS[a.semaine % MEETINGS.length];
 /** Un meeting est-il possible ce jour-ci ? Rend la raison sinon. */
 export function meetingPossible(a: Athlete, championnatAujourdhui: boolean): [string, string] | null {
   if (a.niveau < 1) return ['Les meetings s’ouvrent après la compétition scolaire', 'Meets open after the school meet'];
@@ -1164,7 +1165,7 @@ export function meetingPossible(a: Athlete, championnatAujourdhui: boolean): [st
 }
 export function conclureLeMeeting(a: Athlete, epreuve: Course, place: number, chrono: number | null, vent: number | null): Resultat {
   // en salle : le stade couvert de Val-de-Reuil (un lieu public, son vrai nom)
-  const niveau = a.niveau, c = COMPETITIONS[niveau], nom: [string, string] = enSalle(epreuve) ? ['Meeting en salle · Jesse Owens', 'Indoor meet · Jesse Owens'] : meetingDe(a);
+  const niveau = a.niveau, c = COMPETITIONS[niveau], nom = meetingDe(a, epreuve);
   const podium = chrono !== null && place <= QUALIFIES;
   const prime = podium ? [0, 30, 20, 10][place] * Math.max(1, niveau) : 0;
   const rep = Math.round(c.reputation * (podium ? 0.4 : 0.1));

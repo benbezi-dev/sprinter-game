@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { profilGraphique } from '@/game/athlete/graphismes';
 import { SprinterApp, SprinterCore } from '@/game/engine';
 import {
   type Athlete, type Jour, type Exercice, type Stat, type Seance as ResultatSeance,
@@ -1461,7 +1462,7 @@ export function DepartsEnPiste({ a, jour, onFin, ex = 'departs', apercu = false 
   const lancer = () => { traite.current = false; setDernier(null); demarrerSequence(virage ? { geste: 'virage', tempo: 1, demo: false, cle: '200' } : { geste: 'depart', tempo: 1, demo: false }); (SprinterApp.G as any).player.seanceAthlete=true; };
   useEffect(() => {
     const G = SprinterApp.G as any;
-    G.reglagesJoueur = { look: lookDe(apparenceDe(a), false, tenue((a.garde || GARDE_ROBE_DE_DEPART).porte.entrainement)) };
+    G.reglagesJoueur = { renduCarriere: profilGraphique(), look: lookDe(apparenceDe(a), false, tenue((a.garde || GARDE_ROBE_DE_DEPART).porte.entrainement)) };
     lancer();
     let raf = 0, minuteur = 0;
     const pas = () => {

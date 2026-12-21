@@ -1,3 +1,4 @@
+import { profilGraphique } from './graphismes';
 // LA CARRIERE D'ATHLETE — la sauvegarde, et le passage a la piste.
 //
 // LE MODE SE POSE SUR LE ONE SHOT, comme la Legende et les defis de vedettes
@@ -21,7 +22,7 @@ import {
   etape, salaireDe, soulager, jourDe, REVEIL, BESOINS_PLEINS, SAISON,
 } from './regles';
 import { tirerLaSemaine } from './recit';
-import { MOTS } from './mots';
+import { MOTS, dans } from './mots';
 import { recapMondial } from '../championnats';
 import { lookDe, apparenceDe } from './apparence';
 import { laSemainePasse } from './gens';
@@ -30,7 +31,10 @@ import { certificatRequis } from './sante';
 import { suivreAspiration, vieillir, suivreNiveau, nouvelleSemaineXp, suivreFilieres } from './vie';
 import { envoyerRecord } from './joueurs';
 
-const CLE = 'sprinter_athlete_v1';
+// L'aperçu illustré utilise un emplacement distinct pour ses essais.
+export const DEMO_ILLUSTREE = import.meta.env?.DEV && typeof location !== 'undefined' && location.pathname.endsWith('/tools/ville/apercu.html')
+  && new URLSearchParams(location.search).has('illustre');
+const CLE = DEMO_ILLUSTREE ? 'sprinter_demo_illustree' : 'sprinter_athlete_v1';
 
 export function charger(): Athlete | null {
   try {
@@ -238,6 +242,7 @@ export function partirALaCompetition(a: Athlete, epreuve: Epreuve, tour?: 'demie
   const vent = epreuve === '400' ? null : Math.round((-1.5 + Math.random() * 4.5) * 10) / 10;
   enCourse = { a, epreuve, niveau: a.niveau, vent, tour: tour || (a.niveau >= NATIONAL ? 'serie' : 'unique') };
   G.reglagesJoueur = { ...reglages(a, a.niveau), plateau: COMPETITIONS[a.niveau].chronos || null,
+                       renduCarriere: profilGraphique(), titreCarriere: dans(MOTS[COMPETITIONS[a.niveau].cle]),
                        look: lookDe(apparenceDe(a), false) };
   if (!G.surRetourAccueil) G.surRetourAccueil = rangerLaCourse;
   (SprinterApp as any).startOneShot([epreuve], { levelIdx: COMPETITIONS[a.niveau].plateau, etiquette: 'athlete' });
@@ -256,7 +261,8 @@ export function partirAuMeeting(a: Athlete, epreuve: Course): boolean {
   // en salle, pas de vent
   const vent = epreuve === '400' || enSalle(epreuve) ? null : Math.round((-1.5 + Math.random() * 4.5) * 10) / 10;
   enCourse = { a, epreuve, niveau: a.niveau, vent, tour: 'unique', meeting: true };
-  G.reglagesJoueur = { ...reglages(a, a.niveau), plateau: COMPETITIONS[a.niveau].chronos || null, look: lookDe(apparenceDe(a), false) };
+  G.reglagesJoueur = { ...reglages(a, a.niveau), plateau: COMPETITIONS[a.niveau].chronos || null,
+                       renduCarriere: profilGraphique(), titreCarriere: dans(meetingDe(a, epreuve)), look: lookDe(apparenceDe(a), false) };
   if (!G.surRetourAccueil) G.surRetourAccueil = rangerLaCourse;
   (SprinterApp as any).startOneShot([epreuve], { levelIdx: COMPETITIONS[a.niveau].plateau, etiquette: 'athlete' });
   return true;

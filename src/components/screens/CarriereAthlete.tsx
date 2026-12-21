@@ -12,7 +12,7 @@ import React, { useEffect, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import {
-  BusFront, Car, TrainFront, Footprints, ChevronRight, ChevronLeft, X, Trophy, Wallet, HeartPulse, BatteryMedium,
+  Sun, Moon, SlidersHorizontal, ArrowUp, BusFront, Car, TrainFront, Footprints, ChevronRight, ChevronLeft, X, Trophy, Wallet, HeartPulse, BatteryMedium,
   Briefcase, ShoppingBag, Users, BookOpen, Flag, Star, Smartphone, MapPin, RotateCcw, RotateCw,
   Zap, Utensils, ShowerHead, MessageCircle, Smile, Pause, Play, FastForward, Check, Navigation, Video, Map as Plan, Flame, Snowflake, ListOrdered,
 } from 'lucide-react';
@@ -47,6 +47,8 @@ import { mot, dans, seanceDuJour, lang, EXOS } from '@/game/athlete/mots';
 import { lookDe, apparenceDe, lookDePersonne } from '@/game/athlete/apparence';
 import { type Personne, GENS, PERSONNES, ouEst, lienDe, etiquette, interactionsAvec, interagir, roleDe } from '@/game/athlete/gens';
 import { Ville, LIEUX, type Lieu, type VueVille } from '@/game/athlete/ville';
+import { GraphismesCarriere } from './GraphismesCarriere';
+import { choisirGraphismes, lireGraphismes } from '@/game/athlete/graphismes';
 import { VilleLegere, vueLegere, choisirVueLegere } from '@/game/athlete/ville-legere';
 import { Interieur, AMENAGEMENT, actionsDuMeuble, type Meuble } from '@/game/athlete/interieur';
 import { phraseDuJour, athletesPresents, COINS } from '@/game/athlete/lieux';
@@ -858,6 +860,9 @@ function Mesure({ ville }: { ville: React.MutableRefObject<Ville | null> }) {
 function Joystick({ surDirection }: { surDirection: (x: number, y: number) => void }) {
   const R = 46;
   const [pos, setPos] = useState({ x: 0, y: 0 });
+  const arreter = useRef(surDirection);
+  arreter.current = surDirection;
+  useEffect(() => () => { if (centre.current) arreter.current(0,0); }, []);
   const centre = useRef<{ x: number; y: number } | null>(null);
   const bouger = (e: React.PointerEvent) => {
     if (!centre.current) return;
@@ -870,6 +875,7 @@ function Joystick({ surDirection }: { surDirection: (x: number, y: number) => vo
   const fort = Math.hypot(pos.x, pos.y) / R > 0.85;
   return (
     <div className="absolute right-[max(env(safe-area-inset-right),0.75rem)] bottom-[max(env(safe-area-inset-bottom),0.75rem)] w-32 h-32 rounded-full bg-[rgba(8,18,14,0.45)] border border-white/20 backdrop-blur-sm touch-none select-none"
+         style={{opacity: centre.current ? 1 : .09, transition: 'opacity 140ms'}}
          onPointerDown={e => { const r = e.currentTarget.getBoundingClientRect(); centre.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; e.currentTarget.setPointerCapture(e.pointerId); bouger(e); }}
          onPointerMove={bouger} onPointerUp={lacher} onPointerCancel={lacher} onLostPointerCapture={() => { if (centre.current) lacher(); }}
          role="application" aria-label={dans(['Joystick : glisser pour marcher, au bord pour courir', 'Joystick: drag to walk, push to the edge to run'])}>
@@ -1302,6 +1308,17 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   const changer = (f: () => void) => { f(); sauver(a); maj(); };
   // LA VUE LEGERE (ville-legere.ts) : la meme vie sans 3D, sur la carte ; choisie, ou d'office sans WebGL
   const [leger, setLeger] = useState(vueLegere);
+  const [tableau, setTableau] = useState(false);
+  const [graphismes, setGraphismes] = useState(false);
+  const [mode, setMode] = useState(lireGraphismes);
+  const retrouverVue = useRef<ReturnType<Ville['memoriserVue']> | null>(null);
+  const ouvrirGraphismes = () => {
+    retrouverVue.current = ville.current instanceof Ville ? ville.current.memoriserVue() : null;
+    setGraphismes(true);
+  };
+  const objectif = useRef<HTMLButtonElement>(null);
+  const capGuide = useRef<SVGSVGElement>(null);
+  const metresGuide = useRef<HTMLSpanElement>(null);
   // le lieu touche sur la carte de la vue legere (ses trajets s'affichent)
   const [vise, setVise] = useState<Lieu | null>(null);
   // MA SEMAINE (Semaine) : l'ancien tableau, une fiche de la ville
@@ -1330,6 +1347,26 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
       surBlocage: l => { setVise(l); setJourChoisi(jourDe(a)); setBloque(true); },
       surPosition: p => { a.position = p; a.versionPlan = 1; },
       surPret: () => setPret(true),
+      surCap: (angle, distance, x, y, largeur) => {
+        const bouton = objectif.current;
+        if (!bouton) return false;
+        const ancre = x !== undefined && y !== undefined && largeur !== undefined;
+        if (ancre) {
+          if (!bouton.dataset.ancre) {
+            bouton.dataset.ancre = 'oui';
+            bouton.style.position = 'absolute';
+            bouton.style.left = bouton.style.top = '0';
+          }
+          bouton.style.transform = `translate(clamp(12px, ${x.toFixed(1)}px - 50%, ${largeur-12}px - 100%), calc(${y.toFixed(1)}px - 100%))`;
+        } else if (bouton.dataset.ancre) {
+          delete bouton.dataset.ancre;
+          bouton.removeAttribute('style');
+        }
+        if (capGuide.current) capGuide.current.style.transform = `rotate(${angle}rad)`;
+        const texte = distance < 1000 ? `${Math.round(distance)} m` : `${(distance/1000).toFixed(1)} km`;
+        if (metresGuide.current && metresGuide.current.textContent !== texte) metresGuide.current.textContent = texte;
+        return ancre;
+      },
       surErreur: () => setErreurVille(true),
       surPersonne: id => { setLieu(null); setTel(null); setPersonne(id as Personne); },
       surProche: id => setProche(id as Personne | null),
@@ -1352,6 +1389,11 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   useEffect(() => { if (pret) ville.current?.courir(course); }, [pret, course]);
   useEffect(() => { if (pret) ville.current?.changerDeVue(vue); }, [pret, vue]);
   useEffect(() => {
+    if (!pret || graphismes) return;
+    if (retrouverVue.current && ville.current instanceof Ville) retrouverVue.current(ville.current);
+    retrouverVue.current = null;
+  }, [pret, graphismes]);
+  useEffect(() => {
     let ouvert = true;
     const relire = () => {
       if (!document.hidden) void chargerCalendrier().then(() => { if (ouvert) maj(); });
@@ -1363,7 +1405,8 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
 
   const ev = evenement(a.evenement);
   // la ville se fige tant qu'un lieu, une seance, un dialogue ou le menu est ouvert
-  const fige = !!(rencontre || a.activite || lieu || seance || ev || tel || personne || dedans || semaine || jourChoisi !== null);
+  const fige = !!(graphismes || rencontre || a.activite || lieu || seance || ev || tel || personne || dedans || semaine || jourChoisi !== null);
+  useEffect(() => { if (fige) setTableau(false); }, [fige]);
   useEffect(() => { ville.current?.pause(fige); }, [fige, leger, essai, adulte]);
 
   useEffect(() => {
@@ -1503,7 +1546,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
       </div>}
       {/* la vue legere : la carte du telephone est la ville */}
       {leger && pret && jourChoisi === null && (
-        <div className="absolute inset-0 bg-[#1B2620] pt-[150px] pr-12 [@media(max-height:520px)]:pt-0 [@media(max-height:520px)]:pl-[44%]">
+        <div className="absolute inset-0 bg-[#1B2620] pt-[112px]">
           <CarteApp a={a} ville={ville.current} nom={l => nomLieu(l, a)} vise={vise} setVise={setVise} aller={(l, m) => { aller(l, m); maj(); }} />
         </div>
       )}
@@ -1536,8 +1579,46 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
         {!leger && <button onClick={() => { choisirVueLegere(true); setErreurVille(false); setLeger(true); }} className="text-[11px] font-black tracking-widest text-white/60 underline">
           {dans(['VUE LÉGÈRE (SANS 3D)', 'LIGHT VIEW (NO 3D)'])}</button>}</div>}
 
-      {/* le bandeau du haut : qui, quand, combien */}
-      {(!fige || (!pret && !ev)) && <div className="absolute top-0 inset-x-0 px-[max(env(safe-area-inset-left),0.5rem)] pr-[max(env(safe-area-inset-right),0.5rem)] pt-[max(env(safe-area-inset-top),0.5rem)] pointer-events-none">
+      {graphismes && <GraphismesCarriere actuel={mode} fermer={()=>setGraphismes(false)} appliquer={m=>{
+        if (m !== mode) {
+          choisirGraphismes(m);
+          setMode(m);
+          if (!leger) { setPret(false); setProche(null); setEssai(n=>n+1); }
+        }
+        setGraphismes(false);
+      }}/>}
+      {/* En déplacement, l'heure ouvre le tableau complet. Le cap est relatif à la caméra. */}
+      {!fige && !tableau && pret && <div className="absolute inset-x-0 top-0 pointer-events-none pt-[max(env(safe-area-inset-top),12px)] pl-[max(env(safe-area-inset-left),12px)] pr-[max(env(safe-area-inset-right),12px)] text-[#112345]">
+        <div className="flex items-center justify-between gap-2">
+          <button onClick={()=>setTableau(true)} aria-expanded={false} aria-label={dans(['Menu de carrière', 'Career menu'])}
+            className="pointer-events-auto flex items-center gap-2 bg-[#fff9e9] rounded-full h-8 px-3 shadow-md font-black italic text-[15px] tabular-nums relative before:absolute before:-inset-y-2 before:inset-x-0">
+            {vitesse===0 ? <Pause size={17} fill="currentColor"/> : heureDe(a)<420 || heureDe(a)>=1200 ? <Moon size={18}/> : <Sun size={21} color="#e99400" fill="#ffca27"/>}
+            {nomDuJour(aujourdHui).slice(0,3)}. {horloge(heureDe(a))}
+            {vitesse>1 && <span className="text-xs">×{vitesse}</span>}
+          </button>
+          <div className="flex gap-2">
+            <button onClick={()=>setTel('accueil')} aria-label={dans(['Téléphone','Phone'])}
+              className="relative pointer-events-auto size-9 grid place-items-center bg-[#fff9e9] rounded-full shadow-md before:absolute before:-inset-1">
+              <Smartphone size={21}/>
+              {nonLus(a)>0 && <span className="absolute right-0 top-0 rounded-full bg-red-500 size-3 border-2 border-[#fff9e9]"/>}
+            </button>
+          </div>
+        </div>
+        <button key={leConseil.lieu ?? 'libre'} ref={objectif} onClick={e => {
+          if (e.currentTarget.dataset.ancre && leConseil.lieu) ville.current?.allerA(leConseil.lieu as Lieu);
+          else montrer(aujourdHui);
+        }} className="group pointer-events-auto flex items-center gap-1 mt-2 max-w-[calc(100%-24px)] px-2.5 py-1 rounded-full bg-[#102345] border border-[#fff4c2] shadow-md text-white font-bold italic text-[11px] relative before:absolute before:-inset-y-2 before:inset-x-0">
+          {!leger && leConseil.lieu ? <>
+            <ArrowUp ref={capGuide} size={19} strokeWidth={3} className={`group-data-[ancre=oui]:hidden ${leConseil.urgent ? 'text-red-300' : 'text-[#ffce3d]'}`}/>
+            <Flag size={16} color="#ffce3d" fill="#ffce3d" className="hidden group-data-[ancre=oui]:block"/>
+            <span className="absolute left-1/2 -bottom-2 -translate-x-1/2 border-x-[9px] border-x-transparent border-t-[9px] border-t-[#ffce3d] hidden group-data-[ancre=oui]:block"/>
+          </> : <Flag size={16} color="#ffce3d"/>}
+          <span className="truncate">{leConseil.titre[0]==='Va à l’entraînement' ? dans(['Entraînement','Training']) : dans(leConseil.titre)}</span>
+          {!leger && leConseil.lieu && <><span>·</span><span ref={metresGuide} className="tabular-nums whitespace-nowrap"/></>}
+          <ChevronRight size={14} className="shrink-0 group-data-[ancre=oui]:hidden"/>
+        </button>
+      </div>}
+      {!fige && tableau && pret && <div className="absolute top-0 inset-x-0 px-[max(env(safe-area-inset-left),0.5rem)] pr-[max(env(safe-area-inset-right),0.5rem)] pt-[max(env(safe-area-inset-top),0.5rem)] pointer-events-none">
         <div className="flex justify-between items-start gap-2">
           <div className="pointer-events-auto flex-1 max-w-[360px] [@media(max-height:520px)]:max-w-[42vw] max-h-[58dvh] overflow-y-auto min-w-0 rounded-2xl bg-[#091c18]/95 px-3 py-2 shadow-xl text-white border border-white/15">
             <div className="flex items-baseline justify-between gap-2">
@@ -1597,8 +1678,9 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
             {!lieu && !tel && <Guide a={a} competition={leJour} aller={l => montrer(aujourdHui, l)} />}
             </>}
           </div>
-          <div className="pointer-events-auto flex flex-col gap-1.5 max-h-[calc(100dvh-155px)] overflow-y-auto">
-            <button onClick={onFermer} aria-label={mot('fermer')} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><X size={18} /></button>
+          <div className="pointer-events-auto flex flex-col gap-1.5 max-h-[calc(100dvh-42px)] overflow-y-auto [&>button]:shrink-0">
+            <button onClick={()=>setTableau(false)} aria-label={dans(['Replier le menu','Collapse menu'])} className="size-11 rounded-full bg-[#fff9e9] text-[#102345] grid place-items-center"><X size={19}/></button>
+            <button onClick={ouvrirGraphismes} aria-label={dans(['Graphismes','Graphics'])} className="size-11 rounded-xl bg-[#102345] text-white grid place-items-center"><SlidersHorizontal size={19}/></button>
             <button onClick={() => { setLieu(null); setTel('accueil'); }} aria-label={dans(['Téléphone', 'Phone'])} className="relative w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center">
               <Smartphone size={18} />
               {nonLus(a) > 0 && <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center">{nonLus(a)}</span>}
@@ -1609,7 +1691,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
             </button>
             {!leger && <button onClick={() => montrer(aujourdHui)} aria-label={dans(['Carte', 'Map'])} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><MapPin size={18} /></button>}
             {/* 3D ou vue legere : le meme jeu, deux facons de le voir */}
-            <button onClick={() => { const v = !leger; choisirVueLegere(v); setLieu(null); setTel(null); setDedans(null); setVise(null); setLeger(v); }}
+            <button onClick={() => { const v = !leger; setTableau(false); choisirVueLegere(v); setLieu(null); setTel(null); setDedans(null); setVise(null); setProche(null); setLeger(v); }}
                     aria-label={leger ? dans(['Ville en 3D', '3D town']) : dans(['Vue légère', 'Light view'])}
                     className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center text-[10px] font-black">{leger ? '3D' : '2D'}</button>
             {!leger && <><motion.button whileTap={{ scale: 0.9 }} onClick={() => { const v = !course; setCourse(v); }}
@@ -1627,18 +1709,19 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
             <button onClick={() => ville.current?.tourner(-1)} aria-label={dans(['Tourner à gauche', 'Rotate left'])} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><RotateCcw size={16} /></button>
             <button onClick={() => ville.current?.tourner(1)} aria-label={dans(['Tourner à droite', 'Rotate right'])} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><RotateCw size={16} /></button>
             </>}
+            <button onClick={onFermer} aria-label={mot('fermer')} className="w-11 min-h-11 rounded-xl bg-[#102345] text-white text-[10px] font-bold">{dans(['Sortir','Exit'])}</button>
           </div>
         </div>
       </div>}
 
       {MESURE && pret && !leger && !lieu && !tel && <Mesure ville={ville as React.MutableRefObject<Ville | null>} />}
       {/* le joystick : glisser pour marcher, pousser a fond pour courir */}
-      {!leger && !fige && pret && <Joystick surDirection={(x, y) => ville.current?.joystick(x, y)} />}
+      {!leger && !fige && !tableau && pret && <Joystick surDirection={(x, y) => ville.current?.joystick(x, y)} />}
       {a.accompagnant && !fige && <button className="absolute left-1/2 -translate-x-1/2 bottom-[max(24px,env(safe-area-inset-bottom))] bg-[#10251c] px-4 py-3 text-white text-xs font-bold rounded-full" onClick={()=>setPersonne(a.accompagnant!)}>
         {VOISINS[a.accompagnant].nom} · {Math.floor(a.pasEnsemble??0)} m · {dans(['Parler','Talk'])}
       </button>}
       {/* a portee de voix (moins de 4 m) : parler sans viser la personne du doigt */}
-      <AnimatePresence>{proche && !leger && !fige && pret && (
+      <AnimatePresence>{proche && !leger && !tableau && !fige && pret && (
         <motion.button key="parler" initial={{ opacity: 0, y: 12, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: 0.9 }} transition={RESSORT.trophee}
                        onClick={() => { setLieu(null); setTel(null); setPersonne(proche); }}
                        className="absolute right-[max(env(safe-area-inset-right),0.75rem)] bottom-[calc(max(env(safe-area-inset-bottom),0.75rem)+8.75rem)] rounded-full bg-white text-[#0F2A1E] pl-3 pr-4 py-2 text-xs font-black shadow-xl flex items-center gap-1.5">
@@ -1647,7 +1730,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
       )}</AnimatePresence>
 
       {/* les besoins, comme les jauges d'un Sim (la vue legere les cache le temps de choisir un trajet) */}
-      {!fige && !(leger && vise) && (
+      {tableau && !fige && !(leger && vise) && (
         <div className="absolute left-[max(env(safe-area-inset-left),0.5rem)] bottom-[max(env(safe-area-inset-bottom),0.5rem)] w-44 rounded-2xl bg-[rgba(8,18,14,0.86)] backdrop-blur p-2 flex flex-col gap-1 shadow-xl">
           {BESOINS.map(k => {
             const v = besoinsDe(a)[k], I = ICONES_BESOINS[k];

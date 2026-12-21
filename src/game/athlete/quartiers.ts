@@ -1,3 +1,5 @@
+import { ramure, feuillage } from './vegetation';
+import { SEUIL } from './sol-ville';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hasardLocal } from './plan-ville';
@@ -93,9 +95,9 @@ export function grain(c: CanvasRenderingContext2D, type: 'pelouse' | 'bitume' | 
 
 // Un seul lot par type et par secteur. Un banc, son bac à fleurs et ses
 // montants partagent donc le même appel de dessin.
-function lot(scene: THREE.Group, pieces: THREE.BufferGeometry[], poses: Pose[]) {
+function lot(scene: THREE.Group, pieces: THREE.BufferGeometry[], poses: Pose[], feuilles?: ReturnType<typeof feuillage>) {
   const modele = mergeGeometries(pieces);
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, flatShading: true });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: !feuilles, roughness: 0.84, flatShading: !feuilles, ...feuilles });
   const groupes = new Map<string, Pose[]>();
   for (const p of poses) {
     const cle = Math.floor(p[0] / 140) + ',' + Math.floor(p[1] / 140);
@@ -108,7 +110,7 @@ function lot(scene: THREE.Group, pieces: THREE.BufferGeometry[], poses: Pose[]) 
     local.forEach(([x, z, a, k], i) => {
       m.makeRotationY(a)
         .scale(new THREE.Vector3(k, k, k))
-        .setPosition(x, 0.12, z);
+        .setPosition(x, feuilles ? .04 : .12, z);
       objet.setMatrixAt(i, m);
     });
     objet.castShadow = true;
@@ -131,36 +133,17 @@ const bloc = (x: number, y: number, z: number, w: number, h: number, d: number, 
 
 export function planter(scene: THREE.Group, arbres: Point[], bancs: Pose[]) {
   const rand = hasardLocal(572);
-  const feuillages = [
-    ['#30593a', '#4d8546', '#87b24d', '#aacd6e'],
-    ['#325e48', '#458557', '#669d65', '#8dc37b'],
-    ['#974729', '#c76632', '#ea933e', '#ffbe55'],
-  ];
-  const lots: Pose[][] = [[], [], []];
+  const feuilles = feuillage();
+  const lots: Pose[][] = [[], []], troncs: Pose[] = [];
   for (const [x, z] of arbres) {
-    const i = rand();
-    lots[i < 0.47 ? 0 : i < 0.86 ? 1 : 2].push([x, z, rand() * 6.28, 0.8 + rand() * 0.48]);
+    const i = rand() < .52 ? 0 : 1;
+    const pose: Pose = [x, z, rand() * 6.28, .81 + rand() * .44];
+    lots[i].push(pose);
+    troncs.push(pose);
   }
-  feuillages.forEach((f, i) => {
-    const pieces = [piece(new THREE.CylinderGeometry(0.11, 0.26, 3.8, 7), '#644637', 0, 1.9, 0)];
-    for (let j = 0; j < 5; j++) {
-      const a = j * 2.4,
-        x = Math.cos(a),
-        z = Math.sin(a);
-      pieces.push(
-        piece(new THREE.CylinderGeometry(0.065, 0.14, 2, 5).rotateZ(-0.62).rotateY(-a), '#624538', x * 0.55, 2.77, z * 0.55),
-      );
-      const k = 1.2 + rand() * 0.55;
-      pieces.push(
-        piece(new THREE.IcosahedronGeometry(k, 0).scale(1, i === 1 ? 1.52 : 1, 1), f[j % 2], x, 3.9 + rand() * 0.45, z),
-      );
-      pieces.push(
-        piece(new THREE.IcosahedronGeometry(k * 0.9, 0), f[1 + (j % 2)], x * 0.86, 4.92 + rand() * 0.56, z * 0.86),
-      );
-    }
-    pieces.push(piece(new THREE.IcosahedronGeometry(1.48, 1), f[3], 0, 5.72, 0));
-    lot(scene, pieces, lots[i]);
-  });
+  lot(scene, [piece(new THREE.CylinderGeometry(.13, .25, 3.2, 8), '#6f4935', 0, 1.47, 0)], troncs);
+  const tailles = [[7.2,7.6],[6.1,8.5]];
+  tailles.forEach(([w,h], i) => lot(scene, [ramure(i,w,h)], lots[i], feuilles));
   const siege: THREE.BufferGeometry[] = [];
   for (const x of [-0.8, 0.8]) {
     siege.push(bloc(x, 0.26, 0, 0.09, 0.52, 0.51, '#26343a'), bloc(x, 0.67, -0.23, 0.07, 0.63, 0.08, '#26343a'));
@@ -184,7 +167,7 @@ export function planter(scene: THREE.Group, arbres: Point[], bancs: Pose[]) {
 // Une entrée en retrait, son perron et la marquise au-dessus des vitrages.
 export function entrees(scene: THREE.Group, poses: Pose[]) {
   const cadre = [
-    bloc(0, 0.1, 0.38, 2.4, 0.15, 0.78, '#ddc9ac'),
+    bloc(...SEUIL, '#ddc9ac'),
     bloc(0, 1.28, 0.07, 2.24, 2.5, 0.18, '#ece3cd'),
     bloc(0, 1.25, 0.17, 1.84, 2.26, 0.06, '#193844'),
     bloc(0, 2.62, 0.46, 2.85, 0.17, 1.17, '#ac5936'),

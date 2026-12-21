@@ -20,7 +20,7 @@ import { codeAcces, poserCode, oublierCode, verifierCode } from '@/game/canal';
  * sans code valide, le serveur refuse les routes reservees et, surtout, aucune
  * ecriture ne peut atteindre la base de production.
  */
-export function PorteTest({ onOuvert }: { onOuvert: (ouvert: boolean) => void }) {
+export function PorteTest({ onOuvert, enCourse }: { onOuvert: (ouvert: boolean) => void; enCourse: boolean }) {
   const [etat, setEtat] = useState<'verifie' | 'demande' | 'ouvert'>('verifie');
   const [saisie, setSaisie] = useState('');
   const [nom, setNom] = useState('');
@@ -57,6 +57,8 @@ export function PorteTest({ onOuvert }: { onOuvert: (ouvert: boolean) => void })
   // Acces accorde : un simple bandeau, pour qu'on n'oublie jamais qu'on est
   // sur la version de test et pas sur le vrai jeu.
   if (etat === 'ouvert') {
+    // Réserver la déconnexion aux menus pour éviter une sortie au milieu d'un sprint.
+    if (enCourse) return <VersionTestCourse />;
     return (
       <div className="fixed top-0 left-0 right-0 z-[60] pointer-events-none flex justify-center"
            style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
@@ -131,6 +133,15 @@ export function PorteTest({ onOuvert }: { onOuvert: (ouvert: boolean) => void })
           </>
         )}
       </motion.div>
+    </div>
+  );
+}
+
+export function VersionTestCourse() {
+  return (
+    <div className="fixed inset-x-0 z-[60] pointer-events-none text-center font-mono text-[9px] leading-[13px] tracking-widest text-amber-200"
+         style={{ top: 'env(safe-area-inset-top, 0px)' }}>
+      VERSION DE TEST
     </div>
   );
 }

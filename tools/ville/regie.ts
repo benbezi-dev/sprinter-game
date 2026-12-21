@@ -14,6 +14,8 @@ const vues: Record<string, [string, number, number, number, number]> = {
   mairie: ['Mairie · Rue Grande', 421, -110, 411, -124],
   astrolabe: ['Place de l’Astrolabe', -111, 73, -116, 69.8],
   eure: ['Passerelle sur l’Eure', 751, -286, 798, -321],
+  complexe: ['Parc des sports · Vue depuis la ville', -1031, 142, -1030.5, 165],
+  gradins: ['Tribune depuis la piste', -1016.47, 142.95, -1030.5, 165],
   piste: ['Parc des sports Bernard Amsalem', -997, 139, -1029, 159],
   stade: ['Stade couvert Jesse Owens', -1050, 88, -1080, 66],
   piscine: ['Piscine Alice Milliat', 300, -92, 294, -84],
@@ -52,6 +54,7 @@ function appliquer() {
   ville.affichage?.afficher(maquette);
   $('nombre').textContent = Object.keys(maquette).length + ' sur ' + SUPPORTS.length;
 }
+let panorama: ReturnType<typeof setInterval> | undefined;
 function situer() {
   const s = courant(),
     v = vues[visite.value];
@@ -63,6 +66,19 @@ function situer() {
   $('type').textContent = v ? 'VAL-DE-REUIL' : noms[s.type].toUpperCase() + '   /   ' + s.id.toUpperCase();
   $('nom').textContent = v ? v[0] : s.nom;
   if (!pret) return;
+  if (panorama !== undefined) {
+    clearInterval(panorama);
+    panorama = undefined;
+    ville.pause(false);
+  }
+  if (v && visite.value === 'complexe') {
+    ville.reperer(v[1],v[2],v[3],v[4]);
+    ville.pause(true);
+    const vue = () => { if (!document.hidden) ville.panoramaParc(.19); };
+    vue();
+    panorama = setInterval(vue, 250);
+    return;
+  }
   if (v) {
     ville.reperer(v[1], v[2], v[3], v[4], ['appartement', 'mairie', 'piscine', 'theatre'].includes(visite.value) ? 0.98 : 0.42);
     return;

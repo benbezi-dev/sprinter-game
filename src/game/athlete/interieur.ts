@@ -1,3 +1,4 @@
+import { profilGraphique, ratioRendu } from './graphismes';
 // LA MAISON, EN VRAI (26/10/2026).
 //
 // L'auteur : « est-ce que j'ai ca lorsque je rentre dans un batiment ? » (un interieur de
@@ -106,6 +107,7 @@ const ASSISES: Partial<Record<Amenagement, Partial<Record<Meuble, Assise>>>> = {
 };
 
 export class Interieur {
+  private profil = profilGraphique();
   private rendu: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(32, 1, 0.1, 80);
@@ -128,8 +130,8 @@ export class Interieur {
     const cv = document.createElement('canvas');
     cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block';
     hote.appendChild(cv);
-    this.rendu = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
-    this.rendu.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.rendu = new THREE.WebGLRenderer({ canvas: cv, antialias: this.profil.lissage, powerPreference: this.profil.lissage ? 'high-performance' : 'default' });
+    this.rendu.setPixelRatio(ratioRendu(this.profil, innerWidth, innerHeight, window.devicePixelRatio));
     this.rendu.outputColorSpace = THREE.SRGBColorSpace;
     this.rendu.toneMapping = THREE.ACESFilmicToneMapping;
     this.rendu.shadowMap.enabled = true;
@@ -247,7 +249,7 @@ export class Interieur {
     const soleil = new THREE.DirectionalLight(nuit ? '#FFC98A' : '#FFF4E0', nuit ? 1.4 : 2.4);
     soleil.position.set(nuit ? 1 : -2.5, 6, nuit ? 2 : -1);
     soleil.castShadow = true;
-    soleil.shadow.mapSize.set(1024, 1024);
+    soleil.shadow.mapSize.setScalar(this.profil.interieur);
     const c = soleil.shadow.camera as THREE.OrthographicCamera;
     c.left = -L - 1; c.right = L + 1; c.top = P + 1; c.bottom = -P - 1; c.near = 0.5; c.far = 20;
     soleil.shadow.bias = -0.0005;

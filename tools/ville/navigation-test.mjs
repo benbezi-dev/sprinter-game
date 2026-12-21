@@ -3,8 +3,10 @@ import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 const bundle = await build({
   stdin: {
-    contents: `export * from './src/game/athlete/plan-ville';
+    contents: `export * from './src/game/dimensions-amsalem';
+               export * from './src/game/athlete/plan-ville';
                export * from './src/game/athlete/balades';
+               export * from './src/game/athlete/navigation';
                export * from './src/game/athlete/sol-ville'; export * from './src/game/athlete/jardin';`,
     resolveDir: process.cwd(),
   },
@@ -13,9 +15,18 @@ const bundle = await build({
   format: 'esm',
   platform: 'node',
 });
-const { SolVille, planVille, sansDoublons, MONUMENTS, SUPPORTS, BALADES, RAME, trajetVers, jardin, longueur } = await import(
+const { PERRON, SEUIL, Terrain, cibleTribune, pointDuParc, proximiteTribune, reculVueParc, SolVille, planVille, sansDoublons, MONUMENTS, SUPPORTS, BALADES, RAME, trajetVers, jardin, longueur } = await import(
   'data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64')
 );
+const rive = new Terrain({
+  eau: [[[-12,-5],[-1,-5],[-1,5],[-12,5]]],
+  routes: [],
+  batiments: [{ p: [[3.01,-5],[8,-5],[8,5],[3.01,5]] }],
+});
+assert.equal(rive.reculCamera(0,0,1,0,4.4),4.4, 'La caméra peut survoler la berge');
+assert.ok(rive.pas(0,0,-8,0)[0] > -1, 'Le joueur reste sur la berge');
+assert.ok(rive.reculCamera(0,0,-1,0,4.4) < 3, 'La caméra détecte le mur');
+assert.ok(rive.pas(0,0,6,0)[0] < 2.4, 'Le corps reste devant la façade entre deux cellules');
 const donnees = JSON.parse(readFileSync('public/athlete/val-de-reuil.json', 'utf8'));
 const d = sansDoublons(donnees);
 console.log(donnees.batiments.length - d.batiments.length, 'emprises exclues (doublons et passage couvert)');
@@ -25,6 +36,11 @@ assert.equal(sol.hauteur(-.2,-.4),.1);
 assert.equal(sol.hauteur(.8,.8),-.05);
 for(const x of [-49,0,51])assert.equal(sol.hauteur(...jardin(x,-20.8)),.15);
 assert.equal(sol.hauteur(...jardin(1,0)),.112);
+sol.marche(10,20,Math.PI/2,PERRON);
+sol.marche(-10,20,0,SEUIL);
+assert.equal(sol.hauteur(11.5,20),.1325);
+assert.equal(sol.hauteur(11.7,20),-.05);
+assert.equal(sol.hauteur(-10,20.5),.175);
 let n = 0,
   acces = 0;
 assert.equal(new Set(SUPPORTS.map((s) => s.id)).size, SUPPORTS.length);
@@ -45,9 +61,25 @@ for (const adulte of [false, true]) {
     const {mur:[x,z],angle}=entreesVille[lieu];
     const [u,v]=portes[lieu];
     assert.ok(terrain.praticable(u,v) && Math.hypot(x-u,z-v)<=3.41,lieu);
+    const [px,pz]=terrain.pas(u,v,x-u,z-v);
+    assert.ok((px-x)*Math.sin(angle)+(pz-z)*Math.cos(angle) > .65, lieu+' marge devant la porte');
     assert.ok(!terrain.libre(x-1.2*Math.sin(angle),z-1.2*Math.cos(angle)),lieu+' sur un bâtiment');
   }
   assert.equal(!!portes.parents, adulte);
+  assert.equal(proximiteTribune(...portes.stade), 1);
+  assert.equal(proximiteTribune(...portes.maison), 0);
+  assert.ok(!terrain.libre(...cibleTribune));
+  assert.ok(terrain.direct(pointDuParc(-21,59),pointDuParc(21,59)), 'Parvis accessible sans obstacle');
+  for (const cote of [-1,1]) {
+    assert.ok(!terrain.libre(...pointDuParc(cote * 24, 67)), 'Talus des gradins');
+    assert.ok(!terrain.libre(...pointDuParc(cote * 11, 63)), 'Façade des vestiaires');
+  }
+  for (const aspect of [390 / 844, 1, 1280 / 790, 2.2]) {
+    for (let angle = 0; angle < Math.PI * 2; angle += .55) {
+      const r = reculVueParc(aspect,angle);
+      assert.ok(Number.isFinite(r) && r >= 258 && r < 1300, 'Cadre du complexe');
+    }
+  }
   assert.ok(terrain.direct(jardin(-49, -20.8), jardin(51, -20.8)), '100 m dégagés');
   assert.ok(!terrain.libre(...jardin(-35, 10)), 'Station de musculation');
   assert.ok(terrain.direct(jardin(0, -6), jardin(0, 24)), 'Terrains de basket traversables');

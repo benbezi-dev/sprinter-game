@@ -44,7 +44,7 @@ export const MOTS: Record<string, [string, string]> = {
   sentrainer:   ['S’ENTRAÎNER', 'TRAIN'],
   repos:        ['Repos', 'Rest'],
   fin_semaine:  ['FINIR LA SEMAINE', 'END THE WEEK'],
-  seul:         ['Sans coach : tu t’entraînes seul.', 'No coach: you train alone.'],
+  seul:         ['Sans coach permanent, tu profites du bonus du coach invité.', 'Without a permanent coach, you still get the guest coach bonus.'],
   // la competition
   competition:  ['COMPÉTITION', 'COMPETITION'],
   dans:         ['dans {n} sem.', 'in {n} wk'],

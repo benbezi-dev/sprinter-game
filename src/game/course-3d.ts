@@ -48,7 +48,7 @@
 import * as THREE from 'three';
 import { uVent } from './drapeau-3d';
 import { STADE_FORCE, tourDuChamp, MAX_TRONCS, R_CORDE, Q } from './course-3d/reglages';
-import { oublierLaMesure, IPS, compterLesImages, tenirLaCadence, laisserCompiler } from './course-3d/paliers';
+import { profilCourseCarriere, oublierLaMesure, IPS, compterLesImages, tenirLaCadence, laisserCompiler } from './course-3d/paliers';
 import { camera, toile, renderer, vignetteDe, initialiser, monde, _a, _b, _d, _c, _q, AXE_Y, _m, _s, troncs, aR, joints, scene } from './course-3d/scene';
 import { ouCourt, caler, capIci, virageApres, ici } from './course-3d/repere';
 import { chargerLePublic, uFoule } from './course-3d/public';
@@ -99,6 +99,7 @@ const _partis: THREE.Object3D[] = [], _tous: any[] = [];
 
 /** Montrer ou cacher la scene 3D (le dessin 2D reprend la main hors course). */
 export function afficher(oui: boolean) {
+  if (!oui) profilCourseCarriere();
   if (oui === visible || !renderer) { visible = oui && !!renderer; if (renderer) toile.style.display = visible ? 'block' : 'none'; return; }
   visible = oui;
   toile.style.display = oui ? 'block' : 'none';
@@ -111,6 +112,7 @@ export function afficher(oui: boolean) {
 export function rendre(App: any, dt: number) {
   if (IPS) compterLesImages();
   const { G, C } = App;
+  profilCourseCarriere(G.reglagesJoueur?.renduCarriere);
   // La qualite suit le temps reel du rendu, jamais le pas plafonne de la
   // simulation ni le ralenti d'un tutoriel.
   const maintenantImage = performance.now();

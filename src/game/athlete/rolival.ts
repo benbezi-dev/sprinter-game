@@ -262,7 +262,7 @@ export const SUPPORTS: Support[] = [
   panneau('gare', 'Parvis de la gare', 956, -392, -1.23),
   ...arrets,
   enseigne('septentrion', 'Rue Septentrion', ...sousDalle(8.22, 0), AXE_LOUVIERS + Math.PI / 2, 4.45),
-  enseigne('tribune', 'Tribune du stade', -1026.9, 163, 2.102, 6.6),
+  enseigne('tribune', 'Tribune du stade', -1024.85, 161.82, 2.102, 6.93),
   enseigne('halles', 'Commerces du marché', -19, 352.53, Math.PI + 0.484, 4.7),
 ];
 export const ASTROLABE: P2 = [-115.8, 69.8];

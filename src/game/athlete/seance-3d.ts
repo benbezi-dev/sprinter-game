@@ -1,3 +1,4 @@
+import { profilGraphique, ratioRendu } from './graphismes';
 import { QualiteSeance } from './rythme-seance';
 import { batimentDuParc } from './parc-sports';
 import { cielVivant } from './ciel';
@@ -18,7 +19,7 @@ import { cielVivant } from './ciel';
    seance garde son dessin 2D (SeancesAthlete.tsx).
 --------------------------------------------------------------------------- */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { ramure, feuillage } from './vegetation';
 import { SprinterApp } from '../engine';
 import { chargeurGLTF, brancherKTX2 } from '../chargeur-gltf';
 import { repartirTorsions, animerMeches } from '../course-3d/rig-secondaire';
@@ -54,11 +55,6 @@ const RAYON_PRISE = 0.026;
 /** Le couloir de l'athlete au virage : 36,5 m a la corde + 4,5 couloirs. */
 const R_VIRAGE = 36.8 + COULOIR * 4.5;
 const fixe = (i: number) => ((Math.sin(i * 127.1) * 43758.5453) % 1 + 1) % 1;
-
-const faible = () => {
-  const n = navigator as any;
-  return (n.deviceMemory && n.deviceMemory <= 4) || (n.hardwareConcurrency && n.hardwareConcurrency <= 4);
-};
 
 export function webglPossible(): boolean {
   // (16/11) le contexte d'essai est rendu aussitot : garde jusqu'au ramasse-miettes, chaque seance en laissait un de
@@ -122,9 +118,10 @@ export class Seance3D {
   private _q = new THREE.Quaternion();
 
   constructor(private lieu: Lieu3D, private look: any, private P: Pinceaux, simple = false) {
-    const bas = simple || faible();
-    this.R = new THREE.WebGLRenderer({ antialias: !bas, powerPreference: simple ? 'default' : 'high-performance' });
-    this.qualite = new QualiteSeance(Math.min(window.devicePixelRatio || 1, bas ? 1.25 : 2));
+    const profil = profilGraphique(simple ? 'fluide' : undefined);
+    const bas = !profil.lissage;
+    this.R = new THREE.WebGLRenderer({ antialias: !bas, powerPreference: bas ? 'default' : 'high-performance' });
+    this.qualite = new QualiteSeance(ratioRendu(profil, innerWidth, innerHeight, window.devicePixelRatio));
     this.R.setPixelRatio(this.qualite.ratio);
     this.R.outputColorSpace = THREE.SRGBColorSpace;
     this.R.toneMapping = THREE.ACESFilmicToneMapping;
@@ -144,8 +141,8 @@ export class Seance3D {
     const hemi = new THREE.HemisphereLight(dedans ? 0xfff4e6 : 0xd8ecff, dedans ? 0x8a6a4a : 0x5e7a45, dedans ? 1.4 : 1.25);
     const soleil = new THREE.DirectionalLight(dedans ? 0xfff0dc : 0xfff3df, dedans ? 1.8 : 2.4);
     soleil.position.set(dedans ? -4 : 6, dedans ? 7 : 12, dedans ? 6 : 9);
-    soleil.castShadow = true;
-    const s = bas ? 512 : 1024;
+    soleil.castShadow = !simple;
+    const s = profil.interieur;
     soleil.shadow.mapSize.set(s, s);
     Object.assign(soleil.shadow.camera, { left: -2.5, right: 2.5, top: 2.8, bottom: -1, near: 1, far: 30 });
     soleil.shadow.bias = -0.0006; soleil.shadow.normalBias = 0.02;
@@ -320,7 +317,7 @@ export class Seance3D {
     const coniferes=lot(new THREE.ConeGeometry(1.45,5.4,8).translate(0,4.9,0),Math.ceil(arbres/6));
     const azimut=new THREE.Quaternion();
     for(let i=0;i<arbres;i++){
-      const x=-12+fixe(i+42)*256,z=(i%2 ? 1 : -1)*(5.3+26*fixe(i*1.6+3)**1.8),k=1.1+1.24*fixe(i+879);
+      const x=-12+fixe(i+42)*256,z=(i%2 ? 1 : -1)*(11+22*fixe(i*1.6+3)**1.8),k=1.1+1.24*fixe(i+879);
       v.set(x,0,z);s.setScalar(k);
       troncs.setMatrixAt(i,mat.compose(v,q,s));
       troncs.setColorAt(i,teinte.setHSL(.075,.20,.085+.14*fixe(i+8)));
@@ -340,12 +337,21 @@ export class Seance3D {
         feuilles.setColorAt(i*3+j,teinte.setHSL(.21+.11*fixe(i+j),.53,.075+.115*fixe(i*7+j)));
       }
     }
+    // Lisière peinte sur les deux côtés du chemin. Garder la caméra de
+    // profil dans le couloir dégagé, même en haut de la montée.
+    const bord = this.lisiere(108, 0, 7.5, 10.1);
+    for (let i=0; i<108; i++) {
+      const x = -10 + Math.floor(i/2)*3.45 + fixe(i)*1.8;
+      const z = (i%2 ? 1 : -1)*(5.7 + 1.8*fixe(i+72));
+      azimut.setFromAxisAngle(this._axeY, i*1.7).premultiply(q);
+      bord.setMatrixAt(i, mat.compose(v.set(x,-.1,z), azimut, s.setScalar(.84+.4*fixe(i+16))));
+    }
     // Fermer le sous-bois derrière le chemin, avec deux rangées décalées
     // de buissons et de houppiers dans le même lot que les taillis.
     const taillis=lot(new THREE.IcosahedronGeometry(1,0),980+160);
     for(let i=0;i<980;i++){
       const x=-9+fixe(i+123)*235,z=(i%2 ? 1 : -1)*(4.6+15*fixe(4+i*3.6)**2);
-      const k=.12+fixe(i+78)*.61;
+      const k=.09+fixe(i+78)*.44;
       taillis.setMatrixAt(i,mat.compose(v.set(x,.16*k,z),q,s.set(1.3*k,.86*k,k)));
       taillis.setColorAt(i,teinte.setHSL(.19+.115*fixe(i+72),.52,.08+.18*fixe(i*3.8)));
     }
@@ -400,6 +406,14 @@ export class Seance3D {
     }
   }
 
+  private lisiere(n: number, type: number, w: number, h: number) {
+    const feuilles = feuillage();
+    this.garder(feuilles.map);
+    const arbres = this.garder(new THREE.InstancedMesh(this.geo(ramure(type, w, h)), this.mat(feuilles), n));
+    this.monde.add(arbres);
+    return arbres;
+  }
+
   /** Le parc : la pelouse, l'allee de gravier, les arbres, les lampadaires et les bancs. */
   private parc() {
     this.sol(-80, 520, -90, 30, this.mat({ map: this.herbe([80, 16], '#7DB862', '#86C06A') }));
@@ -413,19 +427,12 @@ export class Seance3D {
       pos.push([x, z, 0.8 + fixe(i + 5) * 0.6]);
     }
     const tronc = new THREE.InstancedMesh(this.geo(new THREE.CylinderGeometry(0.16, 0.24, 2.6, 6).translate(0, 1.3, 0)), this.mat({ color: 0x5a3e2a }), pos.length);
-    const houppe = mergeGeometries([
-      new THREE.IcosahedronGeometry(1.7, 1).translate(0, 3.6, 0),
-      new THREE.IcosahedronGeometry(1.2, 1).translate(1.0, 3.0, 0.3),
-      new THREE.IcosahedronGeometry(1.1, 1).translate(-0.9, 3.1, -0.2),
-    ])!;
-    const cime = new THREE.InstancedMesh(this.geo(houppe), this.mat({ color: 0xffffff, flatShading: true }), pos.length);
-    const c = new THREE.Color();
+    const cime = this.lisiere(pos.length, 0, 5.2, 6);
     pos.forEach(([x, z, k], i) => {
       this._m.compose(this._v.set(x, 0, z), this._q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), fixe(i) * 6), new THREE.Vector3(k, k, k));
       tronc.setMatrixAt(i, this._m); cime.setMatrixAt(i, this._m);
-      cime.setColorAt(i, c.setHSL(0.27 + fixe(i + 1) * 0.06, 0.45, 0.3 + fixe(i + 2) * 0.1));
     });
-    this.monde.add(tronc, cime);
+    this.monde.add(this.garder(tronc));
     // un lampadaire puis un banc tous les 8 m, juste derriere l'allee
     const fonte = this.mat({ color: 0x2f3b36, metalness: 0.3, roughness: 0.5 }), lat = this.mat({ color: 0x8a5a36 });
     const mat = this.geo(new THREE.CylinderGeometry(0.05, 0.07, 3.2, 8)), lan = this.mat({ color: 0xfff3c4, emissive: 0xffe9a8, emissiveIntensity: 0.6 });

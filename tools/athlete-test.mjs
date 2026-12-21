@@ -575,6 +575,8 @@ titre('le cycle des championnats et les meetings');
   ok('pas de France annoncee : pas de date', R.rendezVousAvantFrance(1, null) === null && R.rendezVousAvantFrance(3, france) === null);
   const a = R.nouvelAthlete('M', 'modeste', 'polyvalent', null); a.evenement = null;
   a.niveau = 1; a.jour = R.DIMANCHE; a.argent = 100;
+  ok('le 100 m garde le nom du meeting de la semaine', R.meetingDe(a, '100')[0] === R.meetingDe(a)[0]);
+  ok('les courses en salle annoncent Jesse Owens', R.EPREUVES_SALLE.every(e => R.meetingDe(a,e)[0].includes('Jesse Owens')));
   ok('un meeting le dimanche', R.meetingPossible(a, false) === null);
   ok('pas le jour du championnat', R.meetingPossible(a, true) !== null);
   const n0 = a.niveau, p0 = a.prochaine, m0 = a.argent;
