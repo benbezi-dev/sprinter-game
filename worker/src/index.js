@@ -12,6 +12,7 @@ import {
 } from './mot.js';
 import { nettoyerInsta } from './insta.js';
 import { fantomeSauts } from './fantome-sauts.js';
+import { reglerDuelSaut, lireDuelSaut, annoncesSauts, accuserSauts, codeDuelSaut } from './duel-sauts.js';
 export { SalleSauts } from './salle-sauts.js';
 export { SalleDirecte } from './salle.js';
 export { SalleRelais } from './salle-relais.js';
@@ -1087,6 +1088,12 @@ async function appareilsDe(db, cles) {
     ).bind(...liste).all();
     return [...new Set((results || []).map(r => r.device_id).filter(Boolean))];
   } catch { return []; }
+}
+
+/** Sonne tous les appareils d'un joueur connu par son seul nom (un duel de saut n'en garde pas d'autre). */
+async function sonnerParNom(env, cle, type, canalTest) {
+  const db = canalTest ? env.DB_TEST : env.DB;
+  await Promise.allSettled((await appareilsDe(db, [cle])).map(d => sonnerEtPush(env, d, type, canalTest)));
 }
 
 /**
@@ -2459,6 +2466,30 @@ async function servir(request, env, ctx, porteur) {
           ctx.waitUntil(Promise.allSettled([...new Set(appareils)]
             .map(d => sonnerEtPush(env, d, 'defi_saut', canal.test))));
         }
+      }
+      // LE DUEL DE SAUT SE REGLE COMME UN DUEL DE COURSE (22/12/2026, canal de
+      // test) : les points, la serie, la piece du vainqueur, et la sonnerie
+      // chez celui qui a lance. Voir duel-sauts.js. Un echec ici ne perd pas la
+      // reponse : elle est deja ecrite, et la rejouer reglera le duel.
+      if (action === 'fantome' && status === 200 && canal.test && !corps.createur && Array.isArray(corps.resultats)) {
+        try {
+          if (body.operation === 'lire') corps.duel = corps.resultats.length ? await lireDuelSaut(env.DB, corps.code, name) : null;
+          else if (body.operation === 'repondre') {
+            const duel = await reglerDuelSaut(env.DB, corps, name);
+            corps.duel = duel;
+            if (duel && !duel.deja) {
+              const lanceur = corps.nom.trim().toLowerCase();
+              const ref = `${duel.id}:${name.toLowerCase()}`;
+              if (duel.issue === 'opponent') {
+                duel.pieces = await crediterPieces(env.DB, name, 'duel', ref, PIECES.duel,
+                  { deviceId: body.device_id, test: canal.test });
+              } else if (duel.issue === 'challenger') {
+                await crediterPieces(env.DB, corps.nom, 'duel', ref, PIECES.duel, { test: canal.test });
+              }
+              ctx.waitUntil(sonnerParNom(env, lanceur, 'duel', canal.test));
+            }
+          }
+        } catch (e) { console.log('duel de saut KO', String(e && e.message || e)); }
       }
       return json(corps, status);
     }
@@ -4293,6 +4324,7 @@ async function servir(request, env, ctx, porteur) {
       if (!r.erreur && !direct && rencontre) ctx.waitUntil((async () => {
         try {
           if (rencontre.outcome === 'draw') return;
+          if (codeDuelSaut(code)) return await sonnerParNom(env, cleDuPerdant(rencontre), 'mot', canal.test);
           if (rencontre.outcome === 'opponent') {
             // Le releveur l'emporte : le perdant est celui qui a lance.
             const d = await env.DB.prepare(`SELECT owner_device FROM challenges WHERE id = ?`).bind(code).first();
@@ -4376,6 +4408,7 @@ async function servir(request, env, ctx, porteur) {
         try {
           const g = r.gagnant;
           if ((await listeBloques(env.DB, g.cle)).includes(cleDe(g.perdant))) return;
+          if (codeDuelSaut(code)) return await sonnerParNom(env, g.cle, 'reponse', canal.test);
           if (g.role === 'challenger') {
             // Celui qui a lance l'emporte : il est inscrit sur le defi.
             const d = await env.DB.prepare(
@@ -4525,6 +4558,12 @@ async function servir(request, env, ctx, porteur) {
              motOuvert(canal) ? 1 : 0, nom, nom,
              motOuvert(canal) ? 1 : 0, device_id, nom, nom,
              motOuvert(canal) ? 1 : 0, nom, nom).all();
+      // Les duels de saut, pour le jeu qui sait lire des metres : une version
+      // d'avant afficherait « 7.40 s » (duel-sauts.js).
+      if (url.searchParams.get('sauts') === '1') {
+        results.push(...await annoncesSauts(env.DB, nom, motOuvert(canal)));
+        results.sort((a, b) => a.created_at - b.created_at).splice(20);
+      }
 
       // CE QU'ON A BLOQUE N'ARRIVE PAS.
       //
@@ -4673,6 +4712,8 @@ async function servir(request, env, ctx, porteur) {
         ).bind(...propres, nom).run();
       }
 
+      const sauts = await accuserSauts(env.DB, propres, nom);
+
       // LA VOIX S'EFFACE ICI, et nulle part ailleurs.
       //
       // C'est la promesse faite au joueur : ce qu'il a dit disparait quand
@@ -4697,7 +4738,7 @@ async function servir(request, env, ctx, porteur) {
 
       // On renvoie ce qui a vraiment bascule, pas ce qui a ete demande : une
       // demande portant sur les defis d'autrui ne change rien, et doit le dire.
-      const n = ((r && r.meta && r.meta.changes) || 0) +
+      const n = sauts + ((r && r.meta && r.meta.changes) || 0) +
                 ((r2 && r2.meta && r2.meta.changes) || 0);
       return json({ ok: true, n });
     }

@@ -54,6 +54,19 @@ export const EPREUVES = {
 };
 
 /**
+ * LES SAUTS DE JUMPER (22/12/2026), la premiere epreuve qui se gagne au plus haut.
+ *
+ * A part, et c'est voulu : `CLES` nourrit le TOP 500, les records, les
+ * planchers et l'objectif du jour, qui ne parlent que de chronos. Un saut n'a
+ * besoin ici que d'une chose, etre une DISCIPLINE de duel : ses points et sa
+ * serie ont leur classement, au lieu de tomber dans celui du 100 m.
+ */
+export const SAUTS = {
+  longueur: { cle: 'longueur', jeu: 'jumper', direction: PLUS_HAUT, pas: 1, unite: 'cm', libelle: 'saut en longueur', libelleEn: 'long jump' },
+  triple: { cle: 'triple', jeu: 'jumper', direction: PLUS_HAUT, pas: 1, unite: 'cm', libelle: 'triple saut', libelleEn: 'triple jump' },
+};
+
+/**
  * Les six cles, dans l'ordre du programme : le sprint, puis les haies. L'ordre
  * n'est pas decide ici — les cles entieres passent devant les autres dans un
  * objet JavaScript —, et c'est celui qu'on veut.
@@ -67,7 +80,7 @@ export const CLES_DU_JEU = {
 };
 
 export function epreuve(cle) {
-  return EPREUVES[String(cle)] || null;
+  return EPREUVES[String(cle)] || SAUTS[String(cle)] || null;
 }
 
 /** Le sens d'une epreuve. Le plus bas par defaut : c'est ce qu'etait le jeu
@@ -153,10 +166,14 @@ const LIEN = '+';
 
 export function cleDiscipline(epreuves) {
   const vues = new Set();
+  let saut = null;
   for (const e of Array.isArray(epreuves) ? epreuves : [epreuves]) {
     const c = String(e == null ? '' : e).trim();
     if (EPREUVES[c]) vues.add(c);
+    else if (SAUTS[c]) saut = c;
   }
+  // Un saut ne se combine avec rien : des centimetres et des secondes ne s'additionnent pas.
+  if (!vues.size && saut) return saut;
   // Rien de reconnaissable : le 100 m plutot que rien. Une rencontre sans
   // discipline n'irait dans aucun classement, et disparaitrait en silence.
   if (!vues.size) return DISCIPLINE_DEFAUT;
@@ -165,7 +182,7 @@ export function cleDiscipline(epreuves) {
 
 /** Les epreuves d'une discipline, dans l'ordre du programme. */
 export function epreuvesDeDiscipline(cle) {
-  return String(cle || '').split(LIEN).filter(c => EPREUVES[c]);
+  return String(cle || '').split(LIEN).filter(c => epreuve(c));
 }
 
 /** Cette cle designe-t-elle une discipline du jeu ? */
