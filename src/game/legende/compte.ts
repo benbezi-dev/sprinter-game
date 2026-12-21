@@ -1,6 +1,6 @@
 // LE COMPTE DES CARRIERES GAGNEES — la clef de la carriere Legende.
 //
-// La Legende ne s'ouvre qu'apres 30 carrieres classiques gagnees jusqu'au
+// La Legende ne s'ouvre qu'apres 10 carrieres (30 jusqu au 21/12) classiques gagnees jusqu'au
 // bout, toutes epreuves confondues (decision de l'auteur : 99 le 6 octobre
 // 2026, baisse a 30 le 7).
 // Gagnee jusqu'au bout, parce qu'une carriere ne se termine pas autrement :
@@ -29,7 +29,7 @@
 import { EST_TEST } from '../canal';
 
 /** Le seuil d'ouverture de la Legende. */
-export const CARRIERES_REQUISES = 30;
+export const CARRIERES_REQUISES = 10;   // 30 jusqu au 21/12/2026 : l auteur la baisse a 10
 
 const CLE = 'sprinter_carrieres_gagnees_v1';
 
