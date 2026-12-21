@@ -822,4 +822,4 @@ export function adressePublique(
  *
  * Pour l'ouvrir au public : `true` ici, et MINI_CHAMPIONNAT_PUBLIC = true.
  */
-export const JUMPER_CORRECTIFS = EST_TEST;
+export const JUMPER_CORRECTIFS = true;   // (ouverts au public le 21/12/2026, avec MINI_CHAMPIONNAT_PUBLIC)

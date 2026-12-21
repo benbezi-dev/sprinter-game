@@ -7,7 +7,7 @@ import { maxCm } from './sauts.js';
    D'abord sur le canal de test (salle-sauts.js passe le canal) : le public
    garde l'ancienne regle tant que ceci vaut false. Une salle deja ouverte
    garde la regle sous laquelle elle a ete creee (`s.mini`). */
-export const MINI_CHAMPIONNAT_PUBLIC = false;
+export const MINI_CHAMPIONNAT_PUBLIC = true;   // (ouvert au public le 21/12/2026, l'auteur : « fusionne »)
 
 export function concours(code, epreuve, places, tournoi, maintenant, test = false) {
   if (!['longueur', 'triple'].includes(epreuve) || !Number.isInteger(places) || places < 2 || places > 16) return null;
