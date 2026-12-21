@@ -33,13 +33,13 @@ const choix = (actif: boolean) => 'flex items-center justify-center gap-1 py-2.5
 const metres = (cm: number) => cm ? (cm / 100).toFixed(2).replace('.', SprinterApp.N.getLang() === 'fr' ? ',' : '.') + ' m' : '–';
 type Action = Parameters<typeof defiFantome>[1];
 
-function Essais({ marques }: { marques: number[] }) {
+function Essais({ marques, cache = false }: { marques: number[]; cache?: boolean }) {
   if (marques.length === 1) return null;
   const best = Math.max(...marques);
   return <div className="grid grid-cols-3 gap-1 font-mono text-xs text-center">
     {marques.map((cm, i) => <span key={i} className={'rounded-md py-1.5 ' +
-      (cm && cm === best ? 'bg-primary/15 text-primary font-bold' : 'bg-white/5 text-white/65')}>
-      {cm ? metres(cm) : 'X'}
+      (!cache && cm && cm === best ? 'bg-primary/15 text-primary font-bold' : 'bg-white/5 text-white/65')}>
+      {cache ? '?' : cm ? metres(cm) : 'X'}
     </span>)}
   </div>;
 }
@@ -108,6 +108,9 @@ export default function FantomeSaut({ onQuitter }: { onQuitter: () => void }) {
   const titre = (cm: number, cible: number) =>
     N.t(cm > cible ? 'saut_gagne_duel' : cm === cible ? 'saut_nul_duel' : 'saut_perdu_duel');
   const valide = code.length === 6;
+  // LE SUSPENSE (21/12/2026) : les marques de l'adversaire se decouvrent saut
+  // apres saut. Tant qu'on n'a pas repondu, la carte ne les dit pas.
+  const secret = DUEL_SAUT_ALTERNE && !!defi && !defi.createur && !resultat;
 
   return <PagePleinEcran ouverte titre={N.t('challenge_code')} couleur="text-primary" icone={<Swords size={18} />}
     sous={N.t('versus_desc')} onRetour={occupe ? onQuitter : retour}>
@@ -133,9 +136,9 @@ export default function FantomeSaut({ onQuitter }: { onQuitter: () => void }) {
         </div>
         <div className="flex justify-between gap-2 font-bold text-sm">
           <span className="truncate">{resultat ? titre(resultat.cm, defi.cible) : N.t('sf_cible')}</span>
-          <span className="font-mono shrink-0">{defi.nom} · {metres(defi.cible)}</span>
+          <span className="font-mono shrink-0">{defi.nom} · {secret ? '?' : metres(defi.cible)}</span>
         </div>
-        <Essais marques={defi.marques} />
+        <Essais marques={defi.marques} cache={secret} />
         {resultat && <div className="flex justify-between text-primary font-bold text-sm">
           <span>{N.t('you')}</span><span className="font-mono">{metres(resultat.cm)}</span>
         </div>}

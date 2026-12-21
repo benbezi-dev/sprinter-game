@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronRight, Ghost, Loader2, Swords, X, Zap } from 'lucide-react';
 import { SprinterApp, buzz } from '@/game/engine';
+import { DUEL_SAUT_ALTERNE } from '@/game/canal';
 import { getSavedName } from '@/game/leaderboard';
 import { nomPourLeDirect } from '@/game/identity';
 import { defierUnAmi } from '@/game/challenge';
@@ -282,7 +283,7 @@ export function DefisRecusSauts({ ouvrir }: { ouvrir: (code: string) => void }) 
         <div className="flex-1 min-w-0">
           <p className="text-sm font-bold truncate">{r.nom}</p>
           <p className="text-[10px] text-muted-foreground truncate">
-            {N.t('disc_' + r.epreuve)} · {N.t(r.format === 1 ? 'sf_n_un' : 'sf_n_trois')} · <span className="font-mono">{metres(r.cible)}</span>
+            {N.t('disc_' + r.epreuve)} · {N.t(r.format === 1 ? 'sf_n_un' : 'sf_n_trois')}{(r.fait || !DUEL_SAUT_ALTERNE) && <> · <span className="font-mono">{metres(r.cible)}</span></>}
           </p>
         </div>
         {r.fait
