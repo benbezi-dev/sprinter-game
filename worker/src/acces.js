@@ -214,6 +214,16 @@ export function estTableau(request, env) {
  * `npx wrangler secret put TCHAT_CLE` —, pas les cles de la maison.
  * L'administrateur passe aussi.
  */
+/**
+ * Les messages PRIVES de SprinterGame a une liste de joueurs (21/12/2026,
+ * l'auteur : « envoie un message a tous les qualifies en prive, avec une
+ * notification »). Une cle a part, OFFICIEL_PRIVES_CLE, ou la cle du tchat.
+ */
+export function estOfficielPrives(request, env) {
+  return memeCle(request.headers.get('X-Sprinter-Prives'), env.OFFICIEL_PRIVES_CLE)
+      || estTchatOfficiel(request, env);
+}
+
 export function estTchatOfficiel(request, env) {
   return memeCle(request.headers.get('X-Sprinter-Tchat'), env.TCHAT_CLE)
       || estAdmin(request, env);

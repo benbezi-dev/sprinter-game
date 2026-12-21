@@ -96,6 +96,7 @@ import {
 import {
   verifierAcces, creerAcces, revoquerAcces, rendreAcces, listerAcces, estAdmin,
   estTableau, estTchatOfficiel,
+  estOfficielPrives,
 } from './acces.js';
 import {
   ensureReseauxTables, regarderClassement, regarderDuel, regarderSacre,
@@ -3849,6 +3850,26 @@ async function servir(request, env, ctx, porteur) {
           for (const appareil of await appareilsDe(env.DB, [r.sonner])) await sonnerEtPush(env, appareil, 'marques_tchat', canal.test);
         })());
         return json(r.corps,r.status);
+      }
+      // LES PRIVES DE SPRINTERGAME (21/12/2026) : le meme texte, en prive, a
+      // chaque nom de la liste (vingt au plus), avec sa sonnerie. Cle a part
+      // (acces.js, estOfficielPrives). Rend, nom par nom, ce qui est parti.
+      if (url.pathname === '/marques/tchat/officiel/prives' && request.method === 'POST') {
+        if (!estOfficielPrives(request, env)) return json({ error: 'refuse' }, 403);
+        let body = {};
+        try { body = await request.json(); } catch { return json({ error: 'json invalide' }, 400); }
+        const noms = Array.isArray(body.pour) ? body.pour.filter(n => typeof n === 'string' && n.trim()) : [];
+        if (!noms.length || noms.length > 20) return json({ error: 'pour : 1 a 20 noms' }, 400);
+        const envois = [], aSonner = [];
+        for (const nom of noms) {
+          const r = await posterOfficiel(env.DB, { texte: body.texte, pour: nom, prive: true });
+          envois.push({ nom, status: r.status, ...(r.status === 200 ? { id: r.corps.message.id } : { error: r.corps.error }), sonne: !!r.sonner });
+          if (r.sonner) aSonner.push(r.sonner);
+        }
+        if (aSonner.length) ctx.waitUntil((async () => {
+          for (const appareil of await appareilsDe(env.DB, aSonner)) await sonnerEtPush(env, appareil, 'marques_tchat', canal.test);
+        })());
+        return json({ envois });
       }
       if (url.pathname === '/marques/tchat/officiel' && request.method === 'POST') {
         let body = {};
