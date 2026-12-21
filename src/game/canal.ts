@@ -577,7 +577,7 @@ export const HALLOWEEN_2026_OUVERT = HALLOWEEN_OUVERT;
  * que le serveur comptait pendant que la flamme restait eteinte.
  *
  * PAS ENCORE OUVERTE (l'auteur, 19/12/2026 : « retire la Legende de la fusion du 21/12 ») : il la finit, puis
- * elle part dans une mise a jour des applis — cachee, et accessible seulement apres 30 carrieres classiques
+ * elle part dans une mise a jour des applis — cachee, et accessible seulement apres 10 carrieres classiques
  * gagnees (la carriere classique se fissure, puis casse : screens/LegendeFissures.tsx).
  *
  * Ouvrir demande DEUX gestes, pas un : ce drapeau, et retirer 'assets/legende/' de HORS_PRODUCTION dans

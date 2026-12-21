@@ -46,7 +46,7 @@ function tirage(graine: number) {
 const impact = (w: number, h: number): Pt => [w * 0.76, h * 0.26];
 
 /**
- * Les 30 fissures, dans l'ordre ou elles arrivent. Les huit premieres partent
+ * Les fissures (une par carriere requise), dans l ordre ou elles arrivent. Les huit premieres partent
  * de l'impact en etoile ; les suivantes se ramifient sur les anciennes, et
  * une sur quatre relie deux branches autour de l'impact (la toile d'un pare-brise).
  * Chaque fissure est plus longue que la precedente : la casse s'etend.
