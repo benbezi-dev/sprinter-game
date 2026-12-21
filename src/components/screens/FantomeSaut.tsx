@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Ghost, Loader2, RefreshCw, Swords, Zap } from 'lucide-react';
 import { SprinterApp } from '@/game/engine';
 import { nomPourLeDirect } from '@/game/identity';
-import { defiFantome, type DefiFantome } from '@/game/sauts-classement';
+import { defiFantome, nouvelleRequete, type DefiFantome } from '@/game/sauts-classement';
 import { choisirEpreuveSaut, prendreCodeFantome, useEpreuveSaut } from '@/game/sauts-partie';
 import { Longueur } from './Longueur';
 import { PanneauIdentite } from './NameChip';
@@ -65,11 +65,12 @@ export default function FantomeSaut({ onQuitter }: { onQuitter: () => void }) {
         if (await nomPourLeDirect() !== 'ok') { identifier(true); return; }
       }
       if (!action) { echec(false); jouer(true); return; }
-      const d = await defiFantome(epreuve, action);
+      // L'epreuve du defi, pas celle du menu : le serveur refuse une reponse dans une autre epreuve.
+      const d = await defiFantome(defi && action.operation === 'repondre' ? defi.epreuve : epreuve, action);
       choisirEpreuveSaut(d.epreuve);
       afficher(d); conserver(null);
     } catch (e) {
-      alerte(e instanceof Error && ['sj_invalide', 'saut_identite', 'saut_actualiser'].includes(e.message)
+      alerte(e instanceof Error && ['sj_invalide', 'saut_identite', 'saut_actualiser', 'saut_mise_a_jour', 'sf_deja'].includes(e.message)
         ? e.message : 'saut_indisponible');
     } finally { patienter(false); }
   }
@@ -89,7 +90,7 @@ export default function FantomeSaut({ onQuitter }: { onQuitter: () => void }) {
     jouer(false);
     if (!defi && !Math.max(...essais)) { echec(true); return; }
     const action: Action = defi ? { operation: 'repondre', code: defi.code, essais }
-      : { operation: 'creer', requete: crypto.randomUUID(), essais, trace };
+      : { operation: 'creer', requete: nouvelleRequete(), essais, trace };
     conserver(action);
     void ouvrir(action);
   }

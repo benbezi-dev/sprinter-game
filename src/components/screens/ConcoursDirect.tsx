@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { JUMPER_CORRECTIFS } from '@/game/canal';
 import { Check, Copy, ListOrdered, Loader2, Radio, Trophy, UserRound } from 'lucide-react';
 import { SprinterApp } from '@/game/engine';
 import { nomPourLeDirect } from '@/game/identity';
+import { nomDeManche } from '@/game/tournoi-direct';
 import { getSavedName } from '@/game/leaderboard';
 import { TOURNOI_MIN } from '@/game/live';
-import { nomDeManche } from '@/game/tournoi-direct';
 import { choisirEpreuveSaut, prendreCodeDirect, useEpreuveSaut } from '@/game/sauts-partie';
 import { inviterEnDirect } from '@/game/invitations-directes';
 import { noterDefi } from '@/game/journal-defis';
@@ -42,7 +43,7 @@ function Configuration({ entrer }: { entrer: (i: Inscription) => void }) {
     } finally { patienter(false); }
   }
   return <>
-    <p className="text-xs leading-relaxed text-white/70">{N.t('sj_desc')}</p>
+    <p className="text-xs leading-relaxed text-white/70">{N.t(JUMPER_CORRECTIFS ? 'sj_desc_mini' : 'sj_desc')}</p>
     <div className="grid grid-cols-2 gap-2">
       {disciplines.map(e => <button key={e} onClick={() => choisirEpreuveSaut(e)} aria-pressed={e === epreuve}
         className={'rounded-xl border-b-2 py-3 text-xs tracking-wide font-bold ' + (e === epreuve
@@ -61,7 +62,7 @@ function Configuration({ entrer }: { entrer: (i: Inscription) => void }) {
       </div>
     </fieldset>
     <OptionTournoi tournoi={tournoi} tournoiPossible={possible} changer={changer}
-      aide={N.t(places === 16 ? 'sj_16' : 'tournoi_option')} minimum={N.t('sj_min')} />
+      aide={JUMPER_CORRECTIFS ? N.t('sj_tournoi', { n: String(Math.min(8, Math.ceil(places / 2))) }) : N.t(places === 16 ? 'sj_16' : 'tournoi_option')} minimum={N.t('sj_min')} />
     <p className="text-center text-[11px] text-white/70">{N.t(elimination ? 'sj_par_manche' : 'sj_regle')}</p>
     <button className="flex items-center gap-2 p-3 rounded-xl bg-black/30 border border-white/10 text-sm" onClick={() => identifier(true)}>
       <UserRound size={15} className="text-muted-foreground" /> {getSavedName() || N.t('your_name')}
@@ -168,7 +169,13 @@ export default function ConcoursDirect({ onQuitter }: { onQuitter: () => void })
   const salon = s.phase === 'salon', fin = s.phase === 'fin';
   const actifs = s.joueurs.filter(j => !j.place);
   const joue = !moi.place && (!s.barrage.length || s.barrage.includes(moi.id));
-  const manche = s.tournoi ? nomDeManche(N, s.manche, s.manche + s.qualifies - 1, actifs.length) : N.t('sj_direct');
+  // Le mini-championnat a deux manches : les qualifications, puis la finale, ou
+  // `qualifies` vaut 1 (concours-sauts.js). Un serveur d'avant cette regle
+  // elimine encore un sauteur par manche : on garde alors l'ancien nom.
+  const manche = !s.tournoi ? N.t('sj_direct')
+    : s.manche >= 2 && s.qualifies === 1 ? N.t('tournoi_finale')
+    : s.manche <= 1 && s.qualifies === Math.min(8, Math.ceil(s.joueurs.length / 2)) ? N.t('sj_qualifs')
+    : nomDeManche(N, s.manche, s.manche + s.qualifies - 1, actifs.length);
   const titre = s.essai > 3 ? N.t('sj_barrage') : manche;
   if (s.phase === 'jeu' && joue && secondes <= 0 && moi.valide !== s.essai) {
     const autres = actifs.filter(j => j.id !== moi.id).sort((a, b) => meilleur(b) - meilleur(a));
@@ -194,7 +201,7 @@ export default function ConcoursDirect({ onQuitter }: { onQuitter: () => void })
     </header>
     {salon ? <>
       <Code code={s.code} />
-      <p className="text-xs text-center text-white/75">{N.t(s.tournoi ? (s.places === 16 ? 'sj_16' : 'tournoi_option') : 'sj_regle')}</p>
+      <p className="text-xs text-center text-white/75">{!s.tournoi ? N.t('sj_regle') : JUMPER_CORRECTIFS ? N.t('sj_tournoi', { n: String(Math.min(8, Math.ceil(s.places / 2))) }) : N.t(s.places === 16 ? 'sj_16' : 'tournoi_option')}</p>
       {/* Choisir ses adversaires dans le classement, comme dans le salon de
           Sprinter (LivePanel) : le code suppose qu'on a deja la personne
           quelque part ; ceci s'adresse a ceux qu'on ne connait que par leur
@@ -218,7 +225,7 @@ export default function ConcoursDirect({ onQuitter }: { onQuitter: () => void })
         <strong className="block text-lg">{moi.place ? N.t('sj_spectateur') : !joue ? N.t('tournoi_qualifie')
           : secondes > 0 ? N.t('sj_depart', { s: secondes }) : N.t('sj_restant')}</strong>
         <p className="text-xs text-white/75">{s.essai > 3 ? N.t('sj_egalite') : N.t('saut_tour', { n: s.essai, t: 3 })}
-          {s.tournoi && actifs.length > 2 && ' · ' + N.t('sj_top', { n: s.qualifies })}</p>
+          {s.tournoi && s.manche === 1 && ' · ' + N.t('sj_top', { n: s.qualifies })}</p>
       </>}
     </div>}
     {reprise && <p role="status" className="text-amber-300 text-center">{N.t('sj_reprise')}</p>}

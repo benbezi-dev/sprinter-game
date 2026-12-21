@@ -2419,7 +2419,8 @@ async function servir(request, env, ctx, porteur) {
       const id = env.SALLES_SAUTS.idFromName((canal.test ? 'test-' : 'prod-') + code);
       const cible = new URL(request.url);
       cible.search = new URLSearchParams({ code, nom: name, creer: creer ? '1' : '0',
-        epreuve: q.get('epreuve') || '', places: q.get('places') || '', tournoi: q.get('tournoi') || '' });
+        epreuve: q.get('epreuve') || '', places: q.get('places') || '', tournoi: q.get('tournoi') || '',
+        canal: canal.test ? 'test' : 'prod' });
       return env.SALLES_SAUTS.get(id).fetch(new Request(cible, request));
     }
 
