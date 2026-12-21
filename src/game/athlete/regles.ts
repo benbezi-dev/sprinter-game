@@ -1,3 +1,4 @@
+import { SAISON, SALLE_DEBUT, SALLE_FIN } from './calendrier-visuel';
 import { TAUX_CHANGE, CHANGE_MAX } from './change.js';
 import type { Relation, VoisinId } from './quartier';
 // LA CARRIERE D'ATHLETE — les regles, sans rien dessiner ni rien courir.
@@ -566,7 +567,7 @@ export function payer(a: Athlete, m: number, fr: string, en: string) {
 }
 
 /** L'age fait la categorie d'age de l'athletisme (une par saison). Jamais presentee comme celle d'une federation : l'auteur n'a pas de contrat avec la FFA (25/10). */
-export const SAISON = 36;
+export { SAISON, SALLE_DEBUT, SALLE_FIN };
 export type Etape = 'college' | 'lycee' | 'adulte';
 /** L'etape de vie : le college jusqu'a 14 ans, le lycee jusqu'a 17, la vie active ensuite. */
 export const etape = (a: Athlete): Etape => ((a.age ?? 14) <= 14 ? 'college' : (a.age ?? 14) <= 17 ? 'lycee' : 'adulte');
@@ -605,7 +606,7 @@ export function ageQuiOuvre(niveau: number): number | null {
  * saison part en septembre, comme la saison d'athletisme). Hors de la, pas de meeting en salle.
  */
 export const semaineDeSaison = (a: Athlete) => (((a.semaine - 1) % SAISON) + SAISON) % SAISON;
-export const SALLE_DEBUT = 12, SALLE_FIN = 24;
+
 export const saisonEnSalle = (a: Athlete) => semaineDeSaison(a) >= SALLE_DEBUT && semaineDeSaison(a) < SALLE_FIN;
 /** Semaines avant la prochaine saison en salle (0 pendant). */
 export const semainesAvantLaSalle = (a: Athlete) => (saisonEnSalle(a) ? 0 : (SALLE_DEBUT - semaineDeSaison(a) + SAISON) % SAISON);

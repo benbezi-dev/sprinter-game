@@ -62,7 +62,10 @@ export function prairie(parc:T.Group) {
     `);
   };
   for(const [g,liste] of [[herbe,brins],[fleur,fleurs]] as const) {
-    const mesh=new T.InstancedMesh(g,mat,liste.length);
+    const pigment=g===herbe?mat:mat.clone();
+    pigment.onBeforeCompile=mat.onBeforeCompile;
+    pigment.name=g===herbe?'saison-herbe':'saison-fleurs';
+    const mesh=new T.InstancedMesh(g,pigment,liste.length);
     liste.forEach((m,i)=>mesh.setMatrixAt(i,m));
     mesh.receiveShadow=true;
     mesh.onBeforeRender=()=>{temps.value=performance.now()*.001};

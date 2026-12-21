@@ -1,3 +1,4 @@
+import type { lumiere } from './calendrier-visuel';
 import * as T from 'three';
 
 /** Panorama cylindrique animé, identique sur tous les téléphones. Le dégradé
@@ -7,7 +8,7 @@ export function cielVivant(scene: T.Scene) {
   const texture = new T.TextureLoader().load(import.meta.env.BASE_URL+'athlete/ciel.webp', () => { pret.value = 1; });
   texture.colorSpace = T.SRGBColorSpace;
   texture.wrapS = T.MirroredRepeatWrapping;
-  const uniforms = { temps: {value:0}, jour: {value:1}, dore: {value:0}, pret, panorama: {value:texture} };
+  const uniforms = { soleil:{value:new T.Vector3(.43,.48,.91).normalize()}, hiver:{value:0}, temps: {value:0}, jour: {value:1}, dore: {value:0}, pret, panorama: {value:texture} };
   const mat = new T.ShaderMaterial({
     uniforms, side: T.BackSide, depthWrite: false,
     vertexShader: `
@@ -19,7 +20,8 @@ export function cielVivant(scene: T.Scene) {
       }`,
     fragmentShader: `
       varying vec3 direction;
-      uniform float temps, jour, dore, pret;
+      uniform float temps, jour, dore, pret, hiver;
+      uniform vec3 soleil;
       uniform sampler2D panorama;
       void main(){
         vec3 d=normalize(direction);
@@ -34,7 +36,16 @@ export function cielVivant(scene: T.Scene) {
         nuages=mix(nuages,nuages*vec3(1.3,.57,.42)+vec3(.12,.025,.02),dore);
         nuages=mix(nuages*vec3(.027,.04,.095)+vec3(.003,.006,.02),nuages,jour);
         ciel=mix(ciel,nuages,pret*smoothstep(-.02,.08,h)*(1.-smoothstep(.88,1.,v)));
-        float halo=max(0.,dot(d,normalize(vec3(.43,.48,.91))));
+        ciel=mix(ciel,vec3(.69,.78,.9),jour*hiver*.39);
+        float halo=clamp(dot(d,soleil),0.,1.);
+        vec3 lune=normalize(vec3(-soleil.x,.48,-soleil.z));
+        float eclat=clamp(dot(d,lune),0.,1.);
+        vec2 grille=vec2(atan(d.z,d.x),asin(clamp(d.y,-1.,1.)))*98.;
+        float graine=fract(sin(dot(floor(grille),vec2(41.39,17.1)))*1407.19);
+        float etoile=step(.987,graine)*(1.-smoothstep(.0,.13,length(fract(grille)-.5)));
+        ciel+=(1.-jour)*smoothstep(.02,.22,h)*vec3(.64,.79,1.)*(
+          .22*pow(eclat,160.)+smoothstep(.99953,.99968,eclat)+etoile*(.64+.3*sin(temps*1.6+1200.*graine)));
+        ciel+=vec3(.77,.21,.066)*dore*pow(halo,8.);
         ciel+=vec3(1.,.63,.24)*jour*(.21*pow(halo,57.)+1.6*pow(halo,1900.));
         gl_FragColor=vec4(ciel,1.);
         #include <colorspace_fragment>
@@ -45,7 +56,9 @@ export function cielVivant(scene: T.Scene) {
   dome.renderOrder = 1000;
   scene.add(dome);
   return {
-    eclairer(jour: number, dore: number) {
+    eclairer({jour,dore,x,haut,z}:ReturnType<typeof lumiere>,hiver:number) {
+      uniforms.soleil.value.set(x,haut,z).normalize();
+      uniforms.hiver.value=hiver;
       uniforms.jour.value = jour;
       uniforms.dore.value = dore;
     },

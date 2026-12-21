@@ -32,7 +32,11 @@ export function lumiereDessinee(sh:T.WebGLProgramParametersWithUniforms, actif:{
       vec3 N=normalize(normal);
       float face=abs(dot(N,normalize(vViewPosition)));
       // Repère du soleil de la ville, même pendant une rotation de caméra.
-      float soleil=dot(N,normalize(mat3(viewMatrix)*vec3(63.,81.,98.)));
+      #if NUM_DIR_LIGHTS > 0
+      float soleil=dot(N,directionalLights[0].direction);
+      #else
+      float soleil=dot(N,vec3(0.,1.,0.));
+      #endif
       float haut=dot(N,normalize(mat3(viewMatrix)*vec3(0.,1.,0.)));
       float bord=1.-smoothstep(.17,.30,face);
       float filet=(1.-smoothstep(.26,.55,face))*smoothstep(.28,.55,soleil);

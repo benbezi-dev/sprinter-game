@@ -1,3 +1,4 @@
+import { calendrier, lumiere, nomsSaisons, moments } from '@/game/athlete/calendrier-visuel';
 import { commencerActivite, finirActivite, secondesActivite, DUREE_BOULOT } from '@/game/athlete/activites';
 import { RencontreVoisin } from './Voisinage';
 import { estVoisin, QUARTIER, VOISINS, type VoisinId } from '@/game/athlete/quartier';
@@ -1305,6 +1306,8 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   const [vue, setVue] = useState<'dessus' | 'derriere'>('derriere');
   const hote = useRef<HTMLDivElement>(null);
   const ville = useRef<VueVille | null>(null);
+  const instant=calendrier(a);
+  const phaseDuJour=lumiere(instant);
   const changer = (f: () => void) => { f(); sauver(a); maj(); };
   // LA VUE LEGERE (ville-legere.ts) : la meme vie sans 3D, sur la carte ; choisie, ou d'office sans WebGL
   const [leger, setLeger] = useState(vueLegere);
@@ -1427,7 +1430,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   },[a.accompagnant,pret,leger,adulte]);
   // l'heure, et qui est ou a cette heure-la (gens.ts)
   useEffect(() => {
-    ville.current?.heure(heureDe(a));
+    ville.current?.heure(heureDe(a),a.semaine,jourDe(a));
     ville.current?.gens(PERSONNES.flatMap(p => {
       const l = ouEst(a, p);
       return l ? [{ id: p, nom: dans(GENS[p].nom(a)), lieu: l as Lieu, look: lookDePersonne(a, p) }] : [];
@@ -1453,7 +1456,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
       });
       // minuit passe le dimanche : la semaine a tourne (regles.ts, jourSuivant)
       siLaSemaineATourne(a, s);
-      ville.current?.heure(heureDe(a));
+      ville.current?.heure(heureDe(a),a.semaine,jourDe(a));
       // plus d'energie : on rentre se coucher, comme un Sim qui s'effondre
       if (quoi.includes('epuise')) {
         noterEpuise(a);
@@ -1592,8 +1595,9 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
         <div className="flex items-center justify-between gap-2">
           <button onClick={()=>setTableau(true)} aria-expanded={false} aria-label={dans(['Menu de carrière', 'Career menu'])}
             className="pointer-events-auto flex items-center gap-2 bg-[#fff9e9] rounded-full h-8 px-3 shadow-md font-black italic text-[15px] tabular-nums relative before:absolute before:-inset-y-2 before:inset-x-0">
-            {vitesse===0 ? <Pause size={17} fill="currentColor"/> : heureDe(a)<420 || heureDe(a)>=1200 ? <Moon size={18}/> : <Sun size={21} color="#e99400" fill="#ffca27"/>}
+            {vitesse===0 ? <Pause size={17} fill="currentColor"/> : phaseDuJour.moment===3 ? <Moon size={18}/> : <Sun size={21} color="#e99400" fill="#ffca27"/>}
             {nomDuJour(aujourdHui).slice(0,3)}. {horloge(heureDe(a))}
+            <span className="text-[11px] border-l pl-2 border-[#112345]/25">{dans(nomsSaisons[instant.index])}</span>
             {vitesse>1 && <span className="text-xs">×{vitesse}</span>}
           </button>
           <div className="flex gap-2">
@@ -1625,6 +1629,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
               <span className="font-black font-display text-base truncate" style={{ color: VERT }}>{a.nom}</span>
               <span className="text-[10px] font-bold tracking-widest text-white/60 shrink-0">{mot('semaine', { n: a.semaine })}</span>
             </div>
+            <div className="text-xs text-[#ffdb75]">{dans(nomsSaisons[instant.index])} · {dans(moments[phaseDuJour.moment])}</div>
             <div className="flex items-center justify-between gap-2 mt-0.5">
               <span className="font-black tabular-nums text-sm text-white">{nomDuJour(jourDe(a))} {horloge(heureDe(a))}</span>
               <span className="flex gap-1">
@@ -2152,7 +2157,7 @@ function DepartCompetition({ a, lieu, distanceStade, leJour, ev, changer }: {
         {leJour && <Bouton disabled={ev} onClick={() => changer(() => forfait(a))}>{mot('forfait')}</Bouton>}
       </div>
       {erreur && <p role="alert">{dans(['Départ indisponible. Vérifie le calendrier.', 'Departure unavailable. Check your schedule.'])}</p>}
-      {voyage && <TrajetCompetition mode={voyage} club={a.club ? nomDuClub(a.club, mot(a.club)) : ''}
+      {voyage && <TrajetCompetition date={a} mode={voyage} club={a.club ? nomDuClub(a.club, mot(a.club)) : ''}
         course={titre + ' · ' + ep + ' m'} onFin={courir} />}
     </Carte>
   );

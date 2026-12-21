@@ -1,3 +1,5 @@
+import { calendrier, type DateJeu } from './calendrier-visuel';
+import { ambiance } from './ambiance';
 import { profilGraphique, ratioRendu } from './graphismes';
 import { batimentDuParc } from './parc-sports';
 import { brancherKTX2 } from '../chargeur-gltf';
@@ -11,7 +13,7 @@ export const DUREE_TRAJET = 8400;
 export const planDuTrajet = (t: number) => (t < 0.34 ? 0 : t < 0.68 ? 1 : 2);
 
 /** Trois plans de travelling. Le véhicule reste à l'origine, la chaussée défile sous ses roues. */
-export function filmer(canvas: HTMLCanvasElement, mode: Vehicule, club: string, entree: string) {
+export function filmer(canvas: HTMLCanvasElement, mode: Vehicule, club: string, entree: string, date?:DateJeu) {
   const profil = profilGraphique();
   const rendu = new T.WebGLRenderer({ canvas, antialias: profil.lissage, alpha: false });
   brancherKTX2(rendu);
@@ -22,7 +24,17 @@ export function filmer(canvas: HTMLCanvasElement, mode: Vehicule, club: string, 
   scene.fog = new T.FogExp2(0xffeed9, 0.014);
   const soleil = new T.DirectionalLight(0xffe6c6, 2.1);
   soleil.position.set(6, 9, 3);
-  scene.add(soleil, new T.HemisphereLight(0xfffaff, 0xcecec4, 1.9));
+  const hemi=new T.HemisphereLight(0xfffaff,0xcecec4,1.9);
+  scene.add(soleil,hemi);
+  const instant=calendrier(date??{semaine:34,heure:870});
+  const l=ambiance(instant,voute,scene.fog,soleil,hemi);
+  soleil.position.set(l.x,Math.max(.3,l.haut),l.z);
+  const nature=(vert:number)=>{
+    const ton=new T.Color(0);
+    for(const [i,c] of [0xc07528,0xbecfdb,0x93c952,vert].entries())
+      ton.add(new T.Color(c).multiplyScalar(instant.poids[i]));
+    return ton.getHex();
+  };
   const cube = new T.BoxGeometry(),
     boule = new T.DodecahedronGeometry(0.5, 0),
     rond = new T.CylinderGeometry(0.5, 0.5, 1, 28).rotateX(Math.PI / 2);
@@ -197,7 +209,7 @@ export function filmer(canvas: HTMLCanvasElement, mode: Vehicule, club: string, 
   bloc(auto, 0x28313a, 0, 0.019, 0, longueur * 1.09, 0.025, largeur * 1.38, rond.clone().rotateX(Math.PI / 2));
   function arbre(g: T.Group, x: number, z: number, h: number, i: number) {
     bloc(g, 0x6a5246, x, h * 0.26, z, 0.29, h * 0.52, 0.31);
-    const c = [0x649652, 0x80ad4f, 0x308460, 0x428956][i % 4];
+    const c = nature([0x649652, 0x80ad4f, 0x308460, 0x428956][i % 4]);
     bloc(g, c, x, h * 0.76, z, h * 0.67, h * 0.8, h * 0.68, boule);
     bloc(g, c, x + h * 0.21, h * 0.59, z + 0.12, h * 0.58, h * 0.55, h * 0.52, boule);
   }
@@ -208,7 +220,7 @@ export function filmer(canvas: HTMLCanvasElement, mode: Vehicule, club: string, 
     for (const z of [-3.65, 4.7]) bloc(g, blanc, 10, 0.006, z, 210, 0.012, 0.12);
     for (let i = 0; i < 27; i++) {
       const x = -124 + i * 11;
-      bloc(g, i % 2 ? 0x4f976c : 0x538764, x, -1, -64 - 9 * (i % 3), 54, 16 + 10 * Math.sin(i * 4), 44, boule);
+      bloc(g, nature(i % 2 ? 0x4f976c : 0x538764), x, -1, -64 - 9 * (i % 3), 54, 16 + 10 * Math.sin(i * 4), 44, boule);
     }
     if (pont) {
       bloc(g, 0x49a8bd, 0, -2.16, -24, 320, 0.1, 78);
@@ -225,7 +237,7 @@ export function filmer(canvas: HTMLCanvasElement, mode: Vehicule, club: string, 
       }
       continue;
     }
-    bloc(g, 0x82b866, 0, -0.17, -10, 220, 0.3, 106);
+    bloc(g, nature(0x82b866), 0, -0.17, -10, 220, 0.3, 106);
     bloc(g, 0xcac7b7, 0, 0.063, -6.14, 210, 0.13, 4.27);
     if (index === 0) {
       // Depuis le parking au nord de l'anneau, hall à droite de la chaussée de desserte.

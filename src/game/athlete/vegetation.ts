@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 export function feuillage() {
   const map = new THREE.TextureLoader().load(import.meta.env.BASE_URL+'athlete/vegetation.webp');
+  map.name='saison-feuilles';
   map.colorSpace = THREE.SRGBColorSpace;
   return { map, side: THREE.DoubleSide, alphaTest: .39, emissiveMap: map, emissive: 0x494639 };
 }

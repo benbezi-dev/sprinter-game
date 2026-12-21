@@ -1,3 +1,5 @@
+import { calendrier, type DateJeu } from './calendrier-visuel';
+import { ambiance, teinterParc, saisonnier } from './ambiance';
 import { profilGraphique, ratioRendu } from './graphismes';
 import { QualiteSeance } from './rythme-seance';
 import { batimentDuParc } from './parc-sports';
@@ -73,11 +75,11 @@ export function webglPossible(): boolean {
  * secours. On retente une fois avec un rendu plus simple (sans lissage ni ombres, GPU par defaut), et l'erreur est
  * rendue a l'ecran de la seance, qui la montre au canal de test.
  */
-export function creerSeance3D(lieu: Lieu3D, look: any, P: Pinceaux): { s: Seance3D | null; erreur: string | null } {
+export function creerSeance3D(lieu: Lieu3D, look: any, P: Pinceaux, date?:DateJeu): { s: Seance3D | null; erreur: string | null } {
   if (!webglPossible()) return { s: null, erreur: 'WebGL indisponible' };
   let erreur: string | null = null;
   for (const simple of [false, true]) {
-    try { return { s: new Seance3D(lieu, look, P, simple), erreur: null }; }
+    try { return { s: new Seance3D(lieu, look, P, simple, date), erreur: null }; }
     catch (e: any) { erreur = String((e && e.message) || e).slice(0, 160); console.warn('[seance 3D]', simple ? 'repli simple' : 'rendu', e); }
   }
   return { s: null, erreur };
@@ -117,7 +119,7 @@ export class Seance3D {
   private _m = new THREE.Matrix4();
   private _q = new THREE.Quaternion();
 
-  constructor(private lieu: Lieu3D, private look: any, private P: Pinceaux, simple = false) {
+  constructor(private lieu: Lieu3D, private look: any, private P: Pinceaux, simple = false, date?:DateJeu) {
     const profil = profilGraphique(simple ? 'fluide' : undefined);
     const bas = !profil.lissage;
     this.R = new THREE.WebGLRenderer({ antialias: !bas, powerPreference: bas ? 'default' : 'high-performance' });
@@ -153,6 +155,14 @@ export class Seance3D {
     }
     ({ piste: () => this.piste(), virage: () => this.virage(), cote: () => this.cote(), parc: () => this.parc(),
       salle: () => this.salle(), tapis: () => this.chambre() } as Record<Lieu3D, () => void>)[lieu]();
+    if(this.voute && date && this.scene.fog) {
+      const ciel=calendrier(date);
+      const l=ambiance(ciel,this.voute,this.scene.fog,soleil,hemi);
+      soleil.position.set(l.x,Math.max(.38,l.haut),l.z).setLength(14);
+      // Éclairage de piste la nuit, pour garder les appuis visibles.
+      soleil.intensity=Math.max(1.3,soleil.intensity);
+      teinterParc(this.monde)(ciel);
+    }
     if (lieu === 'tapis') { this.cam.position.set(-0.1, 1.0, 3.7); this.vise.set(-0.35, 0.45, 0); }
     // la salle de trois quarts face, comme le coach : la barre et ses disques se voient de cote, pas en bout
     else if (lieu === 'salle') { this.cam.position.set(2.6, 1.4, 3.2); this.vise.set(0.0, 0.95, 0); }
@@ -189,10 +199,10 @@ export class Seance3D {
     }, rep);
   }
   private herbe(rep: [number, number], a = '#5E9C4E', b = '#6BAA5A') {
-    return this.texture(128, 128, (c, w, h) => {
+    return saisonnier(this.texture(128, 128, (c, w, h) => {
       c.fillStyle = a; c.fillRect(0, 0, w, h); c.fillStyle = b; c.fillRect(0, 0, w / 2, h);
       for (let i = 0; i < 700; i++) { c.fillStyle = fixe(i + 9) < 0.5 ? 'rgba(30,70,20,0.25)' : 'rgba(200,240,150,0.18)'; c.fillRect(fixe(i * 1.7) * w, fixe(i * 2.9) * h, 1, 2); }
-    }, rep);
+    }, rep),'herbe');
   }
   private chargerBlocs(x: number) {
     const base = (import.meta as any).env?.BASE_URL || '/';

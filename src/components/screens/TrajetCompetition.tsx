@@ -1,12 +1,13 @@
+import type { DateJeu } from '@/game/athlete/calendrier-visuel';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BusFront, Car, SkipForward } from 'lucide-react';
 import { dans } from '@/game/athlete/mots';
 import { DUREE_TRAJET, filmer, planDuTrajet, type Vehicule } from '@/game/athlete/trajet-3d';
 
-type Props = { mode: Vehicule; club: string; course: string; onFin: () => void };
+type Props = { date?:DateJeu; mode: Vehicule; club: string; course: string; onFin: () => void };
 
-export function TrajetCompetition({ mode, club, course, onFin }: Props) {
+export function TrajetCompetition({ mode, club, course, onFin, date }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null),
     progression = useRef<HTMLDivElement>(null);
   const [plan, setPlan] = useState(0),
@@ -24,7 +25,7 @@ export function TrajetCompetition({ mode, club, course, onFin }: Props) {
     let film: ReturnType<typeof filmer> | undefined;
     const reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     try {
-      film = filmer(cible, mode, club, dans(['Entrée des athlètes', 'Athletes entrance']));
+      film = filmer(cible, mode, club, dans(['Entrée des athlètes', 'Athletes entrance']), date);
     } catch {
       setLeger(true);
     }

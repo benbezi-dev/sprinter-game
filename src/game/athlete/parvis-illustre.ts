@@ -16,6 +16,7 @@ export function illustrerParvis(parc: T.Group) {
     return t;
   };
   const facade = charger('amsalem'), erable = charger('erable');
+  erable.name='saison-feuilles';
   const mur = new T.MeshStandardMaterial({map:facade,emissiveMap:facade,emissive:0x858585,roughness:1});
   // Les baies sont répétées indépendamment de la porte pour ne jamais
   // étirer le hall à la largeur du bâtiment. Les jambages restent en relief.
@@ -85,6 +86,7 @@ export function illustrerParvis(parc: T.Group) {
     }
   }
   const toit=new T.Mesh(mergeGeometries(toile),new T.MeshStandardMaterial({color:0xffe6be,emissive:0x967964,roughness:1,side:T.DoubleSide}));
+  toit.material.name='saison-givre';
   toit.castShadow=toit.receiveShadow=true;
   parc.add(toit);
   // Piste d'échauffement en bordure de l'allée avec un passage de chaque côté.

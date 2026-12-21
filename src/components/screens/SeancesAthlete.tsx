@@ -1,3 +1,4 @@
+import type { DateJeu } from '@/game/athlete/calendrier-visuel';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { profilGraphique } from '@/game/athlete/graphismes';
@@ -121,7 +122,7 @@ type Particule = { x: number; y: number; vx: number; vy: number; t: number; c: s
 /** Le logo du club partenaire, charge une fois (partenaires.ts). */
 const LOGO: HTMLImageElement | null = (() => { const s = logoDuClub(); if (!s || typeof Image === 'undefined') return null; const i = new Image(); i.src = s; return i; })();
 
-function Scene({ etat, sur3D }: { etat: React.MutableRefObject<EtatScene>; sur3D?: (active: boolean) => void }) {
+function Scene({ etat, sur3D, date }: { date:DateJeu; etat: React.MutableRefObject<EtatScene>; sur3D?: (active: boolean) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const hote = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -143,7 +144,7 @@ function Scene({ etat, sur3D }: { etat: React.MutableRefObject<EtatScene>; sur3D
       note.textContent = t;
     };
     const monter = () => {
-      const r = creerSeance3D(etat.current.decor, etat.current.corps.look, PINCEAUX);
+      const r = creerSeance3D(etat.current.decor, etat.current.corps.look, PINCEAUX, date);
       if (!r.s) { if (r.erreur) dire(`décor 3D indisponible : ${r.erreur}`); return; }
       const s = r.s; s3 = s; perdu = false;
       if (pertes) dire(`décor 3D relancé après ${pertes} perte${pertes > 1 ? 's' : ''}`);
@@ -1357,7 +1358,7 @@ function SeanceDessinee({ jour, a, onFin, ex, exercice }: { exercice?: Exercice;
 
       <div className={`relative flex-1 min-h-0 flex overflow-hidden ${phase==='fini'?'flex-col [@media(max-height:500px)_and_(orientation:landscape)]:flex-row':'flex-col'}`}>
       <div className={phase==='fini' ? 'relative flex-1 min-h-0' : 'absolute inset-x-0 top-0'} style={{bottom:phase==='jeu'?'clamp(84px,21dvh,168px)':0}}>
-        <Scene etat={scene} sur3D={ex === 'cotes' ? setCameraDisponible : undefined}/>
+        <Scene date={a} etat={scene} sur3D={ex === 'cotes' ? setCameraDisponible : undefined}/>
       </div>
       {phase === 'jeu' ? <EnJeu ex={ex} fini={finir} couleur={couleur} scene={scene} /> : phase==='fini' && res ? (
         <div className="shrink-0 max-h-[52%] [@media(max-height:500px)_and_(orientation:landscape)]:max-h-full [@media(max-height:500px)_and_(orientation:landscape)]:w-[45%] overflow-y-auto touch-pan-y bg-[#0A1713] border-t border-white/10">

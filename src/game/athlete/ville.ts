@@ -1,3 +1,5 @@
+import { HorlogeVisuelle } from './calendrier-visuel';
+import { ambiance, particules, saisonnier, teinterParc } from './ambiance';
 import { encrer, lumiereDessinee } from './rendu-athlete';
 import { profilGraphique, ratioRendu } from './graphismes';
 import { pointDuParc, bordEchauffement, cibleTribune, proximiteTribune, champVueParc, cibleParc, penteVueParc, reculVueParc } from '../dimensions-amsalem';
@@ -630,7 +632,11 @@ export class Ville {
   private soleil = new THREE.DirectionalLight('#FFF1D6', 2.4);
   private ciel = new THREE.HemisphereLight('#E4F0FF', '#6E8A5A', 1.25);
   private lampe = mat('#FFF4D2', { emissive: '#FFE6A0', emissiveIntensity: 0.7 });
-  private heureDuJour = 15 * 60;
+  private horloge=new HorlogeVisuelle();
+  private saisons?:ReturnType<typeof teinterParc>;
+  private air?:ReturnType<typeof particules>;
+  private lumiereParvis = new THREE.PointLight(0xffc475,0,18,1.6);
+  private directionSoleil=new THREE.Vector3(63,81,98);
   private murs: THREE.MeshStandardMaterial | null = null;
   private monde = new THREE.Group();
   private pietons!: Reseau;
@@ -762,6 +768,10 @@ export class Ville {
     chargerVille().then((d: Donnees) => {
       if (this.arrete) return;
       this.construire(d);
+      this.saisons=teinterParc(this.monde);
+      this.air=particules(this.scene);
+      this.lumiereParvis.position.set(plaqueStade[0],3.7,plaqueStade[1]);
+      this.scene.add(this.lumiereParvis);
       this.construite = true;
       this.guider(this.guideLieu);
       this.o.surPret?.();
@@ -773,6 +783,7 @@ export class Ville {
     this.arrete = true;
     this.affichage?.fermer();
     this.libererParc?.();
+    this.air?.dispose();
     this.voute.dispose();
     cancelAnimationFrame(this.id);
     window.removeEventListener('keydown', this.clavier);
@@ -881,26 +892,23 @@ export class Ville {
    * couche, le ciel passe du bleu au rose puis a la nuit, les lampadaires
    * s'allument.
    */
-  heure(h: number) {
-    if (Math.abs(h - this.heureDuJour) < 1) return;
-    this.heureDuJour = h;
-    const t = h / 60;
-    // jour : 1 de 8 h a 18 h, 0 la nuit, en pente a l'aube et au crepuscule
-    const jour = Math.max(0, Math.min(1, Math.min((t - 6) / 2, (21 - t) / 2.5)));
-    const dore = Math.max(0, 1 - Math.abs(t - 19.5) / 1.6) + Math.max(0, 1 - Math.abs(t - 7) / 1.2) * 0.7;
-    const c = (a: string, b: string, k: number) => new THREE.Color(a).lerp(new THREE.Color(b), k);
-    const fond = c('#0E1A33', '#A9D3F0', jour).lerp(new THREE.Color('#F2A97E'), dore * 0.45);
-    this.voute.eclairer(jour,dore);
-    (this.scene.background as THREE.Color).copy(fond);
-    (this.scene.fog as THREE.Fog).color.copy(fond);
-    this.soleil.color.copy(c('#9DB4E8', '#FFF1D6', jour).lerp(new THREE.Color('#FFB27A'), dore * 0.6));
-    this.soleil.intensity = 0.35 + 3.55 * jour;
-    this.ciel.intensity = 0.5 + 1.04 * jour;
-    this.ciel.color.copy(c('#4A5F99', '#E4F0FF', jour));
-    this.lampe.emissiveIntensity = jour < 0.4 ? 2.4 : 0.15;
-    // les fenetres s'allument au crepuscule
-    if (this.murs) this.murs.emissiveIntensity = Math.max(0, 1 - jour * 1.6) * 0.9;
-    this.rendu.toneMappingExposure = 0.9 + 0.15 * jour;
+  heure(heure:number,semaine=34,jour=0) {
+    this.horloge.viser({heure,semaine,jour});
+  }
+
+  private eclairer(dt:number,t:number,point:THREE.Vector3) {
+    const date=this.horloge.avancer(dt);
+    if(!date)return;
+    const brume=this.scene.fog as THREE.Fog;
+    const l=ambiance(date,this.voute,brume,this.soleil,this.ciel);
+    (this.scene.background as THREE.Color).copy(brume.color);
+    this.saisons?.(date);
+    this.air?.animer(date,point,t,dt,this.vue==='derriere');
+    this.directionSoleil.set(l.x,Math.max(.26,l.haut),l.z).setLength(144);
+    this.lampe.emissiveIntensity=.15+l.nuit*2.35;
+    this.lumiereParvis.intensity=46*l.nuit;
+    if(this.murs)this.murs.emissiveIntensity=l.nuit*.86;
+    this.rendu.toneMappingExposure=.92+.13*l.jour;
   }
 
   /**
@@ -1050,7 +1058,7 @@ export class Ville {
     this.donneesEau = d.eau;
 
     // la terre, les champs et les pelouses
-    const gazon = surface('pelouse'), herbe = gazon.clone();
+    const gazon = saisonnier(surface('pelouse'),'herbe'), herbe = gazon.clone();
     herbe.repeat.set(800,840); herbe.needsUpdate = true;
     const fond = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4200), mat('#82b960', {map:herbe}));
     fond.rotation.x = -Math.PI / 2; fond.position.y = -0.05; fond.receiveShadow = true; g.add(fond);
@@ -1214,7 +1222,7 @@ export class Ville {
         ruban(parvis,[P(-42,73),P(-37,61),P(-26,51.7)],3,0,.24,true);
         ruban(parvis,[P(57,54),P(66,63),P(66,81),P(54,91)],3,0,.24,true);
         ruban(parvis,[P(54,91),P(135,91),P(138,162),P(20,168),P(18,96),P(54,91)],2.5,0,.24,true);
-        this.poser(talus,mat('#628842'),false,true,.077);
+        this.poser(talus,saisonnier(mat('#628842'),'herbe'),false,true,.077);
         this.poser(tour,mat('#656962'),false,true,.097);
         this.poser(parvis,mat('#e9a874',{map:surface('bitume')}),false,true,.093);
         const beigeT = new Tampon(), rouge = new Tampon(), lignes = new Tampon(), sable = new Tampon(), bleu = new Tampon();
@@ -1795,7 +1803,8 @@ export class Ville {
       this.dos.lookAt(moi.pos.x + axeX * devant, Math.min(regard,maxY), moi.pos.z + axeZ * devant);
       this.cible.copy(moi.pos);
     }
-    this.soleil.position.set(this.cible.x + 63, 81, this.cible.z + 98);
+    this.eclairer(dt,t,moi.pos);
+    this.soleil.position.copy(this.cible).add(this.directionSoleil);
     this.soleil.target.position.copy(this.cible);
     if (this.rides) this.rides.offset.y = (t / 82000) % 1;
     moi.illustration.value = Math.min(.93,this.soleil.intensity*.27);
