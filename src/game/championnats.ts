@@ -175,6 +175,21 @@ export type Edition = {
    */
   bulles?: { phase: string; name_key: string; texte: string }[];
   calendrier: RendezVous[];
+  /**
+   * LA COURSE POUR LA 3e PLACE, courue apres la finale (8FSNUVQP, 21/12/2026).
+   * Absente (ou null) partout ailleurs. Ses chronos ne sont PAS dans `resultats`.
+   */
+  petiteFinale?: PetiteFinale | null;
+};
+
+export type PetiteFinale = {
+  phase: string; course: number; at: number; place: number;
+  titre: string; titreEn?: string;
+  partants: { name_key: string; nom: string; couloir: number }[];
+  arrivee: { place: number; name_key: string; nom: string; ms: number | null;
+             motif?: 'faux_depart' | 'abandon' | 'forfait' | null; motif_ms?: number | null }[];
+  courue: boolean;
+  vainqueur: { name_key: string; nom: string; ms: number } | null;
 };
 
 export type Annonce = {
@@ -630,6 +645,19 @@ export function grille(e: Edition): { course: number; couloirs: Partant[] }[] {
 }
 
 /** L'arrivee d'une course, si elle a eu lieu. */
+/**
+ * Les trois du podium : l'arrivee de la finale, sauf la 3e place quand une
+ * course pour la 3e place l'a donnee a un autre (petiteFinale.vainqueur).
+ */
+export function podiumDe(e: Edition) {
+  const trois = arrivee(e, 'finale', 1).slice(0, 3);
+  const v = e.petiteFinale?.vainqueur;
+  if (v && trois.length === 3 && trois[2].name_key !== v.name_key) {
+    trois[2] = { ...trois[2], name_key: v.name_key, nom: v.nom, ms: v.ms, motif: null, motif_ms: null };
+  }
+  return trois;
+}
+
 export function arrivee(e: Edition, phase: string, course: number) {
   const noms = new Map(e.partants.map(p => [p.name_key, p.nom]));
   return e.resultats
