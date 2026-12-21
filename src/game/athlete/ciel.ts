@@ -8,7 +8,7 @@ export function cielVivant(scene: T.Scene) {
   const texture = new T.TextureLoader().load(import.meta.env.BASE_URL+'athlete/ciel.webp', () => { pret.value = 1; });
   texture.colorSpace = T.SRGBColorSpace;
   texture.wrapS = T.MirroredRepeatWrapping;
-  const uniforms = { soleil:{value:new T.Vector3(.43,.48,.91).normalize()}, hiver:{value:0}, temps: {value:0}, jour: {value:1}, dore: {value:0}, pret, panorama: {value:texture} };
+  const uniforms = { couvert:{value:0}, soleil:{value:new T.Vector3(.43,.48,.91).normalize()}, hiver:{value:0}, temps: {value:0}, jour: {value:1}, dore: {value:0}, pret, panorama: {value:texture} };
   const mat = new T.ShaderMaterial({
     uniforms, side: T.BackSide, depthWrite: false,
     vertexShader: `
@@ -20,13 +20,13 @@ export function cielVivant(scene: T.Scene) {
       }`,
     fragmentShader: `
       varying vec3 direction;
-      uniform float temps, jour, dore, pret, hiver;
+      uniform float temps, jour, dore, pret, hiver, couvert;
       uniform vec3 soleil;
       uniform sampler2D panorama;
       void main(){
         vec3 d=normalize(direction);
         float h=max(d.y,0.);
-        float u=atan(d.z,d.x)*.318309886-.057+temps*.0018;
+        float u=atan(d.z,d.x)*.318309886-.057+temps*.0045;
         float v=clamp(h*1.93+.065,0.,1.);
         vec3 horizon=mix(vec3(.016,.038,.105),vec3(.62,.82,1.),jour);
         horizon=mix(horizon,vec3(1.,.47,.21),dore*.8);
@@ -47,6 +47,14 @@ export function cielVivant(scene: T.Scene) {
           .22*pow(eclat,160.)+smoothstep(.99953,.99968,eclat)+etoile*(.64+.3*sin(temps*1.6+1200.*graine)));
         ciel+=vec3(.77,.21,.066)*dore*pow(halo,8.);
         ciel+=vec3(1.,.63,.24)*jour*(.21*pow(halo,57.)+1.6*pow(halo,1900.));
+        // Les nuages bas avancent plus vite que le panorama, et restent
+        // lisibles au crépuscule quand une averse masque le soleil.
+        vec3 bas=texture2D(panorama,vec2(u*2.+temps*.002,clamp(v*.79+.09,0.,1.))).rgb;
+        float volume=smoothstep(.15,.83,bas.r)*smoothstep(.0,.13,h);
+        vec3 coton=mix(vec3(.067,.093,.15),vec3(.98,.97,1.),jour);
+        ciel=mix(ciel,coton,volume*.24);
+        vec3 gris=mix(vec3(.013,.026,.057),vec3(.22,.31,.43),jour);
+        ciel=mix(ciel,gris*(.76+volume*.62),couvert*.84);
         gl_FragColor=vec4(ciel,1.);
         #include <colorspace_fragment>
       }`,
@@ -62,6 +70,7 @@ export function cielVivant(scene: T.Scene) {
       uniforms.jour.value = jour;
       uniforms.dore.value = dore;
     },
+    couvrir(taux:number){uniforms.couvert.value=taux},
     animer(ms: number, visible = true) {
       dome.visible = visible;
       uniforms.temps.value = ms / 1000;

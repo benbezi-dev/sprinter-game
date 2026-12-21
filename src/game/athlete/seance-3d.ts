@@ -1,3 +1,4 @@
+import { intemperies } from './meteo';
 import { calendrier, type DateJeu } from './calendrier-visuel';
 import { ambiance, teinterParc, saisonnier } from './ambiance';
 import { profilGraphique, ratioRendu } from './graphismes';
@@ -96,6 +97,8 @@ export class Seance3D {
   private R: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   // grand angle et pres du corps : l'athlete reste grand, le decor lointain recule (la tribune a 1/6 de son echelle)
+  private meteo?:ReturnType<typeof intemperies>;
+  private clarte=1;
   private voute?: ReturnType<typeof cielVivant>;
   private cam = new THREE.PerspectiveCamera(46, 1, 0.1, 500);
   private vise = new THREE.Vector3(0.55, 0.92, 0);
@@ -151,6 +154,10 @@ export class Seance3D {
     this.scene.add(hemi, soleil, soleil.target);
     if (!dedans) {
       this.voute = this.garder(cielVivant(this.scene));
+      if(date){
+        this.meteo=this.garder(intemperies(this.scene,profil.niveau));
+        this.meteo.viser(date);
+      }
       this.scene.fog = new THREE.Fog(0xd4e6f2, 45, lieu === 'virage' ? 180 : 260);
     }
     ({ piste: () => this.piste(), virage: () => this.virage(), cote: () => this.cote(), parc: () => this.parc(),
@@ -158,6 +165,10 @@ export class Seance3D {
     if(this.voute && date && this.scene.fog) {
       const ciel=calendrier(date);
       const l=ambiance(ciel,this.voute,this.scene.fog,soleil,hemi);
+      this.clarte=l.jour;
+      const couvert=this.meteo?.animer(this.vise,performance.now(),0,l.jour)??0;
+      this.voute.couvrir(couvert);
+      soleil.intensity*=1-.62*couvert;
       soleil.position.set(l.x,Math.max(.38,l.haut),l.z).setLength(14);
       // Éclairage de piste la nuit, pour garder les appuis visibles.
       soleil.intensity=Math.max(1.3,soleil.intensity);
@@ -189,6 +200,8 @@ export class Seance3D {
   }
   /** Un plan couche au sol, de x0 a x1, de z0 a z1. */
   private sol(x0: number, x1: number, z0: number, z1: number, m: THREE.Material, y = 0, parent: THREE.Object3D = this.monde) {
+    if(this.meteo && m instanceof THREE.MeshStandardMaterial && m.map && z1-z0<13)
+      this.meteo.surface(m,true);
     const p = new THREE.Mesh(this.geo(new THREE.PlaneGeometry(x1 - x0, z1 - z0)), m);
     p.rotation.x = -Math.PI / 2; p.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); p.receiveShadow = true; parent.add(p); return p;
   }
@@ -717,6 +730,7 @@ export class Seance3D {
       this.derniereImage = t;
     }
     this.cam.lookAt(this.vise);
+    this.meteo?.animer(this.vise,performance.now(),0,this.clarte);
     this.voute?.animer(performance.now());
     this.R.render(this.scene, this.cam);
     // ou tombe l'athlete a l'ecran

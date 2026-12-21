@@ -1,3 +1,6 @@
+import { DefiRue } from './DefiRue';
+import { useBandeSon } from '@/game/athlete/bande-son';
+import { adversaire, dejaCouru, nomsEpreuves } from '@/game/athlete/defis-rue';
 import { calendrier, lumiere, nomsSaisons, moments } from '@/game/athlete/calendrier-visuel';
 import { commencerActivite, finirActivite, secondesActivite, DUREE_BOULOT } from '@/game/athlete/activites';
 import { RencontreVoisin } from './Voisinage';
@@ -1293,6 +1296,9 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   const [tel, setTel] = useState<App | null>(null);
   const [personne, setPersonne] = useState<Personne | VoisinId | null>(null);
   // la personne a portee de voix (ville.ts, aPortee) : le bouton « Parler »
+  const [regard,setRegard]=useState<VoisinId|null>(null);
+  const [defi,setDefi]=useState<VoisinId|null>(null);
+  const [ignore,setIgnore]=useState<VoisinId|null>(null);
   const [proche, setProche] = useState<Personne | VoisinId | null>(null);
   const [pret, setPret] = useState(false);
   // la vitesse du temps : minutes de jeu par seconde (0 : pause), comme les Sims
@@ -1372,7 +1378,8 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
       },
       surErreur: () => setErreurVille(true),
       surPersonne: id => { setLieu(null); setTel(null); setPersonne(id as Personne); },
-      surProche: id => setProche(id as Personne | null),
+      surProche: id => { setProche(id as Personne | null); if(!id)setIgnore(null); },
+      surRegard: setRegard,
     };
     let v: VueVille;
     try { v = leger ? new VilleLegere(o) : new Ville(hote.current, o); }
@@ -1408,7 +1415,11 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
 
   const ev = evenement(a.evenement);
   // la ville se fige tant qu'un lieu, une seance, un dialogue ou le menu est ouvert
-  const fige = !!(graphismes || rencontre || a.activite || lieu || seance || ev || tel || personne || dedans || semaine || jourChoisi !== null);
+  const invitation=regard && regard===proche && regard!==ignore && !a.blessure && !a.retraite && !dejaCouru(a,regard) ? adversaire(a,regard) : null;
+  const exSon=seance && exerciceDuJour(a,seance);
+  useBandeSon(ville,pret,heureDe(a)<390 || heureDe(a)>=1200,dedans,lieu,!!defi,
+    !exSon?null:exSon==='cotes'?'foret':exSon==='muscu'||exSon==='gainage'?'salle':a.coach?'stade':'foret');
+  const fige = !!(defi || graphismes || rencontre || a.activite || lieu || seance || ev || tel || personne || dedans || semaine || jourChoisi !== null);
   useEffect(() => { if (fige) setTableau(false); }, [fige]);
   useEffect(() => { ville.current?.pause(fige); }, [fige, leger, essai, adulte]);
 
@@ -1538,7 +1549,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
 
   return createPortal(
     <div className="fixed inset-0 z-[70] bg-[#A9D3F0] text-foreground select-none">
-      <div ref={hote} className={'absolute inset-0 overflow-hidden isolate '+(panorama!==null ? '[&>*:nth-child(n+3)]:!hidden' : '')} />
+      <div ref={hote} className={'absolute inset-0 overflow-hidden isolate '+(panorama!==null || defi ? '[&>*:nth-child(n+3)]:!hidden' : '')} />
       {panorama!==null && <div className="absolute inset-0 z-30 flex flex-col items-center justify-between p-5 text-white">
         <h3 className="bg-black/70 rounded-full px-5 py-2 font-bold">Parc des sports · Val-de-Reuil</h3>
         <div className="flex items-center gap-3 bg-[#091c18]/95 p-2 rounded-xl">
@@ -1725,6 +1736,14 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
       {a.accompagnant && !fige && <button className="absolute left-1/2 -translate-x-1/2 bottom-[max(24px,env(safe-area-inset-bottom))] bg-[#10251c] px-4 py-3 text-white text-xs font-bold rounded-full" onClick={()=>setPersonne(a.accompagnant!)}>
         {VOISINS[a.accompagnant].nom} · {Math.floor(a.pasEnsemble??0)} m · {dans(['Parler','Talk'])}
       </button>}
+      {defi && ville.current instanceof Ville && <DefiRue ville={ville.current} a={a} id={defi} quitter={()=>{setIgnore(defi);setDefi(null)}}
+        enregistrer={()=>{suivreNiveau(a);sauver(a);maj()}}/>}
+      {invitation && !leger && !tableau && !fige && pret && (
+        <button className="absolute right-3 bottom-[calc(max(env(safe-area-inset-bottom),0.75rem)+12rem)] rounded-2xl bg-[#10264a] text-white text-xs font-bold py-3 px-4 shadow-xl border border-amber-300"
+          onClick={()=>setDefi(invitation.id)}>
+          <span className="text-amber-300">{dans(['Défi','Challenge'])} · {dans(nomsEpreuves[invitation.discipline])}</span> · {dans(['Niv.','Lv.'])} {invitation.niveau}
+        </button>
+      )}
       {/* a portee de voix (moins de 4 m) : parler sans viser la personne du doigt */}
       <AnimatePresence>{proche && !leger && !tableau && !fige && pret && (
         <motion.button key="parler" initial={{ opacity: 0, y: 12, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: 0.9 }} transition={RESSORT.trophee}

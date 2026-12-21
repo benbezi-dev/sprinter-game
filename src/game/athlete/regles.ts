@@ -175,6 +175,8 @@ export type Athlete = {
   seances?: number;
   /** L'XP (vie.ts) : le niveau deja fete, l'XP au debut de la semaine. */
   niveauXp?: number;
+  xpDefis?: number;
+  defisRue?: {jour:number; adversaires:string[]};
   xpDebut?: number;
   /** LES FILIERES (vie.ts) : les seances faites en club, les jours de travail (la competence du metier), les echelons deja fetes. */
   seancesClub?: number;

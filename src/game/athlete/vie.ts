@@ -200,7 +200,7 @@ export function pointerLeJour(a: Athlete, j = aujourdhui()): null | { n: number;
  */
 export const XP = { seance: 10, course: 20, podium: 15, victoire: 30, jour: 5, palier: 50 };
 export function xpDe(a: Athlete): number {
-  let x = (a.seances ?? 0) * XP.seance + (a.serie?.total ?? a.serie?.n ?? 0) * XP.jour + (a.paliers ?? 0) * XP.palier;
+  let x = (a.xpDefis ?? 0) + (a.seances ?? 0) * XP.seance + (a.serie?.total ?? a.serie?.n ?? 0) * XP.jour + (a.paliers ?? 0) * XP.palier;
   for (const p of a.palmares) x += XP.course + (p.place === 1 ? XP.victoire : p.place <= 3 ? XP.podium : 0);
   return x;
 }
