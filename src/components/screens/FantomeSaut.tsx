@@ -9,6 +9,7 @@ import { Longueur } from './Longueur';
 import { PanneauIdentite } from './NameChip';
 import { PagePleinEcran } from './Repliable';
 import { Envoi } from './FantomeEnvoi';
+import { FinDuelFantome, type Sauts } from './FinDuelFantome';
 
 /**
  * LE CODE DU DEFI DE JUMPER (15/12/2026).
@@ -57,6 +58,11 @@ export default function FantomeSaut({ onQuitter }: { onQuitter: () => void }) {
   const [erreur, alerte] = useState('');
   const [attente, conserver] = useState<Action | null>(null);
   const [sansMarque, echec] = useState(false);
+  // L'APRES-DUEL (22/12/2026) : le serveur ne rend plus les sauts d'un defi deja
+  // releve. On les garde ici, pour la revanche contre les memes fantomes, avec
+  // ceux qu'on vient de faire, qui repartent chez l'adversaire.
+  const [fantomes, garder] = useState<Pick<DefiFantome, 'code' | 'trace' | 'traces'> | null>(null);
+  const [sauts, retenir] = useState<{ code: string; reprise: boolean; faits: Sauts } | null>(null);
 
   async function ouvrir(action?: Action) {
     if (occupe) return;
@@ -90,14 +96,21 @@ export default function FantomeSaut({ onQuitter }: { onQuitter: () => void }) {
   function terminer(essais: number[], trace: number[][], traces: (number[][] | null)[]) {
     jouer(false);
     if (!defi && !Math.max(...essais)) { echec(true); return; }
+    if (defi) {
+      const reprise = defi.resultats.some(j => j.moi);
+      retenir({ code: defi.code, reprise, faits: { essais, traces } });
+      if (reprise) return; // le resultat du defi est definitif : rien ne part au serveur
+      garder({ code: defi.code, trace: defi.trace, traces: defi.traces });
+    }
     const action: Action = defi ? { operation: 'repondre', code: defi.code, essais }
       : { operation: 'creer', requete: nouvelleRequete(), essais, trace, traces };
     conserver(action);
     void ouvrir(action);
   }
+  const source = defi && fantomes?.code === defi.code ? fantomes : defi;
   if (joue) return <Longueur etape={5} epreuve={defi?.epreuve ?? epreuve} carriere={false}
-    fantome={{ format: defi?.format ?? format, trace: defi?.trace ?? null, rival: defi?.nom, cible: defi?.cible ?? 0,
-      marques: defi?.marques, traces: defi?.traces, terminer }}
+    fantome={{ format: defi?.format ?? format, trace: source?.trace ?? null, rival: defi?.nom, cible: defi?.cible ?? 0,
+      marques: defi?.marques, traces: source?.traces, terminer }}
     onQuitter={onQuitter} onSuivant={onQuitter} onCarriere={onQuitter} onRejouer={onQuitter} />;
 
   const retour = () => {
@@ -111,6 +124,16 @@ export default function FantomeSaut({ onQuitter }: { onQuitter: () => void }) {
   // LE SUSPENSE (21/12/2026) : les marques de l'adversaire se decouvrent saut
   // apres saut. Tant qu'on n'a pas repondu, la carte ne les dit pas.
   const secret = DUEL_SAUT_ALTERNE && !!defi && !defi.createur && !resultat;
+
+  // La fin du duel, celle de Sprinter (FinDuelFantome).
+  if (DUEL_SAUT_ALTERNE && defi && !defi.createur && resultat && !attente) {
+    const miens = sauts?.code === defi.code ? sauts : null;
+    return <PagePleinEcran ouverte titre={N.t('saut_duel')} couleur="text-primary" icone={<Swords size={18} />} onRetour={retour}>
+      <FinDuelFantome key={String(miens?.faits.essais) + miens?.reprise} defi={defi} officiel={resultat.cm}
+        sauts={miens?.faits ?? null} reprise={miens?.reprise ?? false} metres={metres}
+        tableau={m => <Essais marques={m} />} onRejouer={() => jouer(true)} onQuitter={onQuitter} />
+    </PagePleinEcran>;
+  }
 
   return <PagePleinEcran ouverte titre={N.t('challenge_code')} couleur="text-primary" icone={<Swords size={18} />}
     sous={N.t('versus_desc')} onRetour={occupe ? onQuitter : retour}>
