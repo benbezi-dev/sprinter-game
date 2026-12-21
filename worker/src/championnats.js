@@ -13,6 +13,7 @@
    ou derriere un VPN ne doit pas changer de nationalite sportive.
 --------------------------------------------------------------------------- */
 
+import { ordreDesCouloirs } from './couloirs-champ.js';
 import { crediter as crediterPieces, creditDuTitre } from './pieces.js';
 import {
   FORMAT, formatDe, ECHELONS, TITRE_MOIS, REPLI_PAYS_TROP_PETIT, CALENDRIER, MIN_DOFFICE, ENGAGEMENT_REQUIS, COURSES_EXTRA,
@@ -1882,21 +1883,23 @@ export function calendrierDe(id, debut, decalageMin = 0, express = false) {
   }
   // France 60 m, 19–20 decembre : seuls les rendez-vous de cette edition changent.
   // Les minutes sont en UTC (heure de Paris moins une heure en decembre).
-  // Que des courses de soiree (l'auteur, 13/12) : samedi 20:45 -> 21:50, dimanche
+  // Que des courses de soiree (l'auteur, 13/12) : samedi 20:45 -> 22:50, dimanche
   // 21:00 -> 22:20, FINALE A 22:00 heure de Paris. Le dimanche garde ses ecarts :
   // vingt minutes entre la derniere demie et la revelation (le temps de ranger une
   // course sans joueur et de clore la phase), vingt entre la finale et le sacre.
   if (id === '8FSNUVQP') {
     const minutes = {
       'serie-1': 1185, 'serie-2': 1200, 'serie-3': 1215, 'serie-4': 1230,
-      'reveal-demies': 1250,
+      // 22:50 a Paris, dix minutes apres le dernier repechage.
+      'reveal-demies': 1310,
       'demie-1': 1200, 'demie-2': 1215, 'reveal-finale': 1235,
       finale: 1260, sacre: 1280,
     };
     const horaires = jour => jour.map(r => ({ ...r, minute: minutes[r.cle] ?? r.minute }));
+    const ex8 = COURSES_EXTRA[id] || [];
     return calendrier(debut, {
-      jour1: horaires(CALENDRIER.jour1),
-      jour2: horaires(CALENDRIER.jour2),
+      jour1: [...horaires(CALENDRIER.jour1), ...ex8.filter(x => x.jour !== 2)],
+      jour2: [...horaires(CALENDRIER.jour2), ...ex8.filter(x => x.jour === 2)],
     });
   }
   const ex = COURSES_EXTRA[id];
@@ -2889,7 +2892,7 @@ export async function contexteCourse(db, edition, phase, course) {
   if (e.phase !== phase) return { erreur: 'ce n est pas la phase en cours', phase: e.phase };
   const grille = e.partants
     .filter(p => p.phase === phase && p.course === course)
-    .sort((x, y) => (x.rang_duel || 99) - (y.rang_duel || 99))
+    .sort(ordreDesCouloirs(edition, phase, course))
     .map((p, i) => ({ cle: p.name_key, nom: p.nom, couloir: i + 1, fictif: false }));
   if (!grille.length) return { erreur: 'course inconnue' };
   // LES PARTANTS FICTIFS — ceux que `tools/champ-combler.mjs` a poses pour
@@ -3241,7 +3244,9 @@ export async function enregistrerCourse(db, { edition, phase, course, chronos })
 
   const ordre = ordonner(arrivee || []);
   // Les memes que `qualifier` : un chrono, et une place dans les premiers.
-  const directs = ordre.slice(0, (cfgPhase && cfgPhase.directsParCourse) || 0)
+  // La course de repechage ameliore un chrono, elle ne donne aucune place directe.
+  const repechage = edition === '8FSNUVQP' && phase === 'series' && course > 4;
+  const directs = ordre.slice(0, repechage ? 0 : (cfgPhase && cfgPhase.directsParCourse) || 0)
     .filter(r => r.ms != null);
   const ed = await db.prepare(
     `SELECT echelon, zone FROM champ_editions WHERE id = ?`).bind(edition).first();
@@ -3250,7 +3255,7 @@ export async function enregistrerCourse(db, { edition, phase, course, chronos })
     await annoncer(db, {
       edition, echelon: ed.echelon, zone: ed.zone,
       type: directs.length ? 'qualification-directe' : 'course-terminee',
-      titre: (cfgPhase ? cfgPhase.nom : phase) + ' — course ' + course,
+      titre: repechage ? 'Repêchage ' + (course - 4) : (cfgPhase ? cfgPhase.nom : phase) + ' — course ' + course,
       texte: directs.length
         ? directs.map(r => r.nom).join(' et ') + ' passent directement.'
         : 'Course terminée.',
@@ -3425,13 +3430,23 @@ export async function cloturerPhase(db, edition, { test = false } = {}) {
     //      qualifies AU CHRONO de sa serie. Les qualifies directs (les deux
     //      premiers de chaque serie) ne la perdent jamais (decisions de
     //      l'organisateur, 26/09 18:15 et 18:30). Sans chrono, rien.
+    //      MEILLEUR DES DEUX CHRONOS (l'auteur, 19/12) : un qualifie au chrono
+    //      qui a recouru plus vite se defend avec ce chrono-la, jamais avec
+    //      celui de sa serie. Recourir ne fait donc jamais perdre une place.
+    const meilleurExtra = new Map();
+    for (const x of extras) {
+      if (x.ms == null) continue;
+      const v = meilleurExtra.get(x.cle);
+      if (v == null || x.ms < v) meilleurExtra.set(x.cle, x.ms);
+    }
+    const msDefendu = r => Math.min(r.ms, meilleurExtra.get(r.cle) ?? Infinity);
     for (const x of extras.filter(r => r.ms != null).sort(parMs)) {
       if ([...q.directs, ...q.repeches].some(r => r.cle === x.cle)) continue;
       if (nb() >= places) {
         const cible = q.repeches
           .filter(r => r.ms != null && !r.doffice && r.motif !== 'repechage' && r.motif !== 'organisation')
-          .sort(parMs).pop();
-        if (!cible || x.ms >= cible.ms) break;
+          .sort((a, b) => msDefendu(a) - msDefendu(b)).pop();
+        if (!cible || x.ms >= msDefendu(cible)) break;
         q.repeches.splice(q.repeches.indexOf(cible), 1);
         dehors.push(cible);
       }

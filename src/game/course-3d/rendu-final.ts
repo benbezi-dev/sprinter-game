@@ -66,10 +66,17 @@ function preparer(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Came
 function haloActif() { return BLOOM_DEMANDE && palierProgrammes >= 3 && !refuse; }
 
 /** Dessine l'image de la course : avec halo si demande et si le palier le permet, sinon comme avant. */
-export function dessinerLaCourse(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+export function dessinerLaCourse(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, noir = 0) {
   if (!haloActif()) { r.render(scene, camera); return; }
   try {
     preparer(r, scene, camera);
+    // Les lignes ont déjà leur lueur. Dans le noir, les grands rayons se
+    // superposent entre les couloirs et voilent le coureur. Suivre l'extinction
+    // et restituer les réglages habituels dès la sortie de la salle.
+    const halo = passeHalo!;
+    halo.strength = THREE.MathUtils.lerp(0.38, 0.065, noir);
+    halo.radius = THREE.MathUtils.lerp(0.45, 0.08, noir);
+    halo.threshold = THREE.MathUtils.lerp(0.92, 1.15, noir);
     composeur!.render();
   } catch {
     // un appareil qui refuse le tampon flottant garde le rendu direct, pour toute la partie

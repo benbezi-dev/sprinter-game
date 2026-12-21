@@ -477,7 +477,10 @@ export function GameCanvas() {
             }
             // et le joueur se reconnait parmi huit (« un indicateur pour que le joueur sache qui
             // il est sur la piste », l'auteur, 24/10)
-            if (G.player && scene.ecranDe) {
+            // JAMAIS AU REJEU (l'auteur, 19/12, « retire le TOI ») : `G.player` y est le
+            // coureur que la camera suit, pas celui qui regarde — et la video part en story,
+            // ou « TOI » designerait un inconnu a chaque spectateur.
+            if (G.player && scene.ecranDe && !G.rejeu) {
               // juste au-dessus de la tete : plus haut, de loin, il semblait pose sur le coureur du fond
               const e = scene.ecranDe(SprinterApp, G.player, 1.1);
               if (e) marquerLeJoueur(ctx, e);

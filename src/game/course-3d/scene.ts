@@ -15,10 +15,27 @@ export let scene: THREE.Scene, monde: THREE.Group, camera: THREE.PerspectiveCame
 export let troncs: THREE.InstancedMesh, joints: THREE.InstancedMesh, aR: THREE.InstancedBufferAttribute;
 export let toile: HTMLCanvasElement, vignetteDe: HTMLDivElement | null = null;
 export let champBase = 55;
+// Avant que les maillages soient chargés, la tenue doit rester lisible
+// elle aussi, sans éclairer le sol ni les tribunes.
+export const uPisteNoire = { value: 0 };
+function tenueProvisoire() {
+  const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  m.onBeforeCompile = s => {
+    s.uniforms.uPisteNoire = uPisteNoire;
+    s.fragmentShader = 'uniform float uPisteNoire;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `
+      float facePiste = max(dot(normal, normalize(vec3(-0.35, 0.55, 0.75))), 0.0);
+      outgoingLight += uPisteNoire * (diffuseColor.rgb * (0.32 + 0.60 * facePiste)
+        + vec3(0.13,0.16,0.22) * pow(1.0 - clamp(normal.z,0.0,1.0), 2.5));
+      #include <opaque_fragment>`);
+  };
+  return m;
+}
 /** Un tronc de cone de rayon 1, axe Y de -0,5 a +0,5 : ses deux rayons viennent de l'instance. */
 function materiauTronc() {
-  const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  m.onBeforeCompile = (s) => {
+  const m = tenueProvisoire();
+  const tenue = m.onBeforeCompile;
+  m.onBeforeCompile = (s, r) => {
+    tenue.call(m, s, r);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 aR;')
       .replace('#include <begin_vertex>',
@@ -95,7 +112,7 @@ export function initialiser(nCouloirs: number, toileDuJeu: HTMLCanvasElement | n
   aR = new THREE.InstancedBufferAttribute(new Float32Array(MAX_TRONCS * 2), 2);
   geoT.setAttribute('aR', aR);
   troncs = new THREE.InstancedMesh(geoT, materiauTronc(), MAX_TRONCS);
-  joints = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshLambertMaterial({ color: 0xffffff }), MAX_TRONCS);
+  joints = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), tenueProvisoire(), MAX_TRONCS);
   for (const m of [troncs, joints]) {
     m.castShadow = OMBRES; m.frustumCulled = false;
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

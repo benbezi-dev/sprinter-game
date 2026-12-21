@@ -34,8 +34,10 @@ import { programmerLeFilm, arreterLeFilm } from './film-course';
 import { EPREUVES_EN_SALLE } from './jeux';
 import { entrerDansLeTour, presentationAnnoncee, pistoletAnnonce, rappelSiffle, arreterLaMusique, tempsDuTour } from './musique-championnat';
 import { chargerFiches, type SourceFiches } from './fiches-champ';
-import { auStarter } from './depart-starter';
+import { auStarter, entreeDuTour, AVANT_DEPART_STARTER_MS } from './depart-starter';
 import { fermerLeSpectacle, ouvrirLeSpectacle, spectaclePossible } from './spectacle-ouverture';
+import { poserLeTempo, rendreLeTempo } from './tempo';
+import { FACTEUR_RALENTI } from './marque-ralenti';
 
 const SprinterApp: any = (globalThis as any).SprinterApp;
 const SprinterCore: any = (globalThis as any).SprinterCore;
@@ -180,6 +182,8 @@ export type EtatRejeu = {
   fr?: boolean;
   /** Le mot du vainqueur, deja pose. `null` tant que personne n'a parle. */
   mot: MotDuVainqueur | null;
+  /** Le ralenti de ce rejeu, s'il en a un (voir `revoirAuRalenti`). */
+  ralenti?: Ralenti;
 };
 
 const VIDE: EtatRejeu = {
@@ -212,6 +216,7 @@ export function lireRejeu(): EtatRejeu { return etat; }
  */
 export function fermerRejeu() {
   annulerLeRappel();
+  arreterLeRalenti();
   if (musique) { arreterLaMusique(); musique = false; }
   fermerLeSpectacle();
   const G = SprinterApp?.G;
@@ -258,6 +263,11 @@ export type Intitule = {
    * musique du championnat, comme le direct (voir musique-championnat.ts).
    */
   fr?: boolean;
+  /**
+   * Un rejeu AU RALENTI (19/12) : pas de presentation, le depart tout de
+   * suite, et le monde ralenti au depart ou sur les derniers metres.
+   */
+  ralenti?: Ralenti;
 };
 
 /** L'etape ou se rejoue une course : celle du lieu demande, sinon NIVEAU. */
@@ -296,6 +306,8 @@ export function rejouerCourse(
   if (!app || !coureurs || coureurs.length === 0) return false;
   const G = app.G;
   annulerLeRappel();
+  arreterLeRalenti();
+  dernierRejeu = { epreuve, coureurs, dansMs, filmer, intitule };
   // les blocages poses depuis un autre appareil, lus avant le premier athlete
   void tousLesBloques();
 
@@ -349,13 +361,14 @@ export function rejouerCourse(
   // `autres: []` est volontaire — on ne branche aucun adversaire reseau, on
   // garde les sept coureurs que `buildLevel` a poses et on les repeint.
   // LA SALLE NOIRE AUSSI EN REJEU (05/12) : « Regarder » et « Revoir la course » montaient la salle allumee.
-  // Meme regle que la course en direct (champ-direct.ts) : la serie s'eteint, demies et finale dans le noir.
+  // Comme en direct, des les repechages on presente les athletes dans le noir.
   const phaseR = intitule.course?.phase;
   if (intitule.fr) app.Audio_?.chargerLeStarter?.();
   G.champFrance = !!intitule.fr;   // (le starter donne le depart, sans 3, 2, 1 : depart-starter.ts)
   G.tempsMusique = intitule.fr && phaseR ? tempsDuTour(phaseR, EPREUVES_EN_SALLE.includes(epreuve as any)) : null;
   G.champNoir = intitule.fr && phaseR && EPREUVES_EN_SALLE.includes(epreuve as any)
-    ? (phaseR === 'series' ? 'serie' : 'noir') : null;
+    ? entreeDuTour(phaseR, intitule.course!.numero) : null;
+  const sansPresentation = !!intitule.ralenti;
   app.startLive([epreuve], { levelIdx: niveau, adversaire: '', autres: [] });
   // Au starter, les memes quatre secondes que la salle : a 3,5 s, « a vos marques » etait deja du, et tombait a cote.
   if (auStarter(G)) dansMs = Math.max(dansMs, 4000);
@@ -476,7 +489,7 @@ export function rejouerCourse(
   G.rejeu = true;
   G.entreeEnScene = {};   // (une serie de plus dans le meme stade : la salle se rallume et s'eteint de nouveau, salle-noire.ts)
   // LE SPECTACLE D'OUVERTURE D'UNE SERIE, aussi en rejeu : le geant est celui qu'on suit. La presentation l'attend.
-  if (G.champNoir === 'serie' && spectaclePossible()) {
+  if (!sansPresentation && G.champNoir === 'serie' && spectaclePossible()) {
     ouvrirLeSpectacle({ finA: null, passable: true, pays: suivi.pays, nom: suivi.nom, serie: intitule.titre });
   }
 
@@ -508,20 +521,21 @@ export function rejouerCourse(
     .sort((a, b) => a.couloir - b.couloir);
   // Les fiches partent maintenant, pas a l'arrivee du premier athlete : le
   // generique leur laisse deux secondes et demie pour revenir.
-  const fiches = intitule.course?.edition
+  const fiches = !sansPresentation && intitule.course?.edition
     ? { edition: intitule.course.edition, avant: intitule.quand ?? null, epreuve }
     : null;
   if (fiches) {
     void chargerFiches(fiches, grille.map(g => g.cle).filter((c): c is string => !!c));
   }
   poser({
-    actif: true, phase: 'presentation',
+    actif: true, phase: sansPresentation ? 'course' : 'presentation',
     titre: intitule.titre, sousTitre: intitule.sousTitre, epreuve,
     grille, fiches, arrivee: null,
     course: intitule.course ?? null,
     mot: intitule.mot ?? null,
     rappel: null,
     fr: !!intitule.fr,
+    ralenti: intitule.ralenti ?? null,
   });
 
   // CE QUI SE PASSE QUAND LE HUITIEME A FRANCHI LA LIGNE.
@@ -594,7 +608,124 @@ export function rejouerCourse(
       .filter(([c]) => c.motif !== 'faux_depart')
       .map(([c, r]) => [r, secondes(c)] as [any, number]),
   };
+  // AU RALENTI, PAS DE PRESENTATION : on a deja vu les huit, on revient pour
+  // un geste. Le depart part tout de suite, et le ralenti se cale sur les
+  // chronos reguliers (un fautif ou un abandon ne decide pas du moment).
+  if (intitule.ralenti) {
+    const reguliers = coureurs.filter(c => c.motif == null && c.ms != null).map(c => c.ms! / 1000);
+    ralentiPrevu = {
+      mode: intitule.ralenti,
+      premier: reguliers.length ? Math.min(...reguliers) : null,
+      dernier: reguliers.length ? Math.max(...reguliers) : null,
+      // « 200s », « 400s » : les epreuves en salle portent un suffixe, que
+      // `Number` refusait — le ralenti d'un 200 m se calait alors sur 100 m.
+      metres: parseInt(epreuve, 10) || 100,
+      // Avec un faux depart, le ralenti du depart attend la seconde mise en
+      // route : le rappel se joue a vitesse normale.
+      armer: fautifs.length ? 'apres-rappel' : 'tout-de-suite',
+    };
+  }
+  if (sansPresentation) lancerLeDepartDuRejeu();
   return true;
+}
+
+/* ---------------------------------------------------------------------------
+   LE RALENTI (19/12/2026)
+   ---------------------------------------------------------------------------
+   Pour la story et le reel de ceux qui n'ont pas vu la course en direct : la
+   meme course rejouee, filmee, mais le monde ralenti sur un moment choisi.
+   Le moteur sait deja ralentir le monde (`tempo.ts`) ; ici on ne decide que
+   QUAND, en lisant le temps de course simule (`G.elapsed`, depuis le coup de
+   pistolet) — jamais l'horloge du navigateur, qui ne ralentit pas.
+
+   'depart'  : du pistolet a 1,6 s de course, puis on revient en 0,4 s.
+   'arrivee' : une seconde environ avant que le premier n'arrive (les dix
+               derniers metres a sa vitesse de pointe) jusqu'a ce que le
+               dernier regulier ait franchi la ligne.
+
+   Ne ralentissent pas, et c'est voulu (voir tempo.ts) : la musique, les
+   bruits, l'interface. Le film, lui, capte l'image : le ralenti y est.
+--------------------------------------------------------------------------- */
+export type Ralenti = 'depart' | 'arrivee' | null;
+
+/** Le facteur du ralenti : quatre fois moins vite (pose dans `marque-ralenti`, que le HUD lit aussi). */
+export { FACTEUR_RALENTI };
+
+let dernierRejeu: {
+  epreuve: string; coureurs: CoureurRejeu[]; dansMs: number; filmer: boolean; intitule: Intitule;
+} | null = null;
+let ralentiPrevu: {
+  mode: Exclude<Ralenti, null>; premier: number | null; dernier: number | null; metres: number;
+  armer: 'tout-de-suite' | 'apres-rappel' | 'arme';
+} | null = null;
+let veille = 0;
+
+/** Le facteur voulu a l'instant `t` de la course (secondes depuis le pistolet). */
+export function facteurDuRalenti(
+  mode: Exclude<Ralenti, null>, t: number,
+  premier: number | null, dernier: number | null, metres: number,
+): number {
+  const lent = FACTEUR_RALENTI;
+  // Un passage lineaire entre deux vitesses, pour que le ralenti s'installe
+  // et se leve au lieu de tomber d'un coup.
+  const vers = (de: number, a: number, x: number) => de + (a - de) * Math.max(0, Math.min(1, x));
+  if (mode === 'depart') {
+    if (t < 0) return 1;
+    if (t < 1.6) return lent;
+    return vers(lent, 1, (t - 1.6) / 0.4);
+  }
+  if (premier == null || dernier == null) return 1;
+  // Dix metres a la vitesse de pointe, un peu au-dessus de la moyenne.
+  const avant = Math.max(0.6, Math.min(2.5, 10 / ((metres / premier) * 1.12)));
+  const debut = premier - avant, fin = dernier + 0.15;
+  if (t < debut - 0.3) return 1;
+  if (t < debut) return vers(1, lent, (t - (debut - 0.3)) / 0.3);
+  if (t < fin) return lent;
+  return vers(lent, 1, (t - fin) / 0.3);
+}
+
+function veillerLeRalenti() {
+  const r = ralentiPrevu, G = SprinterApp?.G;
+  if (!r || !G || !G.rejeu || G.rejeuFini) { arreterLeRalenti(); return; }
+  // Sur le tableau noir : la mention « RALENTI » du HUD et du film le lit
+  // (marque-ralenti.ts), avec le tempo du monde pour son intensite.
+  G.ralentiRejeu = r.mode;
+  if (r.armer === 'arme' && G.state === 'race') {
+    poserLeTempo(facteurDuRalenti(r.mode, G.elapsed || 0, r.premier, r.dernier, r.metres));
+  } else {
+    poserLeTempo(1);
+  }
+  veille = requestAnimationFrame(veillerLeRalenti);
+}
+
+function demarrerLeRalenti() {
+  if (!ralentiPrevu) return;
+  if (ralentiPrevu.armer === 'tout-de-suite') ralentiPrevu.armer = 'arme';
+  cancelAnimationFrame(veille);
+  veille = requestAnimationFrame(veillerLeRalenti);
+}
+
+function arreterLeRalenti() {
+  cancelAnimationFrame(veille);
+  veille = 0;
+  ralentiPrevu = null;
+  const G = SprinterApp?.G;
+  if (G) G.ralentiRejeu = null;
+  rendreLeTempo();
+}
+
+/**
+ * Revoir la derniere course rejouee, au ralenti du depart ou de l'arrivee.
+ *
+ * Appele depuis le tableau d'arrivee : on referme le rejeu en cours (sans
+ * perdre ce qu'il a filme — le film est deja ferme a l'arrivee) et on le
+ * relance avec les memes coureurs.
+ */
+export function revoirAuRalenti(mode: Exclude<Ralenti, null>): boolean {
+  const d = dernierRejeu;
+  if (!d) return false;
+  fermerRejeu();
+  return rejouerCourse(d.epreuve, d.coureurs, d.dansMs, true, { ...d.intitule, ralenti: mode });
 }
 
 /** Ce qu'il reste a faire quand la presentation s'acheve. */
@@ -656,9 +787,14 @@ export function lancerLeDepartDuRejeu() {
   if (!d) return;
   departProgramme = null;
   poser({ ...etat, phase: 'course' });
-  SprinterApp.liveDepart(d.dansMs, null);
-  departEnMusique(d.dansMs);
-  if (d.filmer) programmerLeFilm('direct', d.dansMs);
+  // Apres les series, montrer l'entree complete du starter une seule fois.
+  // Au ralenti ou apres un faux depart, seuls ses ordres restent a donner.
+  const premierDepart = SprinterApp.G.champNoir === 'noir' && !etat.ralenti
+    ? AVANT_DEPART_STARTER_MS : d.dansMs;
+  SprinterApp.liveDepart(premierDepart, null);
+  departEnMusique(premierDepart);
+  if (d.filmer) programmerLeFilm('direct', premierDepart);
+  demarrerLeRalenti();
   if (!d.fautifs.length) return;
   minuteursRappel.push(setTimeout(() => {
     const G = SprinterApp.G;
@@ -674,10 +810,11 @@ export function lancerLeDepartDuRejeu() {
       SprinterApp.finRappelChamp(d.dansMs, null, () => {
         for (const [r, s] of d.allures) r.setPace(s);
       });
+      if (ralentiPrevu && ralentiPrevu.armer === 'apres-rappel') ralentiPrevu.armer = 'arme';
       departEnMusique(d.dansMs);
       poser({ ...etat, rappel: null });
     }, RAPPEL_MS));
-  }, d.dansMs + RAPPEL_APRES_COUP_MS));
+  }, premierDepart + RAPPEL_APRES_COUP_MS));
 }
 
 /** Vrai si une course rejouee est en train de se derouler. */

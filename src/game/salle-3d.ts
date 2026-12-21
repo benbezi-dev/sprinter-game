@@ -499,7 +499,7 @@ export function construireSalle(ctx: ContexteSalle) {
         const d = Math.abs(y + 0.5 - h / 2) / (h / 2);
         let col: number[];
         if (d < tube) { const k = (d / tube) ** 2 * 0.65; col = coeur.map((v, i) => v + (lueur[i] - v) * k); }
-        else { const e = d - tube, a = 0.6 * Math.exp(-((e / 0.2) ** 2)) + 0.14 * Math.exp(-((e / 0.55) ** 2)); col = lueur.map(v => v * a); }
+        else { const e = d - tube, a = 0.49 * Math.exp(-((e / 0.17) ** 2)) + 0.08 * Math.exp(-((e / 0.39) ** 2)); col = lueur.map(v => v * a); }
         c.fillStyle = `rgb(${col.map(v => Math.round(Math.min(255, v))).join(',')})`; c.fillRect(0, y, w, 1);
       }
     });
