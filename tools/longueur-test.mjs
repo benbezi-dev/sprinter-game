@@ -17,7 +17,7 @@ import {
   AVANCE_PIED, APPEL_MAXI, jugerPlanche, angleDe, ANGLE_MIN, ANGLE_MAX, ANGLE_PAR_S, TENUE_MAXI,
   perteImpulsion, vol, hauteurA, jugerRamene, RAMENE_VISE, RECEPTION, sauter,
   PLATEAU, CONCURRENTS, essaiAdversaire, nouveauConcours, classement, aQui, inscrire,
-  avancerJusquAuJoueur, joueurEnLice, placeDuJoueur, marquesDe, tours, tirerVent, meilleur,
+  avancerJusquAuJoueur, joueurEnLice, placeDuJoueur, marquesDe, tours, tirerVent, meilleur, ouvrirEssaiBonus, aBattrePodium,
   HAUTEUR_ENVOL, HAUTEUR_RECEPTION,
 } from '../src/game/longueur-jeu.js';
 
@@ -231,6 +231,33 @@ titre('le concours');
     else inscrire(c, essaiAdversaire(c.athletes[i].niveau, 3, r));
   }
   ok('trois mordus : sans marque, et plus en lice', c.fini && !joueurEnLice(c) && meilleur(c.athletes[0]) === 0);
+}
+{
+  // L'ESSAI BONUS : un saut de plus, dans le meme concours, et rien d'autre ne bouge.
+  const r = seme(9);
+  const c = nouveauConcours({ etape: 3, noms: 'ABCDEFGHIJK'.split(''), alea: r });
+  ok('pas de bonus tant que le concours court', !ouvrirEssaiBonus(c));
+  while (!c.fini) {
+    const i = aQui(c);
+    inscrire(c, c.athletes[i].joueur ? { mordu: true, metres: 0, marque: null } : essaiAdversaire(c.athletes[i].niveau, 3, r));
+  }
+  const autres = () => JSON.stringify(c.athletes.filter(a => !a.joueur));
+  const avant = autres();
+  const seuil = aBattrePodium(c);
+  ok('bonus : c\'est au joueur, tout de suite', ouvrirEssaiBonus(c) && c.athletes[aQui(c)].joueur && avancerJusquAuJoueur(c, r).length === 0);
+  inscrire(c, { mordu: false, marque: seuil, metres: seuil });
+  ok('bonus : le concours se referme', c.fini && aQui(c) === null);
+  ok('egaler le troisieme ne promet pas le podium, on demande plus', seuil > 0);
+  ouvrirEssaiBonus(c);
+  inscrire(c, { mordu: false, marque: seuil + 0.01, metres: seuil + 0.01 });
+  ok('un centimetre de plus que le seuil : podium', placeDuJoueur(c) <= 3);
+  ok('les adversaires n\'ont pas resaute', autres() === avant && c.athletes.find(a => a.joueur).essais.length === 5);
+}
+{
+  // Moins de trois adversaires marques : un saut valable suffit.
+  const c = { athletes: [{ nom: 'TOI', joueur: true, essais: [] }, { nom: 'X', essais: [{ marque: 7 }] },
+    { nom: 'Y', essais: [{ marque: 6 }] }, { nom: 'Z', essais: [{ mordu: true, marque: null }] }], coupe: null };
+  ok('deux adversaires marques : seuil a zero', aBattrePodium(c) === 0);
 }
 {
   // LES EX AEQUO se departagent a la deuxieme marque.

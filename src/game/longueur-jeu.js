@@ -427,6 +427,7 @@ function ordreDuTour(c) {
  */
 export function aQui(c) {
   if (c.fini) return null;
+  if (c.bonus) return c.athletes.findIndex(a => a.joueur);
   return ordreDuTour(c)[c.rang];
 }
 
@@ -455,6 +456,8 @@ export function inscrire(c, essai) {
   const i = aQui(c);
   if (i === null) return null;
   c.athletes[i].essais.push(essai);
+  // Un essai bonus est toujours le dernier : le concours se referme aussitot.
+  if (c.bonus) { c.fini = true; return null; }
   c.rang++;
   if (c.rang >= ordreDuTour(c).length) {
     c.rang = 0;
@@ -463,6 +466,32 @@ export function inscrire(c, essai) {
     if (c.tour > tours()) c.fini = true;
   }
   return aQui(c);
+}
+
+/**
+ * L'ESSAI BONUS (21/12/2026) : rouvrir un concours fini pour UN saut du joueur.
+ *
+ * Un nul en longueur n'est pas un faux depart : il ne sort personne, on perd au
+ * bout des essais, face a un tableau. Recommencer l'etape jetterait ce tableau ;
+ * ici il reste tel quel, et le joueur sait ce qu'il lui manque (aBattrePodium).
+ * Se rachete autant de fois que l'ecran le propose. Rend false si le concours
+ * n'est pas fini.
+ */
+export function ouvrirEssaiBonus(c) {
+  if (!c.fini) return false;
+  c.bonus = (c.bonus || 0) + 1;
+  c.fini = false;
+  return true;
+}
+
+/**
+ * La marque a DEPASSER pour monter sur le podium : celle du troisieme des
+ * autres. 0 quand moins de trois adversaires ont une marque — un saut valable
+ * suffit alors.
+ */
+export function aBattrePodium(c) {
+  const autres = classement(c).filter(l => !l.joueur);
+  return autres.length > 2 ? autres[2].meilleur : 0;
 }
 
 /** Le joueur est-il encore en lice ? */

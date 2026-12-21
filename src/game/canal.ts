@@ -823,3 +823,19 @@ export function adressePublique(
  * Pour l'ouvrir au public : `true` ici, et MINI_CHAMPIONNAT_PUBLIC = true.
  */
 export const JUMPER_CORRECTIFS = true;   // (ouverts au public le 21/12/2026, avec MINI_CHAMPIONNAT_PUBLIC)
+
+/**
+ * LES BENBEDOLLARS DANS JUMPER (l'auteur, 21/12/2026 : « dans Jumper, il n'y a
+ * pas de B$ [...] pour continuer, tu peux utiliser soit les B$, soit regarder
+ * la publicite »).
+ *
+ * Ce que le drapeau ouvre :
+ *  - l'ESSAI BONUS de la longueur et du triple : hors du podium, un saut de
+ *    plus dans le meme concours, contre des B$ ou une pub (Longueur.tsx) ;
+ *  - la reprise de l'etape perdue en hauteur, en carriere (Hauteur.tsx) ;
+ *  - les B$ de chaque etape de carriere GAGNEE, et leur doublement au bout.
+ *
+ * Le serveur n'a rien a ouvrir : ce sont les routes /pieces de Sprinter.
+ * Pour l'ouvrir au public : `true` ici.
+ */
+export const JUMPER_BENBEDOLLARS = EST_TEST;

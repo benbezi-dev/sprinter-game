@@ -11,7 +11,19 @@ import { useSyncExternalStore } from 'react';
  * l'accueil s'efface tant qu'une partie est en cours.
  */
 export type EpreuveSaut = 'longueur' | 'triple' | 'hauteur' | 'perche';
-export type PartieSaut = { epreuve: EpreuveSaut; etape: number; carriere: boolean; duel?: DuelSaut; direct?: boolean; fantome?: boolean; n: number };
+/**
+ * LE PARCOURS AUPRES DU SERVEUR DES BENBEDOLLARS (game/pieces.ts). Une carriere
+ * garde le meme d'etape en etape : le prix des reprises y monte comme dans
+ * Sprinter (G.runId, G.runContinues, G.runPubs, G.runPieces). Un one shot en a
+ * un par concours.
+ */
+export type ParcoursSaut = { id: string; achetes: number; pubs: number; pieces: number };
+function nouveauParcours(): ParcoursSaut {
+  let id = '';
+  try { id = crypto.randomUUID(); } catch { /* vieux navigateur, ou page sans https */ }
+  return { id: id || `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`, achetes: 0, pubs: 0, pieces: 0 };
+}
+export type PartieSaut = { parcours: ParcoursSaut; epreuve: EpreuveSaut; etape: number; carriere: boolean; duel?: DuelSaut; direct?: boolean; fantome?: boolean; n: number };
 export type AideSaut = null | 'jeu' | 'regle';
 
 const CLE_EPREUVE = 'sprinter.jumper.epreuve';
@@ -33,15 +45,17 @@ export function choisirEpreuveSaut(e: EpreuveSaut) {
   try { localStorage.setItem(CLE_EPREUVE, e); } catch { /* rien */ }
   prevenir();
 }
-export function lancerSaut(etape: number, carriere: boolean, e: EpreuveSaut = epreuve, duel?: DuelSaut) {
-  partie = { epreuve: e, etape, carriere, duel, n: (partie ? partie.n : 0) + 1 };
+export function lancerSaut(etape: number, carriere: boolean, e: EpreuveSaut = epreuve, duel?: DuelSaut,
+  /** Le parcours a poursuivre (etape suivante, etape reprise) ; sinon il en commence un. */
+  parcours: ParcoursSaut = nouveauParcours()) {
+  partie = { parcours, epreuve: e, etape, carriere, duel, n: (partie ? partie.n : 0) + 1 };
   prevenir();
 }
 /** Le code d'une salle a rejoindre en ouvrant le direct (invitation acceptee). */
 let codeDirect = '';
 export function ouvrirConcoursDirect(code = '') {
   codeDirect = code;
-  partie = { epreuve, etape: 5, carriere: false, direct: true, n: (partie ? partie.n : 0) + 1 };
+  partie = { parcours: nouveauParcours(), epreuve, etape: 5, carriere: false, direct: true, n: (partie ? partie.n : 0) + 1 };
   prevenir();
 }
 /** Le code en attente, pris une seule fois par la page du direct. */
@@ -50,7 +64,7 @@ export function prendreCodeDirect() { const c = codeDirect; codeDirect = ''; ret
 let codeFantome = '';
 export function ouvrirFantomeSaut(code = '') {
   codeFantome = code;
-  partie = { epreuve, etape: 5, carriere: false, fantome: true, n: 1 };
+  partie = { parcours: nouveauParcours(), epreuve, etape: 5, carriere: false, fantome: true, n: 1 };
   prevenir();
 }
 /** Le code en attente, pris une seule fois par la page du fantome. */
@@ -72,6 +86,12 @@ export function effacerCodeFantomeUrl() {
     url.searchParams.delete('fantome');
     window.history.replaceState(window.history.state, '', url.toString());
   } catch { /* sans History API, le code reste dans l'adresse */ }
+}
+/** Des B$ gagnes par ce parcours : l'ecran de fin les montre des que le serveur a repondu. */
+export function crediterParcours(p: ParcoursSaut, n: number) {
+  if (!n) return;
+  p.pieces += n;
+  if (partie && partie.parcours === p) { partie = { ...partie }; prevenir(); }
 }
 export function finirSaut() { partie = null; prevenir(); }
 export function ouvrirAideSaut(a: AideSaut) { aide = a; prevenir(); }

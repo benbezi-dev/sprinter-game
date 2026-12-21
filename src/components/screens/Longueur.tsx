@@ -17,12 +17,14 @@ import { recitDe } from '@/game/sauts-recits.js';
 import { cleDuStadeSaut } from '@/game/sauts-stades.js';
 import {
   lireMemoire, ecrireMemoire, apresConcours, CarteEtape, Drapeau, BoutonsFin, prenom, dureeCarte,
+  GainsSaut, RepriseSaut, payerEtape, useRepriseSaut,
   type MemoireSaut,
 } from './sauts-commun';
+import type { ParcoursSaut } from '@/game/sauts-partie';
 import { Cartouche, Insigne, VITRE } from './sauts-habillage';
 import {
   PLATEAU, PLATEAU_RECORDS, nouveauConcours, avancerJusquAuJoueur, inscrire, classement, aQui, tirerVent,
-  joueurEnLice, placeDuJoueur, meilleur, tours,
+  joueurEnLice, placeDuJoueur, meilleur, tours, ouvrirEssaiBonus, aBattrePodium,
 } from '@/game/longueur-jeu.js';
 import {
   armerConcoursSaut, appelerSauteur, mettreAuRepos, rangerConcoursSaut, ecouterSaut, etatSaut, celebrer,
@@ -106,6 +108,8 @@ type EssaiDirect = {
 type Proprietes = {
   duel?: DuelSaut; direct?: EssaiDirect; fantome?: Fantome;
   epreuve?: Epreuve; etape: number; carriere: boolean;
+  /** Absent du direct, du fantome : rien ne s'y rachete, rien ne s'y gagne. */
+  parcours?: ParcoursSaut;
   onQuitter: () => void; onSuivant: () => void; onRejouer: () => void; onCarriere: () => void;
 };
 
@@ -114,11 +118,11 @@ type Proprietes = {
  * carriere ou en one shot. Le choix de l'etape vit dans l'accueil, comme dans
  * Sprinter.
  */
-export function Longueur({ epreuve = 'longueur', duel, direct, fantome, etape, carriere, onQuitter, onSuivant, onRejouer, onCarriere }: Proprietes) {
+export function Longueur({ epreuve = 'longueur', duel, direct, fantome, etape, carriere, parcours, onQuitter, onSuivant, onRejouer, onCarriere }: Proprietes) {
   const cfg = EPREUVES[epreuve];
   const [memoire, setMemoire] = useState<Memoire>(() => lireMemoire(cfg.cle));
   return (
-    <Concours fantome={fantome} direct={direct} duel={duel} epreuve={epreuve} etape={etape} carriere={carriere} accent="rgb(var(--primaire-rgb))" memoire={memoire}
+    <Concours parcours={parcours} fantome={fantome} direct={direct} duel={duel} epreuve={epreuve} etape={etape} carriere={carriere} accent="rgb(var(--primaire-rgb))" memoire={memoire}
               onMemoire={(m) => { setMemoire(m); ecrireMemoire(cfg.cle, m); }}
               onSuivant={onSuivant} onRejouer={onRejouer} onCarriere={onCarriere} onQuitter={onQuitter} />
   );
@@ -128,8 +132,9 @@ export function Longueur({ epreuve = 'longueur', duel, direct, fantome, etape, c
 
 type Temps = 'carte' | 'autres' | 'toi' | 'coupe' | 'fin';
 
-function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, memoire, onMemoire, onSuivant, onRejouer, onCarriere, onQuitter }: {
+function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, accent, memoire, onMemoire, onSuivant, onRejouer, onCarriere, onQuitter }: {
   epreuve: Epreuve; etape: number; carriere: boolean; accent: string; memoire: Memoire;
+  parcours?: ParcoursSaut;
   duel?: DuelSaut; direct?: EssaiDirect; fantome?: Fantome;
   onMemoire: (m: Memoire) => void; onSuivant: () => void; onRejouer: () => void; onCarriere: () => void;
   onQuitter: () => void;
@@ -225,7 +230,8 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
     const C = c.current;
     const autres = classement(C).filter((x: any) => !x.joueur);
     const lignes: { m: number; couleur: string; texte: string }[] = [];
-    const tete = fantome ? fantome.cible / 100 : direct ? direct.cible / 100 : duel ? duel.cible / 100 : autres.length ? autres[0].meilleur : 0;
+    // A l'essai bonus, la ligne a franchir est celle du podium, plus celle du premier.
+    const tete = C.bonus ? aBattrePodium(C) : fantome ? fantome.cible / 100 : direct ? direct.cible / 100 : duel ? duel.cible / 100 : autres.length ? autres[0].meilleur : 0;
     if (tete > 0) lignes.push({ m: tete, couleur: accent, texte: virgule(tete) });
     const moi = direct ? Math.max(0, ...direct.marques) / 100 : meilleur(C.athletes[joueur]);
     if (moi > 0) lignes.push({ m: moi, couleur: 'rgba(255,255,255,0.85)', texte: virgule(moi) });
@@ -240,14 +246,21 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
     setTemps('toi');
   };
 
+  // Les meilleures marques d'AVANT ce concours : un essai bonus le refait finir,
+  // et sa marque remplace alors celle du premier passage au lieu de s'y ajouter.
+  const marquesAvant = useRef<Memoire['marques'] | null>(null);
   const finir = () => {
     duelFini.current = true;
     setTemps('fin');
     mettreAuRepos();
     const place = placeDuJoueur(c.current) || 99;
     const moi = meilleur(c.current.athletes[joueur]);
-    if (!duel) onMemoire(apresConcours(memoireRef.current, { marque: moi, etape, podium: moi > 0 && place <= 3, carriere }));
+    if (parcours && carriere && moi > 0 && place === 1) payerEtape(parcours, epreuve, etape);
+    marquesAvant.current ??= memoireRef.current.marques;
+    if (!duel) onMemoire(apresConcours({ ...memoireRef.current, marques: marquesAvant.current }, { marque: moi, etape, podium: moi > 0 && place <= 3, carriere }));
   };
+
+  const sauterBonus = () => { if (ouvrirEssaiBonus(c.current)) aToi(); };
 
   /* --- le deroule des autres, un par un --- */
   useEffect(() => {
@@ -360,7 +373,8 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
         direct.noter(r.mordu || !r.marque ? 0 : Math.round(r.marque * 100));
         return;
       }
-      if (!fantome?.trace && !r.mordu && r.marque && r.marque > meilleur(c.current.athletes[joueur])) {
+      // Le fantome du concours, ce sont les trois essais du reglement : pas le bonus.
+      if (!fantome?.trace && !c.current.bonus && !r.mordu && r.marque && r.marque > meilleur(c.current.athletes[joueur])) {
         meilleureTrace.current = etatSaut()?.fantome?.images || [];
       }
       inscrire(c.current, {
@@ -408,12 +422,12 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
   const quitter = () => { quitte.current = true; abandonnerDuel(); rangerConcoursSaut(); onQuitter(); };
 
   const C = c.current;
-  const total = fantome?.format ?? tours();
+  const total = fantome?.format ?? tours() + (C.bonus || 0);
   const tour = direct?.numero ?? Math.min(C.tour, tours());
   const essais: Essai[] = direct ? direct.marques.map(cm => ({
     mordu: cm === 0, marque: cm / 100, metres: cm / 100, vent: 0,
   })) : C.athletes[joueur].essais;
-  const marquesFin = essais.map(e => e.mordu || !e.marque ? 0 : Math.round(e.marque * 100));
+  const marquesFin = essais.slice(0, tours()).map(e => e.mordu || !e.marque ? 0 : Math.round(e.marque * 100));
 
   if (temps === 'carte' && (duel || direct || fantome)) return null;
   if (temps === 'carte') {
@@ -439,7 +453,9 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
             </span>
           </div>
           <div className="mt-1.5 flex gap-1">
-            {Array.from({ length: total }, (_, i) => {
+            {/* quatre cases au plus : au-dela, les essais bonus couvriraient la piste */}
+            {Array.from({ length: Math.min(4, total) }, (_, k) => {
+              const i = k + Math.max(0, total - 4);
               const e = essais[i];
               const encours = i === essais.length && temps === 'toi';
               const coupe = C.coupe && !C.coupe.includes(joueur) && i >= ESSAIS.premiers;
@@ -465,7 +481,7 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
             {N.t('saut_quitter')}
           </button>
           <span className={`px-3 py-1 rounded-full ${VITRE} text-[11px] font-bold tracking-widest text-white/80`}>
-            {tour > 3 ? N.t('sj_barrage') : N.t('saut_tour', { n: String(tour), t: String(total) })}
+            {C.bonus ? N.t('saut_bonus') : tour > 3 ? N.t('sj_barrage') : N.t('saut_tour', { n: String(tour), t: String(total) })}
           </span>
           {/* LA MINUTE. Jaune aux quinze dernieres secondes, comme le drapeau
               que leve l'officiel du chronometre. */}
@@ -639,7 +655,7 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
             <div className="my-auto">
             {duel ? <FinDuel duel={duel} epreuve={epreuve} quitter={quitter} essais={marquesFin}>
                  <EnvoiFantomeConcours epreuve={epreuve} essais={marquesFin} trace={meilleureTrace.current} rival={duel.rival} />
-               </FinDuel> : <Fin C={C} epreuve={epreuve} etape={etape} carriere={carriere} accent={accent}
+               </FinDuel> : <Fin C={C} parcours={parcours} onBonus={sauterBonus} epreuve={epreuve} etape={etape} carriere={carriere} accent={accent}
                  envoi={<EnvoiFantomeConcours epreuve={epreuve} essais={marquesFin} trace={meilleureTrace.current} />}
                  onRejouer={() => { quitte.current = true; onRejouer(); }}
                  onSuivant={() => { quitte.current = true; onSuivant(); }}
@@ -685,8 +701,11 @@ function Tableau({ lignes, accent, court = false }: { lignes: any[]; accent: str
   );
 }
 
-function Fin({ C, epreuve, etape, carriere, accent, envoi, onRejouer, onSuivant, onCarriere, onQuitter }: {
+function Fin({ C, parcours, onBonus, epreuve, etape, carriere, accent, envoi, onRejouer, onSuivant, onCarriere, onQuitter }: {
   C: any; epreuve: Epreuve; etape: number; carriere: boolean; accent: string;
+  parcours?: ParcoursSaut;
+  /** L'essai bonus est paye (B$ ou pub) : resauter, dans ce concours. */
+  onBonus: () => void;
   /** Le fantome du concours, a envoyer a ses adversaires (FantomeConcours). */
   envoi?: React.ReactNode;
   onRejouer: () => void; onSuivant: () => void; onCarriere: () => void; onQuitter: () => void;
@@ -700,6 +719,8 @@ function Fin({ C, epreuve, etape, carriere, accent, envoi, onRejouer, onSuivant,
   const couleur = medaille ? ['rgb(250,204,21)', 'rgb(203,213,225)', 'rgb(217,119,6)'][place - 1] : accent;
   const derniere = etape + 1 >= EPREUVES[epreuve].plateau.length;
   const r = EPREUVES[epreuve].record;
+  const reprise = useRepriseSaut(parcours, carriere, !podium);
+  const seuil = aBattrePodium(C);
   // LA MASCOTTE REAGIT AU CONCOURS comme a une course (« les danses doivent etre dispo dans jumper », l'auteur,
   // 08/12/2026) : elle frime si tu gagnes, enrage au milieu, pleure dernier. Canal de test seul (MASCOTTE_OUVERTE).
   const issue = !moi || moi.meilleur <= 0 ? 'rate' : place === 1 ? 'gagne' : place <= 3 ? 'podium' : place >= cl.length ? 'dernier' : 'milieu';
@@ -714,18 +735,29 @@ function Fin({ C, epreuve, etape, carriere, accent, envoi, onRejouer, onSuivant,
         <p className="font-mono text-xl text-white">
           {moi && moi.meilleur > 0 ? `${virgule(moi.meilleur)} m` : N.t('saut_nm')}
         </p>
-        {carriere && (
+        {reprise ? (
+          <div className="mt-1.5 flex flex-col gap-0.5">
+            <p className="text-[10px] tracking-widest text-[#f87171]">
+              {N.t(moi && moi.meilleur > 0 ? 'saut_bonus_hors' : 'saut_bonus_nuls')}
+            </p>
+            <p className="text-sm font-bold text-white">
+              {seuil > 0 ? N.t('saut_bonus_podium', { m: virgule(seuil) }) : N.t('saut_bonus_valable')}
+            </p>
+          </div>
+        ) : carriere && (
           <p className="mt-1 text-[10px] tracking-widest" style={{ color: podium ? accent : '#f87171' }}>
             {podium ? (derniere ? N.t('saut_champion') : N.t('saut_qualifie_etape')) : N.t('saut_carriere_finie')}
           </p>
         )}
       </div>
+      {parcours && carriere && place === 1 && podium && <GainsSaut parcours={parcours} epreuve={epreuve} finale={derniere} />}
+      {parcours && reprise && <RepriseSaut parcours={parcours} carriere={carriere} etape={etape} bonus onReprendre={onBonus} />}
       <Tableau lignes={cl} accent={accent} />
       <p className="text-center text-[8px] tracking-wide text-white/35">
         {N.t('saut_record', { m: virgule(r.m), n: r.qui, a: String(r.an) })}
       </p>
       {envoi}
-      <BoutonsFin carriere={carriere} podium={podium} etape={etape} derniere={derniere}
+      <BoutonsFin reprise={reprise} carriere={carriere} podium={podium} etape={etape} derniere={derniere}
                   onSuivant={onSuivant} onRejouer={onRejouer} onCarriere={onCarriere} onQuitter={onQuitter} />
     </div>
   );
