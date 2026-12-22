@@ -134,6 +134,18 @@
     lent = rapide = budget = 0;
   }
 
+  // LE CHOIX DU JOUEUR (22/12/2026, game/qualite.ts) borne la mesure sans l'eteindre : economie plafonne a MOYEN,
+  // haute ne descend pas sous PLEIN. Le mode Performance (2D) garde son propre plafond.
+  let plancherJoueur = SOBRE, plafondJoueur = ULTRA;
+  function choixDuJoueur(q) {
+    plafondJoueur = q === 'economie' ? MOYEN : ULTRA;
+    plancherJoueur = q === 'haute' ? PLEIN : SOBRE;
+    const borner = (n) => q === 'economie' ? Math.min(n, MOYEN) : Math.max(n, PLEIN);
+    if (niveauAvant2D !== null) niveauAvant2D = borner(niveauAvant2D);
+    else niveau = borner(niveau);
+    lent = rapide = budget = 0;
+  }
+
   /** Les images de l'ultra sont la : on y montera au prochain passage a l'accueil. */
   function apporterUltra() {
     if (!ultraAttendu) return;
@@ -184,9 +196,9 @@
       }
     }
     if (performance.now() < graceJusqua) { lent = 0; rapide = 0; return; }
-    const plafond = niveauAvant2D !== null ? MOYEN : (ultraPerdu || ultraAttendu ? PLEIN : ULTRA);
+    const plafond = Math.min(plafondJoueur, niveauAvant2D !== null ? MOYEN : (ultraPerdu || ultraAttendu ? PLEIN : ULTRA));
     const ultra = niveau === ULTRA;
-    if (budget > (ultra ? SEUIL_ULTRA_MS : 26) && niveau > SOBRE) {
+    if (budget > (ultra ? SEUIL_ULTRA_MS : 26) && niveau > (niveauAvant2D !== null ? SOBRE : plancherJoueur)) {
       lent += dt; rapide = 0;
       if (lent > (ultra ? DUREE_ULTRA_S : 1.0)) {
         if (ultra) { ultraPerdu = true; if (DENSE) noterUltraPerdu(); }
@@ -1322,12 +1334,12 @@
     get auto() { return !verrou; },
     get ultraPerdu() { return ultraPerdu; },
     /** Faut-il encore telecharger les images de l'ultra ? (chargement.ts) */
-    get ultraAttendu() { return ultraAttendu; },
+    get ultraAttendu() { return ultraAttendu && plafondJoueur === ULTRA; },
     get composeDAvance() { return composeDAvance; },
     set composeDAvance(t) { composeDAvance = +t || 0; },
     set auto(v) { verrou = !v; },
     ULTRA, PLEIN, MOYEN, SOBRE, DENSE,
-    modePerformance, mesurer, apporterUltra, dpr, brume, tonte, herbe, grain, occlusion, nappes, ombre,
+    modePerformance, choixDuJoueur, mesurer, apporterUltra, dpr, brume, tonte, herbe, grain, occlusion, nappes, ombre,
     appui, depart, avancerPoussiere, dessinerPoussiere, viderPoussiere,
     avancerFlashs, dessinerFlashs, viderFlashs, rafale,
     vignette, poussee, partPoussee, agePoussee, partEchos, echosCopies,

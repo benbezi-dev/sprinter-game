@@ -6,6 +6,7 @@ import { renderer, soleil, dimensionner, toile } from './scene';
 import { TELEPHONE } from './telephone';
 import { PETITE_MEMOIRE } from './memoire-appareil';
 import { EchelleAdaptative } from '../echelle-adaptative';
+import { qualiteDuJoueur, suivreQualite } from '../qualite';
 
 // LES PALIERS DE QUALITE (23/10 : « ca rame beaucoup, ca manque de fluidite sur mon Galaxy
 // Flip »). 3 = l'ULTRA (jusqu'a 3 pixels par point, ombres 2048 adoucies, pieces et boss
@@ -31,11 +32,19 @@ const PALIER_FORCE = Q.get('palier');
 // le palier 3, mais il part du palier 2 comme les autres et n'y monte que si la course est fluide
 // (tenirLaCadence). S'il en retombe, il s'en souvient : plus d'ULTRA sur cet appareil.
 const ULTRA_REFUSE_CLE = 'sprinter_palier3d-ultra-refuse';
-const TELEPHONE_FORT = TELEPHONE && gpuHautDeGamme(gpuDeLAppareil(), (globalThis.navigator as any)?.deviceMemory)
+const PUCE_FORTE = TELEPHONE && gpuHautDeGamme(gpuDeLAppareil(), (globalThis.navigator as any)?.deviceMemory);
+const TELEPHONE_FORT = PUCE_FORTE
   && (() => { try { return localStorage.getItem(ULTRA_REFUSE_CLE) == null; } catch { return true; } })();
 const PALIER_MAX = TELEPHONE && !TELEPHONE_FORT ? 2 : 3, PALIER_MIN = 0;
+// LE CHOIX DU JOUEUR (22/12/2026, game/qualite.ts) passe avant la mesure : economie tient le palier 0, haute le plus
+// haut que la puce permet (sans le refus d'ULTRA memorise). Aucun des deux n'ecrit le palier retenu : auto le retrouve.
+const palierAuto = () => Math.max(0, Math.min(PALIER_MAX, palierRetenu ?? (TELEPHONE ? 2 : 3)));
+function palierDuJoueur() {
+  const q = qualiteDuJoueur();
+  return q === 'economie' ? 0 : q === 'haute' ? (TELEPHONE && !PUCE_FORTE ? 2 : 3) : palierAuto();
+}
 export let palier = PALIER_FORCE != null ? Math.max(0, Math.min(3, +PALIER_FORCE | 0))
-  : QUALITE === 'ultra' ? 3 : QUALITE === 'plein' ? 2 : Math.max(0, Math.min(PALIER_MAX, palierRetenu ?? (TELEPHONE ? 2 : 3)));
+  : QUALITE === 'ultra' ? 3 : QUALITE === 'plein' ? 2 : palierDuJoueur();
 // LE PALIER DES PROGRAMMES (10/12, fluidite des applis) : ce qui change les shaders (le halo, les ombres
 // du soleil) ne suit le palier qu'au stade suivant, la ou il est precompile (laisserCompiler). Une
 // baisse en pleine course n'entraine donc aucune compilation au milieu de la course.
@@ -124,6 +133,17 @@ function appliquerLePalier() {
   }
   dimensionner();
 }
+// Le choix se fait dans les parametres, a l'accueil : il s'applique aussitot, programmes compris (rien ne court).
+// Les pieces pleines de l'ULTRA, elles, attendent le prochain lancement, comme quand auto remonte.
+suivreQualite(() => {
+  if (PALIER_FORCE != null || QUALITE != null) return;
+  palier = palierDuJoueur();
+  if (palier < 3) ULTRA = false;
+  aBaisse = false; fluide = 0;
+  oublierLaMesure();
+  appliquerLesProgrammes();
+  appliquerLePalier();
+});
 /** Une baisse durable sur 2,5 s de course allege le rendu ; une image isolee ne suffit pas. */
 export function tenirLaCadence(dt: number, enCourse: boolean) {
   // SEULE LA COURSE SE JUGE (retabli le 10/11, apres la video du Flip) : la presentation et le
@@ -132,6 +152,8 @@ export function tenirLaCadence(dt: number, enCourse: boolean) {
   // compiler. Un retour d'onglet (> 1 s) ne compte pas comme une cadence perdue.
   if (!renderer || !dt || dt > 1 || QUALITE === 'ultra' || PALIER_FORCE != null || !enCourse || performance.now() < qualiteApres) return;
   if (ECHELLE) echelle.image(dt * 1000);
+  const voulu = QUALITE == null ? qualiteDuJoueur() : 'auto';
+  if (voulu === 'economie') return;
   mesure += dt; intervalles.push(dt);
   if (mesure < 2.5) return;
   const dureeMesuree = mesure, seuil = seuilImageLente(intervalles);
@@ -151,7 +173,7 @@ export function tenirLaCadence(dt: number, enCourse: boolean) {
       if (!TELEPHONE && renderer.getPixelRatio() < densiteDuPalier()) {
         renderer.setPixelRatio(Math.min(densiteDuPalier(), renderer.getPixelRatio() + 0.25)); dimensionner(); fluide = 0;
       // (au telephone, seulement a pleine resolution : un palier de plus n'a de sens que si l'echelle n'a plus rien a rendre)
-      } else if (!aBaisse && palier < PALIER_MAX && (!ECHELLE || echelle.auPlafond())) {
+      } else if (voulu === 'auto' && !aBaisse && palier < PALIER_MAX && (!ECHELLE || echelle.auPlafond())) {
         palier++; fluide = 0;
         appliquerLePalier();
         try { localStorage.setItem(PALIER_CLE, String(palier)); } catch { /* le palier vaut pour la visite */ }
@@ -174,7 +196,7 @@ export function tenirLaCadence(dt: number, enCourse: boolean) {
     const actuelle = renderer.getPixelRatio();
     if (actuelle > plancher) { renderer.setPixelRatio(Math.max(plancher, actuelle - 0.25)); dimensionner(); return; }
   }
-  if (palier <= PALIER_MIN) return;
+  if (palier <= PALIER_MIN || voulu === 'haute') return;
   if (palier === 3 && TELEPHONE) try { localStorage.setItem(ULTRA_REFUSE_CLE, '1'); } catch { /* il reessaiera a la prochaine visite */ }
   palier--;
   ULTRA = false;
