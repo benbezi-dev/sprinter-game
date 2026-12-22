@@ -85,11 +85,12 @@ export function FeuDeCamp({ t, fr, couleurs, phraseFil }: {
     return [...tous.map(m => ({ cle: `m${m.id}`, quand: m.quand, m })), ...faits].sort((a, b) => a.quand - b.quand);
   }, [salon, tous, clan, t.fil]);
 
-  // On reste colle au bas tant qu'on n'est pas remonte lire.
+  // On reste colle au bas tant qu'on n'est pas remonte lire. Sur les lignes, pas sur leur nombre : trente annonces
+  // remplacees par trente messages, ou un fil plein qui perd son plus vieux message, n'en changent pas le compte.
   useEffect(() => {
     const b = boite.current;
     if (b && enBas.current) b.scrollTop = b.scrollHeight;
-  }, [lignes.length, salon]);
+  }, [lignes]);
 
   const envoyer = async (phrase: string) => {
     const s = phrase.trim();

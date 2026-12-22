@@ -321,6 +321,9 @@ function passer(pose = false) {
     }, 550);
   }
   for (const c of [...etats.keys()]) if (!c.isConnected) { etats.delete(c); zoomes.delete(c); }
+  // une conversation change de hauteur en route : on releve ou l'on lisait, le bas du fil sinon la ligne, et on y revient
+  const fils = (Array.from(document.querySelectorAll('[data-tchat]')) as HTMLElement[])
+    .map(f => ({ f, y: f.scrollTop, bas: f.scrollHeight - f.scrollTop - f.clientHeight < 24 }));
   for (const [l, avant] of forcees) if (!l.isConnected || aRevoir(l)) {
     Object.assign(l.style, avant);
     forcees.delete(l); cedes.delete(l); depliees.delete(l);
@@ -331,6 +334,10 @@ function passer(pose = false) {
     try { ranger(c); } catch { defaire(c); dezoomer(c); }
     if (!connus.has(c)) { connus.add(c); taille?.observe(c); }
     for (const x of Array.from(c.children)) if (!connus.has(x) && !x.hasAttribute('data-barre-pages')) { connus.add(x); taille?.observe(x); }
+  }
+  for (const { f, y, bas } of fils) {
+    const la = bas ? f.scrollHeight - f.clientHeight : y;
+    if (Math.abs(f.scrollTop - la) > 1) f.scrollTop = la;
   }
 }
 /** Un nouvel ecran se range a l'image suivante ; ce qui bouge encore attend d'etre pose. */
