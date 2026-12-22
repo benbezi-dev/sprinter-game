@@ -7,6 +7,7 @@ import { savedCode, paysDe } from '@/game/identity';
 import { derniereSauvegarde, envoyerProfil } from '@/game/profil';
 import { useJeu, epreuvesDuJeu } from '@/game/jeux';
 import { Drapeau } from '@/components/Insignes';
+import { Palmares } from '@/components/Palmares';
 import { RecordTuile } from './RecordPerso';
 import { LiaisonQR } from './LiaisonQR';
 import { OUVRIR_PARAMETRES } from './Parametres';
@@ -87,6 +88,8 @@ export function Profil({ nom, onFermer, onModifier }: { nom: string; onFermer: (
             {epreuvesDuJeu(jeu).map(r => <RecordTuile key={r} race={r} />)}
           </div>
         </div>
+
+        <Palmares nom={nom} />
 
         <button type="button" onClick={() => setVoirDuels(true)} aria-haspopup="dialog"
                 aria-labelledby="carte-duels-titre" aria-describedby="carte-duels-rivaux"

@@ -103,6 +103,7 @@ export function crediterParcours(p: ParcoursSaut, n: number) {
 export function finirSaut() { partie = null; prevenir(); }
 export function ouvrirAideSaut(a: AideSaut) { aide = a; prevenir(); }
 
+export const epreuveSautCourante = () => epreuve;
 export const useEpreuveSaut = () => useSyncExternalStore(ecouter, () => epreuve);
 export const usePartieSaut = () => useSyncExternalStore(ecouter, () => partie);
 export const useAideSaut = () => useSyncExternalStore(ecouter, () => aide);

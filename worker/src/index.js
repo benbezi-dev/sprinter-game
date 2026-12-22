@@ -40,7 +40,7 @@ import {
   prochaineEdition, rangSelection, listeSelection, gelerSelection, attribuerSelection, repondreSelection,
   titresDe, continentDe,
   etatEdition, editionDe, editionsDe, enregistrerCourse, cloturerPhase,
-  medaillesDe, paysDe, listeNations, fichesDe,
+  medaillesDe, palmaresDe, paysDe, listeNations, fichesDe,
   fluxDirect, recapMondial, tableauNations,
   poserMotDeCourse, voixDuMot, poserBulle, moderer, moderation, salleNoireOuverte,
 } from './championnats.js';
@@ -129,6 +129,7 @@ import {
 import { noterVoix, tableauEpreuves, fantomeAAffronter, noterCourseEpreuves } from './duel-epreuves.js';
 import { etapeConnue, noterEtape, etapeHalloweenPlausible, noterAppareil, lireTunnel, lireHalloween } from './tunnel.js';
 import { noterRevenu, lireRevenus } from './revenus.js';
+import { grouper } from './lot.js';
 import { PROFIL_MAX_OCTETS, donneesValides, appareilRelie, lireProfil, ecrireProfil } from './profil.js';
 import { refusDuRecord, noterRecordAthlete, classementAthletes, EPREUVES_ATHLETE, CATEGORIES_ATHLETE, REGIONS_ATHLETE } from './athletes.js';
 import {
@@ -2816,6 +2817,13 @@ async function servir(request, env, ctx, porteur) {
         await ensurePlayerTables(env.DB);
         const r = await traiterDemande(env.DB, key, (body || {}).accepter === true);
         return r.erreur ? json({ error: r.erreur }, r.code || 400) : json(r);
+      }
+
+      // Le palmares d'un joueur : toutes ses medailles, datees, avec leur
+      // championnat et leur distance. Public, comme le tableau des nations.
+      if (sous === 'palmares' && request.method === 'GET') {
+        const key = String(url.searchParams.get('name') || '').trim().toLowerCase();
+        return json({ palmares: key ? await palmaresDe(env.DB, key) : [] });
       }
 
       if (sous === 'titres' && request.method === 'GET') {
@@ -5817,8 +5825,10 @@ async function servir(request, env, ctx, porteur) {
       await ensureScoreGhost(env.DB);
       await ensureRepriseTable(env.DB);
 
-      const DB = env.DB;
-      const bloc = async (fn, repli) => { try { return await fn(); } catch { return repli; } };
+      // Tout passe par une base qui groupe ses requetes, et les blocs partent
+      // ensemble : au-dela de 50 requetes par appel, D1 refuse (voir lot.js).
+      const DB = grouper(env.DB);
+      const bloc = async (fn, repli) => { try { return await fn(); } catch (e) { console.warn('stats : bloc en echec', e?.message || e); return repli; } };
 
       const JOUR = 86400000;
       const now = Date.now();
@@ -5868,7 +5878,7 @@ async function servir(request, env, ctx, porteur) {
                 (SELECT COUNT(*) FROM challenges WHERE lance = 0) AS camera,
                 (SELECT COUNT(*) FROM challenge_attempts) AS tentatives`
       ).first();
-      const defisPlus = await bloc(async () => {
+      const defisPlusP = bloc(async () => {
         const rep = await DB.prepare(
           `SELECT
              SUM(CASE WHEN target_device IS NOT NULL THEN 1 ELSE 0 END) AS adresses,
@@ -5904,7 +5914,7 @@ async function servir(request, env, ctx, porteur) {
       }, { adresses: 0, publics: 0, repondus: 0, par_jour: [], tentatives_par_jour: [], par_mois: [], tentatives_par_mois: [], delai_reponse_median_ms: null });
 
       // --- parties jouees (table `races`) ----------------------------
-      const parties = await bloc(async () => {
+      const partiesP = bloc(async () => {
         const tot = await DB.prepare(
           `SELECT COUNT(*) AS n,
                   COUNT(DISTINCT name_key) AS joueurs,
@@ -5947,7 +5957,7 @@ async function servir(request, env, ctx, porteur) {
       }, null);
 
       // --- reprises (table `reprises`) ------------------------------
-      const reprises = await bloc(async () => {
+      const reprisesP = bloc(async () => {
         const t = await DB.prepare(
           `SELECT COALESCE(SUM(hits),0) AS total,
                   COUNT(DISTINCT device_id) AS appareils FROM reprises`).first();
@@ -5984,7 +5994,7 @@ async function servir(request, env, ctx, porteur) {
       // nationalite — n'est PAS repris : la nationalite a ici sa propre
       // version, et le plancher change ce que le serveur accepte, ce qui
       // merite son propre passage plutot qu'un transport en contrebande.
-      const retention = await bloc(async () => {
+      const retentionP = bloc(async () => {
         const jalon = async n => {
           // Le meme ecart sert deux fois dans la requete, d'ou les deux liens.
           const ecart = `+${n} day`;
@@ -6010,7 +6020,7 @@ async function servir(request, env, ctx, porteur) {
       }, null);
 
       // --- duels (tables `duel_results` / `duel_players`) ----------
-      const duels = await bloc(async () => {
+      const duelsP = bloc(async () => {
         const r = await DB.prepare(
           `SELECT COUNT(*) AS joues,
                   SUM(CASE WHEN outcome='challenger' THEN 1 ELSE 0 END) AS lanceur_gagne,
@@ -6052,7 +6062,7 @@ async function servir(request, env, ctx, porteur) {
       }, null);
 
       // --- joueurs nommes (tables `players` / `player_devices`) ----
-      const joueurs = await bloc(async () => {
+      const joueursP = bloc(async () => {
         const p = await DB.prepare(
           `SELECT COUNT(*) AS nommes,
                   SUM(CASE WHEN insta IS NOT NULL AND insta <> '' THEN 1 ELSE 0 END) AS avec_insta
@@ -6074,7 +6084,7 @@ async function servir(request, env, ctx, porteur) {
       }, null);
 
       // --- geographie (table `player_pays`) -----------------------
-      const geo = await bloc(async () => {
+      const geoP = bloc(async () => {
         const { results } = await DB.prepare(
           `SELECT pays, COUNT(*) AS n FROM player_pays
              GROUP BY pays ORDER BY n DESC LIMIT 12`).all();
@@ -6082,13 +6092,13 @@ async function servir(request, env, ctx, porteur) {
       }, null);
 
       // --- relais / championnats : compteurs, tolerants -----------
-      const relais = await bloc(async () => {
+      const relaisP = bloc(async () => {
         const t = await DB.prepare(
           `SELECT (SELECT COUNT(*) FROM relay_teams) AS equipes,
                   (SELECT COUNT(*) FROM relay_scores) AS courses`).first();
         return { equipes: t?.equipes || 0, courses: t?.courses || 0 };
       }, null);
-      const championnats = await bloc(async () => {
+      const championnatsP = bloc(async () => {
         const t = await DB.prepare(
           `SELECT (SELECT COUNT(*) FROM champ_editions) AS editions,
                   (SELECT COUNT(*) FROM champ_titres)   AS titres`).first();
@@ -6096,24 +6106,32 @@ async function servir(request, env, ctx, porteur) {
       }, null);
 
       // --- le tunnel des premiers pas (table `tunnel`) --------------
-      const tunnel = await bloc(() => lireTunnel(DB, 30, now), null);
+      const tunnelP = bloc(() => lireTunnel(DB, 30, now), null);
       // --- les treize nuits d'Halloween, tentees et tenues (tunnel.js) ---
-      const halloween = await bloc(() => lireHalloween(DB), null);
+      const halloweenP = bloc(() => lireHalloween(DB), null);
       // --- l'argent : videos recompensees et achats (revenus.js) ---
-      const revenus = await bloc(() => lireRevenus(DB, 30, now), null);
+      const revenusP = bloc(() => lireRevenus(DB, 30, now), null);
       // --- ce qui manquait : vrai mode, compte complet, retention sur le
       // jeu, sessions, provenance des visites (voir comptage.js) ---------
-      const comptage = await bloc(() => lireComptage(DB, now), null);
-      const sessions = await bloc(() => lireSessions(DB, now), null);
-      const arrivees = await bloc(() => lireArrivees(DB, now), null);
+      const comptageP = bloc(() => lireComptage(DB, now), null);
+      const sessionsP = bloc(() => lireSessions(DB, now), null);
+      const arriveesP = bloc(() => lireArrivees(DB, now), null);
       // Combien de signalements attendent d'etre tranches.
       //
       // Un nombre, et rien d'autre. Cette route s'ouvre avec `TABLEAU_CLE`,
       // une cle qui vit dans un navigateur ouvert depuis la page publique du
       // jeu ; le contenu des signalements — ce qu'une personne a ecrit a une
       // autre — demande `ADMIN_CLE` et s'obtient sur /moderation/file.
-      const signalements = await bloc(async () => (
-        { en_attente: await nombreEnAttente(DB) }), { en_attente: 0 });
+      const signalementsP = bloc(async () => (
+        { en_attente: await nombreEnAttente(env.DB) }), { en_attente: 0 });
+
+      const [
+        defisPlus, parties, reprises, retention, duels, joueurs, geo, relais,
+        championnats, tunnel, halloween, revenus, comptage, sessions, arrivees, signalements,
+      ] = await Promise.all([
+        defisPlusP, partiesP, reprisesP, retentionP, duelsP, joueursP, geoP, relaisP,
+        championnatsP, tunnelP, halloweenP, revenusP, comptageP, sessionsP, arriveesP, signalementsP,
+      ]);
 
       return json({
         // --- contrat d'origine, inchange ---

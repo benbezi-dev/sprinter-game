@@ -559,6 +559,7 @@
     // relais 4x100
     // les modes ouverts en page plein ecran (Repliable)
     page_retour:     ['Retour', 'Back'],
+    relais_comment:  ['COMMENT ON PASSE LE TÉMOIN', 'HOW TO PASS THE BATON'],
     relais_titre:    ['RELAIS 4 × 100', '4 × 100 RELAY'],
     relais_desc:     ['quatre coureurs, un témoin. Une équipe, c’est sa composition : mêmes quatre noms, même équipe.',
                       'four runners, one baton. A team is its line-up: same four names, same team.'],
@@ -1258,6 +1259,8 @@
     fiche_n_pl:       ['MATCHS NULS', 'DRAWS'],
     fiche_palmares:   ['PALMARÈS', 'HONOURS'],
     fiche_monde:      ['MONDE', 'WORLD'],
+    palm_vide:        ['Aucune médaille de championnat pour l’instant.', 'No championship medal yet.'],
+    palm_erreur:      ['Palmarès indisponible · Réessayer', 'Honours unavailable · Retry'],
     // Le mieux classe en duel de la grille, s'il est seul en tete.
     fiche_favori:     ['LE FAVORI', 'THE FAVOURITE'],
     pres_mic_on:     ['MICRO OUVERT', 'MIC LIVE'],
