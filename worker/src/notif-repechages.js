@@ -31,7 +31,7 @@ export async function notifierRepechages(env, maintenant = Date.now()) {
       WHERE p.edition = ?`).bind(EDITION).all();
   const appareils = (results || []).map(x => x.device_id).filter(Boolean);
   if (appareils.length) {
-    await notifierAppareils(db, appareils, 'annonce', env, langue => (langue === 'en' ? TEXTES.en : TEXTES.fr));
+    await notifierAppareils(db, appareils, 'annonce', env, langue => (langue === 'en' ? TEXTES.en : TEXTES.fr), 'championnats');
   }
   return { appareils: appareils.length };
 }
