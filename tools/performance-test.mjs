@@ -147,7 +147,11 @@ try {
     let imagePrecedente3D = null, instant = 0, dernier;
     const performance = { now: () => instant }, document = { hidden: false };
     const tenirLaCadence = (dt, actif) => { dernier = { dt, actif }; };
-    return (G, t) => { instant = t; ${horlogeSource} return dernier; };
+    // la course 3D s'endort hors course (toile-endormie.ts, 14/12) : chaque image repousse son sommeil
+    let renderer = null; const veilles = [];
+    const ENDORMIR_MS = 4000, endormirLaCourse = () => {}, aDessine = (...a) => veilles.push(a);
+    const image = (G, t) => { instant = t; ${horlogeSource} return dernier; };
+    return Object.assign(image, { veilles, moteur: r => { renderer = r; }, endormirLaCourse });
   `)();
   assert.equal(horloge({ state: 'race', elapsed: 2 }, 1000).dt, 0);
   assert.deepEqual(horloge({ state: 'race', elapsed: 2 }, 1200), { dt: 0.2, actif: true });
@@ -155,6 +159,9 @@ try {
   assert.equal(horloge({ state: 'cut', cut: { kind: 'intro' } }, 1600).actif, false, 'la presentation ne se juge pas');
   assert.equal(horloge({ state: 'race', elapsed: 0.5 }, 1800).actif, false, 'la premiere seconde de course non plus');
   assert.equal(horloge({ state: 'race', elapsed: 2, paused: true }, 2000).actif, false);
+  assert.equal(horloge.veilles.length, 0, 'sans moteur 3D, rien a endormir');
+  const moteur = {}; horloge.moteur(moteur); horloge({ state: 'race', elapsed: 2 }, 2200);
+  assert.deepEqual(horloge.veilles, [[moteur, 4000, horloge.endormirLaCourse]], 'une image dessinee repousse le sommeil de la course');
   console.log('✓ Course seule : temps reel, tres faible cadence, periode de grace, pause, presentation exclue');
 
 

@@ -1,3 +1,4 @@
+import { choisirStadeSaut } from './sauts-stades.js';
 import { useSyncExternalStore } from 'react';
 
 /**
@@ -9,7 +10,8 @@ import { useSyncExternalStore } from 'react';
  * l'accueil s'efface tant qu'une partie est en cours.
  */
 export type EpreuveSaut = 'longueur' | 'triple' | 'hauteur' | 'perche';
-export type PartieSaut = { epreuve: EpreuveSaut; etape: number; carriere: boolean; n: number };
+export type PartieSaut = { epreuve: EpreuveSaut; etape: number; carriere: boolean;
+  /** Le stade choisi au one shot (sauts-stades.js) ; sinon celui de l'etape. */ stade?: string; n: number };
 export type AideSaut = null | 'jeu' | 'regle';
 
 const CLE_EPREUVE = 'sprinter.jumper.epreuve';
@@ -31,8 +33,10 @@ export function choisirEpreuveSaut(e: EpreuveSaut) {
   try { localStorage.setItem(CLE_EPREUVE, e); } catch { /* rien */ }
   prevenir();
 }
-export function lancerSaut(etape: number, carriere: boolean, e: EpreuveSaut = epreuve) {
-  partie = { epreuve: e, etape, carriere, n: (partie ? partie.n : 0) + 1 };
+export function lancerSaut(etape: number, carriere: boolean, e: EpreuveSaut = epreuve, stade?: string) {
+  if (carriere) stade = undefined;
+  choisirStadeSaut(stade);
+  partie = { epreuve: e, etape, carriere, stade, n: (partie ? partie.n : 0) + 1 };
   prevenir();
 }
 export function finirSaut() { partie = null; prevenir(); }

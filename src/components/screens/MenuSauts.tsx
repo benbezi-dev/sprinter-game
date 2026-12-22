@@ -8,6 +8,9 @@ import { lireHauteur } from '@/game/hauteur.js';
 import { PLATEAU as PLATEAU_LONGUEUR } from '@/game/longueur-jeu.js';
 import { PLATEAU_TRIPLE } from '@/game/triple-jeu.js';
 import { PLATEAU as PLATEAU_HAUTEUR } from '@/game/hauteur-jeu.js';
+import { ChoixNiveau } from './ChoixNiveau';
+import { lieuxDesSauts, stadeDeLEtape } from '@/game/sauts-stades.js';
+import { nomDuStade } from '@/game/records-monde';
 import { lireMemoire, type MemoireSaut } from './sauts-commun';
 import {
   choisirEpreuveSaut, lancerSaut, ouvrirAideSaut, useAideSaut, useEpreuveSaut, usePartieSaut,
@@ -158,39 +161,66 @@ export function CarriereSauts() {
   </>;
 }
 
-/** L'onglet ONE SHOT : un concours, a l'etape de son choix parmi celles qu'on a ouvertes. */
+/**
+ * LE NIVEAU ET LE STADE d'un concours, cote a cote (ChoixNiveau.tsx). Le niveau dit les adversaires, et une
+ * etape s'ouvre d'un podium a la precedente ; le stade, lui, se choisit librement, ou reste celui du niveau.
+ */
+function ChoixSaut({ e, etape, setEtape, stade, setStade, debloque }: {
+  e: EpreuveSaut; etape: number; setEtape: (i: number) => void; stade: string; setStade: (s: string) => void; debloque: number;
+}) {
+  const { N, LEVELS } = SprinterApp;
+  const theme = (i: number) => String(LEVELS[stadeDeLEtape(i)]?.theme || 'day');
+  const niveaux = plateauDe(e).map(([lo, hi], i) => ({
+    cle: i, nom: N.levelName(i), vue: `saut-${theme(i)}`, numero: i + 1, detail: `${marque(lo, e)} – ${marque(hi, e)} m`,
+    ferme: i > debloque ? N.t('saut_verrou') : undefined,
+  }));
+  const stades = [
+    { cle: '', nom: N.t('choix_saut_auto'), vue: `saut-${theme(etape)}`, detail: nomDuStade(theme(etape)) },
+    ...lieuxDesSauts().map(l => ({ cle: l.theme, nom: nomDuStade(l.theme), vue: `saut-${l.theme}` })),
+  ];
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <div className="min-w-0">
+        <h3 className="text-[10px] md:text-xs font-bold tracking-widest text-primary mb-2 serre:mb-1.5">{N.t('pick_level')}</h3>
+        <ChoixNiveau titre={N.t('choix_saut_niveau')} valeur={etape} onChoisir={setEtape}
+          rayons={[{ titre: N.t('choix_niveaux'), aide: N.t('choix_saut_marques'), lieux: niveaux }]} />
+      </div>
+      <div className="min-w-0">
+        <h3 className="text-[10px] md:text-xs font-bold tracking-widest text-primary mb-2 serre:mb-1.5">{N.t('choix_saut_ou')}</h3>
+        <ChoixNiveau titre={N.t('choix_saut_stade')} valeur={stade} onChoisir={setStade}
+          rayons={[{ titre: N.t('pick_venue'), lieux: stades }]} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * L'onglet ONE SHOT, comme celui de Sprinter (ModePanels, OneShotPanel) : les
+ * epreuves, le NIVEAU et le STADE en images, puis LANCER.
+ */
 export function OneShotSauts() {
   const { N } = SprinterApp;
   const e = useEpreuveSaut();
   const memoire = useMemoire(e);
   const ouverte = EPREUVES_SAUT.find(x => x.cle === e)!.ouverte;
+  const plateau = plateauDe(e);
+  const [etape, setEtape] = useState(() => Math.min(memoire.debloque, plateau.length - 1));
+  useEffect(() => { setEtape(x => Math.min(x, memoire.debloque)); }, [e, memoire.debloque]);
+  const [stade, setStade] = useState('');
+  const possible = ouverte && etape <= memoire.debloque;
   return (
-    <div className="flex flex-col gap-3">
-      <LigneSauts />
-      <div className="bg-card/70 backdrop-blur-xl border border-white/10 rounded-2xl p-3 md:p-4 shadow-2xl flex flex-col gap-2">
-        <p className="text-[10px] tracking-widest uppercase text-muted-foreground">{N.t('jumper_oneshot_choix')}</p>
-        {plateauDe(e).map(([lo, hi], i) => {
-          const ok = ouverte && i <= memoire.debloque;
-          return (
-            <button key={i} disabled={!ok} onClick={() => lancerSaut(i, false)}
-              className={`w-full px-3 py-2.5 rounded-xl border flex items-center gap-3 text-left transition-colors
-                ${ok ? 'border-white/15 bg-black/30 hover:bg-white/10' : 'border-white/5 bg-black/20'}`}>
-              <span className="w-5 font-mono text-[11px] text-primary">{i + 1}</span>
-              <span className="flex-1 min-w-0 flex flex-col">
-                <span className={`font-bold tracking-widest text-[11px] md:text-sm ${ok ? 'text-foreground' : 'text-foreground/35'}`}>
-                  {N.levelName(i)}
-                </span>
-                <span className="font-mono text-[9px] text-muted-foreground/70">
-                  {marque(lo, e)} – {marque(hi, e)} m
-                </span>
-              </span>
-              {ok ? <span className="text-[9px] tracking-widest text-primary">{N.t('monde_jouer')}</span>
-                  : <Lock className="w-3.5 h-3.5 text-white/30" />}
-            </button>
-          );
-        })}
-        <p className="text-center text-[9px] text-muted-foreground/60">{N.t('saut_verrou')}</p>
+    <div className="flex flex-col gap-3 md:gap-4 serre:gap-2">
+      <div className="bg-card/70 backdrop-blur-xl border border-white/10 rounded-2xl p-4 md:p-6 serre:p-3 shadow-2xl flex flex-col gap-4 serre:gap-2.5">
+        <div>
+          <h3 className="text-[10px] md:text-xs font-bold tracking-widest text-primary mb-2">{N.t('pick_events')}</h3>
+          <LigneSauts />
+        </div>
+        <ChoixSaut e={e} etape={etape} setEtape={setEtape} stade={stade} setStade={setStade} debloque={ouverte ? memoire.debloque : -1} />
       </div>
+      <button onClick={() => lancerSaut(etape, false, e, stade || undefined)} disabled={!possible}
+        className="w-full py-3 md:py-5 serre:py-2.5 rounded-xl font-black font-display text-xl md:text-2xl tracking-widest text-background bg-primary hover:bg-primary/90 transition-all border-b-4 border-[var(--primaire-fonce)] active:border-b-0 active:translate-y-1 shadow-[0_0_30px_rgb(var(--primaire-rgb)/0.4)] disabled:opacity-40 disabled:pointer-events-none disabled:shadow-none">
+        {N.t('launch_oneshot')}
+      </button>
     </div>
   );
 }

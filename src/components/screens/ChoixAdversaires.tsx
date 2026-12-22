@@ -127,7 +127,7 @@ export function ChoixAdversaires({ epreuves, initial, onValider, onClose }: {
         </div>
 
         {TOUTES.length > 1 && (
-          <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
+          <div className="flex flex-wrap gap-1.5">
             {TOUTES.map(k => (
               <button key={k} onClick={() => setVue(k)} aria-pressed={vue === k}
                       className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold tracking-wider border transition-colors
