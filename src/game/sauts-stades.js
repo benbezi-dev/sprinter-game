@@ -25,12 +25,36 @@ import { SprinterCore } from './engine';
 /** Par etape du concours : la cle du stade hors serie, ou null pour le sien. */
 const STADES = [null, 'riviera', 'champdemars', 'danube', null, null];
 
+// LE STADE DU ONE SHOT (22/12/2026, l'auteur : « je n'ai pas les choix des stades dans le one shot »).
+// Le niveau reste celui de l'etape — adversaires, pesanteur, planche —, seul le lieu change. La cle est
+// celle du theme, la meme que pour les records de stade : le serveur n'accepte que ces six-la
+// (worker/src/records-sauts.js, STADES_SAUTS). Pose par lancerSaut, a chaque concours.
+/** @type {string | null} */
+let choisi = null;
+/** @param {string | null} [theme] */
+export function choisirStadeSaut(theme) { choisi = theme || null; }
+
+/** Les stades ou l'on saute, et leur place dans LEVELS. La Riviera n'est pas de la version publique. */
+export function lieuxDesSauts() {
+  const L = SprinterCore.LEVELS;
+  const etapes = { day: 0, mondiaux: 4, cosmos: 5 };
+  return ['day', 'riviera', 'champdemars', 'danube', 'mondiaux', 'cosmos']
+    .map((theme) => ({ theme, index: theme in etapes ? etapes[theme] : L.findIndex((l) => l.cle === theme) }))
+    .filter((l) => l.index >= 0);
+}
+
 /**
  * L'index de LEVELS a construire pour cette etape. Un stade introuvable — une
  * liste qui aurait change — rend l'etape elle-meme : on saute alors dans le
  * stade d'avant plutot que dans le vide.
  */
 export function stadeDuSaut(etape) {
+  const voulu = lieuxDesSauts().find((l) => l.theme === choisi);
+  return voulu ? voulu.index : stadeDeLEtape(etape);
+}
+
+/** Le stade propre a l'etape, sans tenir compte du choix du one shot. */
+export function stadeDeLEtape(etape) {
   const cle = STADES[etape];
   if (!cle) return etape;
   const i = SprinterCore.LEVELS.findIndex((l) => l.cle === cle);

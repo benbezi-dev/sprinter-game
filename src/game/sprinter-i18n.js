@@ -2265,6 +2265,11 @@
     // ouvert y figure sur les deux canaux ; les stades fermes n'apparaissent
     // que sur le canal de test.
     pick_venue:      ['STADES', 'VENUES'],
+    // la page du niveau et du stade (ChoixNiveau.tsx)
+    choix_ou:        ['Où tu cours ?', 'Where do you race?'],
+    choix_niveaux:   ['LES 6 NIVEAUX', 'THE 6 LEVELS'],
+    choix_chronos:   ['chronos des adversaires : {e}', 'rivals’ times: {e}'],
+    choix_retour:    ['Retour', 'Back'],
     pick_none:       ['choisis au moins une épreuve', 'pick at least one event'],
     launch_oneshot:  ['LANCER', 'GO'],
     event_n:         ['ÉPREUVE {n} / {t}', 'EVENT {n} / {t}'],
