@@ -7,7 +7,7 @@ small.update({'K':(80,'M0 0H22V40L53 0H79L44 45L80 100H54L30 62L22 72V100H0Z'),
 '7':(72,'M0 0H72V19L39 100H15L48 19H0Z'),
 '9':(74,'M0 14L14 0H60L74 14V86L60 100H0V81H52V62H14L0 48Z M22 19V44H52V19Z'),
 "'":(22,'M0 0H22L14 32H0Z')})
-pseudos=["971'gee",'Barnabe','Simi','Mickael ZEZE','Nazarii','Lab1','Jodyteacher','Lise']
+pseudos=["971'gee",'Andiii','Simi','Mickael ZEZE','Nazarii','Lab1','Jodyteacher','Lise']
 for pseudo in pseudos:
     nom=pseudo.upper()
     design.clear()

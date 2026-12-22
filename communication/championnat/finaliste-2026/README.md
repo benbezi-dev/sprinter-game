@@ -15,7 +15,7 @@ python3 ../Création/insigne.py
 node ../Création/export.cjs
 ```
 
-Les 8 déclinaisons reprennent les pseudos de la grande finale du 60 m, en capitales. Pour régénérer les SVG et les PNG nominatifs à partir des sources, depuis DTF, après les commandes ci-dessus, utiliser les commandes suivantes.
+Les 8 déclinaisons reprennent les pseudos en capitales des huit destinataires choisis pour le 60 m, dont Andiii, médaillé de bronze en petite finale. Pour régénérer les SVG et les PNG nominatifs à partir des sources, depuis DTF, après les commandes ci-dessus, utiliser les commandes suivantes.
 
 ```sh
 mkdir -p ../Personnalises
