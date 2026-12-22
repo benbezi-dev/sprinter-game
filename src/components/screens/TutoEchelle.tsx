@@ -239,17 +239,17 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
           <button onClick={() => allerA(0)} className="py-2 text-[11px] tracking-widest text-muted-foreground">{N.t('tuto_replay')}</button>
         </motion.div>
       ) : (<>
-        <div className="flex-1 min-h-0 w-full max-w-lg mx-auto flex flex-col items-center justify-center gap-8 landscape:gap-2">
+        <div className="flex-1 min-h-0 w-full max-w-lg mx-auto flex flex-col items-center justify-center gap-8 portrait:[@media(max-height:620px)]:gap-3 landscape:gap-2">
           <motion.div key={etape} {...MONTEE} className="flex flex-col items-center gap-2 landscape:gap-0 text-center">
             <span className={`text-sm landscape:text-xs font-black tracking-[0.35em] ${demo ? 'text-cyan-300' : 'text-primary'}`}>
               {N.t(demo ? 'tuto_watch' : 'tuto_your_turn')}
             </span>
-            <h2 className="text-4xl md:text-5xl landscape:text-2xl font-black font-display tracking-tight uppercase text-white leading-none">
+            <h2 className="text-4xl portrait:[@media(max-height:620px)]:text-3xl md:text-5xl landscape:text-2xl font-black font-display tracking-tight uppercase text-white leading-none">
               {N.t(lecon.t)}
             </h2>
           </motion.div>
 
-          <div className="w-full h-44 landscape:h-24 flex items-center justify-center">
+          <div className="w-full h-44 portrait:[@media(max-height:620px)]:h-32 landscape:h-24 flex items-center justify-center">
             {lecon.genre === 'alterne' && (
               <div className="flex gap-3">
                 {Array.from({ length: ALT_CIBLE }, (_, i) => (
@@ -259,9 +259,9 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
               </div>
             )}
             {lecon.genre === 'signal' && (
-              <div className={`h-44 w-44 landscape:h-24 landscape:w-24 shrink-0 rounded-full border-8 flex items-center justify-center
+              <div className={`h-44 w-44 portrait:[@media(max-height:620px)]:h-28 portrait:[@media(max-height:620px)]:w-28 landscape:h-24 landscape:w-24 shrink-0 rounded-full border-8 flex items-center justify-center
                 ${compte === 0 ? 'border-emerald-300 bg-emerald-400' : 'border-white/20 bg-card/60'}`}>
-                <span className={`font-black font-display ${compte === 0 ? 'text-3xl landscape:text-lg text-black' : 'text-6xl landscape:text-4xl text-white'}`}>
+                <span className={`font-black font-display ${compte === 0 ? 'text-3xl portrait:[@media(max-height:620px)]:text-xl landscape:text-lg text-black' : 'text-6xl portrait:[@media(max-height:620px)]:text-4xl landscape:text-4xl text-white'}`}>
                   {compte === 0 ? N.t('go') : compte ?? ''}
                 </span>
               </div>
@@ -298,7 +298,7 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
         <div className="w-full max-w-lg mx-auto shrink-0 flex flex-col gap-2">
           {avecTemoin && (
             <button {...doigt('temoin')} data-pave="temoin"
-              className={`h-16 landscape:h-11 rounded-2xl border-2 flex items-center justify-center gap-2 font-black font-display tracking-widest
+              className={`h-16 portrait:[@media(max-height:620px)]:h-12 landscape:h-11 rounded-2xl border-2 flex items-center justify-center gap-2 font-black font-display tracking-widest
                 ${allume.temoin ? 'border-amber-300 bg-amber-400 text-black' : 'border-amber-400/70 bg-amber-400/10 text-amber-300'}`}>
               <Hand className="w-5 h-5" />{N.t('te_temoin')}
             </button>
@@ -308,7 +308,7 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
               const Fleche = c === 'left' ? ChevronLeft : ChevronRight;
               return (
                 <button key={c} {...doigt(c)} data-pave={c} aria-label={c === 'left' ? 'gauche' : 'droite'}
-                  className={`h-32 landscape:h-20 rounded-2xl border-2 flex items-center justify-center
+                  className={`h-32 portrait:[@media(max-height:620px)]:h-28 landscape:h-20 rounded-2xl border-2 flex items-center justify-center
                     ${!allume[c] ? 'border-white/15 bg-white/[0.06] text-white/60'
                       : demo ? 'border-cyan-300 bg-cyan-300/50 text-white' : 'border-primary bg-primary/50 text-white'}`}>
                   <Fleche className="w-12 h-12" />
