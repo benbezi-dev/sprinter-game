@@ -10,6 +10,7 @@
   npm run dev, puis /tools/apercu-gestes-3d.html
     ?epreuve=longueur|triple|hauteur   &note=parfait|decale|sans|tard|assis   &ciseau=0..3   &photo=<n>
     &attitudes=0  l'ancien geste (la posture de la 2D)      &angle=180  profil (le sable est de ce cote), 90 de face   &corps=f  une sauteuse
+    &adversaire=1  l'essai d'un adversaire      &danse=<clip>&fin=7  une danse apres l'essai
   Les planches partent au collecteur : node tools/collecteur.mjs <dossier> 5299 (n, n+1, n+2...).
   Rien ne part au serveur : tout appel hors de cette machine est refuse.
 -->
@@ -37,6 +38,7 @@
   const haut = epreuve === 'hauteur', M = haut ? H : L;
   if (haut) { H.armerConcoursHauteur ? H.armerConcoursHauteur(0) : H.armerHauteur(0); } else L.armerConcoursSaut(+(q.get('etape') || 0), epreuve);
   const etat = () => G.obstacles && G.obstacles.saut3D ? G.obstacles.saut3D.etat() : null;
+  const adv = q.get('adversaire'), danse = q.get('danse');
   if (haut) (H.appelerSauteurHauteur || H.appelerSauteur)({ hauteur: +(q.get('barre') || 2.0), h: +(q.get('barre') || 2.0) }); else L.appelerSauteur({});
   G.touches = G.touches || {};
   if (q.get('corps') === 'f') G.player.look = Object.assign({}, G.player.look, { build: 'f' });
@@ -47,6 +49,7 @@
 
   // le ralenti du jeu pendant l'appel et le vol (tempo=0 : sans, les mesures d'avant le 22/12 au soir)
   const { tempoDuMonde } = await import('/src/game/tempo.ts'), TEMPO = q.get('tempo') !== '0';
+  if (adv) M.faireSauterAdversaire(haut ? { nom: 'Essai', h: 2.0, essai: adv === 'x' ? 'x' : 'o' } : { nom: 'Essai', essai: { metres: epreuve === 'triple' ? 16.4 : 7.9, vent: 0 } });
   // l'horloge simulee : un seul temps pour le moteur, les pouces et le rendu
   let sim = performance.now(); performance.now = () => sim;
   const DT = 1 / 60, OS = ['pelvis', 'spine_03', 'head', 'hand_l', 'hand_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r', 'ball_l', 'ball_r'];
@@ -61,6 +64,8 @@
   /** Les pouces du joueur : la course, l'appel, le vol, aux instants demandes. */
   let tAppel = 0, tPose = 0, pas_ = 0;
   function jouer(e, j) {
+    if (danse && G.danseOuverte && !j.danseFete && !G.danseDemandee) G.danseDemandee = danse;
+    if (e.pilote) return;
     if (e.phase === 'attente') { poser('left'); lever('left'); return; }
     if (e.phase === 'elan') {
       j.v = (haut ? 7.6 : epreuve === 'triple' ? 9.9 : 10.2) * (1 - Math.exp(-e.t / 0.9));
@@ -134,7 +139,7 @@
       vignette(ph === 'reception' ? 'sable' : 'avant', `${ph}${e2.bond ? ' ' + (e2.bond + 1) : ''} ${im.tp.toFixed(2)}`);
       prochaine = im.t + (ph === 'reception' ? PAS.sable : PAS.avant);
     }
-    fin = (ph === 'reception' && e2.reception.t >= (haut ? 2.0 : +(q.get('fin') || 2.4))) || ph === 'casse' || ph === 'traverse' || ph === 'refus' || ph === 'dessous';
+    fin = (ph === 'reception' && e2.reception.t >= +(q.get('fin') || (haut ? 2.0 : 2.4))) || ph === 'casse' || ph === 'traverse' || ph === 'refus' || ph === 'dessous';
     await souffler();
   }
 

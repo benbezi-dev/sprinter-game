@@ -562,8 +562,11 @@ export function accorderFoulee(M, stride, parMetre, reste, jambe, depuis) {
 /** La jambe qui touche le sol, ou va le toucher, a cette phase de la foulee. */
 export const jambeAuSol = (phase) => (Math.cos(phase - POSE_GAUCHE - 0.35) >= 0 ? 0 : 1);
 
-/** La jambe d'appel montree : en longueur, celle que la foulee a posee (`jambe3D`) ; sinon celle du pouce. */
-const jambeDe = (e) => (e.jambe3D != null ? e.jambe3D : e.jambeAppel || 0);
+/**
+ * La jambe d'appel montree : celle que la foulee a posee sur la planche. Quand le pouce en a designe l'autre (`miroir`,
+ * longueur-course.js), tout le saut se joue de l'autre cote — les trois bonds du triple gardent leur ordre.
+ */
+const jambeDe = (e) => { const j = e.jambeAppel || 0; return e.miroir ? 1 - j : j; };
 
 /* ------------------------------------------------------ le saut en hauteur */
 
