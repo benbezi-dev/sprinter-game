@@ -509,6 +509,16 @@ export const CARRIERE_ATHLETE_OUVERTE = EST_TEST;
 export const TCHAT_RAPIDE_OUVERT = EST_TEST;
 
 /**
+ * LES TUTOS SIMPLES (l'auteur, 21 et 22/12/2026 : « recupere le premier systeme
+ * de tuto du jeu […] dans toutes les disciplines »). Les paves s'allument tout
+ * seuls, puis on rend la main (game/tuto-echelle.ts, screens/TutoEchelle.tsx).
+ *
+ * Canal de test d'abord. Ailleurs, « COMMENT ON JOUE » ouvre les tutoriels sur
+ * la piste et l'aide ecrite des sauts, comme avant.
+ */
+export const TUTOS_ECHELLE = EST_TEST;
+
+/**
  * LA REPONSE DU PERDANT au mot du vainqueur : une phrase choisie dans une
  * liste ecrite par le jeu (voir game/mot.ts, REPONSES).
  *
