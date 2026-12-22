@@ -77,7 +77,8 @@ try {
   const regle = paliers.replace(/^import .*$/gm, '').replace(/^export /gm, '').replace(/^const TELEPHONE = \(\(\) => \{[\s\S]*?^\}\)\(\);$/m, '');
   const echelle = lire('src/game/echelle-adaptative.ts').replace(/^export /gm, '');
   const js = (await transform(echelle + '\n' + regle, { loader: 'ts' })).code;
-  const cadence = (retenu = null, query = '') => new Function('retenu', 'query', `
+  const cadence = (retenu = null, query = '', qualite = 'auto') => new Function('retenu', 'query', 'qualite', `
+    let prevenir = () => {}; const qualiteDuJoueur = () => qualite, suivreQualite = f => { prevenir = f; };
     const Q = new URLSearchParams(query);
     const TELEPHONE = true, gpuDeLAppareil = () => '', gpuHautDeGamme = () => false, toile = null;
     const ecrits = [];
@@ -86,8 +87,8 @@ try {
     let ratio = 0, renderer = { setPixelRatio(r) { ratio = r; } }, soleil = null;
     const OMBRES = true, dimensionner = () => {};
     ${js}
-    return { carriere: profilCourseCarriere, image: tenirLaCadence, lire: () => ({ palier, ratio }), ecrits, appliquerLePalier, grace: () => { qualiteApres = performance.now() + 1000; } };
-  `)(retenu, query);
+    return { choisir: q => { qualite = q; prevenir(); }, carriere: profilCourseCarriere, image: tenirLaCadence, lire: () => ({ palier, ratio }), ecrits, appliquerLePalier, grace: () => { qualiteApres = performance.now() + 1000; } };
+  `)(retenu, query, qualite);
   // une course qui saccade : deux images a 16,7 ms, une a 50 ms — plus de la moitie du temps en images lentes
   const saccade = c => { for (let i = 0; i < 40; i++) { c.image(1/60, true); c.image(1/60, true); c.image(0.05, true); } };
   const profil = cadence('1');
@@ -117,6 +118,14 @@ try {
   assert.equal(c.lire().palier, 3, 'choix ultra explicite conserve');
   assert.ok(paliers.includes("PALIER_CLE = 'sprinter_palier3d-v4'"), 'les paliers retenus sous la regle du 10/11 repartent de zero');
   console.log('✓ Rendu : 60 et 40 images/s gardent la qualite, baisse durable, plancher 1,5 au telephone, memoire remise a zero');
+  // le choix du joueur (game/qualite.ts, 22/12) passe avant la mesure, et ne touche pas au palier retenu
+  c = cadence('1', 'echelle=0', 'economie'); for (let i = 0; i < 700; i++) c.image(1/60, true);
+  assert.equal(c.lire().palier, 0, 'economie : palier 0, meme quand la course est fluide');
+  c.choisir('auto'); assert.equal(c.lire().palier, 1, 'retour en auto : le palier retenu par l appareil');
+  c.choisir('haute'); assert.equal(c.lire().palier, 2, 'haute : 2 sur un telephone ordinaire');
+  saccade(c); saccade(c); assert.equal(c.lire().palier, 2, 'haute ne redescend pas');
+  assert.deepEqual(c.ecrits, [], 'ni economie ni haute n ecrivent le palier retenu');
+  console.log('✓ Qualite choisie : economie, auto et haute');
   c = cadence(); for (let i = 0; i < 300; i++) c.image(1/30, true);
   assert.equal(c.lire().palier, 2, 'un ecran plafonne a 30 images/s (economie d energie) ne perd pas la qualite');
   c = cadence(); c.appliquerLePalier();
