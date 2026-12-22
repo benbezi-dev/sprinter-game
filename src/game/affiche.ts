@@ -22,6 +22,9 @@ export type Course = {
   chronoMs: number;
   /** Les epreuves courues : ['100'] ou ['100','200','400']. */
   epreuves?: string[];
+  /** Un saut : la marque en centimetres, a la place du chrono, et celle de l'adversaire. */
+  sautCm?: number;
+  fantomeCm?: number;
   /** Le nom que le joueur s'est donne, s'il s'en est donne un. */
   nom?: string;
   /** Le fantome affronte, s'il y en avait un. */
@@ -44,6 +47,7 @@ function nomDeFichier(c: Course): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, '0');
   const jour = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  if (c.sautCm) return `sprinter-${jour}-${(c.sautCm / 100).toFixed(2).replace('.', 'x')}m.jpg`;
   const t = (c.chronoMs / 1000).toFixed(2).replace('.', 'x');
   return `sprinter-${jour}-${t}s.jpg`;
 }

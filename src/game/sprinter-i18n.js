@@ -1723,6 +1723,8 @@
     sp_restaure_rien: ['aucun achat à restaurer', 'nothing to restore'],
     pub_offerte:     ['2E CHANCE · OFFERTE', '2ND CHANCE · FREE'],
     duel_revanche:   ['PRENDRE MA REVANCHE', 'GET MY REVENGE'],
+    duel_revanche_saut: ['les mêmes sauts à battre — bats-les, et le défi repart chez lui',
+                         'the same jumps to beat — beat them and the challenge goes back'],
     duel_revanche_sub: ['même épreuve — à toi de poser le chrono',
                         'same event — your turn to set the time'],
     duel_renvoyer:   ['renvoie le code à {n}', 'send the code back to {n}'],

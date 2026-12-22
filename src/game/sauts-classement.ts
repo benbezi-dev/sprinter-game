@@ -1,5 +1,6 @@
 import { getDeviceId, getSavedName } from './leaderboard';
 import type { EpreuveSaut } from './sauts-partie';
+import type { DuelIssue } from './duels';
 import { SAUTS_RECORDS_DU_MONDE, JUMPER_CORRECTIFS } from './canal';
 import { REGLE_SAUTS } from './sauts-records.js';
 
@@ -126,6 +127,9 @@ export type DefiFantome = {
   traces?: (number[][] | null)[] | null;
   cible: number; marques: number[];
   resultats: { name: string; cm: number; moi: number; essais: number[] }[];
+  /** La rencontre reglee comme un duel de Sprinter (worker/src/duel-sauts.js) : points, serie,
+      et `id`, sous lequel le mot du vainqueur se pose. `dit` : ce mot est deja parti. */
+  duel?: (DuelIssue & { id: string; dit?: boolean }) | null;
   /** A la creation : les adversaires vises, et ceux qu'un appareil a recus. */
   cibles?: string[]; prevenus?: string[];
 };
@@ -133,7 +137,9 @@ export type DefiFantome = {
 export function defiFantome(epreuve: DefiFantome['epreuve'], action:
   | { operation: 'creer'; requete: string; essais: number[]; trace: number[][]; traces?: (number[][] | null)[]; cibles?: string[] }
   | { operation: 'lire'; code: string }
-  | { operation: 'repondre'; code: string; essais: number[] }) {
+  | { operation: 'repondre'; code: string; essais: number[]; traces?: (number[][] | null)[] }
+  /** Les sauts a battre d'un duel deja joue : ceux de l'adversaire, que je l'aie lance ou releve. */
+  | { operation: 'revanche'; code: string; contre?: string }) {
   return envoyer<DefiFantome>('fantome', epreuve, action);
 }
 

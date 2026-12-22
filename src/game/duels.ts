@@ -10,7 +10,7 @@
 // dont le chrono est deja pose rapporte plus que le lancer.
 
 import { getDeviceId, getSavedName, type RaceKey } from './leaderboard';
-import { EST_TEST } from './canal';
+import { EST_TEST, DUEL_SAUT_ALTERNE } from './canal';
 
 /**
  * Portes des duels. A false, les trois entrees disparaissent — accueil, fin de
@@ -48,6 +48,10 @@ export type Etage = 'departemental' | 'regional' | 'national' | 'elite' | 'legen
 export const EPREUVES_DUEL = ['60', '100', '200', '200s', '400', '400s', '100h', '110h', '400h', '60hf', '60h'];
 export const DISCIPLINE_DEFAUT = '100';
 
+/** Un duel de saut (worker/src/duel-sauts.js) : ses marques sont des centimetres, pas des millisecondes. */
+export const estDuelSaut = (epreuves?: string[] | null) =>
+  !!epreuves?.length && (epreuves[0] === 'longueur' || epreuves[0] === 'triple');
+
 export function cleDiscipline(epreuves?: string[] | null): string {
   const vues = new Set((epreuves || []).map(e => String(e).trim()));
   const cle = EPREUVES_DUEL.filter(k => vues.has(k)).join('+');
@@ -56,6 +60,7 @@ export function cleDiscipline(epreuves?: string[] | null): string {
 
 /** Le libelle d'une discipline : « 100 M », « 100 + 200 M ». */
 export function nomDiscipline(cle: string): string {
+  if (estDuelSaut([cle])) return (globalThis as any).SprinterApp?.N?.t?.('disc_' + cle) || cle;
   const eps = String(cle || '').split('+').filter(k => EPREUVES_DUEL.includes(k));
   const liste = eps.length ? eps : [DISCIPLINE_DEFAUT];
   // « 200s » se dit « 200 M EN SALLE » ; le 60 m n'existe qu'en salle, il n'a pas a le preciser
@@ -318,7 +323,9 @@ export type MonDuel = {
 export async function fetchMesDuels(): Promise<MonDuel[]> {
   try {
     const q = `device_id=${encodeURIComponent(getDeviceId())}` +
-              `&name=${encodeURIComponent(getSavedName() || '')}`;
+              `&name=${encodeURIComponent(getSavedName() || '')}` +
+              // les duels de saut, pour une version qui sait lire des metres
+              (DUEL_SAUT_ALTERNE ? '&sauts=1' : '');
     const res = await fetch(`${API_BASE}/duel/results?${q}`);
     if (!res.ok) return [];
     const data = await res.json();

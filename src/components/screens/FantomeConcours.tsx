@@ -101,7 +101,7 @@ export function EnvoiFantomeConcours({ epreuve, essais, trace, traces, rival, ti
         <Ghost className="w-4 h-4 text-primary" />
         <h3 className="font-bold tracking-widest text-primary text-xs">{defi ? N.t('sf_pret') : titre ?? N.t('sf_envoyer')}</h3>
       </span>
-      {!defi && <span className="text-[10px] text-muted-foreground">· {sous ?? N.t('sf_concours_sous')}</span>}
+      {!defi && <span className="text-[10px] text-muted-foreground">{sous ?? `· ${N.t('sf_concours_sous')}`}</span>}
     </div>
     {!defi ? <>
       <div className="grid grid-cols-2 gap-1.5">
