@@ -25,7 +25,7 @@ import {
 } from './poids-jeu.js';
 import type { Discipline } from './tuto-ouvert';
 
-const { C, Runner } = SprinterCore;
+const { C, Runner, CASSE, RACES, ALLURE_DU_JOUEUR, RECORDS_DU_MONDE } = SprinterCore;
 
 export type Cote = 'left' | 'right';
 export type Fil = Cote | 'temoin';
@@ -41,7 +41,11 @@ export type Lecon =
   | { genre: 'signal'; t: string }
   | { genre: 'rythme'; t: string }
   | { genre: 'suite'; t: string; temps: Temps[] }
-  | { genre: 'jauge'; t: string; jauges: Jauge[] };
+  | { genre: 'jauge'; t: string; jauges: Jauge[] }
+  | { genre: 'piste'; t: string; mode: ModePiste };
+
+/** Sur la piste, avec le vrai coureur du moteur : tenir sa vitesse, casser sur la ligne, ou la course entiere. */
+export type ModePiste = 'vitesse' | 'casse' | 'course';
 
 const touche = (cote: Fil | 'deux'): Temps => ({ type: 'touche', cote });
 const tenir = (cote: Cote, duree: number): Temps => ({ type: 'tenir', cote, duree });
@@ -151,7 +155,12 @@ function poids(): Lecon[] {
 }
 
 export const LECONS: Record<Discipline, () => Lecon[]> = {
-  sprint: () => [alterne, { genre: 'signal', t: 'tuto_2_t' }, { genre: 'rythme', t: 'tuto_3_t' }],
+  // LES CINQ GESTES QUI FONT LE CHRONO, puis la course ou l'on fait tout (l'auteur, 22/12 : « toutes les bases, tout
+  // ce qu'il faut faire pour etre le plus performant possible tout de suite, de facon ludique et simple »).
+  sprint: () => [alterne, { genre: 'signal', t: 'tuto_2_t' }, { genre: 'rythme', t: 'tuto_3_t' },
+    { genre: 'piste', t: 'te_vitesse_t', mode: 'vitesse' },
+    { genre: 'piste', t: 'te_casse_t', mode: 'casse' },
+    { genre: 'piste', t: 'tuto_2_t', mode: 'course' }],
   haies, longueur, triple, hauteur,
   poids,
   relais: () => [alterne, { genre: 'suite', t: 'te_temoin_t', temps: [attente(1.2), touche('temoin')] }],
@@ -238,4 +247,65 @@ export function avancer(e: Etat, t: number) {
   if (e.pouce && t - e.pouce.t > BON) return rater(e, 'te_v_deux');
   if (x.type === 'touche' || e.debut === null) return;
   if (t - e.debut > x.duree + BON) rater(e, x.type === 'tenir' ? 'te_v_lache_tard' : 'te_v_tard');
+}
+
+/* ------------------------------------------------------------- la piste */
+
+/** Le 100 m du jeu : meme coureur, memes reglages (sprinter-app.js, startRace). */
+export const TOTAL = 100;
+export const V_MAX: number = RACES['100'].maxSpeed * ALLURE_DU_JOUEUR['100'];
+export function coureur(): any {
+  return new Runner('TOI', 3, { isPlayer: true, maxSpeed: RACES['100'].maxSpeed, best: RACES['100'].best,
+    total: TOTAL, record: RECORDS_DU_MONDE['100'] || null, allure: ALLURE_DU_JOUEUR['100'] });
+}
+/** Un coureur deja lance, a `d` metres : ni reaction ni transition a noter. */
+export function coureurLance(d: number): any {
+  const r = coureur();
+  r.d = d; r.v = V_MAX * 0.95; r.reaction = 0; r.transGrade = 0;
+  return r;
+}
+
+export const PAS = 1 / 240;
+/**
+ * LE VERT DE LA VITESSE, en part de la vitesse de pointe : ce que garde, juste avant l'appui suivant, un joueur a la
+ * cadence demandee par le moteur (TRANS_FLOOR, huit appuis par seconde). Environ 0,80.
+ */
+export const VERT = Math.floor(100 * C.BOOST * ALLURE_DU_JOUEUR['100'] / (Math.exp(C.DRAG * C.TRANS_FLOOR) - 1) / V_MAX) / 100;
+/** La lecon de vitesse : d'ou a ou. */
+export const TENIR: [number, number] = [40, 85];
+/** Les derniers metres, vus de pres. */
+export const FINALE = 26;
+/** La cadence de la machine (demonstration, et lecon du casse ou l'on ne fait que casser). */
+export const CADENCE_MACHINE = 0.1;
+
+/** Ou casser : la distance a la ligne, trouvee en faisant casser le moteur a chaque decimetre. */
+let zone: [number, number] | null = null;
+export function zoneCasse(): [number, number] {
+  if (zone) return zone;
+  const bonnes: number[] = [];
+  for (let m = 0.4; m <= 8; m += 0.1) {
+    const r = coureurLance(TOTAL - m); let t = 0;
+    r.casser(0);
+    for (; !r.finished && t < 3; t += PAS) r.stepPlayer(PAS, t + PAS);
+    if (r.casseNote === 'parfait') bonnes.push(m);
+  }
+  zone = bonnes.length ? [bonnes[0], bonnes[bonnes.length - 1]] : [1, CASSE.zone / 5];
+  return zone;
+}
+
+/** Les quatre etoiles de la course, et la lecon qui apprend chacune. */
+export const ETOILES = [
+  { cle: 'depart', mot: 'te_e_depart', lecon: 1 }, { cle: 'rythme', mot: 'te_e_rythme', lecon: 2 },
+  { cle: 'vitesse', mot: 'te_e_vitesse', lecon: 3 }, { cle: 'casse', mot: 'te_e_casse', lecon: 4 },
+] as const;
+export type Bilan = { chrono: number; etoiles: (boolean | null)[] };
+
+/** `tenue` : la part du chemin faite dans le vert, depuis 30 m. null : pas encore joue. */
+export function etoilesDe(r: any, tenue: number | null): (boolean | null)[] {
+  return [
+    r.reaction === null ? null : r.reaction <= C.REACT_WINDOW,
+    r.transGrade === null ? null : r.transGrade >= 1,
+    tenue === null || !r.finished ? null : tenue >= 0.7,
+    !r.finished ? null : r.casseNote === 'parfait' || r.casseNote === 'bon',
+  ];
 }
