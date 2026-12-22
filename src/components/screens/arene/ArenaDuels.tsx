@@ -14,6 +14,7 @@ import { getSavedName } from '@/game/leaderboard';
 import {
   Drapeau, Medaille, Ecusson, Flamme, Approche, Sursis, MeilleureSerie, nomDuRang, COULEURS_MEDAILLE,
 } from '@/components/Insignes';
+import { Palmares } from '@/components/Palmares';
 import { SERIE_OUVERTE } from '@/game/canal';
 import { useJeu, epreuvesDuJeu, nomCourt, jeuDe } from '@/game/jeux';
 import { useRetour } from '@/hooks/use-retour';
@@ -1121,6 +1122,7 @@ function Ligne({ r, estMoi, moi, lpp, present, rival, dessusDeMoi, flash, ouvert
                 {g === 0 ? N.t('arene_egalite') : g > 0 ? N.t('arene_lui_devant', { n: String(g) }) : N.t('arene_toi_devant', { n: String(-g) })}
               </p>
             )}
+            <Palmares nom={r.name} />
             {!estMoi && bouton(r.name)}
           </motion.div>
         )}
