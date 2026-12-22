@@ -1308,8 +1308,8 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   useEffect(() => { suspendreLeDessin(true); return () => suspendreLeDessin(false); }, []);
   // courir partout (« le personnage peut aussi courir pour aller plus vite », l'auteur, 25/10)
   const [course, setCourse] = useState(false);
-  // la camera : de dessus (la ville entiere) ou derriere le joueur (« Eyes » de Lagos Life)
-  const [vue, setVue] = useState<'dessus' | 'derriere'>('derriere');
+  // La vue de rue conserve le joystick et la rotation libre.
+  const [vue, setVue] = useState<'dessus' | 'derriere' | 'rue'>('derriere');
   const hote = useRef<HTMLDivElement>(null);
   const ville = useRef<VueVille | null>(null);
   const instant=calendrier(a);
@@ -1716,11 +1716,11 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
                            style={course ? { background: VERT } : undefined}>
               <Footprints size={16} /><span className="text-[7px] font-black leading-none mt-0.5">{dans(['COURIR', 'RUN'])}</span>
             </motion.button>
-            <motion.button whileTap={{ scale: 0.9 }} onClick={() => { const v = vue === 'dessus' ? 'derriere' : 'dessus'; setVue(v); }}
+            <motion.button whileTap={{ scale: 0.9 }} onClick={() => { setVue(vue === 'derriere' ? 'rue' : vue === 'rue' ? 'dessus' : 'derriere'); setTableau(false); }}
                            aria-label={dans(['Changer de vue', 'Switch view'])}
                            className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex flex-col items-center justify-center">
-              {vue === 'dessus' ? <Video size={16} /> : <Plan size={16} />}
-              <span className="text-[7px] font-black leading-none mt-0.5">{vue === 'dessus' ? dans(['DERRIÈRE', 'BEHIND']) : dans(['DESSUS', 'ABOVE'])}</span>
+              {vue === 'rue' ? <Plan size={16} /> : <Video size={16} />}
+              <span className="text-[7px] font-black leading-none mt-0.5">{vue === 'derriere' ? dans(['RUE', 'STREET']) : vue === 'dessus' ? dans(['DERRIÈRE', 'BEHIND']) : dans(['DESSUS', 'ABOVE'])}</span>
             </motion.button>
             <button onClick={() => ville.current?.tourner(-1)} aria-label={dans(['Tourner à gauche', 'Rotate left'])} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><RotateCcw size={16} /></button>
             <button onClick={() => ville.current?.tourner(1)} aria-label={dans(['Tourner à droite', 'Rotate right'])} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><RotateCw size={16} /></button>

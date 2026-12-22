@@ -1,3 +1,4 @@
+import { voieBlanche, type Facade } from './quartiers-3d';
 import { intemperies } from './meteo';
 import { ligneDroite } from './piste-express';
 import { contourner, espaceDeDiscussion, laisserPasser, regardsCroises } from './discussion-ville';
@@ -29,7 +30,7 @@ import { balade, trajetVers } from './balades';
 // OpenStreetMap, ODbL — la mention s'affiche a l'ecran.
 //
 // Le terrain est commun à la carte et à la 3D. La caméra suit le joueur
-// de dos ou de haut. Les passants conservent leur réseau de trottoirs.
+// de dos, à hauteur des yeux ou de haut. Les passants gardent leurs trottoirs.
 // Les personnages chargent le même corps articulé que sur la piste.
 // Sur les appareils lents, le rendu réduit les ombres, puis la résolution.
 //
@@ -665,6 +666,7 @@ export class Ville {
   // a hauteur d'epaule, elle suit la direction de marche en douceur. `vue` choisit la camera.
   private dos = new THREE.PerspectiveCamera(58, 1, 0.1, 375);
   private vue: 'dessus' | 'derriere' = 'dessus';
+  private auSol = false;
   private capDos = 0;
   private regard = 0;
   /** Le joystick de l'ecran : direction (x a droite, y vers le haut de l'ecran), force 0..1. */
@@ -1004,12 +1006,14 @@ export class Ville {
   tourner(sens: 1 | -1) { this.pivoter(sens * Math.PI / 2); }
   /** La camera active : la vue de dessus, ou derriere le joueur. */
   private get cam(): THREE.Camera { return this.vue === 'derriere' ? this.dos : this.camera; }
-  /** Basculer entre la vue de dessus et la vue derriere le joueur. */
-  changerDeVue(v: 'dessus' | 'derriere') {
+  /** Les deux vues à hauteur de rue partagent orientation et commandes. */
+  changerDeVue(mode: 'dessus' | 'derriere' | 'rue') {
+    this.auSol = mode === 'rue';
+    const v = mode === 'dessus' ? mode : 'derriere';
     const brume = this.scene.fog as THREE.Fog;
     brume.near = v === 'dessus' ? 270 : 18; brume.far = v === 'dessus' ? 480 : 250;
     this.vue = v; this.capManuel = null; this.initialiserDos = true;
-    if (v === 'derriere' && this.moi) this.capDos = Math.atan2(this.moi.dir.z, this.moi.dir.x);
+    if (v === 'derriere' && this.moi && mode !== 'rue') this.capDos = Math.atan2(this.moi.dir.z, this.moi.dir.x);
   }
   /** Le joystick : x a droite, y vers le haut de l'ecran, dans [-1, 1] ; pousse a fond, on court. */
   joystick(x: number, y: number) {
@@ -1413,10 +1417,13 @@ export class Ville {
 
     // les batiments : murs a fenetres teintes, toits plats ou de tuiles
     const bardages = new Tampon(), murs = new Tampon(), vitrines = new Tampon(), toits = new Tampon(), tuiles = new Tampon(), acroteres = new Tampon();
+    const facades: Facade[] = [];
+    const pavillon = voieBlanche(d, toits, tuiles, facades);
     const seuils: [number,number,number,number][] = [];
     const couleur = new THREE.Color(), gris = new THREE.Color();
     d.batiments.forEach((b, i) => {
       const p = b.p; if (p.length < 3) return;
+      if (pavillon(b)) return;
       const h = hauteurDe(b, i);
       const hab = habillageDe(b, i, h), maison = hab.maison;
       const specifique=edifice(b);
@@ -1507,9 +1514,11 @@ export class Ville {
     this.poser(parvis,mat('#fce4c7',{map:dalles}),false,true,.055);
     this.instancier(new THREE.CylinderGeometry(0.07, 0.09, 5, 6), mat('#3A3F46', { metalness: 0.5 }), lampes, 2.5);
     this.instancier(new THREE.SphereGeometry(0.22, 10, 6), this.lampe, lampes, 5.1);
-    planter(g,arbres,bancs);
+
     this.garer(garees);
-    this.affichage=architecture(g,d,!!this.o.regieLocale,entreesVille,portes);
+    const massifs: [number,number,number,number][] = [];
+    this.affichage=architecture(g,d,!!this.o.regieLocale,entreesVille,portes,facades,massifs);
+    planter(g,arbres,bancs,massifs);
 
     this.pietons = pietons;
     this.pietons.relier(9);
@@ -1899,47 +1908,60 @@ export class Ville {
         this.capDos += d * (1 - Math.exp(-3 * dt));
       }
       const cx = Math.cos(this.capDos), cz = Math.sin(this.capDos);
-      const maison=this.entreesVille.maison;
-      const loin=maison ? Math.max(0,Math.min(1,(10-Math.hypot(moi.pos.x-maison.mur[0],moi.pos.z-maison.mur[1]))/6)) : 0;
-      // Un recul plus long et une focale moins large limitent le grossissement
-      // du premier plan par rapport aux sièges. La collision reste prioritaire.
-      const stade = proximiteTribune(moi.pos.x, moi.pos.z);
-      const souhait = 4.4 + loin * 2.7 + stade * .22;
-      const libre = this.terrain.reculCamera(moi.pos.x, moi.pos.z, cx, cz, souhait);
-      // Ne jamais passer à la verticale de la tête, même dos au mur.
-      const recul = Math.max(3.4, libre);
-      const haut = 2.3 - .76*stade + .42*loin - this.regard*.74;
-      const vx = moi.pos.x - cx * recul, vz = moi.pos.z - cz * recul;
-      _vDos.set(vx, SOL + haut, vz);
-      this.dos.position.lerp(_vDos, this.initialiserDos ? 1 : 1 - Math.exp(-14 * dt));
-      this.initialiserDos = false;
-      // Un demi-tour rapide peut faire passer l'interpolation par le joueur.
-      const dx = moi.pos.x - this.dos.position.x, dz = moi.pos.z - this.dos.position.z;
-      let distance = Math.hypot(dx, dz);
-      if (distance < 3.35 || dx*cx + dz*cz < distance*.85) {
-        this.dos.position.copy(_vDos);
-        distance = recul;
+      if (this.auSol) {
+        const {x,z} = moi.pos;
+        const y = this.solVille.hauteur(x,z) + 1.62;
+        this.dos.position.set(x,y,z);
+        this.dos.lookAt(x+cx,y+Math.tan(this.regard*.95),z+cz);
+        const fov = THREE.MathUtils.clamp(80 - 20*this.dos.aspect, 48, 72);
+        if (this.dos.near !== .06 || this.dos.fov !== fov) {
+          this.dos.near = .06;
+          this.dos.fov = fov;
+          this.dos.updateProjectionMatrix();
+        }
+      } else {
+        const maison=this.entreesVille.maison;
+        const loin=maison ? Math.max(0,Math.min(1,(10-Math.hypot(moi.pos.x-maison.mur[0],moi.pos.z-maison.mur[1]))/6)) : 0;
+        // Un recul plus long et une focale moins large limitent le grossissement
+        // du premier plan par rapport aux sièges. La collision reste prioritaire.
+        const stade = proximiteTribune(moi.pos.x, moi.pos.z);
+        const souhait = 4.4 + loin * 2.7 + stade * .22;
+        const libre = this.terrain.reculCamera(moi.pos.x, moi.pos.z, cx, cz, souhait);
+        // Ne jamais passer à la verticale de la tête, même dos au mur.
+        const recul = Math.max(3.4, libre);
+        const haut = 2.3 - .76*stade + .42*loin - this.regard*.74;
+        const vx = moi.pos.x - cx * recul, vz = moi.pos.z - cz * recul;
+        _vDos.set(vx, SOL + haut, vz);
+        this.dos.position.lerp(_vDos, this.initialiserDos ? 1 : 1 - Math.exp(-14 * dt));
+        this.initialiserDos = false;
+        // Un demi-tour rapide peut faire passer l'interpolation par le joueur.
+        const dx = moi.pos.x - this.dos.position.x, dz = moi.pos.z - this.dos.position.z;
+        let distance = Math.hypot(dx, dz);
+        if (distance < 3.35 || dx*cx + dz*cz < distance*.85) {
+          this.dos.position.copy(_vDos);
+          distance = recul;
+        }
+        const devant = Math.min(3, recul * .7);
+        const angle=Math.atan2(this.dos.position.y-this.solVille.hauteur(moi.pos.x,moi.pos.z),distance);
+        // Garder aussi la porte dans le champ lorsqu'un arbre réduit le recul.
+        const cadre = stade * Math.max(0, Math.min(1, (distance - 4.15) / .47));
+        const fov = 58 - 5 * cadre + Math.max(0, Math.min(1, (4.4 - recul) / 2)) * 20;
+        // Couper les obstacles derrière le dos sur l'axe réellement affiché,
+        // y compris pendant une rotation. Garder la silhouette et ses appuis.
+        const axeX = (moi.pos.x - this.dos.position.x) / distance;
+        const axeZ = (moi.pos.z - this.dos.position.z) / distance;
+        const passage = this.terrain.reculCamera(moi.pos.x, moi.pos.z, axeX, axeZ, distance);
+        const near = passage < distance ? Math.max(.1, distance - Math.max(.85, passage)) : .1;
+        if(Math.abs(this.dos.fov-fov)>.05 || Math.abs(this.dos.near-near)>.015){
+          this.dos.near=near;
+          this.dos.fov=fov;
+          this.dos.updateProjectionMatrix();
+        }
+        const maxY=this.dos.position.y-(distance+devant)*Math.tan(angle-this.dos.fov*Math.PI/360*.83);
+        const regard = SOL + 1.25 + .59*loin + .4*cadre + this.regard*(.92 + .62*cadre)*Math.min(1,recul/4);
+        // Viser dans l'axe du joueur pendant le rattrapage du mouvement tactile.
+        this.dos.lookAt(moi.pos.x + axeX * devant, Math.min(regard,maxY), moi.pos.z + axeZ * devant);
       }
-      const devant = Math.min(3, recul * .7);
-      const angle=Math.atan2(this.dos.position.y-this.solVille.hauteur(moi.pos.x,moi.pos.z),distance);
-      // Garder aussi la porte dans le champ lorsqu'un arbre réduit le recul.
-      const cadre = stade * Math.max(0, Math.min(1, (distance - 4.15) / .47));
-      const fov = 58 - 5 * cadre + Math.max(0, Math.min(1, (4.4 - recul) / 2)) * 20;
-      // Couper les obstacles derrière le dos sur l'axe réellement affiché,
-      // y compris pendant une rotation. Garder la silhouette et ses appuis.
-      const axeX = (moi.pos.x - this.dos.position.x) / distance;
-      const axeZ = (moi.pos.z - this.dos.position.z) / distance;
-      const passage = this.terrain.reculCamera(moi.pos.x, moi.pos.z, axeX, axeZ, distance);
-      const near = passage < distance ? Math.max(.1, distance - Math.max(.85, passage)) : .1;
-      if(Math.abs(this.dos.fov-fov)>.05 || Math.abs(this.dos.near-near)>.015){
-        this.dos.near=near;
-        this.dos.fov=fov;
-        this.dos.updateProjectionMatrix();
-      }
-      const maxY=this.dos.position.y-(distance+devant)*Math.tan(angle-this.dos.fov*Math.PI/360*.83);
-      const regard = SOL + 1.25 + .59*loin + .4*cadre + this.regard*(.92 + .62*cadre)*Math.min(1,recul/4);
-      // Viser dans l'axe du joueur pendant le rattrapage du mouvement tactile.
-      this.dos.lookAt(moi.pos.x + axeX * devant, Math.min(regard,maxY), moi.pos.z + axeZ * devant);
       this.cible.copy(moi.pos);
     }
     this.eclairer(dt,t,moi.pos);
@@ -1971,7 +1993,15 @@ export class Ville {
     this.fenetre.set((_E.x+1)*cv.width/2,(_E.y+1)*cv.height/2,profondeur-(this.vue === 'derriere' ? .4 : 1),rayon);
     this.tracerTrajet(moi);
     this.voute.animer(t, this.vue === 'derriere');
-    this.rendu.render(this.scene, this.cam);
+    if (this.auSol) {
+      // Pas de découpe des façades ni de modèle devant les yeux. Restaurer
+      // l'état exact pour les défis de rue, les cinématiques et le retour dos.
+      this.fenetre.set(-1e3,-1e3,0,0);
+      const visibles = moi.elementsVisibles().filter(o => o.visible);
+      visibles.forEach(o => o.visible = false);
+      try { this.rendu.render(this.scene, this.cam); }
+      finally { visibles.forEach(o => o.visible = true); }
+    } else this.rendu.render(this.scene, this.cam);
     this.lesEtiquettes();
 
   }

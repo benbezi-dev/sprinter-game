@@ -131,7 +131,7 @@ function piece(g: THREE.BufferGeometry, couleur: string, x: number, y: number, z
 const bloc = (x: number, y: number, z: number, w: number, h: number, d: number, c: string) =>
   piece(new THREE.BoxGeometry(w, h, d), c, x, y, z);
 
-export function planter(scene: THREE.Group, arbres: Point[], bancs: Pose[]) {
+export function planter(scene: THREE.Group, arbres: Point[], bancs: Pose[], massifs: Pose[] = []) {
   const rand = hasardLocal(572);
   const feuilles = feuillage();
   const lots: Pose[][] = [[], []], troncs: Pose[] = [];
@@ -144,6 +144,7 @@ export function planter(scene: THREE.Group, arbres: Point[], bancs: Pose[]) {
   lot(scene, [piece(new THREE.CylinderGeometry(.13, .25, 3.2, 8), '#6f4935', 0, 1.47, 0)], troncs);
   const tailles = [[7.2,7.6],[6.1,8.5]];
   tailles.forEach(([w,h], i) => lot(scene, [ramure(i,w,h)], lots[i], feuilles));
+  if(massifs.length) lot(scene,[ramure(2,1.35,.88)],massifs,feuilles);
   const siege: THREE.BufferGeometry[] = [];
   for (const x of [-0.8, 0.8]) {
     siege.push(bloc(x, 0.26, 0, 0.09, 0.52, 0.51, '#26343a'), bloc(x, 0.67, -0.23, 0.07, 0.63, 0.08, '#26343a'));

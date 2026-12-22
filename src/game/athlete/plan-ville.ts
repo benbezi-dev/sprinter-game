@@ -61,6 +61,7 @@ export type Lieu =
   | Sortie;
 
 export type P2 = [number, number];
+export const BANCS_BORNE: P2[] = [[-232,-210.1],[-223,-211.6],[-214,-213.1]];
 export type Donnees = {
   origine: [number, number];
   /** h : hauteur ; IGN BD TOPO (tools/ville/ign-batiments.mjs) : e etages, u usage, mm/mt materiaux des murs / du toit, an annee. */
@@ -456,6 +457,11 @@ export function planVille(d: Donnees, adulte: boolean) {
   for (let x = -30; x <= 30; x += 0.6) terrain.obstacle(...train(x, 0), 1.65);
   for (const x of [-23, -17, -11, -5, 1]) terrain.obstacle(...train(x, -5.22), 0.78);
   for (const [x, z] of PROJECTEURS) terrain.obstacle(Math.round(x), Math.round(z), 0.5);
+  // Pierre et bancs en retrait du platelage, dans le jardin de la Grosse Borne.
+  terrain.obstacle(-232, -213, 1.65);
+  for (const [x,z] of BANCS_BORNE) {
+    for (const a of [-1,0,1]) terrain.obstacle(x+a,z-a*.17,.73);
+  }
   for (const [x, z] of MONUMENTS) terrain.obstacle(x, z, 2.15);
   // Ajouter uniquement les débords sur le parvis, devant les volumes IGN.
   for (const [a, b, z, , fond] of COQUES)
@@ -548,6 +554,10 @@ export function planVille(d: Donnees, adulte: boolean) {
   }
   const rand = hasardLocal(457);
   const arbres: P2[] = [...d.arbres, [-166, -39], [-143, -44], [-142, -34], [-153, -60], [-163, -30], [-167, -36]];
+  // Deux rangées d'arbres encadrent la pelouse du jardin de la Grosse Borne.
+  for (let i=0; i<8; i++) {
+    arbres.push([-246+6*i,-218-1.02*i],[-241+6*i,-239-1.02*i]);
+  }
   // Deux bosquets de part et d'autre de la promenade du parc de Sztum.
   // Le filtre commun laisse libres le chemin, le parvis et les entrées.
   for (const cote of [-1, 1]) {
@@ -626,7 +636,8 @@ export function planVille(d: Donnees, adulte: boolean) {
   for (const x of [-37, -30, -20, -8, 6, 12, 19, 30, 42]) arbres.push(jardin(x, 30));
   for (const z of [-4, 3, 17, 24]) arbres.push(jardin(-18, z), jardin(45, z));
   const plantes = arbres.filter(([x, z]) => {
-    if (!libre(x, z) || terrain.voie(x, z)) return false;
+    // Garder le dégagement entre la pierre, le banc et le chemin.
+    if (Math.hypot(x+232,z+212)<4.4 || !libre(x, z) || terrain.voie(x, z)) return false;
     terrain.obstacle(Math.round(x), Math.round(z), 0.45);
     return true;
   });

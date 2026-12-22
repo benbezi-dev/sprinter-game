@@ -61,7 +61,7 @@ export class VilleLegere implements VueVille {
   habiller(_look: any) {}
   pause(_oui: boolean) {}
   courir(_oui: boolean) {}
-  changerDeVue(_v: 'dessus' | 'derriere') {}
+  changerDeVue(_v: 'dessus' | 'derriere' | 'rue') {}
   tourner(_s: 1 | -1) {}
   joystick(_x: number, _y: number) {}
   detruire() { this.arrete = true; }

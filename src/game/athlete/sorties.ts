@@ -25,6 +25,8 @@ export const SORTIES = {
   deuxRives: circuit(BALADES.deuxRives),
   voieVerte: circuit(BALADES.voieVerte),
   graviere: circuit(BALADES.graviere),
+  voieBlanche: circuit(BALADES.voieBlanche),
+  grosseBorne: circuit(BALADES.grosseBorne),
   mja: culture(
     'Maison de la jeunesse et des associations',
     'Place des Chalands',

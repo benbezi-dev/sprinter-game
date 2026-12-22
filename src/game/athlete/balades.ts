@@ -4,6 +4,30 @@ import type { P2 } from './plan-ville';
 // Les points intermédiaires empêchent la recherche du plus court chemin
 // de couper la promenade. Chaque circuit revient à son point de départ.
 export const BALADES = {
+  voieBlanche: {
+    nom: 'La Voie Blanche',
+    vrai: 'Rue du Terpat · Route des Lacs · Clos du Cerf',
+    xz: [-488.5, -298.7],
+    via: [
+      [-477.4,-295.3], [-464.7,-294.5], [-453,-296.8], [-405.6,-319.5],
+      [-394.6,-275.9], [-506.9,-228.5], [-458.1,-145.5], [-490.1,-129.2],
+      [-511.4,-166.9], [-539.9,-151], [-548.9,-166.8], [-520.4,-182.7],
+      [-506.9,-228.5], [-516,-266], [-504.7,-313.9], [-497.9,-306.3],
+    ],
+  },
+  grosseBorne: {
+    nom: 'La Grosse Borne',
+    vrai: 'Jardin de la Grosse Borne · Rue Payse · Rue du Pas des Heures',
+    xz: [-244.1,-206],
+    via: [
+      [-252.7,-210.6], [-266.2,-236.4], [-247.1,-245], [-228.3,-243.7],
+      [-188.9,-256.1], [-169.2,-271.9], [-157,-269], [-148.5,-253.3],
+      [-127.5,-261.6], [-120.2,-246], [-191.1,-209.3], [-196,-207.5],
+      [-178.2,-174.8], [-232.3,-146.4], [-263.1,-201.7], [-267.9,-212.8],
+      [-250.8,-223.7], [-242.3,-236.3], [-241.5,-244.6], [-228.3,-243.7],
+      [-202.2,-211.3], [-208.6,-211.4], [-235.2,-206.9],
+    ],
+  },
   deuxRives: {
     nom: 'Les deux rives de l’Eure',
     vrai: 'Gare · Passerelle · Pont des Falaises',

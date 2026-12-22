@@ -1,3 +1,4 @@
+import { quartiers, type Facade } from './quartiers-3d';
 import { PERRON } from './sol-ville';
 import { RAME, AXE_RAIL, RETENUES } from './balades';
 import { jardinSportif } from './jardin-3d';
@@ -40,7 +41,7 @@ export function edifice(b: Batiment) {
 }
 // Un lot de volumes par secteur. Seules les inscriptions et les surfaces
 // vitrées transparentes ont besoin de matériaux individuels.
-export function architecture(monde: T.Group, d: Donnees, local: boolean, entrees: Partial<Record<Lieu,EntreeVille>>, portes: Record<Lieu,P2>) {
+export function architecture(monde: T.Group, d: Donnees, local: boolean, entrees: Partial<Record<Lieu,EntreeVille>>, portes: Record<Lieu,P2>, facades: Facade[], massifs:[number,number,number,number][]) {
   const lots = new Map<string, [T.Matrix4, string][]>();
   function bloc(g: T.Group, x: number, y: number, z: number, w: number, h: number, p: number, c: string) {
     const m = new T.Matrix4().makeScale(w, h, p).setPosition(x, y, z);
@@ -80,6 +81,7 @@ export function architecture(monde: T.Group, d: Donnees, local: boolean, entrees
       bloc(g, x - w / 2 + ((i + 0.5) * w) / n, y, decalage + 0.109, w / n - 0.1, h, 0.013, '#52778c');
   }
 
+  quartiers(monde,d,facades,bloc,repere,massifs);
   // Entrées du jeu sur les murs du bâti cartographié. Les volumes partagent
   // les lots de la rue, y compris les garde-corps et les boîtes aux lettres.
   for (const [lieu, {mur,angle,nom,residence}] of Object.entries(entrees)) {
