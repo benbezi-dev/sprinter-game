@@ -49,7 +49,7 @@ import * as THREE from 'three';
 import { uVent } from './drapeau-3d';
 import { STADE_FORCE, tourDuChamp, MAX_TRONCS, R_CORDE, Q } from './course-3d/reglages';
 import { oublierLaMesure, IPS, compterLesImages, tenirLaCadence, laisserCompiler } from './course-3d/paliers';
-import { camera, toile, renderer, vignetteDe, initialiser, monde, _a, _b, _d, _c, _q, AXE_Y, _m, _s, troncs, aR, joints, scene } from './course-3d/scene';
+import { camera, toile, renderer, vignetteDe, initialiser, monde, _a, _b, _d, _c, _q, AXE_Y, _m, _s, troncs, aR, joints, scene, soleil, dimensionner } from './course-3d/scene';
 import { ouCourt, caler, capIci, virageApres, ici } from './course-3d/repere';
 import { chargerLePublic, uFoule } from './course-3d/public';
 import { voute, pluie, filante } from './course-3d/decors';
@@ -72,7 +72,8 @@ import { EST_TEST } from './canal';
 import { avancerLeSpectacle, cameraTenue, estLeGeant, pasEncoreNe, poserLeGeant } from './course-3d/spectacle-3d';
 import { presente } from './course-3d/salle-noire';
 import { indicesPOV, poserSaLigne } from './course-3d/pov-indices';
-import { dessinerLaCourse } from './course-3d/rendu-final';
+import { dessinerLaCourse, libererLesTampons } from './course-3d/rendu-final';
+import { aDessine } from './toile-endormie';
 
 let imagePrecedente3D: number | null = null;
 const _camLocale = new THREE.Vector3(), _camCap = new THREE.Vector3();
@@ -97,10 +98,25 @@ export function ecranDe(App: any, r: any, haut = 1.28): { x: number; y: number }
 const _ecran = new THREE.Vector3();
 const _partis: THREE.Object3D[] = [], _tous: any[] = [];
 
+// LA COURSE 3D S'ENDORT HORS COURSE (14/12/2026, telephones de moins de 2 Go : toile-endormie.ts). Cachee depuis
+// ENDORMIR_MS, elle rend sa toile (ramenee a 1 x 1), les tampons du halo et la carte des ombres ; le stade, la foule
+// et les corps restent charges, les shaders compiles. La premiere image de la course suivante reprend les memes
+// tailles : meme image, rien a recharger. (Le delai laisse un « rejouer » enchainer sans rien reallouer.)
+const ENDORMIR_MS = 4000;
+let endormi = false;
+function endormirLaCourse() {
+  if (visible || !renderer || endormi) return;
+  libererLesTampons();
+  if (soleil && soleil.shadow.map) { soleil.shadow.map.dispose(); (soleil.shadow as any).map = null; }
+  renderer.setSize(1, 1, false);
+  endormi = true;
+}
+
 /** Montrer ou cacher la scene 3D (le dessin 2D reprend la main hors course). */
 export function afficher(oui: boolean) {
   if (oui === visible || !renderer) { visible = oui && !!renderer; if (renderer) toile.style.display = visible ? 'block' : 'none'; return; }
   visible = oui;
+  if (oui && endormi) { endormi = false; dimensionner(); }
   toile.style.display = oui ? 'block' : 'none';
   if (vignetteDe) vignetteDe.style.display = oui ? 'block' : 'none';
   if (!oui) { lacherLaCamera(); imagePrecedente3D = null; oublierLaMesure(); }
@@ -117,6 +133,7 @@ export function rendre(App: any, dt: number) {
   const dtRendu = imagePrecedente3D === null ? 0 : (maintenantImage - imagePrecedente3D) / 1000;
   imagePrecedente3D = maintenantImage;
   tenirLaCadence(dtRendu, !G.paused && !document.hidden && G.state === 'race' && G.elapsed > 1);
+  if (renderer) aDessine(renderer, ENDORMIR_MS, endormirLaCourse);
   const T = G.track;
   if (!renderer) {
     const lanes = (G.runners || []).map((r: any) => r.lane | 0);

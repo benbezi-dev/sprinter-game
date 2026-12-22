@@ -4,6 +4,7 @@
 // cinematique reste celle d'avant.
 
 import * as THREE from 'three';
+import { aDessine } from '@/game/toile-endormie';
 
 const TELEPHONE = (() => {
   try { return matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent); } catch { return false; }
@@ -34,6 +35,9 @@ export function poserLaScene(ctx: CanvasRenderingContext2D, scene: THREE.Scene, 
   cam.aspect = W / H; cam.updateProjectionMatrix();
   m.r.render(scene, cam);
   ctx.drawImage(m.cv, 0, 0, W, H);
+  // (la cinematique finie, sa toile hors ecran — 1,5 a 2 fois l'ecran, anticrenelee — rend sa memoire au bout de
+  // deux secondes : game/toile-endormie.ts ; le prochain voyage la remet a sa taille ci-dessus)
+  aDessine(m.r, 2000, () => m.r.setSize(1, 1, false));
 }
 export const texture3D = (im: CanvasImageSource) => {
   const t = im instanceof HTMLCanvasElement ? new THREE.CanvasTexture(im) : new THREE.Texture(im as HTMLImageElement);

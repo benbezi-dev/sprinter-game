@@ -812,6 +812,9 @@ export class Ville {
       for (const x of Array.isArray(mm) ? mm : mm ? [mm] : []) { const t = (x as THREE.MeshStandardMaterial).map; if (t) t.dispose(); x.dispose(); }
     });
     this.rendu.dispose();
+    // (le contexte rendu tout de suite, pas au ramasse-miettes : sur un telephone de moins de 2 Go, la ville et les
+    // pieces s'ajoutaient sinon aux autres contextes vivants — la toile est neuve a chaque Ville, rien ne la reprend)
+    this.rendu.forceContextLoss();
     this.hote.innerHTML = '';
   }
 

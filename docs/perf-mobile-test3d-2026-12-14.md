@@ -61,6 +61,59 @@ test3d 588 Mo. J'ai ajouté 7 Mo (10 fichiers .ktx2, 3 scripts) ; `starter.glb` 
 Ce qui pèse le plus, ce sont des contenus servis (vidéos d'Halloween, modèles) et l'historique git : les
 retirer ou réécrire l'historique sort du périmètre test3d et ne se décide pas sans l'auteur.
 
+## Troisième passe (14/12, soir) : la 3D qui ne dessine plus rend sa mémoire
+
+Demande de l'auteur : « sur les téléphones de moins de 2 Go de RAM le jeu lag et bug énormément » ; réduire la RAM et
+la VRAM, qualité conservée, zéro perte.
+
+Constat (code lu, puis mesuré). Le jeu crée jusqu'à 10 moteurs WebGL. La course 3D (`course-3d/scene.ts`) n'est
+jamais libérée : hors course, sa toile est seulement cachée (`display:none`) et garde sa toile anticrénelée, la cible
+du halo (couleur flottante ×4 échantillons) et la carte des ombres, pendant que l'écran de fin ouvre la mascotte
+(un contexte de plus). La toile hors écran des vedettes (`vedette-3d.ts`, jusqu'à 2048 px de côté) et celle des
+cinématiques (`voyage-3d-moteur.ts`, 1,5 à 2 fois l'écran) gardaient leur dernière taille pour toujours. La ville
+de la Carrière rendait son moteur sans rendre son contexte.
+
+Correctifs, sans rien changer à l'image :
+
+1. **`src/game/toile-endormie.ts`** (nouveau) : une toile qui n'a pas dessiné depuis N ms appelle sa fonction de
+   sommeil. Une minuterie par toile, réarmée au besoin ; rien n'est alloué par image.
+2. **Course 3D endormie hors course** (`course-3d.ts`, `endormirLaCourse`, et `rendu-final.ts`,
+   `libererLesTampons`) : cachée depuis 4 s, elle libère la cible du halo et sa chaîne, la carte des ombres, et
+   ramène sa toile à 1×1. Le stade, la foule et les corps restent chargés, et les shaders restent compilés. Au
+   retour, `afficher(true)` redonne la taille (`dimensionner`) ; three refait les cibles libérées à leur premier usage
+   et les ombres sont recalculées à chaque image (pas d'`autoUpdate = false` dans la course). Le délai laisse un
+   « rejouer » enchaîner sans réallocation.
+3. **Vedettes** : 2 s sans athlète à dessiner, la toile passe à 1×1, et `dessiner()` la remet à la taille de l'image
+   (`toile = 0`).
+4. **Cinématiques de la Légende** : même chose après 2 s ; `poserLaScene()` remet la taille.
+5. **Ville de la Carrière** : `forceContextLoss()` après `dispose()` (la toile est neuve à chaque `Ville`).
+   LegendeGlobe n'est pas touché : il recrée son moteur sur la même toile, et lui faire perdre son contexte le
+   casserait.
+
+Mesures (`scripts/test-sommeil-veille.mjs`, Chrome sans fenêtre sur la carte Intel du Mac par Metal, Pixel 5 émulé,
+palier 2, VRAM comptée à la source, toile comprise) :
+
+| Moment | Avant | Après |
+|---|---|---|
+| En course | 223,9 Mo | 223,9 Mo |
+| Menu, 1,5 s après la course | 230,7 Mo | 230,7 Mo |
+| **Menu, 6,5 s après la course** | **233,6 Mo** | **104,6 Mo (−129 Mo, −55 %)** |
+| Course suivante | 233,5 Mo | 240,2 Mo (mêmes tailles de toile et de tampons ; l'écart vient des coureurs tirés au hasard) |
+
+0 erreur JS dans les deux versions. Image : `scripts/test-sommeil-pixels.mjs` rend la chaîne du jeu (halo, ombres
+PCFSoft, ACES, ×2 pixels), puis l'endort et la réveille avec les mêmes appels : **0 octet différent sur 4 571 376**,
+sur la carte Intel comme sous SwiftShader. Une course réveillée a aussi été regardée à l'écran : salle, foule, ombres.
+
+RAM côté JavaScript, instantané du tas après deux courses (`TAS=` dans le même test) : 114 Mo de tampons binaires,
+dont 45 Mo de copies des textures KTX2 déjà envoyées à la carte, 17 Mo de géométrie, 26 Mo de sources d'images
+(dont les textures peintes « figées » du 12/12) et 7 Mo d'animations. **Je n'y ai pas touché.** Ces copies servent
+à refaire l'image quand le téléphone perd son contexte graphique : les libérer donnerait des textures noires après
+une perte, ce qui est une perte de qualité. Pour les libérer sans ce risque, il faudrait recharger les modèles au
+retour du contexte, ce qui demande un chantier à part.
+
+Pas fait, pas mesuré : un vrai téléphone. Le gain réel dépend du pilote : un GPU mobile peut faire l'anticrénelage
+de la toile dans sa mémoire de tuile sans allouer ce que le compteur compte.
+
 ## Correctifs (fichiers, lignes)
 
 1. **Double tampon MSAA du halo**, `src/game/course-3d/rendu-final.ts:59`. `OutputPass` gardait

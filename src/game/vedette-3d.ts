@@ -25,6 +25,7 @@
 // le rendu echoue, drawRunner dessine les tubes : on ne voit jamais un trou.
 
 import * as THREE from 'three';
+import { aDessine } from './toile-endormie';
 import { chargeurGLTF, brancherKTX2 } from './chargeur-gltf';
 import { habiller, teindre, type Teinte } from './athlete/corps-gens';
 
@@ -593,6 +594,9 @@ export function dessiner(ctx: CanvasRenderingContext2D, chemin: string, sq: Sque
     R.render(scene, camera);
     m.racine.visible = false;
     ctx.drawImage(R.domElement, 0, toile - Sd, Sd, Sd, ax - S / 2, ay - oy, S, S);
+    // (deux secondes sans athlete a dessiner : la toile rend sa memoire, jusqu'a 2048 px de cote avec
+    // l'anticrenelage — toile-endormie.ts ; le prochain dessin la remet a la taille de l'image)
+    aDessine(R, 2000, () => { R.setSize(1, 1, false); toile = 0; dernierSd = 0; });
     return true;
   } catch {
     return false;
