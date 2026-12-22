@@ -109,10 +109,10 @@ export function WinAllScreen() {
 
   return (
     <TenirDansLEcran className="w-full h-full flex flex-col pointer-events-auto bg-black/90 backdrop-blur-md overflow-y-auto px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)] pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)] overflow-x-hidden">
-        <motion.div {...SURGISSEMENT} className="flex flex-col items-center max-w-md w-full py-6 md:py-8 gap-4 md:gap-6 court:grid court:grid-cols-2 court:max-w-4xl court:py-2 court:gap-x-6 court:gap-y-1 court:content-center court:[&>*]:col-start-2">
+        <motion.div {...SURGISSEMENT} className="flex flex-col items-center max-w-md w-full py-6 md:py-8 gap-4 md:gap-6 sm:court:grid sm:court:grid-cols-2 sm:court:max-w-4xl sm:court:py-2 sm:court:gap-x-6 sm:court:gap-y-1 sm:court:content-center sm:court:[&>*]:col-start-2">
           <MascotteFin />
           <div className="flex flex-col items-center text-center gap-1 md:gap-2">
-            <h1 className="text-4xl sm:text-5xl md:text-7xl court:text-3xl font-black font-display text-primary tracking-tighter uppercase drop-shadow-[0_0_30px_rgb(var(--primaire-rgb)/0.4)]">
+            <h1 className="text-4xl sm:text-5xl md:text-7xl sm:court:text-3xl font-black font-display text-primary tracking-tighter uppercase drop-shadow-[0_0_30px_rgb(var(--primaire-rgb)/0.4)]">
               {N.t('run_done')}
             </h1>
             
@@ -125,10 +125,10 @@ export function WinAllScreen() {
           </div>
           
           {/* Splits Card */}
-          <div className="w-full bg-card/60 border border-white/10 rounded-2xl p-3 sm:p-4 md:p-8 shadow-2xl court:p-2 court:col-start-1! court:row-[1/span_7]">
-            <div className="flex flex-col gap-1.5 md:gap-3 court:gap-1">
+          <div className="w-full bg-card/60 border border-white/10 rounded-2xl p-3 sm:p-4 md:p-8 shadow-2xl sm:court:p-2 sm:court:col-start-1! sm:court:row-[1/span_7]">
+            <div className="flex flex-col gap-1.5 md:gap-3 sm:court:gap-1">
               {runSplits.map((split, i) => (
-                <div key={i} className="flex items-center justify-between px-3 py-2 md:px-4 md:py-3 court:py-1.5 rounded-xl border border-white/5 bg-black/20">
+                <div key={i} className="flex items-center justify-between px-3 py-2 md:px-4 md:py-3 sm:court:py-1.5 rounded-xl border border-white/5 bg-black/20">
                   <div className="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-4 overflow-hidden pr-2">
                     <span className="text-[10px] md:text-xs font-bold tracking-widest text-muted-foreground uppercase shrink-0">
                       {N.t('stage_low')} {i + 1}
@@ -207,18 +207,18 @@ export function WinAllScreen() {
             )}
 
             {status !== 'sending' && status !== 'checking' && status !== 'outside' && (
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <input
                   value={name}
                   onChange={e => setName(e.target.value)}
                   placeholder={N.t('your_name')}
                   maxLength={20}
-                  className="flex-1 min-w-0 bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50"
+                  className="flex-[999_1_5rem] min-w-0 bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50"
                 />
                 <button
                   onClick={() => handleSave()}
                   disabled={!name.trim()}
-                  className="shrink-0 px-4 py-2 rounded-xl font-bold tracking-wide text-xs md:text-sm text-background bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:pointer-events-none transition-colors"
+                  className="grow shrink-0 max-w-full px-4 py-2 rounded-xl font-bold tracking-wide text-xs md:text-sm text-background bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:pointer-events-none transition-colors"
                 >
                   {status === 'done' ? N.t('edit_name') : N.t('save_score')}
                 </button>
@@ -243,11 +243,11 @@ export function WinAllScreen() {
           </div>
 
           {/* Actions */}
-          <div className="flex flex-col sm:flex-row gap-3 md:gap-4 w-full max-w-md mt-2 court:mt-1">
-            <button onClick={handleReplay} className="flex-1 py-3 md:py-4 court:py-2 rounded-xl font-black font-display text-lg sm:text-xl md:text-2xl court:text-base tracking-widest text-background bg-primary hover:bg-primary/90 transition-all border-b-4 border-[var(--primaire-fonce)] active:border-b-0 active:translate-y-1">
+          <div className="flex flex-col sm:flex-row gap-3 md:gap-4 w-full max-w-md mt-2 sm:court:mt-1">
+            <button onClick={handleReplay} className="flex-1 py-3 md:py-4 sm:court:py-2 rounded-xl font-black font-display text-lg sm:text-xl md:text-2xl sm:court:text-base tracking-widest text-background bg-primary hover:bg-primary/90 transition-all border-b-4 border-[var(--primaire-fonce)] active:border-b-0 active:translate-y-1">
               {N.t('replay')}
             </button>
-            <button onClick={handleHome} className="flex-1 py-3 md:py-4 court:py-2 rounded-xl font-bold tracking-widest text-foreground bg-secondary hover:bg-secondary/80 transition-all border-b-4 border-black active:border-b-0 active:translate-y-1">
+            <button onClick={handleHome} className="flex-1 py-3 md:py-4 sm:court:py-2 rounded-xl font-bold tracking-widest text-foreground bg-secondary hover:bg-secondary/80 transition-all border-b-4 border-black active:border-b-0 active:translate-y-1">
               {N.t('home')}
             </button>
           </div>

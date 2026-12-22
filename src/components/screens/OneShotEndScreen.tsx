@@ -1378,8 +1378,8 @@ export function OneShotEndScreen() {
                 const his = aFantome ? ghostSplits[i] : undefined;
                 const ahead = mine != null && his != null && mine < his;
                 return (
-                  <div key={i} className="flex items-center justify-between px-3 py-1.5 md:px-4 md:py-3 court:px-2 court:py-1 rounded-xl border border-white/5 bg-black/20 gap-2">
-                    <span className="font-bold tracking-wide text-foreground text-sm md:text-base court:text-xs truncate">
+                  <div key={i} className="flex items-center justify-between px-3 py-1.5 md:px-4 md:py-3 court:px-1.5 court:py-1 rounded-xl border border-white/5 bg-black/20 gap-2 court:gap-1">
+                    <span className="font-bold tracking-wide text-foreground text-sm md:text-base court:text-[11px] court:tracking-normal court:leading-tight truncate court:whitespace-normal">
                       {RACES[r].label}
                     </span>
                     <div className="flex items-center gap-3 md:gap-5 court:gap-2 shrink-0">
@@ -1467,18 +1467,18 @@ export function OneShotEndScreen() {
                   · {N.t(tops.length > 1 ? 'os_top_intro_n' : 'os_top_intro', { n: tops.length })}
                 </span>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <input
                   value={topName}
                   onChange={e => { setTopName(e.target.value); setName(e.target.value); }}
                   placeholder={N.t('your_name')}
                   maxLength={20}
-                  className="flex-1 min-w-0 bg-black/30 border border-white/10 rounded-xl px-3 py-2 court:px-2 court:py-1.5 text-sm court:text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50"
+                  className="flex-[999_1_5rem] min-w-0 bg-black/30 border border-white/10 rounded-xl px-3 py-2 court:px-2 court:py-1.5 text-sm court:text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50"
                 />
                 <button
                   onClick={handleSaveTop}
                   disabled={!topName.trim() || topStatus === 'sending'}
-                  className="shrink-0 px-4 py-2 court:px-2 court:py-1.5 rounded-xl font-bold tracking-wide text-xs md:text-sm court:text-[10px] text-background bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:pointer-events-none transition-colors flex items-center gap-2"
+                  className="grow shrink-0 max-w-full justify-center px-4 py-2 court:px-2 court:py-1.5 rounded-xl font-bold tracking-wide text-xs md:text-sm court:text-[10px] text-background bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:pointer-events-none transition-colors flex items-center gap-2"
                 >
                   {topStatus === 'sending' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   {N.t('save_score')}
@@ -1639,13 +1639,13 @@ export function OneShotEndScreen() {
                       className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2 court:px-2 court:py-1.5 text-sm court:text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50"
                     />
                   )}
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     {/* Les destinataires a la place du champ : un clic ouvre
                         les duels et le TOP 500, on y coche qui l'on veut. */}
                     <button
                       onClick={() => setChoisir(true)}
                       disabled={busy}
-                      className="flex-1 min-w-0 flex items-center gap-2 bg-black/30 border border-white/10 rounded-xl px-3 py-2 court:px-2 court:py-1.5 text-left text-sm court:text-xs hover:border-primary/50 transition-colors"
+                      className="flex-[999_1_7rem] min-w-0 flex items-center gap-2 bg-black/30 border border-white/10 rounded-xl px-3 py-2 court:px-2 court:py-1.5 text-left text-sm court:text-xs hover:border-primary/50 transition-colors"
                     >
                       <Swords className="w-4 h-4 shrink-0 text-primary" />
                       <span className={`flex-1 min-w-0 truncate ${cibles.length ? 'text-foreground font-bold' : 'text-muted-foreground'}`}>
@@ -1657,7 +1657,7 @@ export function OneShotEndScreen() {
                     <button
                       onClick={creerEtPartager}
                       disabled={busy || !complete}
-                      className="shrink-0 px-4 py-2 court:px-2 court:py-1.5 rounded-xl font-bold tracking-wide text-xs md:text-sm court:text-[10px] text-background bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:pointer-events-none transition-colors flex items-center gap-2"
+                      className="grow shrink-0 max-w-full justify-center px-4 py-2 court:px-2 court:py-1.5 rounded-xl font-bold tracking-wide text-xs md:text-sm court:text-[10px] text-background bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:pointer-events-none transition-colors flex items-center gap-2"
                     >
                       {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       {busy ? N.t('challenge_making') : N.t(beaten ? 'challenge_rematch' : 'challenge_make')}
@@ -1883,7 +1883,7 @@ export function OneShotEndScreen() {
                          flex flex-col items-center leading-tight gap-0.5"
             >
               <span className="flex items-center gap-2">
-                <RotateCcw className="w-4 h-4" />
+                <RotateCcw className="w-4 h-4 shrink-0" />
                 {N.t('os_rejouer')}
               </span>
               <span className="font-sans font-normal text-[10px] md:text-xs court:text-[9px] tracking-normal opacity-80 leading-snug">
@@ -1914,12 +1914,12 @@ export function OneShotEndScreen() {
             {DUELS_OUVERTS && <button
               onClick={() => setVoirDuels(true)}
               className="w-full py-3 md:py-4 court:py-2 rounded-xl font-black font-display text-base sm:text-lg md:text-xl court:text-sm
-                         tracking-widest text-background bg-primary hover:bg-primary/90 transition-all
+                         tracking-widest court:tracking-wide court:px-2 text-background bg-primary hover:bg-primary/90 transition-all
                          border-b-4 border-[var(--primaire-fonce)] active:border-b-0 active:translate-y-1
                          flex flex-col items-center leading-tight gap-0.5"
             >
               <span className="flex items-center gap-2">
-                <Swords className="w-4 h-4" />
+                <Swords className="w-4 h-4 shrink-0" />
                 {N.t(mots ? mots.titre : 'os_defier')}
               </span>
               <span className="font-sans font-normal text-[10px] md:text-xs court:text-[9px] tracking-normal opacity-80 leading-snug">
