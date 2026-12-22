@@ -19,6 +19,10 @@ import {
   vol as volHauteur, instantsJustes, ANGLE_JUSTE,
   ANGLE_MIN as ANGLE_MIN_H, ANGLE_PAR_S as ANGLE_PAR_S_H, VITESSE_JUSTE,
 } from './hauteur-jeu.js';
+import {
+  CADENCE as CADENCE_POIDS, SEUIL_MORSURE, ANGLE_MIN as ANGLE_MIN_P, ANGLE_MAX as ANGLE_MAX_P,
+  VITESSE_ETAPE, vitesseA as vitesseAP, portee as porteeP,
+} from './poids-jeu.js';
 import type { Discipline } from './tuto-ouvert';
 
 const { C, Runner } = SprinterCore;
@@ -30,7 +34,8 @@ export type Fil = Cote | 'temoin';
 export type Temps =
   | { type: 'touche'; cote: Fil | 'deux' }
   | { type: 'tenir'; cote: Cote; duree: number }
-  | { type: 'attente'; duree: number };
+  /** `tard` : combien de retard on pardonne (le poids : au-dela, c'est mordu). */
+  | { type: 'attente'; duree: number; tard?: number };
 
 export type Lecon =
   | { genre: 'alterne'; t: string }
@@ -40,7 +45,7 @@ export type Lecon =
 
 const touche = (cote: Fil | 'deux'): Temps => ({ type: 'touche', cote });
 const tenir = (cote: Cote, duree: number): Temps => ({ type: 'tenir', cote, duree });
-const attente = (duree: number): Temps => ({ type: 'attente', duree });
+const attente = (duree: number, tard?: number): Temps => ({ type: 'attente', duree, tard });
 
 /** Le vol des sauts est joue au ralenti : 0,75 (longueur-course.js) et 0,45 (hauteur-course.js). */
 const VOL_LENT = 0.75, VOL_LENT_H = 0.45;
@@ -93,9 +98,41 @@ function hauteur(): Lecon[] {
   ];
 }
 
+/**
+ * LE POIDS : chaque jauge est une barre qui se remplit seule ; on appuie quand
+ * elle est pleine. Les durees viennent du balayage du jeu (CADENCE), pas d'une
+ * copie : la jauge monte de 0 a 1 en 1 / (2 x cadence) secondes.
+ * - la poussee vise 0,75, bien sous le rouge (SEUIL_MORSURE) ; un retard qui la
+ *   ferait passer le seuil est « trop tard » : c'est un essai mordu au jeu ;
+ * - l'angle vise l'optimum du moteur (balayage de la portee), pas un chiffre fixe.
+ */
+const PLEINE = 0.75;
+function angleOptimal(): number {
+  const v = VITESSE_ETAPE[3];
+  let meilleur = ANGLE_MIN_P, m = -1;
+  for (let a = ANGLE_MIN_P; a <= ANGLE_MAX_P; a += 0.1) {
+    const p = porteeP(vitesseAP(v, a), a);
+    if (p > m) { m = p; meilleur = a; }
+  }
+  return meilleur;
+}
+function poids(): Lecon[] {
+  const tPousse = PLEINE / (2 * CADENCE_POIDS.poussee);
+  const tard = (SEUIL_MORSURE - PLEINE) / (2 * CADENCE_POIDS.poussee);
+  const tAngle = ((angleOptimal() - ANGLE_MIN_P) / (ANGLE_MAX_P - ANGLE_MIN_P)) / (2 * CADENCE_POIDS.angle);
+  const pousse = [attente(tPousse, tard), touche('left')];
+  const angle = [attente(tAngle), touche('left')];
+  return [
+    { genre: 'suite', t: 'te_pousse_t', temps: pousse },
+    { genre: 'suite', t: 'te_angle_t', temps: angle },
+    { genre: 'suite', t: 'te_lance_t', temps: [...pousse, ...angle] },
+  ];
+}
+
 export const LECONS: Record<Discipline, () => Lecon[]> = {
   sprint: () => [alterne, { genre: 'signal', t: 'tuto_2_t' }, { genre: 'rythme', t: 'tuto_3_t' }],
   haies, longueur, triple, hauteur,
+  poids,
   relais: () => [alterne, { genre: 'suite', t: 'te_temoin_t', temps: [attente(1.2), touche('temoin')] }],
 };
 
@@ -179,5 +216,5 @@ export function avancer(e: Etat, t: number) {
   if (e.fin || !x) return;
   if (e.pouce && t - e.pouce.t > BON) return rater(e, 'te_v_deux');
   if (x.type === 'touche' || e.debut === null) return;
-  if (t - e.debut > x.duree + BON) rater(e, x.type === 'tenir' ? 'te_v_lache_tard' : 'te_v_tard');
+  if (t - e.debut > x.duree + (x.type === 'attente' && x.tard != null ? x.tard : BON)) rater(e, x.type === 'tenir' ? 'te_v_lache_tard' : 'te_v_tard');
 }

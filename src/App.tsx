@@ -500,7 +500,7 @@ function MainGame() {
       {tutoSprint && <Tutorial onClose={fermerLeTutoSprint} />}
       {TutoEchelle && tutoEchelle && state === 'title' && <Suspense fallback={null}>
         <TutoEchelle key={tutoEchelle} discipline={tutoEchelle} onFermer={fermerTutoEchelle}
-          onJouer={tutoEchelle === 'relais' ? undefined : () => {
+          onJouer={tutoEchelle === 'relais' || tutoEchelle === 'poids' ? undefined : () => {
             fermerTutoEchelle();
             if (tutoEchelle === 'sprint' || tutoEchelle === 'haies') SprinterApp.startRun();
             else lancerSaut(0, false, tutoEchelle);
