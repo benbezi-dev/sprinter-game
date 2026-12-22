@@ -64,12 +64,13 @@ export function OneShotPanel() {
   const chronos = (k: string, i: number) => {
     const c = SprinterApp.chronosDuNiveau(k, i) as number[] | null;
     const s = (x: number) => x.toFixed(2).replace('.', N.getLang() === 'fr' ? ',' : '.');
-    return c ? `${s(c[0])} – ${s(c[1])} s` : undefined;
+    // (rien n'y est secable, pas meme apres le tiret, d'ou \u2060 : une carte etroite passe a la ligne avant le chrono, jamais dedans)
+    return c ? `${s(c[0])}\u00a0–\u2060\u00a0${s(c[1])}\u00a0s` : undefined;
   };
   const lieuDe = (l: any, i: number): LieuAChoisir => ({
     cle: i, nom: N.levelName(i), vue: vueDuNiveau(l, i), numero: l.horsSerie ? undefined : i + 1,
     // (la salle ne court pas la meme distance que le titre de la page : sa carte dit laquelle)
-    detail: l.salle ? [`${parseInt(equivalente(epreuve, 'salle'), 10)} m${jeu === 'hurdlers' ? ' H' : ''}`, chronos(equivalente(epreuve, 'salle'), i)].filter(Boolean).join(' · ') : chronos(epreuve, i),
+    detail: l.salle ? [`${parseInt(equivalente(epreuve, 'salle'), 10)}\u00a0m${jeu === 'hurdlers' ? '\u00a0H' : ''}`, chronos(equivalente(epreuve, 'salle'), i)].filter(Boolean).join(' · ') : chronos(epreuve, i),
   });
   const stades = LEVELS.map((l: any, i: number): LieuAChoisir | null => {
     // Un lieu `reserve` n'est pas a choisir : c'est une competition qui l'ouvre (le Champ-de-Mars). Sur le canal
