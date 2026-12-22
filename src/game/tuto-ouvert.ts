@@ -6,7 +6,7 @@
 --------------------------------------------------------------------------- */
 import { useSyncExternalStore } from 'react';
 
-export type Discipline = 'sprint' | 'haies' | 'longueur' | 'triple' | 'hauteur' | 'relais';
+export type Discipline = 'sprint' | 'haies' | 'longueur' | 'triple' | 'hauteur' | 'relais' | 'poids';
 
 let ouvert: Discipline | null = null;
 const abonnes = new Set<() => void>();
