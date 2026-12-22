@@ -68,7 +68,8 @@ export function OneShotPanel() {
   };
   const lieuDe = (l: any, i: number): LieuAChoisir => ({
     cle: i, nom: N.levelName(i), vue: vueDuNiveau(l, i), numero: l.horsSerie ? undefined : i + 1,
-    detail: chronos(l.salle ? equivalente(epreuve, 'salle') : epreuve, i),
+    // (la salle ne court pas la meme distance que le titre de la page : sa carte dit laquelle)
+    detail: l.salle ? [`${parseInt(equivalente(epreuve, 'salle'), 10)} m${jeu === 'hurdlers' ? ' H' : ''}`, chronos(equivalente(epreuve, 'salle'), i)].filter(Boolean).join(' · ') : chronos(epreuve, i),
   });
   const stades = LEVELS.map((l: any, i: number): LieuAChoisir | null => {
     // Un lieu `reserve` n'est pas a choisir : c'est une competition qui l'ouvre (le Champ-de-Mars). Sur le canal
