@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useDragControls, useMotionValue, animate } from 'motion/react';
 import { Loader2, Send, X, AtSign, Lock, UserPlus, Check, Flag, Ban, Bell, MessageCircle, Search, ChevronDown, BadgeCheck, Heart, Smile, Pencil } from 'lucide-react';
@@ -617,7 +617,6 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
   // Ce telephone porte la cle SprinterGame ; `voixDuJeu` : il ecrit en son nom
   const [cleJeu, setCleJeu] = useState(() => aLaCleOfficielle());
   const [voixDuJeu, setVoixDuJeu] = useState(true);
-  const fin = useRef<HTMLDivElement>(null);
   const saisie = useRef<HTMLTextAreaElement>(null);
   const insererEmoji = (emoji: string) => {
     const el = saisie.current;
@@ -685,7 +684,43 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
     poserVu(id); setVuJusqua(id);
   }, [t.messages, deplie]);
   const nonLus = t.messages.filter(m => m.id > vuJusqua && !m.a_moi).length;
-  useEffect(() => { fin.current?.scrollIntoView({ block: 'end', behavior: reduit ? 'auto' : 'smooth' }); }, [fil.length, onglet, avec, reduit]);
+  // S'OUVRIR SUR LE DERNIER MESSAGE (12/12, l'auteur). Le fil defilait vers
+  // `fin` quand le NOMBRE de messages changeait, en douceur : a l'ouverture,
+  // les messages etaient deja lus (le tchat se relit replie), rien ne
+  // changeait, et le tiroir s'ouvrait en haut du fil — mesure : 2 578 px
+  // au-dessus du dernier. Les images, chargees apres coup, l'eloignaient encore.
+  // Maintenant : tout en bas, sans animation, a chaque ouverture, onglet ou
+  // conversation ; un message qui arrive suit si l'on etait en bas (ou si
+  // c'est le sien) ; une image chargee garde le fil en bas s'il y etait.
+  const filRef = useRef<HTMLDivElement>(null);
+  const collant = useRef(true);
+  const hauteur = useRef(0);
+  const enBas = useCallback(() => {
+    const c = filRef.current;
+    if (c) { c.scrollTop = c.scrollHeight; hauteur.current = c.scrollHeight; }
+    collant.current = true;
+  }, []);
+  // Un defilement venu d'un fil qui GRANDIT (une image chargee : le
+  // navigateur recale la vue, « scroll anchoring ») n'est pas un geste du
+  // joueur : s'il etait en bas, il y reste.
+  const surDefilement = (c: HTMLDivElement) => {
+    if (c.scrollHeight !== hauteur.current) {
+      hauteur.current = c.scrollHeight;
+      if (collant.current) { enBas(); return; }
+    }
+    collant.current = c.scrollHeight - c.scrollTop - c.clientHeight < 80;
+  };
+  useLayoutEffect(() => {
+    if (!deplie || !t.charge) return;
+    enBas();
+    const image = requestAnimationFrame(enBas);
+    const tard = setTimeout(() => { if (collant.current) enBas(); }, 400);
+    return () => { cancelAnimationFrame(image); clearTimeout(tard); };
+  }, [deplie, t.charge, onglet, avec, enBas]);
+  const dernierDuFil = fil.length ? fil[fil.length - 1] : null;
+  useEffect(() => {
+    if (deplie && dernierDuFil && (collant.current || dernierDuFil.a_moi)) enBas();
+  }, [deplie, dernierDuFil?.id, enBas]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const envoyer = async () => {
     const x = texte.trim();
@@ -853,7 +888,9 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
               </div>
             )}
 
-            <div data-pages-fin="" className="flex-1 min-h-0 overflow-y-auto rounded-2xl bg-card/40 border border-white/5 p-1.5">
+            <div ref={filRef} data-tchat=""
+                 onScroll={e => surDefilement(e.currentTarget)}
+                 className="flex-1 min-h-0 overflow-y-auto rounded-2xl bg-card/40 border border-white/5 p-1.5">
               {!t.charge && <Loader2 className="w-4 h-4 animate-spin mx-auto my-8 text-muted-foreground" />}
               {t.charge && t.refus && (
                 <p className="text-sm text-muted-foreground text-center py-8 px-4">{texteRefus(t.refus, undefined, fr)}</p>
@@ -871,7 +908,6 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
                 {fil.map(m => <Ligne key={m.id} m={m} fr={fr} present={m.officiel ? undefined : presenceDe(m.de)} onMenu={setMenu} onAimer={t.aimer}
                                      peutModifier={m.officiel ? cleJeu : m.a_moi} onModifier={modifier} />)}
               </ul>
-              <div ref={fin} />
             </div>
 
             {erreur && <p className="text-xs text-red-400 text-center">{erreur}</p>}
