@@ -11,10 +11,11 @@ import { monde } from './scene';
 import { ici } from './repere';
 import { MONTANTS, BARRE, TAPIS } from '../hauteur.js';
 import { ecarterDuSautoir } from '../stades-classiques-3d';
+import { poserLeDecor, cacherLeDecor, texSableRatisse, texTartan, texEmpreinte } from './sautoir-decor';
 
 const LARGEUR_PISTE = 1.22;   // longueur.js, PISTE_ELAN.largeur
 const PLANCHE = 0.20;         // la planche d'appel, le long de l'elan
-const CADRE = 0.12;           // la bordure de la fosse
+const CADRE = 0.16;           // la bordure de la fosse
 // m de part et d'autre de l'axe de la piste, et au-dela de ses bouts : le decor ne s'y pose pas (la fosse,
 // le juge, et la vue sur la planche). Le meme degagement que G.zoneReservee du decor 2D (longueur-course.js).
 const DEGAGE = 4.6;
@@ -23,8 +24,8 @@ type Piece = THREE.Mesh;
 let pieces: {
   piste: Piece; lignes: Piece[]; planches: Piece[]; plasticines: Piece[]; sable: Piece; cadre: Piece[]; trace: Piece;
   juge: Piece[]; hampe: Piece; drapeau: Piece; grains: THREE.InstancedMesh;
-  panneau: Piece; pieds: Piece[]; nuage: THREE.InstancedMesh;
-  arbitre: Arbitre; trepieds: THREE.Group[];
+  panneau: Piece;  nuage: THREE.InstancedMesh;
+  arbitre: Arbitre;
 } | null = null;
 type Arbitre = { corps: THREE.Group; bras: THREE.Group; drapeau: THREE.Mesh };
 // (2/12) plus fins et plus nombreux : la gerbe de la reference est une vague de sable, pas des des
@@ -44,44 +45,26 @@ function bloc(couleur: number, ombre = true): Piece {
   return m;
 }
 
-// LE GRAIN DU SABLE (2/12, « plus net ») : un semis de points clairs et sombres, repete sur la fosse
-function texSable(): THREE.Texture {
-  const c = document.createElement('canvas'); c.width = c.height = 256;
-  const x = c.getContext('2d')!;
-  x.fillStyle = '#dcc08a'; x.fillRect(0, 0, 256, 256);
-  let g = 7;
-  const r = () => { g = (g * 16807) % 2147483647; return g / 2147483647; };
-  for (let i = 0; i < 5200; i++) {
-    const l = r();
-    x.fillStyle = l < 0.5 ? `rgba(150,112,62,${0.18 + 0.25 * r()})` : `rgba(255,244,214,${0.2 + 0.3 * r()})`;
-    const t = 1 + r() * 1.6; x.fillRect(r() * 256, r() * 256, t, t);
-  }
-  const tx = new THREE.Texture(figerLaToile(c)); tx.needsUpdate = true;
-  tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(6, 2); tx.colorSpace = THREE.SRGBColorSpace;
-  tx.anisotropy = 4;
-  return tx;
-}
-
 // LE PANNEAU DES DISTANCES, le long de la fosse cote juge (la reference : un bandeau noir, filet jaune, un
 // trait par demi-metre et le chiffre de chaque metre). Les metres se comptent depuis la planche active :
 // redessine quand elle change (longueur 1 m, triple plus loin).
-const PANNEAU_H = 0.34;
+const PANNEAU_H = 0.46;
 let panneauPour = '';
 function dessinerPanneau(m: Piece, x0: number, x1: number, ligne: number) {
-  const L = x1 - x0, W = 2048, H = 128;
+  const L = x1 - x0, W = 2048, H = 112;
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d')!;
   // La face qui regarde la camera court de droite a gauche dans l'image (la fosse est a gauche, la planche
   // a droite) : les metres sont a leur vraie place, mais chaque chiffre doit etre dessine en miroir pour se
   // lire a l'endroit (mesure du 2/12, rechargement complet).
   g.fillStyle = '#17181c'; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#f2c21b'; g.fillRect(0, 0, W, 14); g.fillRect(0, H - 8, W, 8);
+  g.fillStyle = '#f2c21b'; g.fillRect(0, H - 6, W, 6);
   g.fillStyle = '#f4f4f0'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = '800 58px "Outfit", system-ui, sans-serif';
+  g.font = '800 56px "Outfit", system-ui, sans-serif';
   for (let k = Math.ceil((x0 - ligne) * 2) / 2; ligne + k <= x1 + 1e-6; k += 0.5) {
     const px = ((ligne + k - x0) / L) * W, entier = Math.abs(k - Math.round(k)) < 1e-6;
-    g.fillRect(px - (entier ? 3 : 2), 14, entier ? 6 : 4, entier ? 40 : 24);
-    if (entier && px > 30 && px < W - 30) { g.save(); g.translate(px, 84); g.scale(-1, 1); g.fillText(String(Math.round(k)), 0, 0); g.restore(); }
+    g.fillRect(px - (entier ? 3 : 2), 0, entier ? 6 : 4, entier ? 38 : 22);
+    if (entier && px > 30 && px < W - 30) { g.save(); g.translate(px, 72); g.scale(-1, 1); g.fillText(String(Math.round(k)), 0, 0); g.restore(); }
   }
   const tx = new THREE.Texture(figerLaToile(c)); tx.needsUpdate = true; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
   const mats = m.material as THREE.MeshLambertMaterial[];
@@ -107,54 +90,52 @@ function piece(g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number,
 // la camera (-y) ; son bras droit, a l'epaule, leve le drapeau.
 function creerArbitre(): Arbitre {
   const corps = new THREE.Group(); corps.matrixAutoUpdate = false; corps.frustumCulled = false;
-  const pantalon = lambert(0x3c414c), veste = lambert(0x1f2d55), peau = lambert(0x9a6a48), casquette = lambert(0xf2f2ee);
-  const jambe = new THREE.CapsuleGeometry(0.075, 0.62, 4, 10).rotateX(Math.PI / 2);
-  piece(jambe, pantalon, -0.09, 0, 0.42, corps); piece(jambe, pantalon, 0.09, 0, 0.42, corps);
-  piece(new THREE.BoxGeometry(0.14, 0.24, 0.07), lambert(0x15161a), -0.09, -0.04, 0.035, corps);
-  piece(new THREE.BoxGeometry(0.14, 0.24, 0.07), lambert(0x15161a), 0.09, -0.04, 0.035, corps);
-  piece(new THREE.CapsuleGeometry(0.17, 0.36, 4, 12).rotateX(Math.PI / 2).scale(1.05, 0.72, 1), veste, 0, 0, 1.12, corps);
-  piece(new THREE.SphereGeometry(0.11, 14, 10), peau, 0, 0, 1.62, corps);
-  piece(new THREE.SphereGeometry(0.115, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2), casquette, 0, 0, 1.66, corps);
-  piece(new THREE.BoxGeometry(0.16, 0.10, 0.02), casquette, 0, -0.1, 1.67, corps);
-  const brasG = new THREE.CapsuleGeometry(0.055, 0.48, 4, 8).rotateX(Math.PI / 2);
-  piece(brasG, veste, -0.235, 0, 1.08, corps);
+  const pantalon = lambert(0xd9cfb4), polo = lambert(0x1f55b8), peau = lambert(0xb07a55), casquette = lambert(0xf2f2ee), noir = lambert(0x1b1c21);
+  for (const c of [-1, 1]) {
+    piece(new THREE.CylinderGeometry(0.088, 0.058, 0.86, 12).rotateX(Math.PI / 2), pantalon, c * 0.088, 0, 0.5, corps);
+    piece(new THREE.CapsuleGeometry(0.05, 0.14, 4, 10), noir, c * 0.095, -0.05, 0.05, corps);
+  }
+  // le buste : les epaules, la taille, le bas du polo
+  const profil = [[0.001, 0.88], [0.165, 0.88], [0.158, 0.98], [0.15, 1.08], [0.178, 1.26], [0.19, 1.36], [0.165, 1.43], [0.07, 1.475], [0.001, 1.48]];
+  piece(new THREE.LatheGeometry(profil.map(q => new THREE.Vector2(q[0], q[1])), 20).rotateX(Math.PI / 2).scale(1.08, 0.66, 1), polo, 0, 0, 0, corps);
+  piece(new THREE.BoxGeometry(0.33, 0.225, 0.035), noir, 0, 0, 0.9, corps);
+  piece(new THREE.CylinderGeometry(0.05, 0.058, 0.12, 10).rotateX(Math.PI / 2), peau, 0, 0, 1.51, corps);
+  piece(new THREE.SphereGeometry(0.1, 18, 14).scale(0.88, 1, 1.2), peau, 0, -0.01, 1.64, corps);
+  piece(new THREE.SphereGeometry(0.112, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(0.94, 1.04, 0.85), casquette, 0, 0, 1.68, corps);
+  piece(new THREE.CylinderGeometry(0.085, 0.085, 0.014, 16).rotateX(Math.PI / 2).scale(1, 1.1, 1), casquette, 0, -0.1, 1.685, corps);
+  // son ombre au sol
+  piece(new THREE.CircleGeometry(0.34, 20), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.32, depthWrite: false }) as any, 0, 0, 0.012, corps);
+  // un bras : la manche, l'avant-bras nu, la main ; il pend de l'epaule
+  const unBras = (p: THREE.Object3D, x: number, z: number) => {
+    piece(new THREE.CapsuleGeometry(0.056, 0.2, 4, 10).rotateX(Math.PI / 2), polo, x, 0, z - 0.12, p);
+    piece(new THREE.CapsuleGeometry(0.036, 0.34, 4, 10).rotateX(Math.PI / 2), peau, x, 0, z - 0.4, p);
+    piece(new THREE.SphereGeometry(0.046, 10, 8), peau, x, 0, z - 0.62, p);
+  };
+  unBras(corps, -0.225, 1.39);
   // le bras du drapeau : un pivot a l'epaule, le bras pend dessous, la hampe dans la main
-  const bras = new THREE.Group(); bras.position.set(0.235, 0, 1.36); corps.add(bras);
-  piece(brasG, veste, 0, 0, -0.28, bras);
+  const bras = new THREE.Group(); bras.position.set(0.225, 0, 1.39); corps.add(bras);
+  unBras(bras, 0, 0);
   piece(new THREE.CylinderGeometry(0.012, 0.012, 0.7, 6).rotateX(Math.PI / 2), lambert(0x2a2a2a), 0, 0, -0.72, bras);
   const drapeau = piece(new THREE.BoxGeometry(0.02, 0.46, 0.32), lambert(0xffffff), 0, 0.23, -0.9, bras) as THREE.Mesh;
   monde.add(corps);
   return { corps, bras, drapeau };
 }
-// LES CAMERAS DE TELEVISION sur trepied, au premier plan cote camera (la reference en a toute une rangee)
-function creerTrepied(): THREE.Group {
-  const g = new THREE.Group(); g.matrixAutoUpdate = false; g.frustumCulled = false;
-  const noir = lambert(0x1c1d21), gris = lambert(0x55585f);
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2;
-    const pied = piece(new THREE.CylinderGeometry(0.018, 0.022, 1.16, 6), gris, Math.cos(a) * 0.2, Math.sin(a) * 0.2, 0.55, g);
-    pied.rotation.set(Math.sin(a) * 0.32, 0, -Math.cos(a) * 0.32, 'XYZ'); pied.rotateX(Math.PI / 2);
-  }
-  piece(new THREE.BoxGeometry(0.16, 0.16, 0.08), gris, 0, 0, 1.12, g);
-  piece(new THREE.BoxGeometry(0.22, 0.42, 0.24), noir, 0, 0, 1.3, g);
-  piece(new THREE.CylinderGeometry(0.07, 0.085, 0.24, 14), noir, 0, 0.32, 1.3, g);
-  piece(new THREE.BoxGeometry(0.12, 0.12, 0.1), lambert(0x2b2d33), 0, -0.25, 1.36, g);
-  monde.add(g);
-  return g;
-}
-
 function creer() {
   return {
-    piste: bloc(0x2c4c9c),                                    // le tartan bleu de l'elan
+    piste: (() => {                                           // le tartan bleu de l'elan, son grain
+      const m = bloc(0x3a62c4), t = texTartan(); t.repeat.set(54, 1.44);
+      (m.material as THREE.MeshLambertMaterial).map = t; return m;
+    })(),
     lignes: [bloc(0xf4f4f0), bloc(0xf4f4f0)],
     planches: [bloc(0xffffff), bloc(0xffffff)],
     plasticines: [bloc(0x7d8a6a), bloc(0x7d8a6a)],           // le temoin du mordu, juste apres la planche
-    sable: (() => { const m = bloc(0xffffff); (m.material as THREE.MeshLambertMaterial).map = texSable(); return m; })(),
+    sable: (() => { const m = bloc(0xffffff); (m.material as THREE.MeshLambertMaterial).map = texSableRatisse(); return m; })(),
     cadre: [bloc(0xe9e6de), bloc(0xe9e6de), bloc(0xe9e6de), bloc(0xe9e6de)],
-    // (2/12) un creux ovale, plus un paillasson carre
+    // (2/12) un creux ovale ; (22/12) peint : son fond, sa crete, ses grains
     trace: (() => {
       const m = bloc(0xb39463, false);
-      m.geometry.dispose(); m.geometry = new THREE.CylinderGeometry(0.5, 0.5, 1, 28).rotateX(Math.PI / 2);
+      m.geometry.dispose(); m.geometry = new THREE.PlaneGeometry(1, 1).translate(0, 0, 0.5);
+      m.material = new THREE.MeshLambertMaterial({ map: texEmpreinte(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
       return m;
     })(),
     // le juge de la planche, cote piste : pantalon, veste, tete ; et son drapeau
@@ -174,9 +155,7 @@ function creer() {
       const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mats);
       m.matrixAutoUpdate = false; m.frustumCulled = false; monde.add(m); return m;
     })(),
-    pieds: [bloc(0x2a2a2a), bloc(0x2a2a2a)],
     arbitre: creerArbitre(),
-    trepieds: [creerTrepied(), creerTrepied(), creerTrepied()],
     // LA POUSSIERE de l'impact : quelques bouffees qui gonflent et s'effacent
     nuage: (() => {
       const m = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1),
@@ -190,7 +169,7 @@ function creer() {
 export function poserLeSautoir(G: any, T: any) {
   const s = G.obstacles && G.obstacles.saut3D;
   const e = s && s.etat();
-  if (!e || s.hauteur) { if (pieces) toutes(pieces).forEach(m => { m.visible = false; }); cacherRuban(); }
+  if (!e || s.hauteur) { if (pieces) toutes(pieces).forEach(m => { m.visible = false; }); cacherRuban(); cacherLeDecor(); }
   if (!e) cacherEventail();
   if (!e || !s.hauteur) { if (hauteur) toutesH(hauteur).forEach(m => { m.visible = false; }); }
   if (!e || s.hauteur) ecarterDuSautoir(null);
@@ -233,22 +212,21 @@ export function poserLeSautoir(G: any, T: any) {
   // la fosse : le sable a niveau de la planche, et son cadre
   pave(P.sable, e.fosseX, fin, y, F.largeur, 0, 0.018);
   const L = F.largeur / 2 + CADRE / 2;
-  pave(P.cadre[0], e.fosseX - CADRE, fin + CADRE, y - L, CADRE, 0, 0.04);
-  pave(P.cadre[1], e.fosseX - CADRE, fin + CADRE, y + L, CADRE, 0, 0.04);
+  pave(P.cadre[0], e.fosseX - CADRE, fin + CADRE, y - L, CADRE, 0, 0.11);
+  pave(P.cadre[1], e.fosseX - CADRE, fin + CADRE, y + L, CADRE, 0, 0.11);
   pave(P.cadre[2], e.fosseX - CADRE, e.fosseX, y, F.largeur, 0, 0.03);
-  pave(P.cadre[3], fin, fin + CADRE, y, F.largeur, 0, 0.04);
+  pave(P.cadre[3], fin, fin + CADRE, y, F.largeur, 0, 0.11);
   // le panneau des distances, de la premiere marque de la fosse a son fond, juste derriere le cadre cote juge
   {
     const x0 = e.fosseX + 0.2, x1 = fin - 0.2, yp = y + L + 0.32;
     const cle = `${e.ligne}|${x0.toFixed(2)}|${x1.toFixed(2)}`;
     if (cle !== panneauPour) { panneauPour = cle; dessinerPanneau(P.panneau, x0, x1, e.ligne); }
     pave(P.panneau, x0, x1, yp, 0.06, 0.12, 0.12 + PANNEAU_H);
-    pave(P.pieds[0], x0 + 0.3, x0 + 0.36, yp + 0.05, 0.05, 0, 0.13);
-    pave(P.pieds[1], x1 - 0.36, x1 - 0.3, yp + 0.05, 0.05, 0, 0.13);
+    // (ses pieds et son chapeau jaune : sautoir-decor.ts)
   }
   // la trace du sauteur dans le sable : un creux plus sombre la ou les talons sont tombes
   const t = e.empreinte;
-  if (t) pave(P.trace, t.x - 0.25, t.x + 0.55, t.y, 0.45, 0.018, 0.022);
+  if (t) pave(P.trace, t.x - 0.5, t.x + 0.75, t.y, 0.95, 0.02, 0.04);
   else P.trace.visible = false;
 
   // LE JUGE, au bord de la fosse cote piste, face a la camera : il leve le drapeau BLANC quand l'essai est
@@ -266,8 +244,13 @@ export function poserLeSautoir(G: any, T: any) {
     (Ar.drapeau.material as THREE.MeshLambertMaterial).color.setHex(dr.blanc ? 0xf6f6f2 : 0xd41f26);
   } else { Ar.bras.rotation.y = 0; Ar.drapeau.visible = false; }
   P.juge.forEach(m => { m.visible = false; }); P.hampe.visible = false; P.drapeau.visible = false;
-  // les cameras sur trepied, entre la camera du plan large et la fosse, assez basses pour ne rien cacher
-  P.trepieds.forEach((g, i) => poserGroupe(g, s, T, e.fosseX + 0.6 + i * 3.6, y - (F.largeur / 2 + 4.6 + (i % 2) * 0.8)));
+  // tout ce qui ne bouge pas autour de la fosse : l'aire, l'herbe, le materiel, les officiels (sautoir-decor.ts)
+  {
+    const o = s.monde(0, 0), u = s.monde(1, 0), p0 = ici(T.posDemi(o[0], 0, o[1])), p1 = ici(T.posDemi(u[0], 0, u[1]));
+    _f.set(p1[0] - p0[0], p1[1] - p0[1], 0).normalize(); _l.crossVectors(_u, _f);
+    poserLeDecor({ depart: e.depart, fosseX: e.fosseX, fin, y, largeur: F.largeur, cadre: CADRE, piste: LARGEUR_PISTE, theme: e.theme },
+      _B.makeBasis(_f, _l, _u).setPosition(p0[0], p0[1], 0));
+  }
 
   aidesDuSautoir(s, e, T, pave);
 
@@ -457,7 +440,7 @@ function aidesDuSautoir(s: any, e: any, T: any, pave: (m: Piece, x0: number, x1:
 
 function toutes(P: NonNullable<typeof pieces>): THREE.Object3D[] {
   return [P.piste, P.sable, P.trace, ...P.lignes, ...P.planches, ...P.plasticines, ...P.cadre, ...P.juge, P.hampe, P.drapeau, P.grains,
-    P.panneau, ...P.pieds, P.nuage, P.arbitre.corps, ...P.trepieds];
+    P.panneau, P.nuage, P.arbitre.corps];
 }
 
 /* ------------------------------------------------------------ la hauteur */
