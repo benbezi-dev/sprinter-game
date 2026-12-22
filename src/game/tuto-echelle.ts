@@ -34,18 +34,18 @@ export type Fil = Cote | 'temoin';
 export type Temps =
   | { type: 'touche'; cote: Fil | 'deux' }
   | { type: 'tenir'; cote: Cote; duree: number }
-  /** `tard` : combien de retard on pardonne (le poids : au-dela, c'est mordu). */
-  | { type: 'attente'; duree: number; tard?: number };
+  | { type: 'attente'; duree: number };
 
 export type Lecon =
   | { genre: 'alterne'; t: string }
   | { genre: 'signal'; t: string }
   | { genre: 'rythme'; t: string }
-  | { genre: 'suite'; t: string; temps: Temps[] };
+  | { genre: 'suite'; t: string; temps: Temps[] }
+  | { genre: 'jauge'; t: string; jauges: Jauge[] };
 
 const touche = (cote: Fil | 'deux'): Temps => ({ type: 'touche', cote });
 const tenir = (cote: Cote, duree: number): Temps => ({ type: 'tenir', cote, duree });
-const attente = (duree: number, tard?: number): Temps => ({ type: 'attente', duree, tard });
+const attente = (duree: number): Temps => ({ type: 'attente', duree });
 
 /** Le vol des sauts est joue au ralenti : 0,75 (longueur-course.js) et 0,45 (hauteur-course.js). */
 const VOL_LENT = 0.75, VOL_LENT_H = 0.45;
@@ -99,14 +99,32 @@ function hauteur(): Lecon[] {
 }
 
 /**
- * LE POIDS : chaque jauge est une barre qui se remplit seule ; on appuie quand
- * elle est pleine. Les durees viennent du balayage du jeu (CADENCE), pas d'une
- * copie : la jauge monte de 0 a 1 en 1 / (2 x cadence) secondes.
- * - la poussee vise 0,75, bien sous le rouge (SEUIL_MORSURE) ; un retard qui la
- *   ferait passer le seuil est « trop tard » : c'est un essai mordu au jeu ;
- * - l'angle vise l'optimum du moteur (balayage de la portee), pas un chiffre fixe.
+ * LE POIDS : la VRAIE jauge du jeu (Poids.tsx) — elle monte et redescend sans
+ * cesse (CADENCE, vaEtVient), on appuie n'importe ou, et la valeur au moment du
+ * doigt fait tout. Rien n'est recopie : le seuil du rouge est SEUIL_MORSURE, la
+ * cible de l'angle est l'optimum trouve en balayant `portee`, la fenetre de
+ * l'angle est celle du jeu (32-42 degres autour de 37).
  */
-const PLEINE = 0.75;
+export type Jauge = {
+  nom: string;                   // cle de mot : poids_poussee, poids_angle
+  cadence: number;
+  /** La zone juste, en part de la jauge. */
+  cible: [number, number];
+  /** Le debut du rouge (la poussee seulement) : au-dela, l'essai est mordu. */
+  rouge?: number;
+  /** Ce qui s'ecrit a cote du verdict : la valeur lue sur la jauge. */
+  lire?: (v: number) => string;
+};
+
+/** Le verdict d'un appui sur une jauge a la valeur `v` (0 a 1). */
+export function jugerJauge(j: Jauge, v: number): { ok: boolean; mot: string } {
+  if (j.rouge != null && v > j.rouge) return { ok: false, mot: 'poids_mordu' };
+  if (v < j.cible[0]) return { ok: false, mot: 'te_v_bas' };
+  if (v > j.cible[1]) return { ok: false, mot: 'te_v_haut' };
+  const milieu = (j.cible[0] + j.cible[1]) / 2;
+  return { ok: true, mot: Math.abs(v - milieu) <= 0.04 ? 'tuto_v_perfect' : 'tuto_v_good' };
+}
+
 function angleOptimal(): number {
   const v = VITESSE_ETAPE[3];
   let meilleur = ANGLE_MIN_P, m = -1;
@@ -116,16 +134,19 @@ function angleOptimal(): number {
   }
   return meilleur;
 }
+
 function poids(): Lecon[] {
-  const tPousse = PLEINE / (2 * CADENCE_POIDS.poussee);
-  const tard = (SEUIL_MORSURE - PLEINE) / (2 * CADENCE_POIDS.poussee);
-  const tAngle = ((angleOptimal() - ANGLE_MIN_P) / (ANGLE_MAX_P - ANGLE_MIN_P)) / (2 * CADENCE_POIDS.angle);
-  const pousse = [attente(tPousse, tard), touche('left')];
-  const angle = [attente(tAngle), touche('left')];
+  const o = (angleOptimal() - ANGLE_MIN_P) / (ANGLE_MAX_P - ANGLE_MIN_P);
+  const fenetre = 5 / (ANGLE_MAX_P - ANGLE_MIN_P);   // +-5 degres, comme le jeu
+  const pousse: Jauge = { nom: 'poids_poussee', cadence: CADENCE_POIDS.poussee,
+    cible: [SEUIL_MORSURE - 0.12, SEUIL_MORSURE - 0.02], rouge: SEUIL_MORSURE };
+  const angle: Jauge = { nom: 'poids_angle', cadence: CADENCE_POIDS.angle,
+    cible: [o - fenetre, o + fenetre],
+    lire: v => `${Math.round(ANGLE_MIN_P + v * (ANGLE_MAX_P - ANGLE_MIN_P))}°` };
   return [
-    { genre: 'suite', t: 'te_pousse_t', temps: pousse },
-    { genre: 'suite', t: 'te_angle_t', temps: angle },
-    { genre: 'suite', t: 'te_lance_t', temps: [...pousse, ...angle] },
+    { genre: 'jauge', t: 'te_pousse_t', jauges: [pousse] },
+    { genre: 'jauge', t: 'te_angle_t', jauges: [angle] },
+    { genre: 'jauge', t: 'te_lance_t', jauges: [pousse, angle] },
   ];
 }
 
@@ -216,5 +237,5 @@ export function avancer(e: Etat, t: number) {
   if (e.fin || !x) return;
   if (e.pouce && t - e.pouce.t > BON) return rater(e, 'te_v_deux');
   if (x.type === 'touche' || e.debut === null) return;
-  if (t - e.debut > x.duree + (x.type === 'attente' && x.tard != null ? x.tard : BON)) rater(e, x.type === 'tenir' ? 'te_v_lache_tard' : 'te_v_tard');
+  if (t - e.debut > x.duree + BON) rater(e, x.type === 'tenir' ? 'te_v_lache_tard' : 'te_v_tard');
 }

@@ -6,9 +6,10 @@ import '@/game/tuto-echelle-mots';
 import { MONTEE, SURGISSEMENT, TRANSITION } from '@/lib/mouvement';
 import { useRetour } from '@/hooks/use-retour';
 import {
-  LECONS, MODELE, appuyer, avancer, noterTransition, nouvelEtat, relacher,
-  type Cote, type Etat, type Fil, type Lecon, type Temps,
+  LECONS, MODELE, appuyer, avancer, noterTransition, nouvelEtat, relacher, jugerJauge,
+  type Jauge as JaugeDef, type Cote, type Etat, type Fil, type Lecon, type Temps,
 } from '@/game/tuto-echelle';
+import { vaEtVient } from '@/game/poids-jeu.js';
 import type { Discipline } from '@/game/tuto-ouvert';
 
 /**
@@ -48,12 +49,14 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
   const [compte, setCompte] = useState<number | null>(null);
   const [appuis, setAppuis] = useState<number[]>([]);       // le rythme joue
   const [pleins, setPleins] = useState<number[]>([]);       // les barres de la suite, 0 a 1
+  const [curseurs, setCurseurs] = useState<number[]>([]);   // le poids : ou en est chaque jauge, 0 a 1
+  const [stade, setStade] = useState(0);                    // le poids : la jauge qui balaye
 
   const fini = etape >= L.length;
   const lecon = L[Math.min(etape, L.length - 1)];
 
-  const jeu = useRef<{ etat: Etat | null; dernier: Cote | null; vert: number; clos: boolean; appuis: number[]; alt: number }>(
-    { etat: null, dernier: null, vert: 0, clos: true, appuis: [], alt: 0 });
+  const jeu = useRef<{ etat: Etat | null; dernier: Cote | null; vert: number; clos: boolean; appuis: number[]; alt: number; jauge: ((heure: number) => void) | null }>(
+    { etat: null, dernier: null, vert: 0, clos: true, appuis: [], alt: 0, jauge: null });
   const minuteurs = useRef<number[]>([]);
   const attendre = (ms: number, f: () => void) => { minuteurs.current.push(window.setTimeout(f, ms)); };
   const oublier = () => { minuteurs.current.forEach(clearTimeout); minuteurs.current = []; };
@@ -79,8 +82,9 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
   useEffect(() => {
     if (fini) return;
     const j = jeu.current;
-    j.etat = null; j.dernier = null; j.vert = 0; j.clos = demo; j.appuis = []; j.alt = 0;
+    j.etat = null; j.dernier = null; j.vert = 0; j.clos = demo; j.appuis = []; j.alt = 0; j.jauge = null;
     setAllume({}); setVerdict(null); setAlt(0); setCompte(null); setAppuis([]); setPleins([]);
+    setCurseurs([]); setStade(0);
     let image = 0;
     const main = () => relancer(false);
 
@@ -103,6 +107,42 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
         attendre(t, () => { taper(i % 2 ? 'right' : 'left', Math.min(90, g * 500 || 90)); setAppuis(a => [...a, i]); });
       });
       attendre(t + 700, main);
+    }
+    if (lecon.genre === 'jauge') {
+      /* La vraie jauge : elle balaye sans fin ; la valeur AU MOMENT DU DOIGT fait le verdict. */
+      const G = lecon.jauges, h0 = performance.now() / 1000 + 0.7;
+      let s = 0, g0 = h0, fige: number[] = [], pire = 0, rendu = false, avant = 0, vu = 0;
+      const valeur = (t: number) => vaEtVient(Math.max(0, t - g0), G[s].cadence);
+      const presser = (heure: number) => {
+        if (rendu || heure / 1000 < g0) return;
+        const g = G[s], v = valeur(heure / 1000), r = jugerJauge(g, v);
+        fige = [...fige, v]; setCurseurs([...fige, ...G.slice(s + 1).map(() => 0)]);
+        const milieu = (g.cible[0] + g.cible[1]) / 2;
+        pire = Math.max(pire, Math.abs(v - milieu));
+        if (!r.ok || s === G.length - 1) {
+          rendu = true; j.clos = true;
+          const v2 = r.ok ? { ok: true, mot: pire <= 0.04 ? 'tuto_v_perfect' : 'tuto_v_good' } : r;
+          const chiffre = g.lire && (r.ok || r.mot !== 'poids_mordu') ? g.lire(v) : undefined;
+          if (demo) attendre(900, main); else conclure({ ...v2, chiffre });
+          return;
+        }
+        s++; setStade(s); g0 = heure / 1000;
+      };
+      j.jauge = presser;
+      const boucle = () => {
+        const t = performance.now() / 1000;
+        if (t >= h0 && !rendu) {
+          if (j.clos && !demo) j.clos = false;
+          const v = valeur(t);
+          setCurseurs([...fige, v, ...G.slice(s + 1).map(() => 0)]);
+          // La demonstration appuie au milieu de la cible, en montant.
+          const milieu = (G[s].cible[0] + G[s].cible[1]) / 2;
+          if (demo && vu === s && avant < milieu && v >= milieu) { vu = s + 1; taper('left', 160); presser(t * 1000); }
+          avant = v;
+        }
+        image = requestAnimationFrame(boucle);
+      };
+      image = requestAnimationFrame(boucle);
     }
     if (lecon.genre === 'suite') {
       const h0 = performance.now() / 1000 + 0.7;
@@ -143,6 +183,7 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
     if (j.clos || fini) return;
     SprinterApp.Audio_.init?.();
     eclairer(f, true); buzz(8); son('beep', 0.25, f === 'left' ? 0.8 : f === 'right' ? 1 : 1.3);
+    if (lecon.genre === 'jauge') { j.jauge?.(heure); return; }
     if (lecon.genre === 'suite') { if (j.etat) appuyer(j.etat, f, heure / 1000); return; }
     if (f === 'temoin') return;
     if (lecon.genre === 'signal') {
@@ -204,7 +245,11 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
     <div className="fixed inset-0 z-[60] bg-[#060913] flex flex-col pointer-events-auto select-none touch-none
                     pl-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)]
                     pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)]"
-         data-tuto={discipline} data-etape={etape} data-phase={fini ? 'fin' : demo ? 'demo' : 'essai'}>
+         data-tuto={discipline} data-etape={etape} data-phase={fini ? 'fin' : demo ? 'demo' : 'essai'}
+         // Le poids : on touche n'importe ou, comme au jeu (hors boutons : fermer, revoir, passer).
+         onPointerDown={lecon.genre === 'jauge' && !fini
+           ? (ev: React.PointerEvent) => { if (!(ev.target as Element).closest('button:not([data-pave])')) enfoncer('left', ev.timeStamp); }
+           : undefined}>
 
       <div className="w-full max-w-lg mx-auto flex items-center gap-3 shrink-0">
         <div className="flex-1 flex gap-1.5">
@@ -281,6 +326,7 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
               </div>
             )}
             {lecon.genre === 'suite' && <Suite temps={lecon.temps} pleins={pleins} demo={demo} />}
+            {lecon.genre === 'jauge' && <Jauges jauges={lecon.jauges} curseurs={curseurs} stade={stade} demo={demo} />}
           </div>
 
           <div className="h-10 landscape:h-7 flex items-center">
@@ -303,6 +349,13 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
               <Hand className="w-5 h-5" />{N.t('te_temoin')}
             </button>
           )}
+          {lecon.genre === 'jauge' ? (
+            <button data-pave="any" aria-label="appuie"
+              className={`h-32 portrait:[@media(max-height:620px)]:h-28 landscape:h-20 rounded-2xl border-2 flex items-center justify-center
+                ${allume.left ? (demo ? 'border-cyan-300 bg-cyan-300/50' : 'border-primary bg-primary/50') : 'border-white/15 bg-white/[0.06]'} text-white/70`}>
+              <Hand className="w-12 h-12" />
+            </button>
+          ) : (
           <div className="grid grid-cols-2 gap-3">
             {(['left', 'right'] as Cote[]).map(c => {
               const Fleche = c === 'left' ? ChevronLeft : ChevronRight;
@@ -316,6 +369,7 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
               );
             })}
           </div>
+          )}
           <div className="flex items-center justify-between">
             <button onClick={() => relancer(true)} className="flex items-center gap-1.5 px-2 py-2 text-xs text-white/60">
               <RotateCcw className="w-3.5 h-3.5" />{N.t('tuto_replay_demo')}
@@ -333,6 +387,34 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
  * remplit pendant qu'on tient ; la barre fine se remplit seule (on est en
  * l'air) : quand elle est pleine, on fait le geste suivant.
  */
+/**
+ * LES JAUGES DU POIDS, comme au jeu : horizontales, la zone rouge au bout (la
+ * poussee), la cible juste avant ; le curseur monte et redescend sans cesse.
+ */
+function Jauges({ jauges, curseurs, stade, demo }: { jauges: JaugeDef[]; curseurs: number[]; stade: number; demo: boolean }) {
+  const { N } = SprinterApp;
+  return (
+    <div className="w-full max-w-sm flex flex-col gap-3 portrait:[@media(max-height:620px)]:gap-2 landscape:gap-1">
+      {jauges.map((g, i) => {
+        const actif = i === stade, v = curseurs[i] ?? 0;
+        return (
+          <div key={g.nom} className={`flex flex-col gap-1 transition-opacity ${actif ? '' : 'opacity-60'}`}>
+            <span className="text-[10px] tracking-widest text-white/50 uppercase">{N.t(g.nom)}</span>
+            <div className="relative h-7 landscape:h-5 rounded-full bg-white/15 overflow-hidden">
+              {g.rouge != null && <div className="absolute inset-y-0 right-0 bg-red-500/45" style={{ left: `${g.rouge * 100}%` }} />}
+              <div className="absolute inset-y-0 bg-emerald-400/45 border-x-2 border-emerald-300"
+                   style={{ left: `${g.cible[0] * 100}%`, width: `${(g.cible[1] - g.cible[0]) * 100}%` }} />
+              <div data-curseur={i} data-valeur={v.toFixed(3)}
+                   className={`absolute inset-y-0 w-1.5 -ml-[3px] rounded-full ${demo ? 'bg-cyan-300' : 'bg-primary'}`}
+                   style={{ left: `${v * 100}%` }} />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function Suite({ temps, pleins, demo }: { temps: Temps[]; pleins: number[]; demo: boolean }) {
   const plein = demo ? 'bg-cyan-300' : 'bg-primary';
   return (

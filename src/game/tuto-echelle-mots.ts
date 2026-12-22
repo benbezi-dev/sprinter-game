@@ -15,6 +15,8 @@ const MOTS: Record<string, [string, string]> = {
   te_pousse_t:     ['POUSSE', 'PUSH'],
   te_angle_t:      ['ANGLE', 'ANGLE'],
   te_lance_t:      ['POUSSE, PUIS ANGLE', 'PUSH, THEN ANGLE'],
+  te_v_bas:        ['TROP BAS', 'TOO LOW'],
+  te_v_haut:       ['TROP HAUT', 'TOO HIGH'],
   te_v_cote:       ['L’AUTRE CÔTÉ', 'OTHER SIDE'],
   te_v_deux:       ['LES DEUX À LA FOIS', 'BOTH AT ONCE'],
   te_v_tard:       ['TROP TARD', 'TOO LATE'],
