@@ -41,6 +41,9 @@ export function vueDuNiveau(l: any, i: number): string {
   return !l || l.theme === 'day' ? `etape-${i + 1}` : l.theme;
 }
 
+/** Le temps que la page s'allume, en ms (borne-allume dans choix-niveau.css). */
+const ALLUMAGE = 500;
+
 const barres = (n: number) => Array.from({ length: n }, (_, i) => i);
 
 function Carte({ lieu, choisi, clignote, sur, rang = 0, onClick, ouvre }: {
@@ -90,12 +93,15 @@ export function ChoixNiveau({ titre, valeur, rayons, onChoisir }: {
   // Le lieu touche, le temps qu'il clignote. Refermer la page pendant ce temps annule le choix.
   const [touche, setTouche] = useState<string | number | null>(null);
   const essai = useRef(0);
+  // Une double touche sur la carte tombait sur la plaque apparue sous le doigt, et choisissait un lieu
+  // jamais vu : la page n'ecoute pas les plaques tant qu'elle s'allume.
+  const ouvertA = useRef(0);
   useEffect(() => () => { essai.current++; }, []);
   const reduit = useAnimationsReduites();
-  const ouvrir = () => { sonChoix(); setOuvert(true); };
+  const ouvrir = () => { sonChoix(); ouvertA.current = performance.now(); setOuvert(true); };
   const fermer = () => { essai.current++; setTouche(null); setOuvert(false); };
   const choisir = async (cle: string | number) => {
-    if (touche !== null) return;
+    if (touche !== null || performance.now() - ouvertA.current < ALLUMAGE) return;
     const n = ++essai.current;
     setTouche(cle);
     sonArene();
