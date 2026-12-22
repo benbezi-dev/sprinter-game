@@ -1,0 +1,9 @@
+SPRINTERGAME   /   DOS SUR T-SHIRT BLANC   /   8 FINALISTES
+Un seul fichier à imprimer pour toute la série
+
+Dos-Blanc-58x240cm-600ppp.png
+PNG sRGB transparent de 13 701 × 56 693 pixels, 58 × 240 cm à 600 ppp. Respecter la taille du document, y compris les marges, et conserver les proportions. Les huit dos sont tournés de 90° vers la droite. Une coupe tous les 30 cm sépare les exemplaires.
+
+Les lettres et les points sont recalculés à 600 ppp. L’illustration d’origine est matricielle et mesure 1 086 × 1 448 pixels. La trame graphique de 35,36 lpi est intégrée. Conserver les réserves transparentes pour le tissu blanc. Le fichier est à l’endroit. Contrôler le miroir une seule fois pour le film et la séparation du blanc dans le RIP.
+
+Essai-10x7cm-600ppp.png est un extrait à taille réelle pour tester les couleurs et la trame avant la série. Les JPEG sont des aperçus. Si le RIP ne prend pas en charge les grandes images, la planche 58 × 240 cm à 300 ppp est disponible dans Planches 58 cm en remplacement de la planche 600 ppp.

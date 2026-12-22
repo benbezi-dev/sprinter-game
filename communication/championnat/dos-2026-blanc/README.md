@@ -24,3 +24,15 @@ python3 Creation/verifier_planches.py
 ```
 
 Le contrôle relit les PNG, les masques et les métadonnées et compare chaque rangée aux pixels des huit images sources.
+
+Pour la planche haute définition de 58 × 240 cm sur t-shirt blanc, partir des exports ci-dessus. NumPy est également nécessaire. Les fichiers de travail sont produits dans /private/tmp/sg-dtf-600 sur le Mac. Les 600 ppp concernent le lettrage et la trame. Le dessin du stade garde la définition de sa source matricielle.
+
+```sh
+mkdir -p 'Haute definition'
+cd Creation
+node haute-definition.cjs
+cd ..
+python3 Creation/planche_hd.py
+python3 Creation/controle_hd.py
+python3 Creation/apercu_hd.py
+```
