@@ -213,7 +213,7 @@ function batir(P: PlanDuSautoir, matrice: THREE.Matrix4, cle: string) {
   }
 
   // L'AIRE DE TARTAN autour de la fosse et le long de l'elan, son grain, et son lisere clair
-  const teinte = c3(th.trackA, [148, 40, 32]).lerp(new THREE.Color(0xa4583f), 0.45);
+  const teinte = th.tartan ? c3(th.tartan, th.tartan) : c3(th.trackA, [148, 40, 32]).lerp(new THREE.Color(0xa4583f), 0.45);
   const x0 = X - 9, x1 = fin + 1.9, y0 = y - L - M0, y1 = y + L + 1.35;
   const sol = new THREE.MeshLambertMaterial({ map: texTartan(), color: teinte });
   sol.polygonOffset = true; sol.polygonOffsetFactor = 1; sol.polygonOffsetUnits = 2;
