@@ -87,11 +87,12 @@ const PanneauAthlete = /* @__PURE__ */ lazy(() => import('./CarriereAthlete')
 import { GameTour, tourVu, marquerTourVu } from './GameTour';
 import { premierLancement, phasePremiersPas, premiereCourseLancee, apresLaPremiereArrivee, premiersPasFaits, nomDejaDemande } from '@/game/premiers-pas';
 import { TutoPropose } from './TutoPropose';
+import { ouvrirTutoEchelle } from '@/game/tuto-ouvert';
 import { allerAu, mondeVers, MONDES_OUVERTS } from '@/game/mondes';
 import { useJeu, epreuvesDuJeu, nomCourt, estUneCourseDeHaies, epreuvesDuLieu } from '@/game/jeux';
 import { useMenuSansDefiler } from '@/hooks/use-menu-sans-defiler';
 import { InterrupteurLieu, LigneEpreuves, equivalente, estEnSalle, type Lieu } from './ChoixEpreuves';
-import { EST_NATIF, APPEL_JOUEUR, HALLOWEEN_OUVERT, DEFI_VEDETTE_OUVERT, LEGENDE_OUVERTE, DUEL_MARQUES_OUVERT, CARRIERE_ATHLETE_OUVERTE, NOEL_OUVERT, NOEL_EQUIPES_OUVERT } from '@/game/canal';
+import { EST_NATIF, APPEL_JOUEUR, HALLOWEEN_OUVERT, DEFI_VEDETTE_OUVERT, LEGENDE_OUVERTE, DUEL_MARQUES_OUVERT, CARRIERE_ATHLETE_OUVERTE, NOEL_OUVERT, NOEL_EQUIPES_OUVERT, TUTOS_ECHELLE } from '@/game/canal';
 import { estHalloween } from '@/game/theme-accueil';
 import { MascotteAccueil, MASCOTTE_OUVERTE } from '@/components/MascotteFin';
 // Sans import lui-meme, et appele seulement derriere `LEGENDE_OUVERTE && ...` :
@@ -110,7 +111,7 @@ import { accueilPose } from '@/game/scene-accueil';
 import type { Direction } from '@/game/mondes';
 import { ChevronUp, ChevronsLeft, ChevronsDown, ChevronsRight } from 'lucide-react';
 import './acces-mondes.css';
-import { usePartieSaut, ouvrirAideSaut, ouvrirFantomeSaut, codeFantomeUrl, effacerCodeFantomeUrl } from '@/game/sauts-partie';
+import { epreuveSautCourante, usePartieSaut, ouvrirAideSaut, ouvrirFantomeSaut, codeFantomeUrl, effacerCodeFantomeUrl } from '@/game/sauts-partie';
 import { venuPourLeDefi } from '@/game/defi-demie';
 import { usePresences } from '@/game/presence';
 
@@ -159,7 +160,10 @@ function PiedLiens({ onTour, onTuto, haies, sauts = false }:
   const liens = [
     // Jumper : son reglement et « comment on saute », a la place de la visite et du tutoriel du sprint
     sauts ? { cle: 'jumper_reglement', action: () => ouvrirAideSaut('regle') } : { cle: 'tour_open', action: onTour },
-    sauts ? { cle: 'jumper_comment', action: () => ouvrirAideSaut('jeu') } : { cle: haies ? 'tutoh_open' : 'tuto_open', action: onTuto },
+    sauts ? { cle: 'jumper_comment', action: () => {
+      const e = epreuveSautCourante();
+      if (TUTOS_ECHELLE && e !== 'perche') ouvrirTutoEchelle(e); else ouvrirAideSaut('jeu');
+    } } : { cle: haies ? 'tutoh_open' : 'tuto_open', action: onTuto },
     // mailto: par window.location — un <a href> ne mene nulle part dans la
     // fenetre sans barre d'adresse d'une application installee.
     { cle: 'contact',
@@ -186,6 +190,12 @@ function PiedLiens({ onTour, onTuto, haies, sauts = false }:
     </div>
   );
 }
+
+/** Le tutoriel d'une course : l'echelle simple d'abord, la piste ensuite (canal.ts, TUTOS_ECHELLE). */
+const ouvrirTutoCourse = (haies: boolean) => {
+  if (TUTOS_ECHELLE) ouvrirTutoEchelle(haies ? 'haies' : 'sprint');
+  else if (haies) ouvrirLeTuto(); else ouvrirLeTutoSprint();
+};
 
 export function TitleScreen() {
   const raceKey = useGameStore(s => s.raceKey);
@@ -354,7 +364,7 @@ export function TitleScreen() {
   const repondrePropose = (apprendre: boolean) => {
     setPropose(false);
     if (tutoDesHaies) marquerTutoHaiesVu(); else marquerTutoVu();
-    if (apprendre) { if (tutoDesHaies) ouvrirLeTuto(); else ouvrirLeTutoSprint(); }
+    if (apprendre) ouvrirTutoCourse(tutoDesHaies);
     else SprinterApp.startRun();
   };
 
@@ -534,7 +544,7 @@ export function TitleScreen() {
               Un fondu pose ici le 26/09 a decoupe au format du menu la
               revelation, le boss et les podiums du championnat (Championnat.tsx
               les ouvre depuis sa carte). */}
-          <div ref={n => { rouleau.current = n; menuCadre.current = n; }}
+          <div ref={n => { rouleau.current = n; menuCadre.current = n; }} data-tient=""
                className="flex-initial landscape:flex-1 min-h-0 overflow-y-auto [overflow-anchor:none] flex flex-col
                           w-[calc(100%+4rem)] max-w-[calc(28rem+4rem)] -mx-8 px-8 -mb-4">
           <div ref={menuContenu} className="my-auto flex flex-col gap-3 sm:gap-4 md:gap-6 serre:gap-2 w-full pt-2 pb-6 serre:pt-1 serre:pb-3">
@@ -819,7 +829,7 @@ export function TitleScreen() {
 
       {sauts && <Suspense fallback={null}><AideSauts /></Suspense>}
       <PiedLiens onTour={() => setTour(true)} haies={tutoDesHaies} sauts={sauts}
-                 onTuto={() => (tutoDesHaies ? ouvrirLeTuto() : ouvrirLeTutoSprint())} />
+                 onTuto={() => ouvrirTutoCourse(tutoDesHaies)} />
       {/* sur PC : les badges App Store et Google Play, dans le coin (components/BadgesStores.tsx) */}
       <BadgesStores />
 

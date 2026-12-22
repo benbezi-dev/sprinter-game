@@ -593,6 +593,16 @@ export const CARRIERE_ATHLETE_OUVERTE = EST_TEST;
 export const TCHAT_RAPIDE_OUVERT = EST_TEST;
 
 /**
+ * LES TUTOS SIMPLES (l'auteur, 21 et 22/12/2026 : « recupere le premier systeme
+ * de tuto du jeu […] dans toutes les disciplines »). Les paves s'allument tout
+ * seuls, puis on rend la main (game/tuto-echelle.ts, screens/TutoEchelle.tsx).
+ *
+ * Canal de test d'abord. Ailleurs, « COMMENT ON JOUE » ouvre les tutoriels sur
+ * la piste et l'aide ecrite des sauts, comme avant.
+ */
+export const TUTOS_ECHELLE = EST_TEST;
+
+/**
  * LA REPONSE DU PERDANT au mot du vainqueur : une phrase choisie dans une
  * liste ecrite par le jeu (voir game/mot.ts, REPONSES).
  *
@@ -819,6 +829,17 @@ export function adressePublique(
 }
 
 /**
+ * LE DUEL DE SAUT, CHACUN SON TOUR (l'auteur, 21/12/2026 : « il saute d'abord
+ * avec ses fantomes et ensuite, toi, tu sautes pour essayer de battre son
+ * fantome [...] comme un vrai concours en athletisme »).
+ *
+ * Le fantome de chaque essai de l'adversaire saute seul, puis on repond, essai
+ * par essai. Ferme : le fantome part en meme temps que le joueur, comme avant.
+ * Sur le canal de test d'abord.
+ */
+export const DUEL_SAUT_ALTERNE = EST_TEST;
+
+/**
  * JUMPER, LES CORRECTIFS DU 19/12/2026 (l'auteur : « le saut en longueur doit
  * etre viable et fonctionnel » ; puis « mets les correctifs Jumper en test »).
  *
@@ -833,3 +854,19 @@ export function adressePublique(
  * Pour l'ouvrir au public : `true` ici, et MINI_CHAMPIONNAT_PUBLIC = true.
  */
 export const JUMPER_CORRECTIFS = true;   // (ouverts au public le 21/12/2026, avec MINI_CHAMPIONNAT_PUBLIC)
+
+/**
+ * LES BENBEDOLLARS DANS JUMPER (l'auteur, 21/12/2026 : « dans Jumper, il n'y a
+ * pas de B$ [...] pour continuer, tu peux utiliser soit les B$, soit regarder
+ * la publicite »).
+ *
+ * Ce que le drapeau ouvre :
+ *  - l'ESSAI BONUS de la longueur et du triple : hors du podium, un saut de
+ *    plus dans le meme concours, contre des B$ ou une pub (Longueur.tsx) ;
+ *  - la reprise de l'etape perdue en hauteur, en carriere (Hauteur.tsx) ;
+ *  - les B$ de chaque etape de carriere GAGNEE, et leur doublement au bout.
+ *
+ * Le serveur n'a rien a ouvrir : ce sont les routes /pieces de Sprinter.
+ * Pour l'ouvrir au public : `true` ici.
+ */
+export const JUMPER_BENBEDOLLARS = EST_TEST;

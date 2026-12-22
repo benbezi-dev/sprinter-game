@@ -3754,6 +3754,14 @@ const PRESTIGE = { mondial: 3, continental: 2, national: 1 };
  * national afficherait le meme sigle qu'un medaille du monde.
  *
  * A egalite d'echelon, c'est la couleur qui departage, puis la date.
+ *
+ * SEUL LE DERNIER CHAMPIONNAT SE PORTE (22/12/2026, l'auteur : « apres chaque
+ * championnat, retire les medailles des anciens champions et ajoute-les
+ * uniquement sur les nouveaux »). Des que la finale du championnat suivant de
+ * la meme zone donne ses medailles, celles du precedent quittent le nom, quelle
+ * que soit la distance. Deux editions du meme weekend (meme `debut`, deux
+ * epreuves) sont un seul championnat. Rien n'est efface : le palmares
+ * (`palmaresDe`) et le tableau des nations gardent tout.
  */
 export async function medaillesDe(db, cles) {
   await ensureChampTables(db);
@@ -3764,9 +3772,13 @@ export async function medaillesDe(db, cles) {
   for (const bloc of paquets(liste)) {
     const trous = bloc.map(() => '?').join(',');
     const { results } = await db.prepare(
-      `SELECT name_key, echelon, zone, place, obtenu_le
-         FROM champ_medailles
-        WHERE expire_le > ? AND name_key IN (${trous})`
+      `SELECT m.name_key, m.echelon, m.zone, m.place, m.obtenu_le
+         FROM champ_medailles m LEFT JOIN champ_editions e ON e.id = m.edition
+        WHERE m.expire_le > ? AND m.name_key IN (${trous})
+          AND NOT EXISTS (
+            SELECT 1 FROM champ_medailles s LEFT JOIN champ_editions f ON f.id = s.edition
+             WHERE s.echelon = m.echelon AND s.zone = m.zone AND s.edition <> m.edition
+               AND COALESCE(f.debut, s.obtenu_le) > COALESCE(e.debut, m.obtenu_le))`
     ).bind(maintenant, ...bloc).all();
     lignes.push(...(results || []));
   }
@@ -3787,6 +3799,32 @@ export async function medaillesDe(db, cles) {
     }
   }
   return meilleures;
+}
+
+/**
+ * LE PALMARES D'UN JOUEUR : toutes ses medailles, une par ligne, la plus recente
+ * d'abord — quel championnat, quelle distance, quel jour. Jamais filtre : ce qui
+ * ne se porte plus devant le nom (`medaillesDe`) reste gagne.
+ */
+export async function palmaresDe(db, nameKey) {
+  await ensureChampTables(db);
+  const { results } = await db.prepare(
+    `SELECT m.echelon, m.zone, m.place, m.edition, m.obtenu_le,
+            COALESCE(e.epreuve, ?) AS epreuve
+       FROM champ_medailles m LEFT JOIN champ_editions e ON e.id = m.edition
+      WHERE m.name_key = ?
+      ORDER BY m.obtenu_le DESC, m.place`
+  ).bind(EPREUVE_DEFAUT, String(nameKey || '').trim().toLowerCase()).all();
+  return (results || []).map(m => {
+    const z = nomZone(m.zone, m.echelon);
+    return {
+      edition: m.edition, echelon: m.echelon, zone: m.zone,
+      zoneNom: z.nom, zoneNomEn: z.nomEn,
+      titre: m.echelon === 'mondial' ? ECHELONS.mondial.nom
+           : ECHELONS[m.echelon].nom + ' ' + z.avec,
+      epreuve: String(m.epreuve), place: m.place, obtenu_le: m.obtenu_le,
+    };
+  });
 }
 
 /** Le pays de chacun, pour un ensemble de joueurs. */
@@ -3920,12 +3958,13 @@ export async function fichesDe(db, edition, cles, avant = null) {
     if (!fiches[m.name_key]) continue;
     const cle = [m.name_key, m.echelon, m.zone, m.epreuve, m.place].join('|');
     const g = groupes.get(cle);
-    if (g) { g.n += 1; g.dernier = Math.max(g.dernier, m.obtenu_le); continue; }
+    if (g) { g.n += 1; g.dernier = Math.max(g.dernier, m.obtenu_le); g.dates.push(m.obtenu_le); continue; }
     const z = nomZone(m.zone, m.echelon);
     groupes.set(cle, {
       qui: m.name_key, echelon: m.echelon, zone: m.zone,
       zoneNom: z.nom, zoneNomEn: z.nomEn,
       epreuve: String(m.epreuve), place: m.place, n: 1, dernier: m.obtenu_le,
+      dates: [m.obtenu_le],
     });
   }
   const ordonnes = [...groupes.values()].sort((a, b) =>

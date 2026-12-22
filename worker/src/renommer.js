@@ -37,6 +37,8 @@ export const REGISTRE = [
   { table: 'sauts_fantomes', paires: [['name_key', 'name']] },
   // les adversaires vises par un fantome de Jumper (fantome-sauts.js)
   { table: 'sauts_fantomes_cibles', paires: [['name_key', 'name']] },
+  // les sauts de celui qui a releve un fantome, a rejouer pour la revanche
+  { table: 'sauts_fantomes_reponses', paires: [['name_key', null]] },
   { table: 'sauts_records', paires: [['name_key', 'name']] },
   { table: 'sauts_duels', paires: [['name_key', null]] },
   { table: 'athletes_records', paires: [['name_key', 'nom']] },
@@ -123,11 +125,12 @@ export const REGISTRE = [
 
 /** Les tables qui ne portent AUCUN nom de joueur, et pourquoi. */
 export const EXEMPTEES = {
+  sauts_fantomes_traces: 'les sauts du createur d un fantome, par le code du defi',
   acces_test: 'codes du canal de test ; `nom` est le libelle du testeur',
   marques_tchat_epingle: 'un message du jeu, par son id',
   annonces: 'textes du jeu', arrivees: 'compteurs anonymes', visits: 'par appareil',
   reprises: 'par appareil', tunnel: 'par appareil', tunnel_appareil: 'par appareil',
-  panneaux_affichages: 'compteurs', push_subscriptions: 'par appareil', push_jetons: 'par appareil',
+  panneaux_affichages: 'compteurs', push_subscriptions: 'par appareil', push_jetons: 'par appareil', push_coupes: 'par appareil',
   rate_limits: 'par empreinte d IP', nations_semaine: 'par pays',
   challenge_cibles: 'identifiants de defi', relay_scores: 'par equipe',
   reseaux_file: 'publications deja faites', reseaux_caps: 'seuils',

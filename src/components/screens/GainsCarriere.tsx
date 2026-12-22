@@ -5,6 +5,7 @@ import { SprinterApp } from '@/game/engine';
 import { doublerCarriere, usePieces } from '@/game/pieces';
 import { pubPossible, regarderUnePub, raisonEchecPub } from '@/game/pub';
 import { sansPubs } from '@/game/achats';
+import type { ParcoursSaut } from '@/game/sauts-partie';
 
 /**
  * LES PIECES D'UNE CARRIERE GAGNEE, a l'ecran du sacre (WinAllScreen).
@@ -17,14 +18,17 @@ import { sansPubs } from '@/game/achats';
  *
  * Rien ne s'affiche sans nom reserve, sans pieces gagnees, ou hors carriere.
  */
-export function GainsCarriere() {
+export function GainsCarriere({ saut }: {
+  /** Une carriere de Jumper : elle ne vit pas dans SprinterApp.G (sauts-partie.ts). */
+  saut?: { parcours: ParcoursSaut; epreuve: string };
+} = {}) {
   const { N } = SprinterApp;
   const pieces = usePieces();
   // La carriere qu'on affiche, relevee au montage : REJOUER en tire une neuve.
-  const [parcours] = useState<string>(() => String(SprinterApp.G.runId || ''));
-  const [course] = useState<string>(() => String(SprinterApp.G.raceKey || ''));
-  const [carriere] = useState(() => SprinterApp.G.mode === 'campaign');
-  const [gagne, setGagne] = useState<number>(() => SprinterApp.G.runPieces || 0);
+  const [parcours] = useState<string>(() => saut ? saut.parcours.id : String(SprinterApp.G.runId || ''));
+  const [course] = useState<string>(() => saut ? saut.epreuve : String(SprinterApp.G.raceKey || ''));
+  const [carriere] = useState(() => !!saut || SprinterApp.G.mode === 'campaign');
+  const [gagne, setGagne] = useState<number>(() => (saut ? saut.parcours.pieces : SprinterApp.G.runPieces) || 0);
   const [etat, setEtat] = useState<'offre' | 'envoi' | 'rate' | 'reseau' | 'fait'>('offre');
   // Une pub regardee jusqu'au bout reste due : si le serveur n'a pas repondu,
   // on redemande le doublement sans la repasser.
@@ -36,7 +40,8 @@ export function GainsCarriere() {
   useEffect(() => {
     let tours = 0;
     const t = setInterval(() => {
-      if (SprinterApp.G.runId === parcours) setGagne(SprinterApp.G.runPieces || 0);
+      if (saut) setGagne(saut.parcours.pieces);
+      else if (SprinterApp.G.runId === parcours) setGagne(SprinterApp.G.runPieces || 0);
       if (++tours >= 16) clearInterval(t);
     }, 500);
     return () => clearInterval(t);

@@ -4,6 +4,7 @@ import type { Edition, Partant } from '@/game/championnats';
 import type { FicheAthlete } from '@/game/fiches-champ';
 import { SprinterApp } from '@/game/engine';
 import { Drapeau, nomDuRang } from '@/components/Insignes';
+import { Palmares } from '@/components/Palmares';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 
 type Fiche = FicheAthlete & { rang: number | null; record: number | null };
@@ -19,7 +20,7 @@ function jeton(k: string) {
   return valeur;
 }
 
-function Profil({ adresse }: { adresse: string }) {
+function Profil({ adresse, nom }: { adresse: string; nom: string }) {
   const [fiche, charger] = useState<Fiche | null>();
   const [essai, recommencer] = useState(0);
   const en = SprinterApp.N.getLang() === 'en';
@@ -33,8 +34,7 @@ function Profil({ adresse }: { adresse: string }) {
   }, [adresse, essai]);
   if (fiche === undefined) return <p role="status">{en ? 'Loading stats…' : 'Chargement des stats…'}</p>;
   if (!fiche) return <button onClick={() => recommencer(n => n + 1)}>{en ? 'Stats unavailable · Retry' : 'Stats indisponibles · Réessayer'}</button>;
-  const { bilan, rang, record, niveau, palmares } = fiche;
-  const couleurs = [1, 2, 3].map(p => palmares.filter(m => m.place === p).reduce((a, m) => a + m.n, 0));
+  const { bilan, rang, record, niveau } = fiche;
   return <>
     <div className="grid grid-cols-2 gap-2 text-[11px] font-bold text-slate-300">
       <div className="bg-white/[0.065] p-3 rounded-xl">{en ? '60 m duel rank' : 'Rang en duels · 60 m'}
@@ -53,12 +53,7 @@ function Profil({ adresse }: { adresse: string }) {
           {(en ? ['Wins', 'Draws', 'Losses'] : ['Victoires', 'Nuls', 'Défaites'])[i]}</div>)}
       </div>
     </div>
-    <div className="rounded-xl border border-white/10 p-3 text-xs">
-      <p className="font-bold mb-1 text-slate-300">{en ? 'Championship medals' : 'Médailles en championnat'}</p>
-      {palmares.length ? <div className="flex justify-around text-sm font-bold">{couleurs.map((n, i) =>
-        <span key={i}>{['🥇','🥈','🥉'][i]} {n}</span>)}</div>
-        : (en ? 'No medals yet' : 'Aucune médaille à ce jour')}
-    </div>
+    <Palmares nom={nom} className="rounded-xl border border-white/10 p-3" />
   </>;
 }
 
@@ -146,7 +141,7 @@ export function Tribunes({ e, maintenant, cible, choisir }: {
         <DialogDescription className="text-xs text-slate-300">{infos}</DialogDescription>
         {sondage === null && <button onClick={charger} className="text-teal-300">{en ? 'Retry' : 'Réessayer'}</button>}
         {ath ? <>
-          <Profil key={ath.name_key} adresse={base+'&athlete='+encodeURIComponent(ath.name_key)}/>
+          <Profil key={ath.name_key} nom={ath.name_key} adresse={base+'&athlete='+encodeURIComponent(ath.name_key)}/>
           {sondage && <div className="flex items-center justify-between text-sm font-bold text-teal-200">
             <span>{en ? 'Fan vote' : 'Vote du public'}</span><span>{compteur(ath)}</span></div>}
           {ath.sorti_en && <p className="text-xs">{en ? 'Eliminated' : 'Éliminé de la compétition'}</p>}

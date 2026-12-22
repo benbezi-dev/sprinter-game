@@ -45,6 +45,12 @@ export function pique(idDuel: string, adversaire: string): string {
              { n: adversaire || N.t('opponent') });
 }
 
+/** Celles qui valent aussi pour un saut : ni chrono, ni course, ni ligne d'arrivee (22/12/2026). */
+const PIQUES_SAUT = [0, 2, 4, 9, 10, 14, 15], BOOSTS_SAUT = [1, 5];
+export const piqueSaut = (idDuel: string, adversaire: string): string =>
+  SprinterApp.N.t('pique_' + PIQUES_SAUT[index(idDuel, PIQUES_SAUT.length)], { n: adversaire || SprinterApp.N.t('opponent') });
+export const boostSaut = (graine: string): string => SprinterApp.N.t('boost_' + BOOSTS_SAUT[index(graine, BOOSTS_SAUT.length)]);
+
 /**
  * Le tirage, une fois pour les trois familles de phrases.
  *

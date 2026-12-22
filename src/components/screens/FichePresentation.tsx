@@ -4,6 +4,7 @@ import { MONTEE, retarde, useAnimationsReduites, type Geste } from '@/lib/mouvem
 import { SprinterApp } from '@/game/engine';
 import { nomDiscipline } from '@/game/duels';
 import type { FicheAthlete, LignePalmares } from '@/game/fiches-champ';
+import { dateMedaille } from '@/game/palmares';
 import { COULEURS_MEDAILLE, nomDuRang, teinteDuRang } from '@/components/Insignes';
 import { sortieVive } from './TensionPresentation';
 
@@ -108,7 +109,7 @@ const TAMPON: Geste = {
 };
 
 /**
- * Une ligne du palmares : la couleur, la competition, la distance, le nombre.
+ * Une ligne du palmares : la couleur, la competition, la distance, le nombre, la date.
  *
  * La couleur n'est jamais seule — le mot « or » l'accompagne, comme le nom de
  * l'etage accompagne la teinte de l'ecusson. Le sigle de la zone est son nom
@@ -122,13 +123,16 @@ function LigneDePalmares({ l }: { l: LignePalmares }) {
     : (N.getLang() === 'en' ? l.zoneNomEn || l.zoneNom : l.zoneNom);
   return (
     <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border
-                     text-[10px] font-bold tracking-widest uppercase whitespace-nowrap"
+                     text-[10px] font-bold tracking-wider uppercase"
           style={{ color: c, borderColor: c + '55', backgroundColor: c + '1f' }}>
       <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: c }} />
       <span>{N.t(COULEUR_MOT[i])}</span>
       <span className="text-white/85">{zone}</span>
-      <span className="opacity-70">{l.epreuve} M</span>
+      <span className="opacity-70 whitespace-nowrap">{nomDiscipline(l.epreuve)}</span>
       {l.n > 1 && <span className="tabular-nums">×{l.n}</span>}
+      <span className="opacity-70 tabular-nums">
+        {(l.dates || [l.dernier]).map(d => dateMedaille(d, N.getLang(), true)).join(' · ')}
+      </span>
     </span>
   );
 }
