@@ -1,0 +1,11 @@
+SPRINTERGAME   /   CHAMPIONNATS DE FRANCE   /   VAL-DE-REUIL 2026
+Écussons sur t-shirts blancs et planches combinées
+
+PLANCHES COMBINÉES
+Imprimer une seule planche PNG de 58 × 240 cm, en 600 ppp ou en 300 ppp selon le RIP. Le fichier contient les huit dos et leurs huit écussons assortis. Chaque tranche de 30 cm de film contient un dos tourné de 90° vers la droite et un écusson à l’endroit sur la droite. Couper la colonne des écussons à 46,4 cm du bord gauche du fichier avant miroir. L’ordre est Jodyteacher, Simi, Andiii, 971'gee, Mickael ZEZE, Nazarii, Lab1 et Lise. Le logo de poitrine Benbezi reste séparé.
+
+ÉCUSSONS SEULS
+Le ZIP contient les écussons individuels et leurs sources, sans les dos. Utiliser le PNG transparent du joueur choisi, 10 × 12,1 cm à taille réelle. La variante Finaliste sans pseudo fait 10 × 11 cm. La trame graphique est intégrée à chaque PNG. Les SVG sont les sources vectorielles avant tramage. Les masques sont fournis pour contrôler la couverture. Ils ne constituent pas une séparation du blanc calibrée, ne pas les imprimer séparément.
+
+CONTRÔLE
+Profil sRGB, trame fine à 45° d’environ 35 lignes par pouce comme sur les dos. Le blanc du t-shirt apparaît dans les lettres et les lumières. Conserver les dimensions et les transparences. Fichiers à l’endroit, miroir une seule fois à la sortie sur film. Valider le profil, la densité et le retrait du blanc sur le RIP de production. Pour un essai à taille réelle, utiliser un PNG individuel sur une chute du même tissu. Contrôler notamment les lettres de Val-de-Reuil. Aucun essai textile effectué.

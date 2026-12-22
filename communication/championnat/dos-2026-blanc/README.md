@@ -36,3 +36,18 @@ python3 Creation/planche_hd.py
 python3 Creation/controle_hd.py
 python3 Creation/apercu_hd.py
 ```
+
+## Planches des dos avec écussons
+
+Les planches combinées ont la même longueur que les planches de dos seuls. Chaque rangée associe un dos à son écusson de 10 cm de large. La procédure utilise les SVG de la série personnalisée du dossier voisin finaliste-2026 et les sources des dos à 300 et 600 ppp régénérées ci-dessus. Lancer depuis dos-2026-blanc après avoir également régénéré les écussons personnalisés.
+
+```sh
+cd Creation
+node ecussons.cjs ../../finaliste-2026/Personnalises
+cd ..
+python3 Creation/pack_ecussons.py
+python3 Creation/duos.py 600
+python3 Creation/controle_duos.py 600
+python3 Creation/duos.py 300
+python3 Creation/controle_duos.py 300
+```
