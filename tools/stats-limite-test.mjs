@@ -1,5 +1,6 @@
-// /stats sous la limite de D1 : au-dela de 50 requetes par appel, le plan
-// gratuit refuse. La base d'essai refuse pareil, et aucun bloc ne doit manquer.
+// /stats groupe ses lectures : la base d'essai refuse au-dela de 50 requetes
+// par appel (un garde-fou choisi, pas la limite du compte), et aucun bloc ne
+// doit manquer.
 //
 //   node tools/stats-limite-test.mjs
 import { DatabaseSync } from 'node:sqlite';

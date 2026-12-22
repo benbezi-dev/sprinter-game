@@ -625,13 +625,16 @@ async function getRank(db, race, splitMs) {
 const visitsReady = new WeakSet();
 async function ensureVisitTable(db) {
   if (visitsReady.has(db)) return;
-  await db.prepare(`CREATE TABLE IF NOT EXISTS visits (
+  // L'index sert aux premiers pas (tunnel.js) : sans lui, chercher les visites
+  // d'un appareil relit toute la table, 13 millions de lignes par requete.
+  await db.batch([db.prepare(`CREATE TABLE IF NOT EXISTS visits (
     day TEXT NOT NULL,
     device_id TEXT NOT NULL,
     hits INTEGER NOT NULL DEFAULT 1,
     last_at INTEGER NOT NULL,
     PRIMARY KEY (day, device_id)
-  )`).run();
+  )`),
+  db.prepare(`CREATE INDEX IF NOT EXISTS visits_appareil ON visits (device_id, day)`)]);
   visitsReady.add(db);
 }
 
@@ -5826,7 +5829,7 @@ async function servir(request, env, ctx, porteur) {
       await ensureRepriseTable(env.DB);
 
       // Tout passe par une base qui groupe ses requetes, et les blocs partent
-      // ensemble : au-dela de 50 requetes par appel, D1 refuse (voir lot.js).
+      // ensemble : un seul aller-retour au lieu de soixante (voir lot.js).
       const DB = grouper(env.DB);
       const bloc = async (fn, repli) => { try { return await fn(); } catch (e) { console.warn('stats : bloc en echec', e?.message || e); return repli; } };
 
