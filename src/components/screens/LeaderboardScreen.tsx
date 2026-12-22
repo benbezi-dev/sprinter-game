@@ -32,7 +32,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
 // La cinquieme : les RECORDS du monde, des continents, des pays et des stades (records-monde.ts).
 type Cat = 'race' | 'run' | 'mine' | 'nations' | 'records';
 
-const PUCE = 'shrink-0 min-w-[3.75rem] flex-1 px-3 py-2 rounded-xl font-bold tracking-wider whitespace-nowrap transition-all flex flex-col items-center justify-center leading-tight';
+const PUCE = 'shrink-0 min-w-[3.5rem] flex-auto px-2 md:px-3 py-2 rounded-xl font-bold tracking-wider whitespace-nowrap transition-all flex flex-col items-center justify-center leading-tight';
 const PUCE_ON = 'bg-primary text-background shadow-[0_0_15px_rgb(var(--primaire-rgb)/0.25)]';
 const PUCE_OFF = 'text-muted-foreground hover:text-foreground hover:bg-white/5';
 
@@ -129,9 +129,9 @@ export function LeaderboardScreen({ initialRace, onClose }: { initialRace: RaceK
           </button>
         </div>
 
-        {/* Les epreuves sur une seule ligne qui defile : « 200 M EN SALLE »
-            s'ecrivait sur trois lignes et rendait la rangee inegale (09/11). */}
-        <div className="flex gap-1 p-1 w-full overflow-x-auto rounded-2xl bg-black/30 border border-white/10 [scrollbar-width:none]">
+        {/* Les epreuves passent a la ligne plutot que de defiler de cote (22/12, l'auteur : rien ne
+            defile). Chacune garde sa largeur : « 200 M EN SALLE » ne se replie pas (09/11). */}
+        <div className="flex flex-wrap gap-1 p-1 w-full rounded-2xl bg-black/30 border border-white/10">
           {/* TOUTES n'existe que pour les nations, et pour une raison de fond :
               un palmares se lit d'abord en entier. Les trois autres categories
               classent des chronos, qui ne s'additionnent pas d'une distance a

@@ -39,10 +39,10 @@ export function ResultScreen() {
 
   return (
     <TenirDansLEcran className="w-full h-full flex flex-col pointer-events-auto bg-black/80 backdrop-blur-sm overflow-y-auto px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)] pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)] overflow-x-hidden">
-        <motion.div {...MONTEE} className="flex flex-col items-center max-w-md w-full py-6 md:py-8 gap-4 md:gap-6">
+        <motion.div {...MONTEE} className="flex flex-col items-center max-w-md w-full py-6 md:py-8 gap-4 md:gap-6 court:grid court:grid-cols-2 court:max-w-4xl court:py-2 court:gap-x-6 court:gap-y-1 court:content-center court:[&>*]:col-start-2">
           <MascotteFin />
           <div className="flex flex-col items-center text-center gap-1 md:gap-2">
-            <h1 className="text-3xl sm:text-4xl md:text-5xl font-black font-display text-emerald-400 tracking-tight uppercase drop-shadow-md">
+            <h1 className="text-3xl sm:text-4xl md:text-5xl court:text-2xl font-black font-display text-emerald-400 tracking-tight uppercase drop-shadow-md">
               {oneShot
                 ? N.t('event_n', { n: shotIdx + 1, t: shotRaces.length })
                 : N.t('stage_done', { n: levelIdx + 1 })}
@@ -82,8 +82,8 @@ export function ResultScreen() {
           </div>
 
           {/* Leaderboard Card */}
-          <div className="w-full bg-card/70 border border-white/10 rounded-2xl p-3 sm:p-4 md:p-6 shadow-2xl">
-            <div className="flex flex-col gap-1.5 md:gap-2">
+          <div className="w-full bg-card/70 border border-white/10 rounded-2xl p-3 sm:p-4 md:p-6 shadow-2xl court:p-2 court:col-start-1! court:row-[1/span_7]">
+            <div className="flex flex-col gap-1.5 md:gap-2 court:gap-1">
               {ranking.map((r, i) => {
                 const isMe = r.isPlayer;
                 const mc = i === 0 ? 'text-primary' : i === 1 ? 'text-slate-300' : i === 2 ? 'text-amber-600' : 'text-muted-foreground';
@@ -92,7 +92,7 @@ export function ResultScreen() {
                 const tc = r.finishTime ? 'text-foreground' : 'text-destructive';
                 
                 return (
-                  <div key={i} className={`flex items-center justify-between px-3 py-2 md:px-4 md:py-3 rounded-xl border ${isMe ? 'bg-primary/10 border-primary/30' : r.isGhost ? 'bg-cyan-400/5 border-cyan-400/25' : 'border-white/5 bg-black/20'}`}>
+                  <div key={i} className={`flex items-center justify-between px-3 py-2 md:px-4 md:py-3 court:py-1 rounded-xl border ${isMe ? 'bg-primary/10 border-primary/30' : r.isGhost ? 'bg-cyan-400/5 border-cyan-400/25' : 'border-white/5 bg-black/20'}`}>
                     <div className="flex items-center gap-2 md:gap-4 overflow-hidden pr-2">
                       <span className={`font-bold w-6 md:w-8 shrink-0 text-sm md:text-base ${mc}`}>{N.ord(i + 1)}</span>
                       <span className={`font-bold tracking-wide truncate text-sm md:text-base ${nc}`}>{isMe ? N.t('you') : r.name}</span>
@@ -120,7 +120,7 @@ export function ResultScreen() {
 
           {/* Badge */}
           {badge && (
-            <motion.div initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="bg-primary text-background font-black font-display tracking-widest uppercase px-4 py-2 md:px-6 md:py-3 rounded-xl text-lg sm:text-xl md:text-2xl shadow-[0_0_30px_rgb(var(--primaire-rgb)/0.4)] text-center">
+            <motion.div initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="bg-primary text-background font-black font-display tracking-widest uppercase px-4 py-2 md:px-6 md:py-3 court:py-1 rounded-xl text-lg sm:text-xl md:text-2xl court:text-base shadow-[0_0_30px_rgb(var(--primaire-rgb)/0.4)] text-center">
               {N.t(badge[0])}
             </motion.div>
           )}
@@ -142,11 +142,11 @@ export function ResultScreen() {
               {N.t('live_abandon_serie')}
             </button>
           ) : (
-          <div className="flex flex-col sm:flex-row gap-3 md:gap-4 w-full max-w-md mt-2">
-            <button onClick={handleNext} className="flex-1 py-3 md:py-4 rounded-xl font-black font-display text-lg sm:text-xl md:text-2xl tracking-widest text-background bg-primary hover:bg-primary/90 transition-all border-b-4 border-[var(--primaire-fonce)] active:border-b-0 active:translate-y-1">
+          <div className="flex flex-col sm:flex-row gap-3 md:gap-4 w-full max-w-md mt-2 court:mt-1">
+            <button onClick={handleNext} className="flex-1 py-3 md:py-4 court:py-2 rounded-xl font-black font-display text-lg sm:text-xl md:text-2xl court:text-base tracking-widest text-background bg-primary hover:bg-primary/90 transition-all border-b-4 border-[var(--primaire-fonce)] active:border-b-0 active:translate-y-1">
               {oneShot ? N.t('next_event') : N.t('next_stage', { n: levelIdx + 2 })}
             </button>
-            <button onClick={handleHome} className="flex-1 py-3 md:py-4 rounded-xl font-bold tracking-widest text-foreground bg-secondary hover:bg-secondary/80 transition-all border-b-4 border-black active:border-b-0 active:translate-y-1">
+            <button onClick={handleHome} className="flex-1 py-3 md:py-4 court:py-2 rounded-xl font-bold tracking-widest text-foreground bg-secondary hover:bg-secondary/80 transition-all border-b-4 border-black active:border-b-0 active:translate-y-1">
               {N.t('home')}
             </button>
           </div>

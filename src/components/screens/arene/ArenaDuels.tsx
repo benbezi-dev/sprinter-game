@@ -393,13 +393,12 @@ export function ArenaDuels({
             {N.t('duel_sur')}
           </span>
           <LayoutGroup id="arene-distance">
-            <div className="flex gap-1 p-1 rounded-lg bg-card/70 border border-white/10 overflow-x-auto
-                            [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist">
+            <div className="flex flex-wrap gap-1 p-1 rounded-lg bg-card/70 border border-white/10" role="tablist">
               {RACE_KEYS.map(k => {
                 const actif = choix.length === 1 ? choix[0] === k : choix.includes(k);
                 return (
                   <button key={k} role="tab" aria-selected={actif} onClick={() => choisir([k])}
-                          className={`relative shrink-0 md:shrink md:flex-1 px-3 py-2 rounded-md font-bold tracking-wider text-sm md:text-base whitespace-nowrap
+                          className={`relative shrink-0 md:shrink md:flex-1 px-2 md:px-3 py-2 rounded-md font-bold tracking-wide md:tracking-wider text-[13px] md:text-base whitespace-nowrap
                                       transition-colors duration-150 ${actif ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}>
                     {actif && (
                       <motion.span layoutId="arene-distance-curseur" aria-hidden
@@ -890,7 +889,7 @@ function Fil({ signaux: liste, reduit }: { signaux: Signal[]; reduit: boolean })
         </span>
         {N.t('arene_ca_bouge')}
       </span>
-      <div className="flex items-center gap-1.5 overflow-x-auto min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
         <AnimatePresence initial={false}>
           {liste.map(s => {
             const k = s.type + ('nom' in s ? cle(s.nom) : '') + ('at' in s ? s.at : '');
@@ -1000,7 +999,7 @@ function Filtres({ filtres, actif, comptes, surChoix, reduit }: {
   return (
     <LayoutGroup id="arene-filtres">
       <div role="group" aria-label={N.t('arene_filtres_a11y')}
-           className="flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+           className="flex flex-wrap gap-1">
         {filtres.map(f => {
           const on = f === actif;
           const vide = comptes[f] === 0 && f !== 'tous';

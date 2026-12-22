@@ -338,7 +338,7 @@ function MaBulle({ e }: { e: EtatChampDirect }) {
         {N.t('champ_bulle_titre')}
       </div>
       <div className="text-[10px] leading-snug text-white/55">{N.t('champ_bulle_aide')}</div>
-      <div className="flex flex-wrap gap-1.5 court:flex-nowrap court:overflow-x-auto court:pb-1">
+      <div className="flex flex-wrap gap-1.5">
         {BULLES_PRETES.map(([fr, anglais]) => {
           const p = en ? anglais : fr;
           const choisie = e.bulle === p;
