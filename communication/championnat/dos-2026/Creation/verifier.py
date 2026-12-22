@@ -10,11 +10,11 @@ for p in files:
     assert abs(a.info['dpi'][0]-300)<0.1 and abs(b.info['dpi'][0]-300)<0.1
     assert ImageChops.difference(a.getchannel('A'),b).getbbox()==None
 print('9 masques conformes')
-with ZipFile('Dos-SprinterGame-DTF.zip','w',compression=ZIP_STORED) as z:
+with ZipFile('Dos-SprinterGame-Trame-fine.zip','w',compression=ZIP_STORED) as z:
     for folder in ('Impression','Technique','Personnalises'):
         for p in sorted(Path(folder).glob('*')):
             if p.suffix in ('.png','.svg'):z.write(p)
     z.write('Lire-avant-impression.txt')
     z.write('Collection.jpg')
-with ZipFile('Dos-SprinterGame-DTF.zip') as z:assert z.testzip()==None and len(z.namelist())==22
+with ZipFile('Dos-SprinterGame-Trame-fine.zip') as z:assert z.testzip()==None and len(z.namelist())==22
 print('Archive vérifiée')

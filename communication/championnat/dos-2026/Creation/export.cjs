@@ -27,7 +27,7 @@ sharp.cache(false);
    console.log(k,W,H,xmin,ymin,xmax,ymax,(100*count/W/H).toFixed(2))
    let img=sharp(pixels,{raw})
    if(k==='Finaliste'||k==='Andiii')await img.clone().resize(1080).flatten({background:flat}).extend({top:45,left:45,right:45,bottom:45,background:flat}).jpeg({quality:96,chromaSubsampling:'4:4:4'}).toFile('../Apercu-'+k+'.jpg');
-   if(k==='Finaliste')await img.clone().extract({left:355,top:1180,width:1181,height:827}).withMetadata({density:300}).png().toFile('../Technique/Essai-10x7cm.png');
+   if(k==='Finaliste')await img.clone().extract({left:64,top:1570,width:1181,height:827}).withMetadata({density:300}).png().toFile('../Technique/Essai-10x7cm.png');
    if(k!=='Finaliste'){
       const i=gallery.length;
       gallery.push({input:await img.clone().resize(480).png().toBuffer(),top:45+Math.floor(i/4)*773,left:45+i%4*535})

@@ -28,13 +28,13 @@ def motion():
     put('<g id="Vitesse">')
     for s,col in enumerate((gold,aqua)):
         if s:put('<g transform="translate(1660 0) scale(-1 1)">')
-        for j in range(63):
-            y=542+j*21
-            for i in range(6):
-                x=42+i*42+21*(j%2)
+        for j in range(188):
+            y=542+j*7
+            for i in range(18):
+                x=42+i*14+7*(j%2)
                 score=min(1,(x-22-38*(sin(y/104)+1))/210,(y-505)/250,(1828-y)/360)
                 if score<.09:continue
-                r=2.4+9*score
+                r=.8+2.55*score
                 put(f'<circle cx="{x}" cy="{y}" r="{r:.2f}" fill="{col}"/>')
         for x,y,w,h in [(32,876,334,46),(83,813,258,23),(73,924,243,23),(33,1731,323,57),(56,1774,298,23)]:
             path(f'M{x} {y}l{w} {-w*.7}v{h}Z',col)

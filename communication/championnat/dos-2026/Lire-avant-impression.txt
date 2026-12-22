@@ -11,4 +11,7 @@ Les fichiers Blanc sont des masques de référence en niveaux de gris à la mêm
 CONTRÔLE AVANT SÉRIE
 Le profil de la machine, la densité du blanc, son retrait et le miroir restent à régler dans le logiciel de production. Vérifier dans l’aperçu du RIP que le motif sera inversé une seule fois sur le film et que le blanc respecte les ouvertures de la trame. Utiliser Essai-10x7cm.png à taille réelle sur une chute du même tissu. Contrôler les détails, les points et les contours après transfert. Aucun test physique effectué.
 
-Les fichiers Apercu, Collection et Simulation servent à la présentation. Le placement et les proportions de la simulation sont indicatifs.
+Les fichiers Apercu et Collection servent à la présentation.
+
+VERSION TRAME FINE
+Pas des points dans les ombres de 8,49 pixels à 300 ppp, soit environ 35 lpi à la taille prévue. Les points décoratifs latéraux ont un diamètre maximal de 1,21 mm. L’échantillon de 10 × 7 cm couvre le côté gauche et l’épaule de Zuka.

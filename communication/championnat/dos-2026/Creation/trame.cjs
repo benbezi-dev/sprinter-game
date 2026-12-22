@@ -4,7 +4,7 @@ const sharp = require('sharp')
  const raw={width:w,height:h,channels:4}
  const img=await sharp('Stade.png').resize(w,h,{kernel:'lanczos3'}).sharpen({sigma:1.55,m1:1,m2:1.25}).raw().toBuffer()
  const clamp=x=>Math.min(1,Math.max(0,x))
- const pitch=15
+ const pitch=6*Math.SQRT2
  const frac=x=>x-Math.floor(x)-.5
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
     const i=4*(y*w+x)

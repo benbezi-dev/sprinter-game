@@ -14,3 +14,5 @@ node export.cjs
 cd ..
 python3 Creation/verifier.py
 ```
+
+La version actuelle utilise une trame fine. Comparaison.png montre l’ancienne version à gauche et la nouvelle à droite. Simulation.png illustre le placement de la version précédente. Consulter Collection.jpg pour les motifs actualisés.
