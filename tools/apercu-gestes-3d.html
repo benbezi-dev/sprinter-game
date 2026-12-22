@@ -45,6 +45,8 @@
   const t0 = Date.now(), attente = +(q.get('chauffe') || 9) * 1000;
   while (Date.now() - t0 < attente) { R.rendre(SprinterApp, 1 / 60); await new Promise(r => setTimeout(r, 120)); }
 
+  // le ralenti du jeu pendant l'appel et le vol (tempo=0 : sans, les mesures d'avant le 22/12 au soir)
+  const { tempoDuMonde } = await import('/src/game/tempo.ts'), TEMPO = q.get('tempo') !== '0';
   // l'horloge simulee : un seul temps pour le moteur, les pouces et le rendu
   let sim = performance.now(); performance.now = () => sim;
   const DT = 1 / 60, OS = ['pelvis', 'spine_03', 'head', 'hand_l', 'hand_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r', 'ball_l', 'ball_r'];
@@ -108,11 +110,11 @@
 
   let prochaine = 0, fin = false;
   const PAS = { avant: +(q.get('pas') || 0.045), sable: +(q.get('pasSable') || 0.085) };
-  for (let i = 0; i < 2400 && !fin; i++) {
+  for (let i = 0; i < 4000 && !fin; i++) {
     const e = etat(), j = G.player; if (!e) break;
     jouer(e, j);
     sim += DT * 1000;
-    updateLogic(DT);
+    updateLogic(DT * (TEMPO ? tempoDuMonde() : 1));
     const e2 = etat(); if (!e2) break;
     const ph = e2.phase, loin = ph === 'elan' && (haut ? (e2.avantAppel ?? 99) > 2.2 : e2.ligne - j.d > 2.4);
     if (loin && !(haut ? (e2.avantAppel ?? 99) < 4 : e2.ligne - j.d < 5)) { if (i % 20 === 0) { R.rendre(SprinterApp, DT); await souffler(); } continue; }
@@ -124,6 +126,7 @@
     precedent = (precedent || new THREE.Vector3()).copy(p0);
     const im = { t: e2.horlogeT, ph, tp: ph === 'vol' ? e2.vol.t : ph === 'reception' ? e2.reception.t : e2.t, bond: e2.bond, os: {} };
     for (const n of OS) { const b = c.m.os.get(n); if (b) { p1.setFromMatrixPosition(b.matrixWorld); im.os[n] = [p1.x, p1.y, p1.z]; } }
+    if (j.squelette) im.sq = [j.squelette.hip[0], j.squelette.hip[2], j.roulis || 0, ...j.squelette.jambes.flatMap(b => [b.side, b.th, b.sk, b.ft])].map(x => +x.toFixed(3));
     suivi.push(im);
     if (!loin && im.t >= prochaine) {
       cadrerDeProfil(); if (window.__cam) { window.__cam.near = D0 - 1.1; window.__cam.updateProjectionMatrix(); }   // (rien entre la camera et lui : ni juge, ni camera de tele)

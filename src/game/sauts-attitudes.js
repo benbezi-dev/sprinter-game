@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------------
-   JUMPER — les attitudes du sauteur en 3D (longueur, triple saut)
+   JUMPER — les attitudes du sauteur en 3D (longueur, triple saut, hauteur)
    ---------------------------------------------------------------------------
    La 2D garde ses postures (longueur-rendu.js) : elles vont bien a ses troncs.
    Un corps en maillage montre tout ce qu'elles taisent — un dos d'un seul bloc,
@@ -35,6 +35,8 @@
 import { RAMENE, jugerRamene } from './sauts-ramene.js';
 import { ANGLE_MIN, ANGLE_VISE, VENT_PAR_MS } from './longueur-jeu.js';
 import { ANGLES_VISES } from './triple-jeu.js';
+import { ANGLE_MIN as HAUT_MIN, ANGLE_PAR_S as HAUT_PAR_S, CORPS, gestesA } from './hauteur-jeu.js';
+import { TAPIS } from './hauteur.js';
 
 export const CUISSE = 0.392, JAMBE = 0.380, PIED_Z = 0.07, PIVOT = 0.02;
 export const BRAS_L = 0.270, AVANT_L = 0.235;      // epaule-coude, coude-poignet
@@ -355,7 +357,7 @@ const GENOUX_A = { avant: 0.30, decale: 0.30, cote: 0.26, main: 0.24, pieds: 0.4
  *   1,20 - 1,75    debout, et il sort droit devant.
  */
 function preparerGenoux(L, talon, v, variante) {
-  const x0 = L[X] - talon, z0 = L[Z], k = GENOUX_A[variante] ?? 0.30, course = Math.max(0.35, k - x0), tau = course / Math.max(3, v) * (variante === 'pieds' ? 1.4 : 1);
+  const x0 = L[X] - talon, z0 = L[Z], k = GENOUX_A[variante] ?? 0.30, course = Math.max(0.35, k - x0), tau = course / Math.max(3, v) * (variante === 'pieds' ? 2.0 : 1);
   const T = [L[BASSIN], L[D1], L[D2], L[D3], L[TETE]];
   const fA = L[JAMBES[0] + 2], fB = L[JAMBES[1] + 2], h = variante === 'pieds' ? 1 : 0;
   return {
@@ -363,7 +365,7 @@ function preparerGenoux(L, talon, v, variante) {
     xSort: courbe([[0.50, 0], [0.85, 0.02], [1.10, 0.09], [1.35, 0.24], [1.60, 0.47], [1.75, 0.645]], { debut: [0], fin: [1.18] }),
     k, course, tau,
     // (pieds sous lui, il ne s'ecrase pas : il est deja plie, et il bascule)
-    z: courbe([[0, z0], [0.06 + 0.02 * h, mix(z0, 0.27 + 0.09 * h, 0.62)], [0.14 + 0.03 * h, 0.262 + 0.105 * h], [0.24 + 0.03 * h, 0.305 + 0.075 * h], [0.36, 0.372 + 0.02 * h], [0.46, 0.408], [0.62, 0.42], [0.85, 0.445], [1.10, 0.53], [1.35, 0.70], [1.58, 0.835], [1.75, 0.856]], { debut: [-1.6] }),
+    z: courbe([[0, z0], [0.06 + 0.05 * h, mix(z0, 0.27 + 0.09 * h, 0.62)], [0.14 + 0.065 * h, 0.262 + 0.105 * h], [0.24 + 0.05 * h, 0.305 + 0.075 * h], [0.36, 0.372 + 0.02 * h], [0.46, 0.408], [0.62, 0.42], [0.85, 0.445], [1.10, 0.53], [1.35, 0.70], [1.58, 0.835], [1.75, 0.856]], { debut: [-1.6] }),
     // les deux chevilles : x, z, pied. L'une reste derriere et passe en dernier, l'autre fait le pas.
     a: courbe([[0, -0.03, 0.05, fA], [0.08, -0.03, 0.045, 0.45], [0.16, -0.03, 0.05, -0.02], [0.25, k - 0.27, 0.075, -0.62], [0.36, k - 0.24, 0.095, -1.12], [0.50, k - 0.22, 0.09, -1.34], [0.85, k - 0.22, 0.09, -1.30], [1.15, k - 0.21, 0.10, -1.12], [1.38, k - 0.12, 0.17, -1.05], [1.58, k + 0.28, 0.17, -0.70], [1.75, k + 0.72, 0.11, -0.05]]),
     b: courbe([[0, -0.03, 0.05, fB], [0.08, -0.03, 0.045, 0.42], [0.17, -0.03, 0.05, -0.06], [0.27, k - 0.29, 0.075, -0.66], [0.38, k - 0.26, 0.095, -1.14], [0.52, k - 0.24, 0.09, -1.34], [0.72, k - 0.22, 0.10, -1.28], [0.90, k + 0.06, 0.16, -0.62], [1.07, k + 0.30, 0.075, 0.0], [1.40, k + 0.30, 0.072, 0.0], [1.60, k + 0.30, 0.085, -0.14], [1.75, k + 0.31, 0.12, -0.42]]),
@@ -441,7 +443,7 @@ function talonPrevu(e, v) {
 export function attitudeDe(e, d, ech, S) {
   const V = _V, triple = e.epreuve === 'triple';
   if (e.phase === 'appel' || e.phase === 'pose') {
-    const A = e.jambeAppel || 0, attend = e.phase === 'pose', a = attend ? e.pose : e.appel;
+    const A = jambeDe(e), attend = e.phase === 'pose', a = attend ? e.pose : e.appel;
     const bond = attend ? Math.min(2, (e.bond | 0) + 1) : e.bond | 0;
     const vise = triple ? ANGLES_VISES[Math.min(2, bond)] : ANGLE_VISE;
     const u = attend ? 0.16 * borne(a.t / 0.25) : a.u, charge = attend ? 0.6 * borne(a.t / 0.3) : a.charge;
@@ -456,7 +458,7 @@ export function attitudeDe(e, d, ech, S) {
     return { cle: 'appel' + bond + (attend ? 'a' : ''), V, appuis: { pieds, mains: [null, null] }, fondu: 0.075 };
   }
   if (e.phase === 'vol') {
-    const v = e.vol, A = e.jambeAppel || 0, B = 1 - A, t = v.t, T = v.duree, s = t / T;
+    const v = e.vol, A = jambeDe(e), B = 1 - A, t = v.t, T = v.duree, s = t / T;
     const cle = 'vol' + (v.bond | 0) + (v.pose ? '' : v.tRamene != null ? 'r' : v.ciseaux > 0 ? 'c' : '');
     // la pose de l'arrivee, une fois par geste
     if (S.arrivee !== cle) {
@@ -504,10 +506,10 @@ export function attitudeDe(e, d, ech, S) {
     const x = (v.x0 + v.vx * t) * ech - gx, z = v.hauteur(t) * ech - gz;
     if (S.envol !== v) { S.envol = v; S.c0 = S.dernier ? [S.dernier[X] * ech - x, S.dernier[Z] - z] : [0, 0]; if (Math.hypot(S.c0[0], S.c0[1]) > 0.5) S.c0 = [0, 0]; }
     V[X] = (x + mix(S.c0[0], S.c1[0], s)) / ech; V[Z] = z + mix(S.c0[1], S.c1[1], s);
-    return { cle, V, appuis: null, fondu: cle.endsWith('r') ? 0.13 : cle.endsWith('c') ? 0.14 : 0.12 };
+    return { cle, V, appuis: null, fondu: cle.endsWith('r') ? 0.13 : 0.14 };
   }
   if (e.phase === 'reception' && e.reception) {
-    const c = e.reception, fin = RAMENE.sequence.sortie, A = e.jambeAppel || 0;
+    const c = e.reception, fin = RAMENE.sequence.sortie, A = jambeDe(e);
     if (c.t >= fin) return null;
     if (S.sable !== c) {
       // le corps du contact, avec les talons du verdict
@@ -530,7 +532,179 @@ export function attitudeDe(e, d, ech, S) {
       if (w > 0) { V[b] = mix(V[b], -0.9, w); appuis.mains[i] = { x: m ? mix(m.x, c.main.x * ech, w) : c.main.x * ech, z: 0.05, w: m ? Math.max(m.w, w) : w }; }
     } else if (c.variante === 'cote') V[ROULIS] = 0.16 * doux(c.t / 0.25) * (1 - doux((c.t - 0.5) / 0.4));
     V[X] /= ech;
-    return { cle: 'sable', V, appuis, fondu: 0.085 };
+    // (les pieds sous lui, jambes deja pliees : ils se calent dans le sable en cinq centiemes, sans claquer)
+    return { cle: 'sable', V, appuis, fondu: 0.085, prise: c.variante === 'pieds' ? 0.044 : 0.03 };
+  }
+  return null;
+}
+
+/* ------------------------------------------------------ les dernieres foulees */
+
+const TOUR = 2 * Math.PI, POSE_GAUCHE = -0.12;   // (la phase du moteur ou le pied gauche touche ; le droit, un demi-tour apres)
+
+/**
+ * LES DERNIERES FOULEES S'ACCORDENT A L'APPEL, comme celles d'un vrai sauteur : le pied d'appel arrive au sol quand
+ * le pouce doit se poser, au lieu de fouetter de 70 cm de haut en trois centiemes. Rend `decalePas` (sprinter-core.js) :
+ * l'image de la foulee seulement — ni la vitesse, ni le compte des pas, ni la mesure n'en savent rien.
+ *   `reste`   metres avant l'endroit juste ; `parMetre` : la phase parcourue par metre ;
+ *   `jambe`   0 gauche, 1 droite, null : celle qui demande le moins de changement ; `depuis` : ou l'on commence.
+ */
+export function accorderFoulee(M, stride, parMetre, reste, jambe, depuis) {
+  if (reste > depuis) { M.ecart = null; return (M.decale = 0); }
+  if (reste < 0.05) return M.decale || 0;
+  const pas = jambe == null ? Math.PI : TOUR, juste = POSE_GAUCHE + (jambe || 0) * Math.PI - (stride + reste * parMetre);
+  // l'ecart le plus court, choisi une fois ; il se suit ensuite sans sauter d'un tour
+  const pres = M.ecart == null ? 0 : M.ecart;
+  M.ecart = juste - pas * Math.round((juste - pres) / pas);
+  return (M.decale = M.ecart * doux((depuis - reste) / (depuis * 0.92)));
+}
+
+/** La jambe qui touche le sol, ou va le toucher, a cette phase de la foulee. */
+export const jambeAuSol = (phase) => (Math.cos(phase - POSE_GAUCHE - 0.35) >= 0 ? 0 : 1);
+
+/** La jambe d'appel montree : en longueur, celle que la foulee a posee (`jambe3D`) ; sinon celle du pouce. */
+const jambeDe = (e) => (e.jambe3D != null ? e.jambe3D : e.jambeAppel || 0);
+
+/* ------------------------------------------------------ le saut en hauteur */
+
+/*
+ * LE ROULEAU DORSAL. Mesure (finales de Londres 2017, references-gestes/hauteur-perche.md) : le genou d'appel a 166° a
+ * la pose, 134° au plus plie, 172° a l'envol ; le buste en arriere de 18° a la pose. En vol, le corps tourne a la
+ * vitesse du jeu (V.rotation) et le bassin est A LA HAUTEUR QUE LA BARRE JUGE (CORPS, hauteur-jeu.js) — la cambrure et
+ * le lancer des jambes seulement un peu plus doux que dans la regle, qui les fait en huit centiemes.
+ * Ici le canal X est l'ecart du bassin a la place du coureur, dans son cap (m du rig) : son cap tourne en l'air.
+ */
+const GENOU_HAUT = courbe([[0, 2.90], [0.50, 2.34], [1, 3.00]], { fin: [1.6] });
+// (le genou libre monte plie, la jambe ne se deplie qu'en haut)
+const LIBRE_H = courbe([[0, -0.25, -2.12, -2.10], [0.34, 0.36, -1.92, -1.82], [0.72, 1.28, -0.70, -0.62], [1, 1.72, 0.14, 0.18]]);
+const BRAS_H = courbe([[0, -0.85, -0.10], [0.32, -0.10, 0.95], [0.68, 1.35, 2.35], [1, 2.42, 3.02]]);
+// (la cheville pousse en dernier, et pousse encore quand la pointe quitte le sol)
+const PIED_H = courbe([[0, 0.10], [0.22, 0.0], [0.70, -0.14], [1, -1.05]], { fin: [-5.0] });
+const BUSTE_H = courbe([[0, 0.30], [0.5, 0.20], [1, 0.08]]);
+/** Le tapis s'enfonce de vingt-deux centimetres au plus sous l'epaule, puis se regonfle sous le corps couche. */
+const CREUX_MAX = 0.22;
+const creuxDu = (t) => mix(CREUX_MAX, 0.035, doux((t - 0.06) / 0.44));
+
+/** Ce que la cambrure et les jambes ont fait, sans coude ; et de combien le bassin s'ecarte du centre de masse. */
+function gestesVus(v, t) {
+  const k = v.tJambes == null ? 0 : doux((t - v.tJambes) / 0.185), c = v.tCambre == null ? 0 : doux((t - v.tCambre + 0.01) / 0.17);
+  return { a: c * (1 - k), k };
+}
+const B_CORPS = CORPS.find((p) => p.cle === 'bassin');
+const bassinA = (phi, a, k) => { const l = B_CORPS.cambre * a + B_CORPS.jambes * k; return [B_CORPS.s * Math.sin(phi) - l * Math.cos(phi), B_CORPS.s * Math.cos(phi) + l * Math.sin(phi)]; };
+
+function poseRouleau(V, v, t) {
+  const phi = v.V.rotation(t), { a, k } = gestesVus(v, t), s = doux(t / 0.36), sb = doux((t - 0.05) / 0.34);
+  // LE DOS EN PONT, vertebre par vertebre ; puis il s'enroule quand les jambes partent
+  tronc(V, mix(0.05, phi + 0.02 * a + 0.12 * k, s), mix(0.07, phi + 0.22 * a - 0.08 * k, s), mix(0.09, phi + 0.50 * a - 0.32 * k, s), mix(0.12, phi + 0.78 * a - 0.55 * k, s), 0);
+  // la tete part en arriere, regarde le tapis ; le menton revient sur la poitrine quand les jambes partent
+  V[TETE] = V[D3] + mix(0.10, 0.22, s) + 0.34 * a - 0.85 * k;
+  const cuisse = phi - 0.10 - 0.52 * a + 0.72 * k, plie = (0.95 + 0.50 * a) * (1 - k) + 0.10, tibia = cuisse - plie;
+  const pied = tibia - 0.75 * (1 - k) - 0.05;
+  jambe(V, 0, mix(-0.36, cuisse, s), mix(-0.48, tibia, s), mix(-1.15, pied, s), 0.03 + 0.16 * a + 0.05 * k);
+  jambe(V, 1, mix(1.74, cuisse - 0.03, s), mix(0.26, tibia - 0.05, s), mix(0.30, pied, s), 0.03 + 0.16 * a + 0.05 * k);
+  // les bras, leves a l'appel : ils montent encore, puis redescendent contre les hanches, l'un apres l'autre
+  for (let i = 0; i < 2; i++) {
+    const b = i ? doux((t - 0.10) / 0.34) : sb, haut = 2.42 + 0.35 * doux(t / 0.10) * (1 - b);
+    const x = mix(haut, V[D3] + 0.02 - 0.48 * a + 0.34 * k, b);
+    bras(V, i, x, mix(3.02 + 0.10 * (1 - b), V[D3] + 0.30 - 0.48 * a + 0.34 * k, b), 0.16 + 0.10 * a + 0.36 * k, 0.05 + 0.10 * k, leveeDe(2.6) * (1 - b));
+  }
+  V[LBAS] = V[LHAUT] = 0; V[DOIGTS] = 0.75;
+  return bassinA(phi, a, k);
+}
+
+/** LE TAPIS, depuis le contact : le haut du dos d'abord, les jambes passent, le dos se deroule, il s'assoit. */
+function preparerTapis(L) {
+  const T = [L[BASSIN], L[D1], L[D2], L[D3], L[TETE]], j = JAMBES, b = BRAS;
+  return {
+    tronc: courbe([[0, ...T], [0.18, 2.10, 2.02, 1.92, 1.80, 1.35], [0.40, 1.92, 1.82, 1.70, 1.60, 1.22], [0.68, 1.60, 1.60, 1.60, 1.58, 1.50], [0.98, 1.54, 1.54, 1.52, 1.46, 1.16], [1.30, 1.02, 0.84, 0.62, 0.44, 0.22], [1.62, 0.34, 0.16, 0.0, -0.08, -0.02], [2.0, 0.18, 0.10, 0.04, 0.0, 0.10]]),
+    jambe: (n) => courbe([[0, L[j[n]], L[j[n] + 1], L[j[n] + 2]], [0.18, 2.98 - 0.06 * n, 2.78 - 0.05 * n, 2.60], [0.40, 2.82 - 0.10 * n, 2.10 - 0.10 * n, 2.00], [0.68, 2.42 - 0.08 * n, 1.16 - 0.10 * n, 1.20], [0.98, 2.26 - 0.06 * n, 0.86 - 0.08 * n, 0.95], [1.30, 2.02 - 0.08 * n, 0.98 - 0.08 * n, 1.20], [1.62, 1.68 - 0.06 * n, 1.36 - 0.06 * n, 1.75], [2.0, 1.55 - 0.08 * n, 1.50 - 0.06 * n, 1.85]]),
+    // les bras s'ouvrent et amortissent a plat, mains sur le tapis et non dedans, puis poussent pour l'asseoir
+    bras: courbe([[0, L[b[0]], L[b[0] + 1]], [0.18, 1.98, 2.14], [0.40, 1.80, 1.92], [0.68, 1.68, 1.76], [0.98, 1.42, 1.60], [1.30, 0.42, 0.62], [1.62, -0.28, 0.02], [2.0, 0.10, 0.50]]),
+    ecart: courbe([[0, 0.45], [0.18, 0.95], [0.68, 0.80], [1.0, 0.55], [1.35, 0.30], [2.0, 0.20]]),
+    z0: L[Z],
+  };
+}
+
+/** Le plus bas du corps couche, sous `sol` : de combien le bassin doit monter pour que rien n'entre dans le tapis. */
+function sousLeTapis(V, sol, creux) {
+  const h = V[Z] - PIVOT, [, ez] = epauleDe(V);
+  // (un maximum arrondi : quand l'epaule relaie la tete, le bassin ne sursaute pas)
+  let x = 0;
+  const voir = (z, r) => { x += Math.exp((sol + r - z) / 0.03); };
+  voir(h, 0.115); voir(h + ez, 0.095); voir(h + ez + Math.cos(V[TETE]) * 0.20, 0.10);
+  for (const j of JAMBES) { const g = h - Math.cos(V[j]) * CUISSE, c = g - Math.cos(V[j + 1]) * JAMBE; voir(g, 0.05); voir(c, 0.05 + 0.035 * Math.abs(Math.sin(V[j + 1]))); voir(c + Math.sin(V[j + 2]) * POINTE, 0.03); }
+  for (const b of BRAS) { const c = h + ez - Math.cos(V[b]) * BRAS_L; voir(c, 0.035); voir(c - Math.cos(V[b + 1]) * AVANT_L, 0.03); }
+  // (mou : il resiste d'autant plus qu'il s'enfonce — le corps ne s'arrete jamais d'un coup)
+  x = 0.03 * Math.log(1 + x);
+  return x - creux * Math.tanh(x / creux);
+}
+
+/**
+ * LE BASSIN PASSE SUR LE PIED D'APPEL : de sa place a la pose jusqu'a seize centimetres devant la pointe, a allure
+ * tenue ; le pouce encore appuye, il ralentit sans s'arreter d'un coup. Rend [x, y] dans le sautoir.
+ */
+export function placeAppel(a, dir) {
+  const dx = a.pointe[0] + 0.16 * dir[0] - a.cm0[0], dy = a.pointe[1] + 0.16 * dir[1] - a.cm0[1], course = Math.max(0.05, Math.hypot(dx, dy));
+  const allure = course / Math.max(0.05, (a.vise.angle - HAUT_MIN) / HAUT_PAR_S);
+  // (il arrive vite et son pied le freine)
+  const k = a.u * (1 + 0.9 * (1 - a.u) * (1 - a.u)) + 0.08 / course * (1 - Math.exp(-a.charge * 0.4 * allure / 0.08));
+  return [a.cm0[0] + dx * k, a.cm0[1] + dy * k];
+}
+
+/** L'attitude du sauteur en hauteur. `place` : { d, y, cap, roulis } du coureur dans le sautoir. */
+export function attitudeHauteur(e, place, ech, S) {
+  const V = _V;
+  if (e.phase === 'appel') {
+    const a = e.appel, u = a.u, cx = Math.cos(place.cap), cy = Math.sin(place.cap);
+    const hx = (place.d - a.pointe[0]) * cx + (place.y - a.pointe[1]) * cy;
+    const ecart = borne((a.angle - a.vise.angle) / 14, u < 1 ? -0.001 : 0, 1), haut = Math.max(0, ecart);
+    // (tenu au-dela de l'angle juste : la poussee s'eteint, elle ne se coupe pas)
+    const bon = Math.max(0.05, (a.vise.angle - HAUT_MIN) / HAUT_PAR_S), traine = 1 - Math.exp(-a.charge * 0.4 * 14 / bon);
+    const ft = PIED_H(u)[0] - 0.357 * traine, pz = Math.max(PIED_Z, -POINTE * Math.sin(ft) + PIED_Z * Math.cos(ft)), px = -POINTE * Math.cos(ft) - PIED_Z * Math.sin(ft);
+    const g = GENOU_HAUT(u)[0] + 0.05 * traine - 0.36 * a.charge, d = Math.sqrt(CUISSE * CUISSE + JAMBE * JAMBE - 2 * CUISSE * JAMBE * Math.cos(g));
+    // LE PIED RESTE OU LA FOULEE L'A POSE : sa cheville, a la premiere image de l'appel, et non a un point calcule
+    if (S.appel !== a) {
+      S.appel = a; S.clou = 0;
+      const D = S.dernier, j = JAMBES[0];
+      if (D && D[Z] - PIVOT - Math.cos(D[j]) * CUISSE - Math.cos(D[j + 1]) * JAMBE < 0.22) S.clou = borne(hx * ech + D[X] + Math.sin(D[j]) * CUISSE + Math.sin(D[j + 1]) * JAMBE - px, -0.06, 0.24);
+    }
+    const x = hx * ech - px - S.clou;
+    V[X] = 0; V[Z] = pz + Math.sqrt(Math.max(0.2, d * d - x * x)) + PIVOT;
+    const [th, sk] = deuxOs(-x, pz - (V[Z] - PIVOT), CUISSE, JAMBE, 1);
+    jambe(V, 0, th, sk, ft, 0.0);
+    const l = LIBRE_H(u); jambe(V, 1, l[0], l[1], l[2], 0.0);
+    const t = BUSTE_H(u)[0] + 0.12 * haut;
+    tronc(V, t * 0.6, t * 0.85, t, t + 0.05 * u, t * 0.5 + 0.12 * u + 0.08 * haut);
+    const b = BRAS_H(u); for (let i = 0; i < 2; i++) bras(V, i, b[0] - 0.08 * i, b[1], 0.16, 0.04, leveeDe(b[0]));
+    V[LBAS] = mix(-0.14, 0.16, doux(u)); V[LHAUT] = -0.5 * V[LBAS]; V[ROULIS] = place.roulis; V[DOIGTS] = 0.3 + 0.4 * u;
+    return { cle: 'appel', V, appuis: { pieds: [{ x: V[X] - x, z: pz, w: 1 }, null], mains: [null, null] }, fondu: 0.085 };
+  }
+  if (e.phase === 'vol') {
+    const v = e.vol, t = v.t, b = poseRouleau(V, v, t), g = gestesA(t, v.tCambre, v.tJambes), brut = bassinA(v.V.rotation(t), g.cambre, g.jambes);
+    // (le jeu fait partir le centre de masse trente centimetres au-dessus du bassin qu'on vient de voir : l'ecart se
+    //  rend pendant la montee, il est rendu avant la barre)
+    if (S.envol !== v) { S.envol = v; S.c0 = [0, S.dernier ? borne(S.dernier[Z] - (v.V.z(t) + b[1]) * ech, -0.5, 0.2) : 0]; }
+    const rendu = 1 - doux(t / Math.min(0.40, v.V.sommetT));
+    V[X] = (b[0] - brut[0]) * Math.cos(place.cap) * ech; V[Z] = (v.V.z(t) + b[1]) * ech + S.c0[1] * rendu; V[ROULIS] = place.roulis;
+    return { cle: 'vol', V, appuis: null, fondu: 0.16, sol: t > v.V.sommetT ? { z: TAPIS.hauteur * ech, creux: CREUX_MAX * ech } : null };
+  }
+  if (e.phase === 'reception' && e.reception && e.reception.t < 2.0) {
+    const c = e.reception, t = c.t;
+    if (S.sable !== c) {
+      S.sable = c;
+      const L = S.L || (S.L = new Float64Array(N));
+      L.set(S.dernier || V); S.tapis = preparerTapis(L); S.tapis.j = [S.tapis.jambe(0), S.tapis.jambe(1)];
+    }
+    const P = S.tapis, creux = creuxDu(t);
+    let q = P.tronc(t); tronc(V, q[0], q[1], q[2], q[3], q[4]);
+    for (let i = 0; i < 2; i++) { q = P.j[i](t); jambe(V, i, q[0], q[1], q[2], 0.10); }
+    // assis, il a vu : les bras au ciel si la barre tient, les mains sur la tete si elle est tombee
+    const franchi = e.resultat && e.resultat.franchi, lu = doux((t - 1.45) / 0.42);
+    q = P.bras(t); const ec = P.ecart(t)[0], fin = franchi ? [2.85, 3.05] : [1.95, 3.55];
+    for (let i = 0; i < 2; i++) bras(V, i, mix(q[0], fin[0] - 0.08 * i, lu), mix(q[1], fin[1] - 0.08 * i, lu), mix(ec, 0.22, lu), mix(ec * 0.7, 0.05, lu), 0.6 * lu * leveeDe(fin[0]));
+    V[X] = 0; V[Z] = mix(P.z0, (TAPIS.hauteur + 0.11) * ech - creux * ech * 0.7, doux(t / 0.30)); V[ROULIS] = place.roulis; V[LBAS] = V[LHAUT] = 0; V[DOIGTS] = 0.9;
+    return { cle: 'tapis', V, appuis: null, fondu: 0.12, sol: { z: TAPIS.hauteur * ech, creux: creux * ech } };
   }
   return null;
 }
@@ -540,7 +714,7 @@ export function attitudeDe(e, d, ech, S) {
 /** Un corps neuf : ce que le melange garde d'une image a l'autre. */
 export function etatNeuf() {
   return { cle: null, h: 0, dernier: null, mele: new Float64Array(N), tours: [0, 0], tourPour: null, phi: 0, phiT: 0, phiPour: null, plie: null, vit: new Float64Array(N), ecart: new Float64Array(N), ecartV: new Float64Array(N),
-           cible: new Float64Array(N), attente: false, t: 1, duree: 0.1, arrivee: null, envol: null, sable: null, L: null, c0: [0, 0], c1: [0, 0], reste: 0, dReste: 0 };
+           cible: new Float64Array(N), attente: false, t: 1, duree: 0.1, arrivee: null, envol: null, sable: null, L: null, c0: [0, 0], c1: [0, 0], reste: 0, dReste: 0, leve: 0, leveV: 0 };
 }
 
 /**
@@ -548,12 +722,12 @@ export function etatNeuf() {
  * Gears of War, GDC 2018). `cible` : la pose voulue ; `cle` : la phase ; `fondu` :
  * en combien de temps l'ecart s'efface ; `dt` : le temps ecoule depuis l'image
  * d'avant ; `appuis` : ce que le corps tient (tenirLesAppuis), `prise` : en combien
- * de temps il s'en saisit. L'ecart part de ce qui a ete MONTRE, appuis compris.
+ * de temps il s'en saisit ; `sol` : la hauteur du tapis, que rien ne traverse. L'ecart part de ce qui a ete MONTRE, appuis compris.
  */
-export function avancer(S, cible, cle, fondu, dt, /** @type {any} */ appuis = null, ech = 1, prise = 0.05) {
+export function avancer(S, cible, cle, fondu, dt, /** @type {any} */ appuis = null, ech = 1, prise = 0.05, /** @type {{ z: number, creux: number } | null} */ sol = null) {
   if (!S.dernier || dt > 0.25 || dt < 0) {
     S.dernier = S.dernier || new Float64Array(N); S.dernier.set(cible); S.vit.fill(0); S.cle = cle; S.cible.set(cible);
-    S.attente = false; S.t = 1; S.duree = 0.1; S.ecart.fill(0); S.ecartV.fill(0);
+    S.attente = false; S.t = 1; S.duree = 0.1; S.ecart.fill(0); S.ecartV.fill(0); S.leve = S.leveV = 0;
     if (appuis) tenirLesAppuis(S.dernier, appuis, ech, 1);
     return S.dernier;
   }
@@ -569,6 +743,7 @@ export function avancer(S, cible, cle, fondu, dt, /** @type {any} */ appuis = nu
   if (S.attente && S.neuf) {
     // la premiere image de la phase : le corps continue sur sa lancee, le temps de connaitre la vitesse de la nouvelle pose
     for (let i = 0; i < N; i++) D[i] += S.vit[i] * dt;
+    if (sol) { D[Z] -= S.leve + S.leveV * dt; const l = sousLeTapis(D, sol.z, sol.creux); D[Z] += l; S.vit[Z] += (l - S.leve) / dt - S.leveV; S.leveV = (l - S.leve) / dt; S.leve = l; }
     S.cible.set(cible); S.neuf = false;
     return D;
   }
@@ -577,6 +752,8 @@ export function avancer(S, cible, cle, fondu, dt, /** @type {any} */ appuis = nu
       const rond = i > 1 && i !== DOIGTS, e = D[i] - S.cible[i], v = cible[i] - S.cible[i];
       S.ecart[i] = rond ? tourner(e) : e; S.ecartV[i] = S.vit[i] - (rond ? tourner(v) : v) / dt;
     }
+    // (ce que le tapis a deja leve n'est pas un ecart de pose : il le relevera lui-meme, plus bas)
+    if (sol) { S.ecart[Z] -= S.leve; S.ecartV[Z] -= S.leveV; }
     S.attente = false; S.t = 0;
   }
   S.t += dt;
@@ -584,12 +761,33 @@ export function avancer(S, cible, cle, fondu, dt, /** @type {any} */ appuis = nu
   const p = 1 + s3 * (-10 + s * (15 - 6 * s)), q = S.duree * (s + s3 * (-6 + s * (8 - 3 * s)));
   for (let i = 0; i < N; i++) M[i] = cible[i] + (s < 1 ? S.ecart[i] * p + S.ecartV[i] * q : 0);
   if (appuis) tenirLesAppuis(M, appuis, ech, doux(S.t / prise));
+  const leve = sol ? sousLeTapis(M, sol.z, sol.creux) : 0;
+  M[Z] += leve; S.leveV = (leve - S.leve) / dt; S.leve = leve;
   for (let i = 0; i < N; i++) {
     const e = M[i] - D[i];
     S.vit[i] = (i > 1 && i !== DOIGTS ? tourner(e) : e) / dt; D[i] = M[i];
   }
   S.cible.set(cible);
   return D;
+}
+
+/**
+ * LA PLACE AUSSI : d'une phase a l'autre le jeu change la vitesse du coureur d'un coup (il court, il pousse, il vole).
+ * Le meme fondu que la pose, sur sa place : il garde la vitesse qu'il avait et la perd en `fondu` secondes.
+ * `L` : { cle } au depart ; rend L, dont x et y sont la place a montrer.
+ */
+export function adoucirPlace(L, x, y, cle, fondu, dt) {
+  if (L.x == null || dt > 0.25 || dt < 0) { Object.assign(L, { x, y, vx: 0, vy: 0, rx: x, ry: y, cle, attente: 0, t: 1, duree: 1, ex: 0, ey: 0, wx: 0, wy: 0 }); return L; }
+  if (dt < 1e-6) return L;
+  if (cle !== L.cle) { L.cle = cle; L.duree = fondu; L.x += L.vx * dt; L.y += L.vy * dt; L.attente = 1; L.rx = x; L.ry = y; return L; }
+  if (L.attente) {
+    L.attente = 0; L.t = 0; L.ex = L.x - L.rx; L.ey = L.y - L.ry; L.wx = L.vx - (x - L.rx) / dt; L.wy = L.vy - (y - L.ry) / dt;
+  }
+  L.t += dt;
+  const s = borne(L.t / L.duree), s3 = s * s * s, p = 1 + s3 * (-10 + s * (15 - 6 * s)), q = L.duree * (s + s3 * (-6 + s * (8 - 3 * s)));
+  const nx = x + L.ex * p + L.wx * q, ny = y + L.ey * p + L.wy * q;
+  L.vx = (nx - L.x) / dt; L.vy = (ny - L.y) / dt; L.x = nx; L.y = ny; L.rx = x; L.ry = y;
+  return L;
 }
 
 /** LES APPUIS NE GLISSENT PAS : une fois le corps mele, jambes et bras rejoignent leur point (m du rig, x compte depuis le sautoir). */

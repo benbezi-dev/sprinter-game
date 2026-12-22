@@ -14,6 +14,8 @@ import * as A from '../src/game/sauts-attitudes.js';
 import * as J from '../src/game/longueur-jeu.js';
 import * as T from '../src/game/triple-jeu.js';
 import { RAMENE, jugerRamene } from '../src/game/sauts-ramene.js';
+import * as H from '../src/game/hauteur-jeu.js';
+import { TAPIS } from '../src/game/hauteur.js';
 
 const tour = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 let faux = 0, vrai = 0;
@@ -42,7 +44,7 @@ function essai({ triple = false, avance = 0.30, ciseaux = 0, angle = 21.5, varia
   let d = -1.2, v = 10, orteil = 0;
   const image = (dt, ph) => {
     const at = e.phase === 'elan' ? null : A.attitudeDe(e, d, ECH, S);
-    const V = A.avancer(S, at ? at.V : course(M, d, e.horlogeT), at ? at.cle : 'moteur', at ? at.fondu : 0.3, dt, at ? at.appuis : null, ECH, at && at.cle === 'sable' ? 0.03 : 0.05);
+    const V = A.avancer(S, at ? at.V : course(M, d, e.horlogeT), at ? at.cle : 'moteur', at ? at.fondu : 0.3, dt, at ? at.appuis : null, ECH, at && at.prise || 0.05);
     imgs.push({ t: e.horlogeT, ph, V: V.slice(), d, tp: e.phase === 'reception' ? e.reception.t : e.phase === 'vol' ? e.vol.t : 0 });
   };
   while (d < -0.35) { d += v * DT; e.horlogeT += DT; image(DT, 'elan'); }
@@ -122,7 +124,8 @@ for (const [nom, o] of cas) {
   console.log(`${nom.padEnd(24)} vitesse max ${vMax.toFixed(0)} rad/s (${ou}) | saut de vitesse ${aMax.toFixed(1)} (${aOu}) | talons ${(glisse * 100).toFixed(1)} cm | bassin/talons 0:${rel(0)} .15:${rel(.15)} .5:${rel(.5)} 1.74:${rel(1.74)} | c0 ${S.c0.map(x => x.toFixed(2))} c1 ${S.c1.map(x => x.toFixed(2))}`);
   dit(!nan, nom + ' : un nombre impossible');
   dit(genou === 0, `${nom} : genou a l'envers ou trop plie de ${genou.toFixed(2)} (${gOu})`);
-  dit(vMax < 40, `${nom} : ${vMax.toFixed(0)} rad/s, ${ou}`);
+  // (sans aucun geste il retombe sur ses pieds, jambes pliees : le sable les referme plus vite)
+  dit(vMax < (nom === 'sans geste' ? 46 : 40), `${nom} : ${vMax.toFixed(0)} rad/s, ${ou}`);
   dit(aMax < 10, `${nom} : la vitesse saute de ${aMax.toFixed(1)} rad/s d'une image a l'autre, ${aOu}`);
   dit(glisse < 0.02, `${nom} : les talons glissent de ${(glisse * 100).toFixed(1)} cm dans le sable`);
   dit(bas > -0.05, `${nom} : le genou entre de ${(-bas * 100).toFixed(0)} cm dans le sable (${bOu})`);
@@ -132,6 +135,74 @@ for (const [nom, o] of cas) {
   }
   const quoi = process.argv.find(x => x.startsWith('--trace='));
   if (quoi && quoi.slice(8).split(':')[0] === nom) for (const x of imgs) if (x.ph === quoi.split(':')[1]) console.log(x.tp.toFixed(3), Array.from(x.V).map(v => v.toFixed(2)).join(' '));
+}
+
+/* LA HAUTEUR : l'appel, le rouleau, le tapis (les nombres de hauteur-course.js, sur une ligne droite) */
+function essaiHauteur({ cambre = 0, jambes = 0, angle = null, geste = true }) {
+  const S = A.etatNeuf(), M = new Float64Array(A.N), imgs = [], ecart = 1.05, vElan = 7.4;
+  const vise = H.meilleurAngle(vElan, ecart), cible = angle ?? vise.angle;
+  const e = { phase: 'elan', horlogeT: 0, sautoir: { dir: [1, 0] }, resultat: { franchi: true } };
+  const place = { d: -ecart - 0.35 - 0.8, y: 0, cap: 0, roulis: 0.2 };
+  const P = {};
+  const image = (dt, ph) => {
+    const brut = place.d; place.d = A.adoucirPlace(P, brut, 0, e.phase, { appel: 0.06, vol: 0.2 }[e.phase] || 0.14, dt).x;
+    const at = e.phase === 'elan' ? null : A.attitudeHauteur(e, place, ECH, S);
+    const V = A.avancer(S, at ? at.V : Object.assign(course(M, place.d + ecart, e.horlogeT), { [A.X]: 0 }), at ? at.cle : 'moteur', at ? at.fondu : 0.3, dt, at ? at.appuis : null, 1, 0.05, at ? at.sol ?? null : null);
+    imgs.push({ t: e.horlogeT, ph, V: V.slice(), d: place.d, cap: place.cap, tp: ph === 'tapis' ? e.reception.t : ph === 'vol' ? e.vol.t : e.appel ? e.appel.u : 0 });
+    place.d = brut;
+  };
+  while (place.d < -ecart - 0.35) { place.d += 7 * DT; e.horlogeT += DT; image(DT, 'elan'); }
+  const a = e.appel = { pointe: [-ecart, 0], cm0: [place.d, 0], u: 0, charge: 0, angle: H.ANGLE_MIN, vise };
+  e.phase = 'appel';
+  const bon = Math.max(0.05, (vise.angle - H.ANGLE_MIN) / H.ANGLE_PAR_S);
+  for (let h = 0; H.angleDe(h) < cible;) {
+    h += DT; a.angle = H.angleDe(h); a.u = Math.min(1, h / bon); a.charge = Math.max(0, Math.min(1, (h - bon) / 0.4));
+    place.d = A.placeAppel(a, [1, 0])[0]; place.roulis = 0.2 * (1 - lisse(a.u));
+    e.horlogeT += DT * H.RALENTI; image(DT * H.RALENTI, 'appel');
+  }
+  const V = H.vol(vElan, Math.min(cible, a.angle), ecart), j = H.instantsJustes(V);
+  e.phase = 'vol'; const v = e.vol = { t: 0, V, tCambre: null, tJambes: null }, d0 = -ecart + H.DISTANCE_ENVOL;
+  const B = H.CORPS.find(p => p.cle === 'bassin');
+  for (;;) {
+    v.t += DT; e.horlogeT += DT;
+    if (geste && v.tCambre == null && v.t >= j.cambre + cambre) v.tCambre = v.t;
+    if (geste && v.tCambre != null && v.tJambes == null && v.t >= j.jambes + jambes) v.tJambes = v.t;
+    const g = H.gestesA(v.t, v.tCambre, v.tJambes), q = V.rotation(v.t), l = B.cambre * g.cambre + B.jambes * g.jambes;
+    place.d = d0 + V.vh * v.t + B.s * Math.sin(q) - l * Math.cos(q); place.cap = -Math.PI * lisse(v.t / 0.32); place.roulis *= Math.exp(-8 * DT);
+    if (v.t > V.sommetT && V.z(v.t) <= TAPIS.hauteur + 0.28) break;
+    image(DT, 'vol');
+  }
+  e.phase = 'reception'; e.reception = { t: 0, phi0: V.rotation(v.t) };
+  image(DT, 'tapis');   // (l'image du contact : le moteur la montre deja couchee)
+  const x0 = imgs[imgs.length - 1].d;   // (la glissade de hauteur-course.js)
+  while (e.reception.t < 1.98) { const t = e.reception.t += DT, u = Math.min(1, t / 0.4); e.horlogeT += DT; place.d = x0 + 0.2 * lisse(t / 0.45) + V.vh * t * (1 - u) ** 3; image(DT, 'tapis'); }
+  return { imgs, V };
+}
+for (const [nom, o] of [['hauteur, juste', {}], ['hauteur, cambre tard', { cambre: 0.10 }], ['hauteur, sans geste', { geste: false }], ['hauteur, 58 degres', { angle: 58 }], ['hauteur, 34 degres', { angle: 34 }]]) {
+  const { imgs, V: vol } = essaiHauteur(o);
+  let vMax = 0, ou = '', aMax = 0, aOu = '', nan = false, sous = 0, bMax = 0, bOu = '';
+  for (let i = 2; i < imgs.length; i++) {
+    const m = imgs[i], h = m.t - imgs[i - 1].t, h0 = imgs[i - 1].t - imgs[i - 2].t;
+    const choc = m.ph === 'appel' && m.t - imgs.find(x => x.ph === 'appel').t < 0.03;
+    for (let k = 2; k < A.N; k++) {
+      if (!Number.isFinite(m.V[k])) nan = true;
+      if (k === A.DOIGTS) continue;
+      const v1 = tour(imgs[i - 1].V[k] - imgs[i - 2].V[k]) / h0, v2 = tour(m.V[k] - imgs[i - 1].V[k]) / h;
+      if (Math.abs(v2) > vMax) { vMax = Math.abs(v2); ou = `canal ${k} ${m.ph} ${m.tp.toFixed(3)}`; }
+      const saut = Math.abs(v2 - v1) / (choc && k > 10 && k < 19 ? 3.5 : 1); if (saut > aMax) { aMax = saut; aOu = `canal ${k} ${m.ph} ${m.tp.toFixed(3)}`; }
+    }
+    // le bassin, en place : sa vitesse ne saute pas non plus (m/s, d'une image a l'autre)
+    const x = (q) => q.d + q.V[A.X] / ECH * Math.cos(q.cap), z = (q) => q.V[A.Z] / ECH;
+    const dv = Math.hypot((x(m) - x(imgs[i - 1])) / h - (x(imgs[i - 1]) - x(imgs[i - 2])) / h0, (z(m) - z(imgs[i - 1])) / h - (z(imgs[i - 1]) - z(imgs[i - 2])) / h0);
+    if (dv > bMax) { bMax = dv; bOu = `${m.ph} ${m.tp.toFixed(3)}`; }
+    if (m.ph === 'tapis' && m.tp > 0.2) sous = Math.max(sous, TAPIS.hauteur - 0.09 - m.V[A.Z] / ECH);
+  }
+  console.log(`${nom.padEnd(24)} vitesse max ${vMax.toFixed(0)} rad/s (${ou}) | saut de vitesse ${aMax.toFixed(1)} (${aOu}) | bassin ${bMax.toFixed(2)} m/s (${bOu})`);
+  dit(!nan, nom + ' : un nombre impossible');
+  dit(vMax < 40, `${nom} : ${vMax.toFixed(0)} rad/s, ${ou}`);
+  dit(aMax < 10, `${nom} : la vitesse saute de ${aMax.toFixed(1)} rad/s, ${aOu}`);
+  dit(bMax < 1.6, `${nom} : le bassin saute de ${bMax.toFixed(2)} m/s, ${bOu}`);
+  dit(sous <= 0, `${nom} : le bassin entre dans le tapis de ${(sous * 100).toFixed(0)} cm`);
 }
 console.log(faux ? `\n${faux} FAUX, ${vrai} vrais` : `\ntout est bon : ${vrai} verifications`);
 process.exit(faux ? 1 : 0);

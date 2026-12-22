@@ -30,6 +30,7 @@
 import { SprinterApp, SprinterCore, resetInputRhythm } from './engine';
 import './sauts-mots.js'; // les mots des sauts, hors de la table commune
 import { poserLeTempo, rendreLeTempo } from './tempo';
+import { placeAppel, accorderFoulee } from './sauts-attitudes.js';
 import { stadeDuSaut } from './sauts-stades.js';
 import { TAPIS, MONTANTS, BARRE } from './hauteur.js';
 import {
@@ -236,7 +237,19 @@ export function armerConcoursHauteur(etape, adversaires = []) {
     },
     preparer(r, G2, C) {
       if (!e || r !== G2.player) { r.posture = null; return; }
-      r.posture = local(() => postureDe(e, r, C.MODEL_H / r.look.h));
+      // (`place` : ou il est dans le sautoir, pour les attitudes 3D — course-3d/attitude-saut.ts)
+      r.posture = local(() => {
+        // en 3D, les dernieres foulees amenent le pied gauche a l'appel (accorderFoulee, sauts-attitudes.js)
+        if (e.phase === 'attente' || e.phase === 'repos') { e.accord = null; r.decalePas = 0; }
+        else if (e.phase === 'elan' && r.squelette3D) {
+          const p = pointe();
+          r.decalePas = accorderFoulee(e.accord || (e.accord = {}), r.stride, Math.PI / r.strideLength(), p.ecart - ecartJuste(Math.max(5, r.v), e.g), 0, 8);
+        }
+        // (a l'appel, la 3D a son propre chemin sur le pied : placeAppel, sauts-attitudes.js)
+        const q = e.phase === 'appel' ? placeAppel(e.appel, DIR) : [r.d, yDe(r)];
+        e.place = { d: q[0], y: q[1], cap: r.cap || 0, roulis: r.roulis || 0 };
+        return postureDe(e, r, C.MODEL_H / r.look.h);
+      });
     },
     oublier(r) { r.posture = null; },
     sol(ctx, api) { if (e) local(() => dessinerSol(ctx, vue.api(api), e, e.theme)); },
@@ -660,10 +673,12 @@ function pas(j, dt, elapsed) {
       if (c.t > 0.35) rendreLeTempo();
       // Il glisse un peu sur le tapis, puis s'arrete.
       const k = lisse(c.t / 0.45);
+      // (il arrive lance : le tapis le freine en quatre dixiemes, il ne s'arrete pas d'une image a l'autre)
+      const u = Math.min(1, c.t / 0.4), f = c.t * (1 - u) * (1 - u) * (1 - u);
       // (pour danser, il se tourne en se relevant vers la camera du gros plan, placee devant lui le long de la piste,
       //  course-3d/camera.ts : sur le tapis, il lui tournait le dos)
       const tourne = j.danseFete ? lisse((c.debout || 0) / LEVER) : 0;
-      poserA(j, c.x + c.glisse[0] * k, c.y + c.glisse[1] * k, -Math.PI * (1 - tourne));
+      poserA(j, c.x + c.glisse[0] * k + c.elan[0] * f, c.y + c.glisse[1] * k + c.elan[1] * f, -Math.PI * (1 - tourne));
       j.v = 0;
       // il danse (danseOuverteAuTapis) : il se releve d'abord (hauteur-rendu.js), puis `danseT` compte les secondes
       if (j.danseFete) {
@@ -841,7 +856,7 @@ function receptionner() {
   e.resultat = r;
   const x = j.d, y = yDe(j);
   // il glisse d'une vingtaine de centimetres (« il glisse trop », l'auteur, 27/11 : c'etait soixante)
-  e.reception = { t: 0, x, y, glisse: [DIR[0] * 0.10 + 0.12, DIR[1] * 0.15], phi0: v.V.rotation(v.t), bassin0: v.V.z(v.t) };
+  e.reception = { t: 0, x, y, glisse: [DIR[0] * 0.10 + 0.12, DIR[1] * 0.15], elan: [v.V.vh * DIR[0], v.V.vh * DIR[1]], phi0: v.V.rotation(v.t), bassin0: v.V.z(v.t) };
   e.impact = { x: x + 0.3, y, t: 0 };
   e.phase = 'reception'; e.t = 0;
   SprinterApp.Audio_.sfx && SprinterApp.Audio_.sfx('trip');

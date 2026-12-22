@@ -54,7 +54,7 @@ import { ouCourt, caler, capIci, virageApres, ici } from './course-3d/repere';
 import { chargerLePublic, uFoule } from './course-3d/public';
 import { voute, pluie, filante } from './course-3d/decors';
 import { videoPub, stade, themeVu, formeVue, stadeVu, construireLeStade, ruelle, pubAnim, hologrammes } from './course-3d/stade';
-import { poserAttitude } from './course-3d/attitude-saut';
+import { poserAttitude, placeMontree } from './course-3d/attitude-saut';
 import { chargerLeCorps, chargerLeBloc, corps, poserLeCorps, sourcesEnCache, envDesCorps, eclairerLesCorps } from './course-3d/corps';
 import { ressources, ressourcesDe, liberer } from './course-3d/memoire';
 import { gestesDuSaut } from './course-3d/gestes-saut';
@@ -213,7 +213,7 @@ export function rendre(App: any, dt: number) {
     if (!r || !r.look) continue;
     if (pov && r === G.player && !cameraTenue && presente < 0) continue;   // (au spectacle et a l'appel des noms, on le regarde de l'exterieur)
     if (EST_TEST && pasEncoreNe(r)) continue;   // (il sort de la lumiere a son tour)
-    const p = ouCourt(T, r);
+    let p = ouCourt(T, r);
     const cap = capIci(T.heading(r.d, r.lane)) - virageApres(T, r.lane, r.d) + (r.retour ? Math.PI : 0) + (r.cap || 0);
     const k = (r.look.h || C.MODEL_H) / C.MODEL_H;
     let lean = T.lean(r.d, r.lane, r.v) + (r.roulis || 0);
@@ -235,9 +235,13 @@ export function rendre(App: any, dt: number) {
     // les troncs exactement comme personCapsules (sprinter-app.js) — mais on ne les fabrique plus pour rien.
     const os = App.poseDuCoureur(r, r === G.player ? 0 : 1);
     // LES ATTITUDES DU SAUTEUR (course-3d/attitude-saut.ts) : le corps du saut, a la place de la posture de la 2D
-    if (r === G.player && G.obstacles && G.obstacles.saut3D && poserAttitude(G.obstacles.saut3D, r, 1 / k)) lean = T.lean(r.d, r.lane, r.v) + (r.roulis || 0);
+    const attitude = r === G.player && !!(G.obstacles && G.obstacles.saut3D) && poserAttitude(G.obstacles.saut3D, r, 1 / k);
+    if (attitude) lean = T.lean(r.d, r.lane, r.v) + (r.roulis || 0);
+    const montree = attitude && G.obstacles.saut3D.hauteur ? placeMontree(r) : null;
+    if (montree) { const d0 = r.d, m0 = r.demi; r.d = montree[0]; r.demi = montree[1]; p = ouCourt(T, r); r.d = d0; r.demi = m0; }
     // SUR LE TAPIS DE LA HAUTEUR, rien ne passe dessous (sautoir.ts) : le corps est remonte de ce qui depasse
-    const plancher = r === G.player && r.posture && G.obstacles && G.obstacles.saut3D && G.obstacles.saut3D.plancher ? G.obstacles.saut3D.plancher() : null;
+    // (l'attitude du saut ne passe deja sous rien : sousLeTapis, sauts-attitudes.js)
+    const plancher = !attitude && r === G.player && r.posture && G.obstacles && G.obstacles.saut3D && G.obstacles.saut3D.plancher ? G.obstacles.saut3D.plancher() : null;
     let caps: any[] | null = plancher != null || r.temoin != null ? App.capsulesDesOs(os, r, cap, lean, false, false) : null;
     if (plancher != null && caps) {
       let bas = Infinity;
