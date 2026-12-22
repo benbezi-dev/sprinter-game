@@ -1258,6 +1258,8 @@
     fiche_n_pl:       ['MATCHS NULS', 'DRAWS'],
     fiche_palmares:   ['PALMARÈS', 'HONOURS'],
     fiche_monde:      ['MONDE', 'WORLD'],
+    palm_vide:        ['Aucune médaille de championnat pour l’instant.', 'No championship medal yet.'],
+    palm_erreur:      ['Palmarès indisponible · Réessayer', 'Honours unavailable · Retry'],
     // Le mieux classe en duel de la grille, s'il est seul en tete.
     fiche_favori:     ['LE FAVORI', 'THE FAVOURITE'],
     pres_mic_on:     ['MICRO OUVERT', 'MIC LIVE'],

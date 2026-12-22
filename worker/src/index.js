@@ -38,7 +38,7 @@ import {
   prochaineEdition, rangSelection, listeSelection, gelerSelection, attribuerSelection, repondreSelection,
   titresDe, continentDe,
   etatEdition, editionDe, editionsDe, enregistrerCourse, cloturerPhase,
-  medaillesDe, paysDe, listeNations, fichesDe,
+  medaillesDe, palmaresDe, paysDe, listeNations, fichesDe,
   fluxDirect, recapMondial, tableauNations,
   poserMotDeCourse, voixDuMot, poserBulle, moderer, moderation, salleNoireOuverte,
 } from './championnats.js';
@@ -2769,6 +2769,13 @@ async function servir(request, env, ctx, porteur) {
         await ensurePlayerTables(env.DB);
         const r = await traiterDemande(env.DB, key, (body || {}).accepter === true);
         return r.erreur ? json({ error: r.erreur }, r.code || 400) : json(r);
+      }
+
+      // Le palmares d'un joueur : toutes ses medailles, datees, avec leur
+      // championnat et leur distance. Public, comme le tableau des nations.
+      if (sous === 'palmares' && request.method === 'GET') {
+        const key = String(url.searchParams.get('name') || '').trim().toLowerCase();
+        return json({ palmares: key ? await palmaresDe(env.DB, key) : [] });
       }
 
       if (sous === 'titres' && request.method === 'GET') {
