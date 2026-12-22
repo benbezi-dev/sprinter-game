@@ -1099,7 +1099,7 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
               </div>
             )}
 
-            <div ref={filRef} data-pages-fin=""
+            <div ref={filRef} data-tchat=""
                  onScroll={e => surDefilement(e.currentTarget)}
                  className="flex-1 min-h-0 overflow-y-auto rounded-2xl bg-card/40 border border-white/5 p-1.5">
               {!t.charge && <Loader2 className="w-4 h-4 animate-spin mx-auto my-8 text-muted-foreground" />}
