@@ -14,3 +14,11 @@ python3 ../Création/tracer.py
 python3 ../Création/insigne.py
 node ../Création/export.cjs
 ```
+
+Les 8 déclinaisons reprennent les pseudos de la grande finale du 60 m, en capitales. Pour régénérer les SVG et les PNG nominatifs à partir des sources, depuis DTF, après les commandes ci-dessus, utiliser les commandes suivantes.
+
+```sh
+mkdir -p ../Personnalises
+python3 ../Création/pseudos.py
+node ../Création/serie.cjs
+```
