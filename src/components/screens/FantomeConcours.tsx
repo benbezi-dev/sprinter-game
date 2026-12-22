@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronRight, Ghost, Loader2, Swords, X, Zap } from 'lucide-react';
 import { SprinterApp, buzz } from '@/game/engine';
+import { DUEL_SAUT_ALTERNE } from '@/game/canal';
 import { getSavedName } from '@/game/leaderboard';
 import { nomPourLeDirect } from '@/game/identity';
 import { defierUnAmi } from '@/game/challenge';
@@ -31,19 +32,24 @@ const cle = (n: string) => n.trim().toLowerCase();
 const choix = (actif: boolean) => 'flex items-center justify-center gap-1 py-2 rounded-xl border-b-2 text-[11px] font-bold tracking-wider transition-colors ' +
   (actif ? 'bg-primary/20 text-primary border-primary' : 'bg-black/30 text-muted-foreground border-transparent hover:bg-white/10');
 
-export function EnvoiFantomeConcours({ epreuve, essais, trace, rival }: {
+export function EnvoiFantomeConcours({ epreuve, essais, trace, traces, rival, titre, sous, bouton, choisirDAbord = false, auto = false }: {
   epreuve: EpreuveSaut;
   /** Les essais du concours, en centimetres (0 pour un nul). */
   essais: number[];
   /** Le meilleur saut, image par image (fantome-saut.js). */
   trace: number[][];
+  /** Le saut de chaque essai, pour un duel chacun son tour. */
+  traces?: (number[][] | null)[];
   /** Le rival d'un duel de l'arene : c'est a lui que le fantome part d'abord. */
   rival?: string;
+  /** L'apres-duel (FinDuelFantome) : ses propres mots, la liste ouverte d'emblee,
+      ou l'envoi qui part seul — une revanche gagnee, comme dans Sprinter. */
+  titre?: string; sous?: string; bouton?: string; choisirDAbord?: boolean; auto?: boolean;
 }) {
   const { N } = SprinterApp;
   const [format, fixer] = useState<1 | 3>(essais.length >= 3 ? 3 : 1);
   const [cibles, viser] = useState<string[]>(rival ? [rival] : []);
-  const [choisir, ouvrirChoix] = useState(false);
+  const [choisir, ouvrirChoix] = useState(choisirDAbord);
   const [occupe, patienter] = useState(false);
   // Le motif du refus (sauts-classement.ts) : tout passait pour une coupure de reseau.
   const [erreur, alerte] = useState('');
@@ -54,6 +60,14 @@ export function EnvoiFantomeConcours({ epreuve, essais, trace, rival }: {
   const requete = useRef('');
   useEffect(() => { requete.current = nouvelleRequete(); }, [format, cibles]);
 
+  const parti = useRef(false);
+  useEffect(() => {
+    if (!auto || parti.current) return;
+    parti.current = true;
+    void creerRef.current?.();
+  }, [auto]);
+  const creerRef = useRef<(() => Promise<void>) | null>(null);
+
   const meilleur = Math.max(0, ...essais);
   if ((epreuve !== 'longueur' && epreuve !== 'triple') || !meilleur || trace.length < 2) return null;
 
@@ -63,7 +77,8 @@ export function EnvoiFantomeConcours({ epreuve, essais, trace, rival }: {
     try {
       if (await nomPourLeDirect() !== 'ok') { identifier(true); return; }
       const marques = format === 1 ? [meilleur] : [0, 1, 2].map(i => essais[i] || 0);
-      const d = await defiFantome(epreuve, { operation: 'creer', requete: requete.current, essais: marques, trace, cibles });
+      const d = await defiFantome(epreuve, { operation: 'creer', requete: requete.current, essais: marques, trace, cibles,
+        ...(format === 3 && traces?.length === 3 ? { traces } : {}) });
       afficher(d);
       // Comme dans Sprinter : sans adversaire choisi, la feuille de partage s'ouvre aussitot.
       if (!cibles.length) {
@@ -75,6 +90,8 @@ export function EnvoiFantomeConcours({ epreuve, essais, trace, rival }: {
     } finally { patienter(false); }
   };
 
+  creerRef.current = creer;
+
   const prevenus = defi?.prevenus ?? [];
   const rates = defi ? cibles.filter(n => !prevenus.some(p => cle(p) === cle(n))) : [];
 
@@ -82,9 +99,9 @@ export function EnvoiFantomeConcours({ epreuve, essais, trace, rival }: {
     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 justify-center">
       <span className="flex items-center gap-1.5 shrink-0">
         <Ghost className="w-4 h-4 text-primary" />
-        <h3 className="font-bold tracking-widest text-primary text-xs">{N.t(defi ? 'sf_pret' : 'sf_envoyer')}</h3>
+        <h3 className="font-bold tracking-widest text-primary text-xs">{defi ? N.t('sf_pret') : titre ?? N.t('sf_envoyer')}</h3>
       </span>
-      {!defi && <span className="text-[10px] text-muted-foreground">· {N.t('sf_concours_sous')}</span>}
+      {!defi && <span className="text-[10px] text-muted-foreground">{sous ?? `· ${N.t('sf_concours_sous')}`}</span>}
     </div>
     {!defi ? <>
       <div className="grid grid-cols-2 gap-1.5">
@@ -106,7 +123,7 @@ export function EnvoiFantomeConcours({ epreuve, essais, trace, rival }: {
         <button onClick={creer} disabled={occupe}
           className="shrink-0 px-4 py-2 rounded-xl font-bold tracking-wide text-xs md:text-sm text-background bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:pointer-events-none transition-colors flex items-center gap-2">
           {occupe && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-          {N.t(occupe ? 'challenge_making' : 'sf_defier')}
+          {occupe ? N.t('challenge_making') : bouton ?? N.t('sf_defier')}
         </button>
       </div>
       {erreur && <p role="alert" className="text-center text-xs text-destructive">{N.t(erreur === 'saut_indisponible' ? 'challenge_net' : erreur)}</p>}
@@ -279,7 +296,7 @@ export function DefisRecusSauts({ ouvrir }: { ouvrir: (code: string) => void }) 
         <div className="flex-1 min-w-0">
           <p className="text-sm font-bold truncate">{r.nom}</p>
           <p className="text-[10px] text-muted-foreground truncate">
-            {N.t('disc_' + r.epreuve)} · {N.t(r.format === 1 ? 'sf_n_un' : 'sf_n_trois')} · <span className="font-mono">{metres(r.cible)}</span>
+            {N.t('disc_' + r.epreuve)} · {N.t(r.format === 1 ? 'sf_n_un' : 'sf_n_trois')}{(r.fait || !DUEL_SAUT_ALTERNE) && <> · <span className="font-mono">{metres(r.cible)}</span></>}
           </p>
         </div>
         {r.fait

@@ -19,7 +19,7 @@
 // suive.
 
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { Review, type EtatReview } from './review';
+import { Review, type Carton, type EtatReview, type Surcouche } from './review';
 import { SprinterApp, useGameStore } from './engine';
 import { peindreLeHud } from './hud-film';
 import { peindreLeCarton, peindreLOuverture } from './carton-film';
@@ -44,7 +44,9 @@ import { poserLeDefiDeLaCamera, oublierLeDefiDeLaCamera } from './defi-camera';
  * fichier qu'un telephone modeste ne tiendrait pas), et son replay se propose
  * sur l'ecran de victoire comme sur l'ecran de defaite.
  */
-export type GenreFilm = 'oneshot' | 'direct' | 'relais' | 'campaign';
+export type GenreFilm = 'oneshot' | 'direct' | 'relais' | 'campaign'
+  /** Un duel de saut (22/12/2026) : ses propres pinceaux, voir film-saut.ts. */
+  | 'saut';
 
 /** L'etat du film, plus le nom de la course a qui il appartient. */
 export type VueFilm = EtatReview & { genre: GenreFilm | null };
@@ -162,6 +164,7 @@ function annulerLeDepart() {
 export function demarrerLeFilm(
   g: GenreFilm,
   sons: Array<MediaStreamTrack | null | undefined> = [],
+  surcouche: Surcouche = hudEtOuverture(),
 ) {
   annulerLeDepart();
   poserGenre(g);
@@ -169,7 +172,7 @@ export function demarrerLeFilm(
   // afficherait le defi d'une course qui n'est pas celle qu'on regarde.
   oublierLeDefiDeLaCamera();
   filmDeLaCourse().demarrer(SprinterApp.G.cv || null, [...sonDuJeu(), ...sons],
-                            hudEtOuverture());
+                            surcouche);
 }
 
 /**
@@ -235,7 +238,7 @@ export function programmerLeFilm(
  * ecrire. Le film gagne donc une seconde et demie — d'ou l'attente avant que
  * le bouton de partage ne s'allume, voir `Review.arreter`.
  */
-export function arreterLeFilm(g: GenreFilm): Promise<void> {
+export function arreterLeFilm(g: GenreFilm, carton: Carton = peindreLeCarton): Promise<void> {
   if (genre !== g) return Promise.resolve();
   annulerLeDepart();
   // Deux demandes pour une seule prise — le direct s'arrete au retour au
@@ -248,8 +251,8 @@ export function arreterLeFilm(g: GenreFilm): Promise<void> {
   // pour rendre un code. On n'attend pas sa reponse — voir
   // `poserLeDefiDeLaCamera` — le carton lui garde sa place et sort sans lui
   // s'il tarde.
-  poserLeDefiDeLaCamera(g);
-  const ceLui = filmDeLaCourse().arreter(peindreLeCarton)
+  if (g !== 'saut') poserLeDefiDeLaCamera(g); // un defi de course, avec son chrono
+  const ceLui = filmDeLaCourse().arreter(carton)
     .finally(() => { if (arret === ceLui) arret = null; });
   arret = ceLui;
   return ceLui;

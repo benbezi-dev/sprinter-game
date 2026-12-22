@@ -62,13 +62,20 @@ export function ouvrirConcoursDirect(code = '') {
 export function prendreCodeDirect() { const c = codeDirect; codeDirect = ''; return c; }
 /** Le code d'un fantome a charger en ouvrant la page (lien recu, ou saisi). */
 let codeFantome = '';
-export function ouvrirFantomeSaut(code = '') {
+let revancheContre: string | undefined;
+/** `contre` : prendre sa revanche sur ce sauteur, contre les sauts qui m'ont battu (DuelResultPopup). */
+export function ouvrirFantomeSaut(code = '', contre?: string) {
   codeFantome = code;
+  revancheContre = contre;
   partie = { parcours: nouveauParcours(), epreuve, etape: 5, carriere: false, fantome: true, n: 1 };
   prevenir();
 }
 /** Le code en attente, pris une seule fois par la page du fantome. */
-export function prendreCodeFantome() { const c = codeFantome; codeFantome = ''; return c; }
+export function prendreCodeFantome() {
+  const pris = { code: codeFantome, contre: revancheContre };
+  codeFantome = ''; revancheContre = undefined;
+  return pris;
+}
 
 /**
  * LE LIEN D'UN FANTOME DE SAUT (?fantome=CODE), comme ?defi=CODE pour une

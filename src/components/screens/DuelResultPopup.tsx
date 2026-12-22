@@ -6,11 +6,13 @@ import { Swords, ChevronRight, Loader2 } from 'lucide-react';
 import { Flamme, Approche, ComboBreak } from '@/components/Insignes';
 import { SERIE_OUVERTE } from '@/game/canal';
 import {
-  fetchMesDuels, marquerDuelsVus, fantomeDuDuel, DUELS_OUVERTS, type MonDuel,
+  fetchMesDuels, marquerDuelsVus, fantomeDuDuel, estDuelSaut, DUELS_OUVERTS, type MonDuel,
 } from '@/game/duels';
 import { noterDefi } from '@/game/journal-defis';
 import { DuelRanking } from './DuelRanking';
-import { pique, boost } from '@/game/piques';
+import { pique, boost, piqueSaut, boostSaut } from '@/game/piques';
+import { ouvrirFantomeSaut, usePartieSaut } from '@/game/sauts-partie';
+import { allerAu } from '@/game/mondes';
 import { LaisserUnMot, LireLeMot, ReponseRecue } from './MotDuel';
 import { useSondageAuRepos, estAuCalme } from '@/hooks/use-sondage';
 import { surCourrier } from '@/game/boite';
@@ -18,6 +20,9 @@ import { useRetour } from '@/hooks/use-retour';
 import { MascotteFin } from '@/components/MascotteFin';
 
 const fmt = (ms: number) => `${(ms / 1000).toFixed(2)} s`;
+/** Un duel de saut (22/12/2026) porte des centimetres la ou une course porte des millisecondes. */
+const fmtSaut = (cm: number) => !cm ? 'X'
+  : `${(cm / 100).toFixed(2).replace('.', SprinterApp.N.getLang() === 'fr' ? ',' : '.')} m`;
 
 /**
  * Un duel tranche, tel que le journal des defis le retient.
@@ -56,6 +61,8 @@ function noterDuel(d: MonDuel) {
  */
 export function DuelResultPopup() {
   const state = useGameStore(s => s.state);
+  // La page d'un saut se tient sur l'accueil (« calme ») : on n'annonce rien par-dessus.
+  const enSaut = !!usePartieSaut();
   const { N, RACES } = SprinterApp;
 
   const [file, setFile] = useState<MonDuel[]>([]);
@@ -114,7 +121,7 @@ export function DuelResultPopup() {
   useEffect(() => { relever.current(); }, [state]);
 
   const duel = file[0];
-  const montrable = DUELS_OUVERTS && estAuCalme() && !!duel;
+  const montrable = DUELS_OUVERTS && !enSaut && estAuCalme() && !!duel;
 
   // La phrase de resultat accompagne l'annonce, une fois par duel.
   useEffect(() => {
@@ -143,6 +150,8 @@ export function DuelResultPopup() {
   // un mot. Lire l'issue sans savoir de quel cote on etait annoncerait une
   // victoire a celui qui vient de perdre.
   const gagne = duel.issue === (duel.role || 'challenger');
+  const saut = estDuelSaut(duel.races);
+  const marque = saut ? fmtSaut : fmt;
   const nul = duel.issue === 'draw';
   const perdu = !gagne && !nul;
   const jeRecoisUnMot = perdu && !!(duel.mot || duel.voix);
@@ -177,6 +186,16 @@ export function DuelResultPopup() {
    */
   const revanche = async () => {
     if (enRoute) return;
+    // Un saut : la page de Jumper s'ouvre sur les sauts du vainqueur, et c'est
+    // son ecran de fin qui renvoie le defi s'ils sont battus (FinDuelFantome).
+    if (saut) {
+      marquerDuelsVus([duel.id]);
+      setFile(f => f.filter(d => d.id !== duel.id));
+      if (SprinterApp.G.state !== 'title') SprinterApp.goHome();
+      allerAu('jumper');
+      ouvrirFantomeSaut(duel.id.slice(2), duel.adversaire); // l'identifiant est « SJ » + code
+      return;
+    }
     setEnRoute(true);
     const f = await fantomeDuDuel(duel.id);
     const trace = !!f && f.traces.some(t => Array.isArray(t) && t.length > 0);
@@ -292,7 +311,7 @@ export function DuelResultPopup() {
                   celui-ci. Il vivait sous les chronos ; il tient avec le
                   verdict, qui est ce qu'il precise. */}
               <span className="text-[10px] md:text-xs court:text-[9px] text-muted-foreground text-center">
-                {duel.races.map(r => (RACES as any)[r]?.label || `${r} m`).join(' + ')}
+                {duel.races.map(r => saut ? N.t('disc_' + r) : (RACES as any)[r]?.label || `${r} m`).join(' + ')}
                 {file.length > 1 &&
                   ` · ${N.t(file.length > 2 ? 'duel_mores' : 'duel_more', { n: file.length - 1 })}`}
               </span>
@@ -318,7 +337,7 @@ export function DuelResultPopup() {
                 <div className="w-full rounded-xl border border-destructive/30 bg-destructive/[0.07]
                                 px-4 py-3 court:py-2 flex flex-col items-center gap-1.5">
                   <p className="text-sm md:text-base court:text-xs text-foreground text-center leading-snug">
-                    « {pique(duel.id, duel.adversaire)} »
+                    « {(saut ? piqueSaut : pique)(duel.id, duel.adversaire)} »
                   </p>
                   <span className="text-[10px] md:text-xs font-bold tracking-widest text-cyan-300
                                    truncate max-w-full">
@@ -333,7 +352,7 @@ export function DuelResultPopup() {
                     {N.t('duel_you')}
                   </span>
                   <span className={`font-mono font-bold text-sm md:text-base ${gagne ? 'text-emerald-400' : 'text-foreground'}`}>
-                    {fmt(duel.mon_ms)}
+                    {marque(duel.mon_ms)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between px-3 py-2 court:py-1.5">
@@ -341,7 +360,7 @@ export function DuelResultPopup() {
                     {duel.adversaire}
                   </span>
                   <span className="font-mono font-bold text-sm md:text-base text-foreground">
-                    {fmt(duel.son_ms)}
+                    {marque(duel.son_ms)}
                   </span>
                 </div>
               </div>
@@ -357,7 +376,7 @@ export function DuelResultPopup() {
             {gagne && (
               <p className="text-sm md:text-base court:text-xs font-semibold text-primary
                             text-center leading-snug px-2">
-                {boost(duel.id)}
+                {(saut ? boostSaut : boost)(duel.id)}
               </p>
             )}
 
@@ -366,7 +385,7 @@ export function DuelResultPopup() {
             {/* Si le perdant a deja repondu, le vainqueur a parle : on lui
                 montre la reponse a la place du champ, qui serait refuse. */}
             {gagne && (duel.reponse
-              ? <ReponseRecue reponse={duel.reponse} auteur={duel.adversaire} />
+              ? <ReponseRecue duel={duel.id} reponse={duel.reponse} auteur={duel.adversaire} />
               : <LaisserUnMot duel={duel.id} adversaire={duel.adversaire} />)}
             </div>
 
@@ -389,14 +408,15 @@ export function DuelResultPopup() {
                     {N.t('duel_revanche')}
                   </span>
                   <span className="font-sans font-normal text-[9px] tracking-normal opacity-70">
-                    {N.t('duel_revanche_sub', { n: duel.adversaire })}
+                    {N.t(saut ? 'duel_revanche_saut' : 'duel_revanche_sub', { n: duel.adversaire })}
                   </span>
                 </button>
               )}
               {/* Cote a cote sur un ecran bas : deux boutons pleine largeur
                   l'un sous l'autre coutaient quarante pixels pour rien. */}
               <div className="flex flex-col court:flex-row gap-2">
-                <button
+                {/* le classement des duels n'a que des courses : rien a y voir pour un saut */}
+                {!saut && <button
                   onClick={() => { setVoirDuels(true); }}
                   className="w-full court:flex-1 py-2.5 court:py-2 rounded-xl font-bold tracking-widest text-[11px] md:text-xs
                              text-primary bg-primary/10 border border-primary/30 hover:bg-primary/20
@@ -404,7 +424,7 @@ export function DuelResultPopup() {
                 >
                   <Swords className="w-3.5 h-3.5" />
                   {N.t('duel_see')}
-                </button>
+                </button>}
                 <button
                   onClick={suivant}
                   className="w-full court:flex-1 py-3 court:py-2 rounded-xl font-black font-display tracking-widest

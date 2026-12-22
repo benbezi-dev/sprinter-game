@@ -4,11 +4,12 @@ import { Trophy } from 'lucide-react';
 import { RESSORT, SURGISSEMENT, useAnimationsReduites } from '@/lib/mouvement';
 import { publierSaut, conclureDuel, type DuelSaut } from '@/game/sauts-classement';
 import { traceSaut } from '@/game/fantome-saut.js';
+import { filmerEssai, marquerEssai, suspendreLeFilmDuSaut, finirLeFilmDuSaut } from '@/game/film-saut';
 import { CibleDuel, FinDuel } from './DuelSaut';
 import { EnvoiFantomeConcours } from './FantomeConcours';
 import { SprinterApp } from '@/game/engine';
 import '@/game/sauts-mots.js'; // les mots des sauts, hors de la table commune
-import { EST_TEST, SAUTS_RECORDS_DU_MONDE, JUMPER_CORRECTIFS } from '@/game/canal';
+import { EST_TEST, SAUTS_RECORDS_DU_MONDE, JUMPER_CORRECTIFS, DUEL_SAUT_ALTERNE } from '@/game/canal';
 import { MascotteFin } from '@/components/MascotteFin';
 import { RECORDS, ESSAIS, lireVent, homologable } from '@/game/longueur.js';
 import { RECORDS as RECORDS_TRIPLE } from '@/game/triple.js';
@@ -28,7 +29,7 @@ import {
 } from '@/game/longueur-jeu.js';
 import {
   armerConcoursSaut, appelerSauteur, mettreAuRepos, rangerConcoursSaut, ecouterSaut, etatSaut, celebrer,
-  presenterStade, finirPresentation,
+  presenterStade, finirPresentation, jouerFantome,
 } from '@/game/longueur-course.js';
 
 /**
@@ -97,8 +98,13 @@ type Fait = { index: number; nom: string; tour: number; essai: Essai };
 
 type Fantome = {
   format: 1 | 3; trace: number[][] | null; cible: number; rival?: string;
-  terminer: (essais: number[], trace: number[][]) => void;
+  /** Les essais de l'adversaire (cm, 0 pour un nul), et le saut de chacun quand il est enregistre. */
+  marques?: number[]; traces?: (number[][] | null)[] | null;
+  terminer: (essais: number[], trace: number[][], traces: (number[][] | null)[]) => void;
 };
+
+/** Une trace qu'on peut rejouer, ou rien. */
+const jouable = (t?: number[][] | null) => t && t.length > 1 ? t : null;
 
 type EssaiDirect = {
   numero: number; marques: number[]; titre: string; cible: number;
@@ -130,7 +136,7 @@ export function Longueur({ epreuve = 'longueur', duel, direct, fantome, etape, c
 
 /* --------------------------------------------------------- le concours */
 
-type Temps = 'carte' | 'autres' | 'toi' | 'coupe' | 'fin';
+type Temps = 'carte' | 'autres' | 'rival' | 'toi' | 'coupe' | 'fin';
 
 function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, accent, memoire, onMemoire, onSuivant, onRejouer, onCarriere, onQuitter }: {
   epreuve: Epreuve; etape: number; carriere: boolean; accent: string; memoire: Memoire;
@@ -204,6 +210,42 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
 
   /* --- faire sauter les autres jusqu'a toi --- */
   const meilleureTrace = useRef<number[][]>([]);
+  // Le saut de CHAQUE essai, dans l'ordre : c'est ce que l'adversaire reverra.
+  const traces = useRef<(number[][] | null)[]>([]);
+
+  /* --- LE DUEL CHACUN SON TOUR (canal.ts, DUEL_SAUT_ALTERNE) : l'adversaire
+     saute son essai, seul ; puis on repond. --- */
+  const rivalMarques = DUEL_SAUT_ALTERNE && fantome?.rival && fantome.marques?.length ? fantome.marques : null;
+  const [rivalVus, setRivalVus] = useState(0);   // ses essais deja sautes
+  const [rivalDit, direRival] = useState(false); // la marque de l'essai en cours est tombee
+  const rivalFait = useRef(0);
+  const rivalDepuis = useRef(0);
+  /** Son meilleur saut jusqu'ici, en metres. */
+  const teteRival = () => rivalMarques ? Math.max(0, ...rivalMarques.slice(0, rivalFait.current)) / 100 : 0;
+  const auRival = (i: number) => {
+    // Un defi d'avant n'a garde que le meilleur saut : il se rejoue a son rang,
+    // les autres essais n'ont que leur marque.
+    const trace = jouable(fantome!.traces ? fantome!.traces[i]
+      : i === rivalMarques!.indexOf(Math.max(...rivalMarques!)) ? fantome!.trace : null);
+    const lignes: { m: number; couleur: string; texte: string }[] = [];
+    if (teteRival() > 0) lignes.push({ m: teteRival(), couleur: accent, texte: virgule(teteRival()) });
+    const moi = meilleur(c.current.athletes[joueur]);
+    if (moi > 0) lignes.push({ m: moi, couleur: 'rgba(255,255,255,0.85)', texte: virgule(moi) });
+    setAnnonce(null);
+    rivalDepuis.current = performance.now();
+    setTemps('rival');
+    if (trace) { direRival(false); jouerFantome({ trace, cm: rivalMarques![i], lignes }); }
+    else { mettreAuRepos(); direRival(true); }
+  };
+  /** L'essai `i` du rival est fini, ou passe : une seule fois, et si l'on est encore la. */
+  const rivalFini = (i: number) => {
+    if (quitte.current || rivalFait.current !== i) return;
+    rivalFait.current++;
+    setRivalVus(rivalFait.current);
+    direRival(false);
+    avancer();
+  };
+  const passerRival = () => { if (performance.now() - rivalDepuis.current > 500) rivalFini(rivalFait.current); };
   const avancerRef = useRef<() => void>(() => {});
   const avancer = useCallback(() => avancerRef.current(), []);
   avancerRef.current = () => {
@@ -223,6 +265,8 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
       return;
     }
     if (C.fini || aQui(C) === null) { finir(); return; }
+    const numero = C.athletes[joueur].essais.length;
+    if (rivalMarques && rivalFait.current <= numero && numero < rivalMarques.length) { auRival(numero); return; }
     aToi();
   };
 
@@ -231,7 +275,7 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
     const autres = classement(C).filter((x: any) => !x.joueur);
     const lignes: { m: number; couleur: string; texte: string }[] = [];
     // A l'essai bonus, la ligne a franchir est celle du podium, plus celle du premier.
-    const tete = C.bonus ? aBattrePodium(C) : fantome ? fantome.cible / 100 : direct ? direct.cible / 100 : duel ? duel.cible / 100 : autres.length ? autres[0].meilleur : 0;
+    const tete = C.bonus ? aBattrePodium(C) : rivalMarques ? teteRival() : fantome ? fantome.cible / 100 : direct ? direct.cible / 100 : duel ? duel.cible / 100 : autres.length ? autres[0].meilleur : 0;
     if (tete > 0) lignes.push({ m: tete, couleur: accent, texte: virgule(tete) });
     const moi = direct ? Math.max(0, ...direct.marques) / 100 : meilleur(C.athletes[joueur]);
     if (moi > 0) lignes.push({ m: moi, couleur: 'rgba(255,255,255,0.85)', texte: virgule(moi) });
@@ -241,7 +285,9 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
     // fantome chez ses adversaires, comme une course de Sprinter. Le direct a
     // sa propre feuille, il n'enregistre rien.
     appelerSauteur({ vent: duel || direct || fantome ? 0 : tirerVent(Math.random), lignes: lignes as any,
-      fantome: fantome ? traceSaut(fantome.trace) : direct ? null : traceSaut(null) });
+      fantome: fantome ? traceSaut(rivalMarques ? null : fantome.trace) : direct ? null : traceSaut(null) });
+    if (rivalMarques) filmerEssai({ epreuve, numero: C.athletes[joueur].essais.length + 1, total: rivalMarques.length,
+      rival: fantome!.rival!, cible: Math.round(teteRival() * 100) });
     setAnnonce(null);
     setTemps('toi');
   };
@@ -277,12 +323,22 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
     return () => clearTimeout(id);
   }, [temps, vus, file.length, avancer]);
 
+  // Un essai du rival sans saut enregistre : sa marque reste le temps de la lire.
+  useEffect(() => {
+    if (temps !== 'rival' || !rivalDit || etatSaut()?.phase === 'fantome') return;
+    const id = setTimeout(() => rivalFini(rivalVus), 2200);
+    return () => clearTimeout(id);
+  }, [temps, rivalDit, rivalVus]);
+
   /* --- ce qui se passe sur la piste --- */
   useEffect(() => ecouterSaut((evt: any) => {
     if (evt.type === 'range') {
       if (!quitte.current) { quitte.current = true; abandonnerDuel(); onQuitter(); }
       return;
     }
+    if (evt.type === 'fantomeMarque') { direRival(true); return; }
+    // hors du pas de simulation : appeler le joueur change le coureur du moteur
+    if (evt.type === 'fantomeFin') { const i = rivalFait.current; setTimeout(() => rivalFini(i), 0); return; }
     if (evt.type === 'appel') {
       // UN APPEL MORDU NE SE DIT PAS TOUT DE SUITE. Le joueur le decouvre comme
       // au stade : au drapeau rouge, une fois dans le sable. L'annoncer sur la
@@ -326,6 +382,7 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
     }
     if (evt.type === 'marque') {
       const r = evt.resultat as Essai;
+      if (rivalMarques) marquerEssai(r.mordu || !r.marque ? 0 : Math.round(r.marque * 100));
       if (r.mordu) {
         const propre = r.raison === 'pied' || r.raison === 'rompu' || r.raison === 'hors' || r.raison === 'sable';
         setAnnonce({ sorte: 'marque', texte: N.t('saut_mordu'),
@@ -347,7 +404,7 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
         // marque (inscrire() vient a la fin de l'essai). Un concours ou
         // personne n'a encore de marque ne se « prend » pas.
         const autres = classement(c.current).filter((x: any) => !x.joueur);
-        const teteAutres = duel ? duel.cible / 100 : autres.length ? autres[0].meilleur : 0;
+        const teteAutres = rivalMarques ? teteRival() : duel ? duel.cible / 100 : autres.length ? autres[0].meilleur : 0;
         const moiAvant = meilleur(c.current.athletes[joueur]);
         if (teteAutres > 0 && r.marque! > teteAutres && moiAvant <= teteAutres) celebrer('tete');
         // LE RECORD DU MONDE, vent homologable, comme le veut le reglement.
@@ -374,6 +431,8 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
         return;
       }
       // Le fantome du concours, ce sont les trois essais du reglement : pas le bonus.
+      const image = etatSaut()?.fantome;
+      if (!c.current.bonus) traces.current.push(image && !image.lecture ? jouable(image.images) : null);
       if (!fantome?.trace && !c.current.bonus && !r.mordu && r.marque && r.marque > meilleur(c.current.athletes[joueur])) {
         meilleureTrace.current = etatSaut()?.fantome?.images || [];
       }
@@ -384,9 +443,11 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
       });
       if (fantome && c.current.athletes[joueur].essais.length === fantome.format) {
         const marques = c.current.athletes[joueur].essais.map((x: Essai) => x.mordu || !x.marque ? 0 : Math.round(x.marque * 100));
-        fantome.terminer(marques, meilleureTrace.current);
+        if (rivalMarques) finirLeFilmDuSaut(Math.max(...marques));
+        fantome.terminer(marques, meilleureTrace.current, traces.current);
         return;
       }
+      if (rivalMarques) suspendreLeFilmDuSaut();
       setRecord(null);
       rafraichir(x => x + 1);
       setTimeout(() => { setAnnonce(null); avancer(); }, 250);
@@ -498,7 +559,8 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
             // il s'efface pendant le gros plan du record, qu'il cacherait
             <div className={`mt-1 transition-opacity duration-500
                              ${temps === 'toi' && annonce?.sorte === 'marque' && record?.ok ? 'opacity-0' : ''}`}>
-              {fantome ? <div className="rounded-lg py-2 px-3 text-xs bg-black/80 border border-cyan-300/30 text-cyan-300">
+              {rivalMarques ? <EssaisRival nom={fantome!.rival!} marques={rivalMarques} faits={rivalVus + (rivalDit ? 1 : 0)}
+                encours={temps === 'rival' ? rivalVus : -1} /> : fantome ? <div className="rounded-lg py-2 px-3 text-xs bg-black/80 border border-cyan-300/30 text-cyan-300">
                 {fantome.rival ? <><strong className="inline-block max-w-[25vw] align-bottom truncate">{fantome.rival}</strong> · {virgule(fantome.cible / 100)} m</> : N.t('sf_enregistre')}
               </div> : direct ? direct.tableau : duel ? <CibleDuel duel={duel} /> : <Tableau lignes={cl} accent={accent} court />}
             </div>
@@ -540,12 +602,42 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
         )}
       </AnimatePresence>
 
+      {/* L'ADVERSAIRE SAUTE, seul : son nom, puis sa marque et le drapeau. */}
+      {temps === 'rival' && rivalMarques && rivalVus < rivalMarques.length && (
+        <div className="absolute inset-x-0 top-[22%] bottom-0 pointer-events-auto" onPointerDown={passerRival}>
+          {rivalDit && (
+            <motion.div {...SURGISSEMENT} className="absolute inset-x-0 top-0 flex flex-col items-center gap-1.5">
+              <div className={`flex items-center gap-3 rounded-2xl px-4 pt-1.5 pb-2 shadow-[0_10px_30px_rgba(0,0,0,0.45)] ${VITRE}`}>
+                <Drapeau blanc={rivalMarques[rivalVus] > 0} />
+                <span className="font-display font-black tracking-tight text-5xl leading-none"
+                      style={{ color: rivalMarques[rivalVus] ? '#fff' : '#f87171' }}>
+                  {rivalMarques[rivalVus] ? `${virgule(rivalMarques[rivalVus] / 100)} m` : N.t('saut_mordu')}
+                </span>
+              </div>
+              <span className={`max-w-[80vw] truncate text-[11px] font-bold tracking-wide text-white/90 rounded-full px-3 py-0.5 ${VITRE}`}>
+                {fantome!.rival}
+              </span>
+            </motion.div>
+          )}
+          <div className="absolute inset-x-0 bottom-[max(env(safe-area-inset-bottom),1.5rem)] flex flex-col items-center gap-1.5">
+            {!rivalDit && <span className={`max-w-[88vw] truncate rounded-xl px-4 py-1.5 text-sm font-bold text-white ${VITRE}`}>
+              {N.t('saut_saute', { n: fantome!.rival! })}
+            </span>}
+            <span className={`rounded-full px-3 py-1 text-[11px] font-bold text-white/75 ${VITRE}`}>{N.t('saut_passer')}</span>
+          </div>
+        </div>
+      )}
+
       {/* A TOI : l'appel du juge, puis les chiffres qui comptent. */}
       {temps === 'toi' && live && live.phase === 'attente' && (
-        <div className="absolute inset-x-0 top-[40%] flex justify-center">
+        <div className="absolute inset-x-0 top-[40%] flex flex-col items-center gap-1">
           <span className="font-display font-black tracking-tight text-3xl" style={{ color: accent }}>
             {N.t('saut_a_toi')}
           </span>
+          {teteRival() > 0 && <span className={`rounded-full px-3 py-1 text-sm font-bold text-white ${VITRE}`}>
+            {meilleur(C.athletes[joueur]) > teteRival() ? N.t('sf_devant', { m: virgule(meilleur(C.athletes[joueur])) })
+              : N.t('sf_reponds', { m: virgule(teteRival()) })}
+          </span>}
         </div>
       )}
       {temps === 'toi' && live && live.phase === 'elan' && (
@@ -654,9 +746,9 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
             className="absolute inset-0 flex justify-center overflow-y-auto overscroll-contain py-3 pointer-events-auto bg-black/40">
             <div className="my-auto">
             {duel ? <FinDuel duel={duel} epreuve={epreuve} quitter={quitter} essais={marquesFin}>
-                 <EnvoiFantomeConcours epreuve={epreuve} essais={marquesFin} trace={meilleureTrace.current} rival={duel.rival} />
+                 <EnvoiFantomeConcours epreuve={epreuve} essais={marquesFin} trace={meilleureTrace.current} traces={traces.current} rival={duel.rival} />
                </FinDuel> : <Fin C={C} parcours={parcours} onBonus={sauterBonus} epreuve={epreuve} etape={etape} carriere={carriere} accent={accent}
-                 envoi={<EnvoiFantomeConcours epreuve={epreuve} essais={marquesFin} trace={meilleureTrace.current} />}
+                 envoi={<EnvoiFantomeConcours epreuve={epreuve} essais={marquesFin} trace={meilleureTrace.current} traces={traces.current} />}
                  onRejouer={() => { quitte.current = true; onRejouer(); }}
                  onSuivant={() => { quitte.current = true; onSuivant(); }}
                  onCarriere={() => { quitte.current = true; onCarriere(); }}
@@ -670,6 +762,24 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
 }
 
 /* ------------------------------------------------------------ le tableau */
+
+/** LA FEUILLE DE L'ADVERSAIRE, qui se remplit a mesure qu'il saute. */
+function EssaisRival({ nom, marques, faits, encours }: { nom: string; marques: number[]; faits: number; encours: number }) {
+  return (
+    <div className="rounded-lg py-1.5 px-2 bg-black/80 border border-cyan-300/30 text-cyan-300 flex flex-col items-end gap-1">
+      <strong className="max-w-[40vw] truncate text-xs">{nom}</strong>
+      <div className="flex gap-1">
+        {marques.map((cm, i) => (
+          <span key={i} className={`w-11 h-6 rounded-md border flex items-center justify-center font-mono font-bold text-[11px] tabular-nums
+                                    ${i === encours ? 'border-cyan-300' : 'border-white/12'}`}
+                style={{ color: i >= faits ? 'rgba(255,255,255,0.3)' : cm ? '#fff' : 'rgba(248,113,113,0.95)' }}>
+            {i >= faits ? i + 1 : cm ? virgule(cm / 100) : 'X'}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function Tableau({ lignes, accent, court = false }: { lignes: any[]; accent: string; court?: boolean }) {
   const { N } = SprinterApp;

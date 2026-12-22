@@ -32,7 +32,7 @@
 --------------------------------------------------------------------------- */
 
 import { SprinterApp, SprinterCore, resetInputRhythm } from './engine';
-import { suivreSaut, dessinerFantome } from './fantome-saut.js';
+import { suivreSaut, dessinerFantome, dessinerFantomeSeul, traceSaut, planDuSaut, imageDuRejeu } from './fantome-saut.js';
 import './sauts-mots.js'; // les mots des sauts, hors de la table commune
 import { poserLeTempo as tempoBrut, rendreLeTempo as rendreBrut, tempoDuMonde } from './tempo';
 import {
@@ -288,6 +288,7 @@ export function armerConcoursSaut(etape, epreuve = 'longueur') {
     saut: true,
     preparer(r, G2, C) {
       if (!e || r !== G2.player) { r.posture = null; return; }
+      if (e.phase === 'fantome') return;   // sa posture est dans la trace (pasDuFantome)
       r.posture = local(() => postureDe(e, r, C.MODEL_H / r.look.h));
     },
     oublier(r) { r.posture = null; },
@@ -303,12 +304,16 @@ export function armerConcoursSaut(etape, epreuve = 'longueur') {
         const out = piecesDebout(e, vue.api(api), e.pieces);
         // les adversaires qui s'echauffent, pendant la presentation du stade
         if (e.tour) piecesPresentation(e.tour, vue.api(api), out);
+        if (e.phase === 'fantome' && e.rejeu.image) {
+          out.push({ sorte: 'fantome', profondeur: vue.api(api).depthOf(G.player.d, PISTE_Y) });
+        }
         return out;
       }) : [];
     },
     dessiner(ctx, api, pc) {
       if (!e) return;
-      local(() => pc.sorte === 'echauffement'
+      local(() => pc.sorte === 'fantome' ? dessinerFantomeSeul(ctx, vue.api(api), G.player, PISTE_Y, A, SprinterCore)
+        : pc.sorte === 'echauffement'
         ? dessinerEchauffement(ctx, vue.api(api), pc, SprinterApp)
         : dessinerPiece(ctx, vue.api(api), e, pc, e.theme, SprinterApp));
     },
@@ -402,7 +407,7 @@ function essaiNeuf() {
     angleEnvol: null, resultat: null, empreinte: null, gerbes: [],
     grains: [], grainsOrigine: null, onde: null, trainee: [], arret: null,
     mesure: null, drapeau: null, traceMordue: null, finAnnoncee: false,
-    demande: { t: 0, frappes: 0 }, celebration: null, celebre: false,
+    demande: { t: 0, frappes: 0 }, celebration: null, celebre: false, rejeu: null,
   };
 }
 
@@ -443,6 +448,66 @@ export function appelerSauteur({ vent = 0, lignes = [], fantome = null } = {}) {
   Object.assign(e, essaiNeuf(), { phase: 'attente', horloge: TEMPS_ESSAI, vent, lignes, fantome });
   G.state = 'race';
   placerCamera(true);
+}
+
+/**
+ * LE SAUT DE L'ADVERSAIRE, SEUL SUR LA PISTE (21/12/2026). Son fantome refait
+ * son essai enregistre : il court, saute, retombe ; le juge leve son drapeau et
+ * sa marque s'affiche. La camera le suit comme elle suit le joueur. L'ecran
+ * apprend sa marque ('fantomeMarque') puis la fin ('fantomeFin') et appelle
+ * alors le joueur.
+ * @param {{ trace: number[][], cm: number, lignes?: object[] }} saut
+ */
+export function jouerFantome({ trace, cm, lignes = [] }) {
+  if (!e) return;
+  const G = SprinterApp.G;
+  nouveauSauteur();
+  const j = G.player;
+  j.look = Object.values(SprinterCore.ZEZE)[2];
+  j.opacite = 0;   // le moteur ne le dessine pas : dessinerFantomeSeul s'en charge, d'un seul bloc
+  rendreLeTempo();
+  Object.assign(e, essaiNeuf(), { phase: 'fantome', vent: 0, lignes, fantome: null,
+    rejeu: { ...traceSaut(trace), cm, plan: planDuSaut(trace, ELAN), image: null, temps: 'elan', chocFait: false, marque: null } });
+  G.state = 'race';
+  placerCamera(true);
+}
+
+/** Un pas du fantome qui saute seul : la trace, le sable, puis le juge. */
+function pasDuFantome(j, dt) {
+  const f = e.rejeu, P = f.plan;
+  f.t += dt;
+  const im = f.image = imageDuRejeu(f);
+  j.d = e.depart + im.d;
+  j.posture = im.posture;
+  j.v = im.v; j.stride = im.stride; j.drivePitch = im.drivePitch; j.tete = im.tete; j.roulis = im.roulis;
+  const touche = P.contact != null && f.t >= P.contact;
+  const temps = touche ? 'reception' : P.envol != null && P.contact != null && f.t >= P.envol ? 'vol' : 'elan';
+  if (temps === 'vol' && f.temps === 'elan') poserLeTempo(VOL_RALENTI);
+  f.temps = temps;
+  if (touche && !f.chocFait) {
+    f.chocFait = true;
+    // la marque de l'essai donne la trace dans le sable ; un mordu n'en a pas
+    const x = f.cm ? e.ligne + f.cm / 100 : e.depart + P.chute + 0.4;
+    if (x > e.fosseX) {
+      e.empreinte = { x, y: PISTE_Y, variante: 'avant', age: 0 };
+      gerbe(x, PISTE_Y, 1);
+      grains('impact', x, PISTE_Y, RAMENE.sable.impact);
+      lancerOnde(e, x, PISTE_Y, 1);
+    }
+    secouer(SENSATIONS.secousse.impactMin);
+    e.cam.coup = Math.max(e.cam.coup, SENSATIONS.camera.coupImpact);
+    arreterLeMonde(SENSATIONS.arret.impact);
+    SprinterApp.Audio_.sfx && SprinterApp.Audio_.sfx('trip');
+  }
+  if (touche && f.t > P.contact + 0.3) rendreLeTempo();
+  const verdict = touche ? P.contact + (f.cm ? 1.05 : 0.55) : P.contact == null ? Math.max(0, P.fin - 1.7) : Infinity;
+  if (f.marque == null && f.t >= verdict) {
+    f.marque = f.t;
+    e.drapeau = { blanc: f.cm > 0, age: 0 };
+    if (f.cm && e.empreinte) e.mesure = { x: e.empreinte.x, y: e.empreinte.y, a: 1 };
+    annoncer({ type: 'fantomeMarque', cm: f.cm });
+  }
+  if (f.marque != null && f.t >= f.marque + 2 && !e.finAnnoncee) { e.finAnnoncee = true; annoncer({ type: 'fantomeFin' }); }
 }
 
 /** Le joueur attend son tour : sur sa marque, sans chrono, sans paves. */
@@ -723,6 +788,9 @@ function pas(j, dt, elapsed) {
   switch (e.phase) {
     case 'repos':
       j.v = 0; j.drivePitch = 0;
+      return;
+    case 'fantome':
+      pasDuFantome(j, dt);
       return;
     case 'attente':
       j.v = 0; j.drivePitch = 0;
@@ -1140,6 +1208,15 @@ function viseLeLong(j) {
   // paves — la ou se trouve justement la planche qu'il doit voir. Elle
   // grandit avec la vitesse (SENSATIONS.camera.elan) : a fond, on voit venir.
   const K = SENSATIONS.camera;
+  if (e.phase === 'fantome') {
+    const f = e.rejeu;
+    if (f.temps === 'reception') return [e.depart + f.plan.chute + K.reception.devant, PISTE_Y + 1.0];
+    if (f.temps === 'vol') {
+      const reste = Math.max(0, e.depart + f.plan.chute - j.d);
+      return [j.d + Math.max(K.appel.devant, Math.min(reste, 8) * K.vol.versChute), PISTE_Y + 1.0];
+    }
+    return [j.d + mix(K.elan.devant, K.elan.devantPleine, Math.min(1, j.v / VITESSE_MAX)), PISTE_Y + 1.0];
+  }
   let devant = K.repos.devant;
   if (e.phase === 'elan' || e.phase === 'traverse' || e.phase === 'casse') {
     const vit = Math.max(0, Math.min(1, j.v / VITESSE_MAX));
@@ -1173,19 +1250,19 @@ const mix = (a, b, t) => a + (b - a) * t;
 function cadreLeLong() {
   const K = SENSATIONS.camera, j = SprinterApp.G.player;
   if (e.tour && e.tour.fin == null) return [cameraPresentation(e.tour, viseRepos(j), K.repos.zoom).zoom, 12];
-  switch (e.phase) {
+  switch (e.phase === 'fantome' ? e.rejeu.temps : e.phase) {
     case 'repos': case 'attente': return [K.repos.zoom, K.repos.amorti];
     case 'elan': case 'traverse': case 'casse': {
       const vit = Math.max(0, Math.min(1, j.v / VITESSE_MAX));
       const z = mix(K.elan.zoomArret, K.elan.zoomPleine, lisse(vit));
       // les six derniers metres : on se resserre sur la planche
-      const pres = e.phase === 'elan' ? lisse((j.d + AVANCE_PIED - (e.ligne - 6)) / 5) : 0;
+      const pres = e.phase === 'elan' || e.phase === 'fantome' ? lisse((j.d + AVANCE_PIED - (e.ligne - 6)) / 5) : 0;
       return [mix(z, K.elan.approche, pres), K.elan.amorti];
     }
     case 'appel': case 'pose': return [K.appel.zoom, K.appel.amorti];
     case 'vol': return [K.vol.zoom, K.vol.amorti];
     case 'reception':
-      if (e.celebre && e.reception.t > 1.2) return [K.record.zoom, K.record.amorti];
+      if (e.celebre && e.reception?.t > 1.2) return [K.record.zoom, K.record.amorti];
       return [K.reception.zoom, K.reception.amorti];
     default: return [K.repos.zoom, K.repos.amorti];
   }
