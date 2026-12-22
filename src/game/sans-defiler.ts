@@ -15,7 +15,8 @@
  *
  * data-defile-libre  sur un cadre (ou au-dessus) : on n'y touche pas (les pages de l'auteur, hors du jeu).
  * data-tient         l'ecran se reduit deja tout seul (use-tenir-dans-lecran, use-menu-sans-defiler) : pas d'etape 2.
- * data-pages-fin     un tchat : les pages se comptent depuis le bas, et l'on ouvre sur la derniere.
+ * data-tchat         une conversation : elle defile au doigt, comme partout ailleurs (l'auteur, 22/12/2026, devant
+ *                    « 17 / 22 » et un message coupe en deux). L'ecran peut lui prendre de la hauteur, jamais la decouper.
  */
 const CADRES = '[class*="overflow-y-auto"],[class*="overflow-auto"],[class*="overflow-y-scroll"]';
 const ZOOM_MIN = 0.85, LISTE_MIN = 190, LISTE_BIEN = 300, BARRE_H = 48, JEU = 3;
@@ -44,7 +45,7 @@ const saisie = (c: HTMLElement) => {
 
 function cadres(): HTMLElement[] {
   return (Array.from(document.querySelectorAll(CADRES)) as HTMLElement[]).filter(c => {
-    if (c.closest('[data-defile-libre],[data-radix-popper-content-wrapper]') || /^(PRE|TEXTAREA)$/.test(c.tagName)) return false;
+    if (c.closest('[data-defile-libre],[data-tchat],[data-radix-popper-content-wrapper]') || /^(PRE|TEXTAREA)$/.test(c.tagName)) return false;
     if (!c.clientHeight) return false;
     return c.hasAttribute('data-pages') || /auto|scroll/.test(getComputedStyle(c).overflowY);
   });
@@ -133,19 +134,14 @@ function paginer(c: HTMLElement) {
   const T = Math.max(m.hautColle, margeHaut), B = Math.max(m.basColle, margeBas);
   const place = H - T - B - BARRE_H;
   if (place < 44) return defaire(c);            // une boite trop basse pour des pages : elle garde son defilement
-  let pages: { debut: number; fin: number }[];
-  if (c.hasAttribute('data-pages-fin')) {
-    const miroir = m.blocs.map(b => ({ el: b.el, haut: finContenu - b.bas, bas: finContenu - b.haut }));
-    pages = decouper(miroir, place, 0).map(p => ({ debut: finContenu - p.fin, fin: finContenu - p.debut })).reverse();
-  } else pages = decouper(m.blocs, place, T);     // la premiere page commence en haut du cadre, marge comprise
+  const pages = decouper(m.blocs, place, T);     // la premiere page commence en haut du cadre, marge comprise
   if (pages.length < 2 && finContenu <= H + JEU) return defaire(c);
 
   const avant = etats.get(c);
   const e: Etat = avant || { barre: creerBarre(c), pages: [], page: 0, blocs: [], repere: null };
-  const surLaFin = avant ? avant.page === avant.pages.length - 1 : true;
   for (const b of e.blocs) b.el.removeAttribute?.('data-hors-page');
   e.blocs = m.blocs;
-  e.pages = pages.map((p, i) => ({ ...p, y: Math.max(0, i === 0 && !c.hasAttribute('data-pages-fin') ? 0 : p.debut - T) }));
+  e.pages = pages.map((p, i) => ({ ...p, y: Math.max(0, i === 0 ? 0 : p.debut - T) }));
   etats.set(c, e);
 
   // on reste sur ce qu'on lisait : le champ ou l'on tape, sinon le premier bloc de la page
@@ -154,7 +150,6 @@ function paginer(c: HTMLElement) {
   let page = Math.min(e.page, pages.length - 1);
   // un bloc plus haut qu'une page se voit sur plusieurs : tant qu'il est la, on ne revient pas a la premiere
   if (garde && !(garde.haut < e.pages[page].fin - 1 && garde.bas > e.pages[page].debut + 1)) page = pageDe(e, garde.haut + 1);
-  if (c.hasAttribute('data-pages-fin') && surLaFin) page = pages.length - 1;
   c.setAttribute('data-pages', String(pages.length));
   montrer(c, page);
 }
@@ -259,7 +254,7 @@ function ranger(c: HTMLElement) {
   const listes = c.hasAttribute('data-tient') && !deborde(c) ? [] : (Array.from(c.querySelectorAll(CADRES)) as HTMLElement[])
     .filter(l => !l.closest('[data-defile-libre]') && l.scrollHeight > l.clientHeight + JEU && l.clientHeight > 0);
   for (const l of listes) {
-    const trop = Math.max(0, c.scrollHeight - c.clientHeight), fin = l.hasAttribute('data-pages-fin');
+    const trop = Math.max(0, c.scrollHeight - c.clientHeight), fin = l.hasAttribute('data-tchat');
     if (l.offsetHeight - trop < LISTE_BIEN && !fin && !c.hasAttribute('data-tient')) {
       defaire(l); dezoomer(l);
       forcer(l, { maxHeight: 'none', height: 'auto', overflow: 'visible', flex: 'none' });
@@ -283,7 +278,7 @@ function ranger(c: HTMLElement) {
   // des pages de toute facon : les listes reprennent leur hauteur, et un tchat y gagne une demi-page
   if (deborde(c)) for (const l of cedes) if (c !== l && c.contains(l)) {
     const demi = `${Math.round(c.clientHeight * 0.5)}px`;
-    forcer(l, l.hasAttribute('data-pages-fin') ? { maxHeight: demi, height: demi } : {});
+    forcer(l, l.hasAttribute('data-tchat') ? { maxHeight: demi, height: demi } : {});
   }
   if (e) e.barre.style.display = '';
   if (e ? contenuDeborde(c, e) : deborde(c)) paginer(c);
@@ -352,6 +347,9 @@ function planifier(vite = false, ...ou: Element[]) {
 
 /** Le cadre a pages sous le doigt qui peut encore tourner dans ce sens, du plus proche au plus large. */
 function tournable(de: EventTarget | null, pas: number): HTMLElement | null {
+  // le doigt qui remonte une conversation ne tourne pas la page de l'ecran autour
+  const fil = de instanceof Element ? de.closest('[data-tchat]') : null;
+  if (fil && fil.scrollHeight > fil.clientHeight + JEU) return null;
   for (let n = de instanceof Element ? de.closest('[data-pages]') : null; n; n = n.parentElement?.closest('[data-pages]') || null) {
     const e = etats.get(n as HTMLElement);
     if (e && (pas > 0 ? e.page < e.pages.length - 1 : e.page > 0)) return n as HTMLElement;

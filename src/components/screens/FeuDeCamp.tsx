@@ -161,7 +161,7 @@ export function FeuDeCamp({ t, fr, couleurs, phraseFil, ouverture }: {
         })}
       </div>
 
-      <div ref={boite} data-pages-fin="" onScroll={e => { const b = e.currentTarget; enBas.current = b.scrollHeight - b.scrollTop - b.clientHeight < 24; }}
+      <div ref={boite} data-tchat="" onScroll={e => { const b = e.currentTarget; enBas.current = b.scrollHeight - b.scrollTop - b.clientHeight < 24; }}
         className="h-64 overflow-y-auto overscroll-contain flex flex-col gap-1.5 pr-1" aria-live="polite">
         {lignes.length === 0 && (
           <p className="m-auto text-xs text-muted-foreground text-center px-4">
