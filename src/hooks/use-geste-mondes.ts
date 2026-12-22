@@ -51,6 +51,10 @@ export function useGesteMondes(
     let x0 = 0, y0 = 0, suit = false, auBout = false;
 
     const debut = (e: PointerEvent) => {
+      // Un ecran ouvert par-dessus l'accueil (la Treve de Noel) est range dedans : le doigt y tourne des pages, il
+      // ne change pas de jeu. Avant, le defilement du navigateur annulait le geste ; plus rien ne defile (22/12).
+      const dessus = e.target instanceof Element ? e.target.closest('.fixed') : null;
+      if (dessus && dessus !== el && el.contains(dessus)) { suit = false; return; }
       x0 = e.clientX; y0 = e.clientY; suit = true;
       // On note si l'on part du bas : c'est la condition du geste vers les
       // haies, et elle se juge au DEBUT du geste. La juger a la fin laisserait

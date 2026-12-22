@@ -144,7 +144,7 @@ export function FeuDeCamp({ t, fr, couleurs, phraseFil }: {
         })}
       </div>
 
-      <div ref={boite} onScroll={e => { const b = e.currentTarget; enBas.current = b.scrollHeight - b.scrollTop - b.clientHeight < 24; }}
+      <div ref={boite} data-pages-fin="" onScroll={e => { const b = e.currentTarget; enBas.current = b.scrollHeight - b.scrollTop - b.clientHeight < 24; }}
         className="h-64 overflow-y-auto overscroll-contain flex flex-col gap-1.5 pr-1" aria-live="polite">
         {lignes.length === 0 && (
           <p className="m-auto text-xs text-muted-foreground text-center px-4">
@@ -178,7 +178,7 @@ export function FeuDeCamp({ t, fr, couleurs, phraseFil }: {
 
       {peutEcrire ? (
         <>
-          <div className="flex gap-1.5 overflow-x-auto pb-0.5 -mx-1 px-1" style={{ scrollbarWidth: 'none' }}>
+          <div className="flex flex-wrap gap-1.5">
             {reactions.map(r => (
               <button key={r} onClick={() => envoyer(r)} disabled={envoi}
                 className="shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-bold whitespace-nowrap disabled:opacity-50"

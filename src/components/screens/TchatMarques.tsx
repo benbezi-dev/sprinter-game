@@ -776,7 +776,7 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
         drag={reduit ? false : 'y'} dragListener={false} dragControls={tirer}
         dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.7 }}
         onDragEnd={(_, i) => { if (i.offset.y > 90 || i.velocity.y > 500) onDeplier(false); }}
-        className="fixed inset-x-0 bottom-0 z-[58] mx-auto w-full max-w-xl h-[72vh] flex flex-col rounded-t-3xl
+        className="fixed inset-x-0 bottom-0 z-[58] mx-auto w-full max-w-xl h-[72dvh] [@media(max-height:640px)]:h-[calc(100dvh-0.75rem)] flex flex-col rounded-t-3xl
                    border border-b-0 border-white/10 bg-card/95 backdrop-blur-xl shadow-[0_-12px_40px_rgba(0,0,0,0.45)]">
 
         {/* la poignee : on la tire vers le bas, ou on touche la fleche */}
@@ -817,7 +817,7 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
           ))}
         </div>
 
-        <CarteNotifications fr={fr} />
+        <div className="contents court:hidden"><CarteNotifications fr={fr} /></div>
 
         {duel && t.invitations.length > 0 && !moi.inscrit && (
           <p className="text-xs px-3 py-2 rounded-xl bg-primary/15 border border-primary/40">
@@ -835,7 +835,7 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
         ) : (
           <>
             {onglet === 'prives' && (
-              <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
+              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
                 <button onClick={() => setChoix('prive')} disabled={!moi.inscrit}
                         className="shrink-0 px-3 py-1 rounded-full text-[11px] font-black bg-white text-black disabled:opacity-40">
                   + {fr ? 'NOUVEAU' : 'NEW'}
@@ -853,7 +853,7 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
               </div>
             )}
 
-            <div className="flex-1 min-h-0 overflow-y-auto rounded-2xl bg-card/40 border border-white/5 p-1.5">
+            <div data-pages-fin="" className="flex-1 min-h-0 overflow-y-auto rounded-2xl bg-card/40 border border-white/5 p-1.5">
               {!t.charge && <Loader2 className="w-4 h-4 animate-spin mx-auto my-8 text-muted-foreground" />}
               {t.charge && t.refus && (
                 <p className="text-sm text-muted-foreground text-center py-8 px-4">{texteRefus(t.refus, undefined, fr)}</p>
@@ -938,7 +938,7 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
                     {envoi ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                   </button>
                 </div>
-                <p className="text-[9px] text-muted-foreground/60 text-center leading-snug">
+                <p className="text-[9px] text-muted-foreground/60 text-center leading-snug court:hidden">
                   {fr ? 'Pas de lien, pas de contact, pas d’insulte. Touche un nom pour répondre, écrire en privé, signaler ou bloquer. Double tap pour aimer.'
                       : 'No links, no contacts, no insults. Tap a name to reply, write privately, report or block. Double-tap to like.'}
                 </p>
