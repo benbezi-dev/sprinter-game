@@ -5,10 +5,12 @@ import worker from '../src/index.js';
 const DB = baseD1();
 DB.sqlite.exec(`CREATE TABLE player_devices(name_key TEXT, device_id TEXT, added_at INTEGER);
   INSERT INTO player_devices VALUES ('lucie', 'test-lucie', 0), ('max', 'test-max', 0)`);
+// La limite d'envois compte par adresse : chaque partie du test a la sienne.
+let reseau = '192.0.2.';
 async function appel(name, body, status = 200) {
   const request = new Request('https://test.local/sauts/fantome', {
     method: 'POST', headers: { 'Content-Type': 'application/json',
-      'CF-Connecting-IP': name === 'Lucie' ? '192.0.2.1' : '192.0.2.2' },
+      'CF-Connecting-IP': reseau + (name === 'Lucie' ? 1 : 2) },
     // la règle des records du monde (sauts.js), ouverte à tous le 16/12/2026
     body: JSON.stringify({ name, device_id: 'test-' + name.toLowerCase(), epreuve: 'longueur', regle: 'records-du-monde', ...body }),
   });
@@ -55,6 +57,27 @@ for (const [epreuve, essais, reponse] of [
   assert.equal(bilan.resultats[0].name, 'Max');
   assert.equal(bilan.resultats[0].moi, 0);
 }
+// Un fantôme par saut : chaque essai revient à son rang, le nul jamais élancé reste vide,
+// et un défi sans `traces` (ancienne version) se lit comme avant.
+reseau = '198.51.100.';
+const saut = k => trace.map(f => f.map((v, i) => i === 1 ? v + k : v));
+const parSaut = { ...creer, essais: [700, 0, 712], traces: [saut(1), null, saut(3)] };
+for (const traces of [[saut(1)], [null, null, saut(3)], [saut(1), null, [1]], 'x'])
+  await appel('Lucie', { ...parSaut, requete: crypto.randomUUID(), traces }, 400);
+const concours = await appel('Lucie', { ...parSaut, requete: crypto.randomUUID() });
+assert.equal(concours.traces, null);
+const lu = await appel('Max', { operation: 'lire', code: concours.code });
+assert.deepEqual(lu.traces, parSaut.traces);
+assert.deepEqual(lu.trace, trace);
+assert.equal((await appel('Max', { operation: 'repondre', code: concours.code, essais: [701, 0, 0] })).traces, null);
+const ancien = await appel('Lucie', { ...creer, requete: crypto.randomUUID() });
+const luAncien = await appel('Max', { operation: 'lire', code: ancien.code });
+assert.equal(luAncien.traces, null);
+assert.deepEqual(luAncien.trace, trace);
+// Une base d'avant, sans la nouvelle table : elle se crée à la première lecture.
+DB.sqlite.exec('DROP TABLE sauts_fantomes_traces');
+assert.deepEqual((await appel('Max', { operation: 'lire', code: ancien.code })).trace, trace);
+reseau = '203.0.113.';
 // Viser des adversaires : seuls les vrais noms, jamais soi, cinquante au plus ; le
 // rejeu ne vise personne deux fois ; chacun le retrouve dans ses défis reçus.
 assert.deepEqual((await appel('Max', { operation: 'recus' })).recus.length, 0);
@@ -80,3 +103,4 @@ const neuf = Array.from({ length: 60 }, (_, i) => 'Joueur' + i);
 assert.equal((await appel('Lucie', { ...creer, requete: crypto.randomUUID(), cibles: neuf })).cibles.length, 50);
 console.log('OK · fantômes, codes, 1 et 3 essais, meilleur saut, nul, égalité, rejeu et contrôle des traces');
 console.log('OK · fantômes envoyés à des adversaires : cibles, défis reçus, réponse, rejeu sans doublon');
+console.log('OK · un fantôme par saut : rangs, nul, contrôle, ancien défi, table créée à la volée');

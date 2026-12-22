@@ -37,6 +37,8 @@ export type LignePalmares = {
   /** Combien de fois : deux ors au meme championnat font une ligne « ×2 ». */
   n: number;
   dernier: number;
+  /** Le jour de chacune, en millisecondes. Absent d'un serveur d'avant le 22/12/2026. */
+  dates?: number[];
 };
 
 export type FicheAthlete = {

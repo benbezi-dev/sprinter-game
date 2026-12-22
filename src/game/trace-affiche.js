@@ -472,15 +472,20 @@ export function dessinerCourse(cv, course) {
   // seul a un tiers de hauteur du chrono, avec un trou entre les deux. Ici
   // tout se resserre ensemble et l'image tient quel que soit ce qu'on sait du
   // coureur.
+  // UN SAUT (22/12/2026) : des metres au lieu des secondes, et c'est le plus long
+  // qui gagne. `sautCm` et `fantomeCm` sont en centimetres.
+  const saut = Number(course.sautCm) > 0;
+  const m2 = cm => (Number(cm) / 100).toFixed(2).replace('.', ',');
   blocs.push({ h: T(0.075), dessine: y =>
-    surtitre(c, epreuvesEnTexte(course.epreuves), cx, y, T(0.0205)) });
+    surtitre(c, saut ? `Jumper · ${course.epreuves?.[0] === 'triple' ? 'Triple saut' : 'Saut en longueur'}`
+      : epreuvesEnTexte(course.epreuves), cx, y, T(0.0205)) });
 
   // Le chrono, et rien d'autre au-dessus. C'est le sujet : la charte demande
   // un chiffre dans l'image, et celui-la est le seul qui compte pour celui qui
   // vient de courir.
-  blocs.push({ h: T(0.30), dessine: y => chiffre(c, s2(course.chronoMs), cx, y + T(0.15), T(0.26)) });
+  blocs.push({ h: T(0.30), dessine: y => chiffre(c, saut ? m2(course.sautCm) : s2(course.chronoMs), cx, y + T(0.15), T(0.26)) });
   blocs.push({ h: T(0.06), dessine: y =>
-    ligne(c, 'SECONDES', cx, y, T(0.032), 'rgba(255,255,255,0.40)', 700) });
+    ligne(c, saut ? 'MÈTRES' : 'SECONDES', cx, y, T(0.032), 'rgba(255,255,255,0.40)', 700) });
 
   if (course.nom) {
     blocs.push({ h: T(0.10), dessine: y =>
@@ -489,11 +494,12 @@ export function dessinerCourse(cv, course) {
 
   // Le fantome : l'ecart, pas le verdict. « 0,12 s » se lit et se compare,
   // « bien joue » ne dit rien a personne.
-  if (course.fantomeMs != null && Number.isFinite(Number(course.fantomeMs))) {
-    const ecart = Number(course.chronoMs) - Number(course.fantomeMs);
-    const gagne = ecart < 0;
+  const contre = saut ? course.fantomeCm : course.fantomeMs;
+  if (contre != null && Number.isFinite(Number(contre))) {
+    const ecart = Number(saut ? course.sautCm : course.chronoMs) - Number(contre);
+    const gagne = saut ? ecart > 0 : ecart < 0;
     blocs.push({ h: T(0.075), dessine: y =>
-      ligne(c, `${gagne ? '−' : '+'}${s2(Math.abs(ecart))} s`, cx, y,
+      ligne(c, saut ? `${ecart < 0 ? '−' : '+'}${m2(Math.abs(ecart))} m` : `${gagne ? '−' : '+'}${s2(Math.abs(ecart))} s`, cx, y,
             T(0.048), gagne ? '#F8CD4A' : 'rgba(255,255,255,0.62)', 700) });
     blocs.push({ h: T(0.05), dessine: y =>
       ligne(c, course.fantomeNom ? `face à ${course.fantomeNom}` : 'face au fantôme',

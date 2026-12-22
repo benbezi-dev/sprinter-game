@@ -1,7 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { SprinterApp } from '@/game/engine';
 import '@/game/sauts-mots.js'; // les mots des sauts, hors de la table commune
-import { EST_TEST, SAUTS_RECORDS_DU_MONDE } from '@/game/canal';
+import { EST_TEST, JUMPER_BENBEDOLLARS, SAUTS_RECORDS_DU_MONDE } from '@/game/canal';
+import { crediterEtape, usePieces } from '@/game/pieces';
+import { PUBS_PAR_CARRIERE } from '@/game/pub';
+import { crediterParcours, type ParcoursSaut } from '@/game/sauts-partie';
+import { PieceBB } from '@/components/PieceBB';
+import { GainsCarriere } from './GainsCarriere';
+import { Reprises, repriseOfferte } from './Reprises';
+import { PUBS_PAR_REVANCHE } from './RevanchePub';
 import { REGLE_SAUTS, sousLaRegle } from '@/game/sauts-records.js';
 
 /**
@@ -247,8 +254,10 @@ export const prenom = (nom: string) => (nom || '').split(' ')[0];
  * carriere recommence — c'est la regle de Sprinter, ou une etape manquee
  * arrete le parcours.
  */
-export function BoutonsFin({ carriere, podium, etape, derniere, onSuivant, onRejouer, onCarriere, onQuitter }: {
+export function BoutonsFin({ carriere, podium, etape, derniere, reprise = false, onSuivant, onRejouer, onCarriere, onQuitter }: {
   carriere: boolean; podium: boolean; etape: number; derniere: boolean;
+  /** Une reprise se propose au-dessus : recommencer passe au second plan. */
+  reprise?: boolean;
   onSuivant: () => void; onRejouer: () => void; onCarriere: () => void; onQuitter: () => void;
 }) {
   const { N } = SprinterApp;
@@ -261,12 +270,68 @@ export function BoutonsFin({ carriere, podium, etape, derniere, onSuivant, onRej
         <button onClick={onSuivant} className={plein}>{N.t('saut_suivant')}</button>
       )}
       {carriere && !podium && (
-        <button onClick={onCarriere} className={plein}>{N.t('saut_carriere_refaire')}</button>
+        <button onClick={onCarriere} className={reprise ? vide : plein}>{N.t('saut_carriere_refaire')}</button>
       )}
-      {!carriere && <button onClick={onRejouer} className={plein}>{N.t('saut_refaire')}</button>}
+      {!carriere && <button onClick={onRejouer} className={reprise ? vide : plein}>{N.t('saut_refaire')}</button>}
       <button onClick={onQuitter} className={carriere && podium && derniere ? plein : vide}>
         {N.t('saut_accueil')}
       </button>
     </div>
+  );
+}
+
+/* ------------------------------------------------------ les BENBEDOLLARS */
+
+/**
+ * CE QUE RAPPORTE UNE ETAPE DE CARRIERE GAGNEE. La regle de Sprinter : il faut
+ * la premiere place, le podium qualifie mais ne paie pas. Le serveur tient le
+ * bareme, le plafond du jour, et ne paie chaque etape qu'une fois.
+ */
+export function payerEtape(parcours: ParcoursSaut, epreuve: string, etape: number) {
+  if (!JUMPER_BENBEDOLLARS) return;
+  void crediterEtape(parcours.id, epreuve, etape).then(n => crediterParcours(parcours, n));
+}
+
+/** Les B$ de la carriere, a la fin d'un concours gagne ; doublables apres la finale. */
+export function GainsSaut({ parcours, epreuve, finale }: { parcours: ParcoursSaut; epreuve: string; finale: boolean }) {
+  const { N } = SprinterApp;
+  const pieces = usePieces();
+  if (!JUMPER_BENBEDOLLARS) return null;
+  if (finale) return <GainsCarriere saut={{ parcours, epreuve }} />;
+  if (!pieces?.reserve || !parcours.pieces) return null;
+  return (
+    <div className="flex items-center justify-center gap-1.5 text-primary font-bold text-sm">
+      <PieceBB className="w-5 h-5 shrink-0" />{N.t('saut_gain_etape', { n: parcours.pieces })}
+    </div>
+  );
+}
+
+/**
+ * LES PUBS D'UN PARCOURS DE SAUT : celles de Sprinter. Sans limite en carriere
+ * (pub.ts), trois au plus sur un one shot (RevanchePub.tsx).
+ */
+const pubsMax = (carriere: boolean) => carriere ? PUBS_PAR_CARRIERE : PUBS_PAR_REVANCHE;
+
+/** Une reprise (B$ ou pub) est-elle proposee apres ce concours ? */
+export function useRepriseSaut(parcours: ParcoursSaut | undefined, carriere: boolean, perdu: boolean): boolean {
+  const pieces = usePieces();
+  return JUMPER_BENBEDOLLARS && perdu && !!parcours && repriseOfferte(pieces, {
+    parcours: parcours.id, achetes: parcours.achetes, pubs: parcours.pubs, pubsMax: pubsMax(carriere),
+  });
+}
+
+/** Le bloc des reprises de Sprinter (Reprises.tsx), sur un parcours de saut. */
+export function RepriseSaut({ parcours, carriere, etape, bonus = false, onReprendre }: {
+  parcours: ParcoursSaut; carriere: boolean; etape: number; bonus?: boolean; onReprendre: () => void;
+}) {
+  const [, rafraichir] = useState(0);
+  return (
+    <Reprises parcours={parcours.id} achetes={parcours.achetes} pubs={parcours.pubs} pubsMax={pubsMax(carriere)}
+      etape={SprinterApp.N.levelName(etape)} bonus={bonus}
+      recaler={n => { parcours.achetes = n; rafraichir(x => x + 1); }}
+      reprendre={parPub => {
+        if (parPub) parcours.pubs += 1; else parcours.achetes += 1;
+        onReprendre();
+      }} />
   );
 }

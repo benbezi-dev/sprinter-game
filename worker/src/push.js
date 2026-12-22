@@ -30,6 +30,8 @@
    Top 500 ; jamais un pseudo interdit, jamais un chrono.
 --------------------------------------------------------------------------- */
 
+import { filtrerAppareils } from './notif-reglages.js';
+
 const VAPID_SUBJECT = 'mailto:contact@sprinter-game.com';
 
 /**
@@ -592,17 +594,19 @@ async function notifierNatif(db, appareils, type, compte, texte) {
  * elle dit ce que la fonction rend pour la langue de chaque appareil — c'est
  * ce qui permet d'annoncer un chrono personnel sans le recopier ici.
  */
-export async function notifierAppareil(db, deviceId, type, env, texte) {
+export async function notifierAppareil(db, deviceId, type, env, texte, categorie) {
   if (!db || !deviceId) return;
-  return notifierAppareils(db, [deviceId], type, env, texte);
+  return notifierAppareils(db, [deviceId], type, env, texte, categorie);
 }
 
 /** Deux lectures par lot, avec un seul jeton d'acces Google pour tous les destinataires. */
-export async function notifierAppareils(db, appareils, type, env, texte) {
+export async function notifierAppareils(db, appareils, type, env, texte, categorie) {
   const compte = compteDeService(env);
   const taille = 24;
   for (let i = 0; i < appareils.length; i += taille) {
-    const lot = appareils.slice(i, i + taille);
+    // Les reglages du joueur (notif-reglages.js, 21/12/2026) : ce qu'il a coupe ne part pas.
+    const lot = await filtrerAppareils(db, appareils.slice(i, i + taille), type, categorie);
+    if (!lot.length) continue;
     const travaux = [];
     if (env && env.VAPID_PRIVATE_KEY && env.VAPID_PUBLIC_KEY) {
       travaux.push(notifierWeb(db, lot, type, env.VAPID_PRIVATE_KEY, env.VAPID_PUBLIC_KEY, texte));
