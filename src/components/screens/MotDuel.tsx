@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Mic, Square, Play, Send, Loader2, Check, Trash2, Flag, Ban, MessageCircle } from 'lucide-react';
 import { getSavedName } from '@/game/leaderboard';
 import { lireTchat } from '@/game/tchat-marques';
-import { SprinterApp } from '@/game/engine';
+import { SprinterApp, SprinterI18N } from '@/game/engine';
 import {
   Enregistreur, poserMot, blobDeLaVoix, ecouterLaVoix, MAX_TEXTE, MAX_VOIX_MS,
   REPONSES, repondreAuMot, maReponse, estReponse,
@@ -395,6 +395,16 @@ export function LireLeMot({ duel, texte, voix, voixType, auteur, repondre = true
 
 /* ------------------------------------------------- la reponse du perdant */
 
+/** Un duel de saut ('SJ' + son code, worker/src/duel-sauts.js) : ni chrono ni
+ *  blocs. Le meme identifiant voyage, seuls ces mots-la changent. */
+const REPONSES_SAUT: Record<string, [string, string]> = {
+  r_bien: ['Bien sauté. Rien à dire.', 'Well jumped. Nothing to say.'],
+  r_note: ['Marque notée. Je viens la chercher.', 'Mark noted. I’m coming for it.'],
+  r_blocs: ['J’ai dormi sur la piste d’élan.', 'I napped on the runway.'],
+};
+const direReponse = (q: string, duel: string): string =>
+  (/^SJ[A-Z0-9]{6}$/.test(duel) && REPONSES_SAUT[q]?.[SprinterI18N.index()]) || SprinterApp.N.t('reponse_' + q);
+
 /**
  * Le perdant repond au mot : une phrase, choisie dans la liste du jeu.
  *
@@ -422,7 +432,7 @@ function RepondreAuMot({ duel, auteur }: { duel: string; auteur: string }) {
       <div className="w-full pt-2 mt-1 border-t border-white/10 flex flex-col items-center gap-1">
         <span className="flex items-center gap-1.5 text-[11px] md:text-xs text-emerald-400 text-center leading-snug">
           <Check className="w-3.5 h-3.5 shrink-0" />
-          « {N.t('reponse_' + choisie)} »
+          « {direReponse(choisie, duel)} »
         </span>
         <span className="text-[9px] text-muted-foreground text-center leading-snug">
           {N.t('reponse_envoyee', { n: auteur })}
@@ -450,7 +460,7 @@ function RepondreAuMot({ duel, auteur }: { duel: string; auteur: string }) {
                        flex items-center justify-center gap-1 text-center"
           >
             {envoi === q && <Loader2 className="w-3 h-3 animate-spin" />}
-            {N.t('reponse_' + q)}
+            {direReponse(q, duel)}
           </button>
         ))}
       </div>
@@ -471,7 +481,7 @@ function RepondreAuMot({ duel, auteur }: { duel: string; auteur: string }) {
  * phrase retiree de la liste depuis — ne s'affiche pas plutot que d'ecrire
  * sa cle en toutes lettres.
  */
-export function ReponseRecue({ reponse, auteur }: { reponse: string; auteur: string }) {
+export function ReponseRecue({ duel, reponse, auteur }: { duel: string; reponse: string; auteur: string }) {
   const { N } = SprinterApp;
   if (!estReponse(reponse)) return null;
   return (
@@ -481,7 +491,7 @@ export function ReponseRecue({ reponse, auteur }: { reponse: string; auteur: str
         {N.t('reponse_recue', { n: auteur })}
       </span>
       <p className="text-sm md:text-base court:text-xs text-foreground text-center leading-snug">
-        « {N.t('reponse_' + reponse)} »
+        « {direReponse(reponse, duel)} »
       </p>
     </div>
   );

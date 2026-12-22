@@ -453,7 +453,7 @@ export async function poserReponse(db, { id, cle, deviceId, reponse }) {
     `SELECT r.challenge_id, r.opponent_key, r.challenger_key, r.outcome,
             r.mot, r.voix, r.mot_vu, r.reponse, r.created_at, c.owner_device
        FROM duel_results r
-       JOIN challenges c ON c.id = r.challenge_id
+       LEFT JOIN challenges c ON c.id = r.challenge_id
       WHERE r.challenge_id = ?`).bind(id).all();
   const lignes = results || [];
   if (!lignes.length) return { erreur: 'duel introuvable' };

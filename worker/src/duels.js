@@ -36,6 +36,7 @@ import {
 } from './classement.js';
 import {
   cleDiscipline, epreuvesDeDiscipline, estDiscipline, DISCIPLINE_DEFAUT,
+  directionDe, estMeilleur, SAUTS,
 } from './epreuves.js';
 export { ETAGES, DIVISIONS, LEGENDE, LP_PAR_PALIER, LP, rangDe } from './classement.js';
 export {
@@ -380,7 +381,8 @@ export async function mesDisciplines(db, key) {
       WHERE name_key = ? AND wins + losses + draws > 0
       ORDER BY palier DESC, lp DESC, epreuve ASC`
   ).bind(cle).all();
-  return (results || []).map(r => ({
+  // Les sauts restent chez Jumper : l'ecusson de l'accueil est celui des courses.
+  return (results || []).filter(r => !SAUTS[r.epreuve]).map(r => ({
     epreuve: r.epreuve, lp: r.lp, wins: r.wins, losses: r.losses, draws: r.draws,
     ...rangDe(r.palier),
   }));
@@ -411,8 +413,10 @@ export async function appliquerDuel(db, r) {
   const deja = await db.prepare(
     `SELECT outcome FROM duel_results WHERE challenge_id = ? AND opponent_key = ?`
   ).bind(r.id, moiKey).first();
-  const issue = r.opponentMs < r.challengerMs ? 'opponent'
-              : r.opponentMs > r.challengerMs ? 'challenger' : 'draw';
+  // Le meilleur gagne : le chrono le plus bas, ou le saut le plus long (epreuves.js).
+  const sens = directionDe(ep);
+  const issue = estMeilleur(sens, r.opponentMs, r.challengerMs) ? 'opponent'
+              : estMeilleur(sens, r.challengerMs, r.opponentMs) ? 'challenger' : 'draw';
   // Tous les sans-nom partagent une cle : le verdict de l'un n'est pas celui de l'autre.
   if (deja) return { issue: moiKey === 'anonyme' ? issue : deja.outcome, deja: true };
 

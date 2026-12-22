@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Swords, Radio, Loader2, History } from 'lucide-react';
 import { SprinterApp } from '@/game/engine';
-import { defierDepuisClassement } from '@/game/duels';
+import { defierDepuisClassement, estDuelSaut, nomDiscipline } from '@/game/duels';
 import {
   lireJournal, surJournal, type EntreeDefi, type EtatDefi,
 } from '@/game/journal-defis';
@@ -119,7 +119,7 @@ export function HistoriqueDefis({ race, onDefier }: {
         </span>
         <span className="text-[9px] md:text-[10px] text-muted-foreground/80 truncate">
           {quand(e.at)}
-          {e.epreuves.length ? ` · ${nomEnLigne(e.epreuves)}` : ''}
+          {e.epreuves.length ? ` · ${estDuelSaut(e.epreuves) ? nomDiscipline(e.epreuves[0]) : nomEnLigne(e.epreuves)}` : ''}
           {/* Les points ne s'affichent que s'il y en a eu : un duel nul en
               rapporte zero, et « +0 LP » se lit comme une panne. */}
           {e.lp ? ` · ${e.lp > 0 ? '+' : ''}${e.lp} LP` : ''}
@@ -131,7 +131,8 @@ export function HistoriqueDefis({ race, onDefier }: {
       </span>
       {/* Le bouton du retour. Il n'a de sens que si l'on sait qui defier :
           un code parti sans destinataire n'a personne au bout. */}
-      {!!e.nom.trim() && (
+      {/* Un duel de saut ne se rend pas par une course : il se rejoue dans Jumper. */}
+      {!!e.nom.trim() && !estDuelSaut(e.epreuves) && (
         <button
           onClick={() => defier(e)}
           disabled={!!enCours}

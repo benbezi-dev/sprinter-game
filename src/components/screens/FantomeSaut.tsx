@@ -9,6 +9,8 @@ import { Longueur } from './Longueur';
 import { PanneauIdentite } from './NameChip';
 import { PagePleinEcran } from './Repliable';
 import { Envoi } from './FantomeEnvoi';
+import { FinDuelFantome, type Sauts } from './FinDuelFantome';
+import { lireMemoire } from './sauts-commun';
 
 /**
  * LE CODE DU DEFI DE JUMPER (15/12/2026).
@@ -57,19 +59,46 @@ export default function FantomeSaut({ onQuitter }: { onQuitter: () => void }) {
   const [erreur, alerte] = useState('');
   const [attente, conserver] = useState<Action | null>(null);
   const [sansMarque, echec] = useState(false);
+  // L'APRES-DUEL (22/12/2026) : le serveur ne rend plus les sauts d'un defi deja
+  // releve. On les garde ici, pour la revanche contre les memes fantomes, avec
+  // ceux qu'on vient de faire, qui repartent chez l'adversaire.
+  const [fantomes, garder] = useState<Pick<DefiFantome, 'code' | 'trace' | 'traces'> | null>(null);
+  const [sauts, retenir] = useState<{ code: string; reprise: boolean; faits: Sauts } | null>(null);
+
+  const source = defi && fantomes?.code === defi.code ? fantomes : defi;
+  /** Mon record d'avant ces sauts : a l'ecran de fin, la memoire porte deja le nouveau. */
+  const [record, retenirRecord] = useState<number | null>(null);
+  function sauter(e: DefiFantome['epreuve']) {
+    retenirRecord(lireMemoire(`sprinter.${e}.v1`).pb?.m ?? null);
+    jouer(true);
+  }
+  /** Ressauter contre les memes fantomes. Un duel rouvert ne les a plus : on les redemande. */
+  async function ressauter() {
+    if (!defi || occupe) return;
+    if (!source?.trace && !source?.traces) {
+      patienter(true);
+      try {
+        const d = await defiFantome(defi.epreuve, { operation: 'revanche', code: defi.code });
+        garder({ code: d.code, trace: d.trace, traces: d.traces });
+      } catch { /* les marques seules, comme avant */ } finally { patienter(false); }
+    }
+    sauter(defi.epreuve);
+  }
 
   async function ouvrir(action?: Action) {
     if (occupe) return;
     patienter(true); alerte('');
     try {
-      if (!action || action.operation === 'lire') {
+      if (!action || action.operation === 'lire' || action.operation === 'revanche') {
         if (await nomPourLeDirect() !== 'ok') { identifier(true); return; }
       }
-      if (!action) { echec(false); jouer(true); return; }
+      if (!action) { echec(false); sauter(epreuve); return; }
       // L'epreuve du defi, pas celle du menu : le serveur refuse une reponse dans une autre epreuve.
       const d = await defiFantome(defi && action.operation === 'repondre' ? defi.epreuve : epreuve, action);
       choisirEpreuveSaut(d.epreuve);
       afficher(d); conserver(null);
+      // La revanche part tout de suite, comme une course de Sprinter : le stade, sans carte.
+      if (action.operation === 'revanche') { garder({ code: d.code, trace: d.trace, traces: d.traces }); sauter(d.epreuve); }
     } catch (e) {
       alerte(e instanceof Error && ['sj_invalide', 'saut_identite', 'saut_actualiser', 'saut_mise_a_jour', 'sf_deja'].includes(e.message)
         ? e.message : 'saut_indisponible');
@@ -82,22 +111,31 @@ export default function FantomeSaut({ onQuitter }: { onQuitter: () => void }) {
   useEffect(() => {
     if (pris.current) return;
     pris.current = true;
-    const recu = prendreCodeFantome();
-    if (recu.length === 6) { saisir(recu); void ouvrir({ operation: 'lire', code: recu }); }
+    const { code: recu, contre } = prendreCodeFantome();
+    if (recu.length === 6) {
+      saisir(recu);
+      void ouvrir(contre === undefined ? { operation: 'lire', code: recu } : { operation: 'revanche', code: recu, contre });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function terminer(essais: number[], trace: number[][], traces: (number[][] | null)[]) {
     jouer(false);
     if (!defi && !Math.max(...essais)) { echec(true); return; }
-    const action: Action = defi ? { operation: 'repondre', code: defi.code, essais }
+    if (defi) {
+      const reprise = defi.resultats.some(j => j.moi);
+      retenir({ code: defi.code, reprise, faits: { essais, traces } });
+      if (reprise) return; // le resultat du defi est definitif : rien ne part au serveur
+      garder({ code: defi.code, trace: defi.trace, traces: defi.traces });
+    }
+    const action: Action = defi ? { operation: 'repondre', code: defi.code, essais, ...(DUEL_SAUT_ALTERNE ? { traces } : {}) }
       : { operation: 'creer', requete: nouvelleRequete(), essais, trace, traces };
     conserver(action);
     void ouvrir(action);
   }
   if (joue) return <Longueur etape={5} epreuve={defi?.epreuve ?? epreuve} carriere={false}
-    fantome={{ format: defi?.format ?? format, trace: defi?.trace ?? null, rival: defi?.nom, cible: defi?.cible ?? 0,
-      marques: defi?.marques, traces: defi?.traces, terminer }}
+    fantome={{ format: defi?.format ?? format, trace: source?.trace ?? null, rival: defi?.nom, cible: defi?.cible ?? 0,
+      marques: defi?.marques, traces: source?.traces, terminer }}
     onQuitter={onQuitter} onSuivant={onQuitter} onCarriere={onQuitter} onRejouer={onQuitter} />;
 
   const retour = () => {
@@ -111,6 +149,16 @@ export default function FantomeSaut({ onQuitter }: { onQuitter: () => void }) {
   // LE SUSPENSE (21/12/2026) : les marques de l'adversaire se decouvrent saut
   // apres saut. Tant qu'on n'a pas repondu, la carte ne les dit pas.
   const secret = DUEL_SAUT_ALTERNE && !!defi && !defi.createur && !resultat;
+
+  // La fin du duel, celle de Sprinter (FinDuelFantome).
+  if (DUEL_SAUT_ALTERNE && defi && !defi.createur && resultat && !attente) {
+    const miens = sauts?.code === defi.code ? sauts : null;
+    return <PagePleinEcran ouverte titre={N.t('saut_duel')} couleur="text-primary" icone={<Swords size={18} />} onRetour={retour}>
+      <FinDuelFantome key={String(miens?.faits.essais) + miens?.reprise} defi={defi} officiel={resultat.cm}
+        sauts={miens?.faits ?? null} reprise={miens?.reprise ?? false} record={miens ? record : undefined} metres={metres}
+        tableau={m => <Essais marques={m} />} onRejouer={() => void ressauter()} onQuitter={onQuitter} />
+    </PagePleinEcran>;
+  }
 
   return <PagePleinEcran ouverte titre={N.t('challenge_code')} couleur="text-primary" icone={<Swords size={18} />}
     sous={N.t('versus_desc')} onRetour={occupe ? onQuitter : retour}>
@@ -157,7 +205,7 @@ export default function FantomeSaut({ onQuitter }: { onQuitter: () => void }) {
         </div>)}
       </> : !resultat && <>
         <p className="text-center text-[11px] md:text-xs text-muted-foreground">{N.t(DUEL_SAUT_ALTERNE ? 'sf_tour' : 'sf_rejoue')}</p>
-        <button className={grand} onClick={() => jouer(true)}>{N.t('challenge_accept')}</button>
+        <button className={grand} onClick={() => sauter(defi.epreuve)}>{N.t('challenge_accept')}</button>
       </>}
       <button className={petit + ' py-3 text-white/70'} onClick={onQuitter}>{N.t('sj_terminer')}</button>
     </> : <>

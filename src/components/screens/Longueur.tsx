@@ -4,6 +4,7 @@ import { Trophy } from 'lucide-react';
 import { RESSORT, SURGISSEMENT, useAnimationsReduites } from '@/lib/mouvement';
 import { publierSaut, conclureDuel, type DuelSaut } from '@/game/sauts-classement';
 import { traceSaut } from '@/game/fantome-saut.js';
+import { filmerEssai, marquerEssai, suspendreLeFilmDuSaut, finirLeFilmDuSaut } from '@/game/film-saut';
 import { CibleDuel, FinDuel } from './DuelSaut';
 import { EnvoiFantomeConcours } from './FantomeConcours';
 import { SprinterApp } from '@/game/engine';
@@ -279,6 +280,8 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
     // sa propre feuille, il n'enregistre rien.
     appelerSauteur({ vent: duel || direct || fantome ? 0 : tirerVent(Math.random), lignes: lignes as any,
       fantome: fantome ? traceSaut(rivalMarques ? null : fantome.trace) : direct ? null : traceSaut(null) });
+    if (rivalMarques) filmerEssai({ epreuve, numero: C.athletes[joueur].essais.length + 1, total: rivalMarques.length,
+      rival: fantome!.rival!, cible: Math.round(teteRival() * 100) });
     setAnnonce(null);
     setTemps('toi');
   };
@@ -366,6 +369,7 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
     }
     if (evt.type === 'marque') {
       const r = evt.resultat as Essai;
+      if (rivalMarques) marquerEssai(r.mordu || !r.marque ? 0 : Math.round(r.marque * 100));
       if (r.mordu) {
         const propre = r.raison === 'pied' || r.raison === 'rompu' || r.raison === 'hors' || r.raison === 'sable';
         setAnnonce({ sorte: 'marque', texte: N.t('saut_mordu'),
@@ -425,9 +429,11 @@ function Concours({ duel, direct, fantome, epreuve, etape, carriere, accent, mem
       });
       if (fantome && c.current.athletes[joueur].essais.length === fantome.format) {
         const marques = c.current.athletes[joueur].essais.map((x: Essai) => x.mordu || !x.marque ? 0 : Math.round(x.marque * 100));
+        if (rivalMarques) finirLeFilmDuSaut(Math.max(...marques));
         fantome.terminer(marques, meilleureTrace.current, traces.current);
         return;
       }
+      if (rivalMarques) suspendreLeFilmDuSaut();
       setRecord(null);
       rafraichir(x => x + 1);
       setTimeout(() => { setAnnonce(null); avancer(); }, 250);
