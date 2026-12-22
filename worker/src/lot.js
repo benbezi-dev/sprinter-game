@@ -1,10 +1,8 @@
-// Plusieurs lectures, une seule requete au compteur de Cloudflare (22/12/2026).
+// Plusieurs lectures, un seul aller-retour vers la base (22/12/2026).
 //
-// Le plan gratuit arrete un appel du Worker a sa 50e requete D1. /stats en
-// faisait plus de soixante, l'une apres l'autre : au-dela de la 50e, chaque
-// bloc echouait en silence et le tableau affichait « en attente du
-// deploiement » alors que tout etait deploye. Or un `db.batch()` compte pour
-// UNE requete, quel que soit le nombre d'instructions qu'il porte.
+// /stats fait plus de soixante lectures. L'une apres l'autre, chacune paie son
+// aller-retour ; dans un `db.batch()`, elles le partagent. (Une limite de 50
+// requetes par appel avait ete accusee des blocs vides du 22/12 : a tort.)
 //
 // `grouper(db)` rend une base qui s'emploie comme l'autre, mais qui rassemble
 // en un lot tout ce qui est demande dans le meme tour. Il faut donc lancer les
