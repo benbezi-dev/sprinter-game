@@ -4,7 +4,7 @@ import { axeAllee, bordEchauffement } from '../dimensions-amsalem';
 
 // Touffes en volume : le pied garde la couleur froide de l'ombre, la pointe prend le soleil.
 // Un seul lot pour les deux rives de l'allée, un autre pour les fleurs.
-export function prairie(parc:T.Group) {
+export function prairie(parc:T.Group, jardin=false) {
   const rand=hasardLocal(814);
   const positions:number[]=[], couleurs:number[]=[];
   const trait=(x:number,y:number,z:number,c:T.Color) => {
@@ -39,15 +39,27 @@ export function prairie(parc:T.Group) {
   trait(-.008,0,0,pied);trait(.008,0,0,pied);trait(0,.26,0,pied);
   const fleur=geo();
   const brins:T.Matrix4[]=[],fleurs:T.Matrix4[]=[];
-  for(let i=0;i<3700;i++) {
-    const a=-30+31*rand(), s=rand()<.52?-1:1;
-    const z=axeAllee(a)+s*(2.1+.095*Math.sin(a*3)+.09*Math.cos(a*4.4)+rand()**1.4*2.9);
-    if(z<48.23 || z>60.95 || (s<0 && a>=-16 && a<=-4 && z<bordEchauffement(a)+.13)) continue;
-    if(s>0 && (a>-1.9 || a< -24))continue;
-    const v=.65+.26*Math.cos(a*1.3+z)+rand()*.53;
-    const m=new T.Matrix4().makeRotationY(rand()*6.28).scale(new T.Vector3(1,v,1)).setPosition(a,.049,z);
-    brins.push(m);
-    if(rand()<.084)fleurs.push(m);
+  if(jardin){
+    // Îlot de graminées autour de la pierre et dans les bandes de corten.
+    for(let i=0;i<2400;i++){
+      const a=rand()*Math.PI*2,r=1.1+rand()*1.23;
+      const x=i<950?Math.cos(a)*r:[-7,-2,6,12,17][i%5]+3.86*(rand()-.5);
+      const z=i<950?.72*r*Math.sin(a):6.55+.87*rand();
+      const m=new T.Matrix4().makeRotationY(a).scale(new T.Vector3(1,1.05+rand()*1.34,1)).setPosition(x,.02,z);
+      brins.push(m);
+      if(i<950 && rand()<.09)fleurs.push(m);
+    }
+  } else {
+    for(let i=0;i<3700;i++) {
+      const a=-30+31*rand(), s=rand()<.52?-1:1;
+      const z=axeAllee(a)+s*(2.1+.095*Math.sin(a*3)+.09*Math.cos(a*4.4)+rand()**1.4*2.9);
+      if(z<48.23 || z>60.95 || (s<0 && a>=-16 && a<=-4 && z<bordEchauffement(a)+.13)) continue;
+      if(s>0 && (a>-1.9 || a< -24))continue;
+      const v=.65+.26*Math.cos(a*1.3+z)+rand()*.53;
+      const m=new T.Matrix4().makeRotationY(rand()*6.28).scale(new T.Vector3(1,v,1)).setPosition(a,.049,z);
+      brins.push(m);
+      if(rand()<.084)fleurs.push(m);
+    }
   }
   const temps={value:0};
   const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});

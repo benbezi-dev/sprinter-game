@@ -1,4 +1,7 @@
+import { prairie } from './prairie';
+import { finitions } from './finitions-quartiers';
 import * as T from 'three';
+import { REVERBERES } from './vie-quartiers';
 import { aire, BANCS_BORNE, type Donnees, type P2 } from './plan-ville';
 import { lettrage } from './affichage-ville';
 
@@ -58,8 +61,11 @@ export function voieBlanche(d:Donnees, murs:Surface, ardoises:Surface, facades:F
       const [u,v]=sens>0?[a,c]:[c,a], l=Math.hypot(v[0]-u[0],v[1]-u[1]);
       if(l<.001) continue;
       const A=[u[0],0,u[1]],B=[v[0],0,v[1]],n=[(v[1]-u[1])/l,0,(u[0]-v[0])/l];
-      murs.tri(A,haut(v),B,n,undefined,undefined,undefined,enduit);
-      murs.tri(A,haut(u),haut(v),n,undefined,undefined,undefined,enduit);
+      const tex=(a:P2,h:number)=>[(n[2]*a[0]-n[0]*a[1])*.27,h/hauteur(a)];
+      murs.tri(A,haut(v),B,n,tex(u,0),tex(v,hauteur(v)),tex(v,0),enduit);
+      murs.tri(A,haut(u),haut(v),n,tex(u,0),tex(u,hauteur(u)),tex(v,hauteur(v)),enduit);
+      if(l>3 && l<6.2 && Math.abs(n[0]*nx+n[2]*nz)<.09)
+        facades.push({x:(u[0]+v[0])/2,z:(u[1]+v[1])/2,angle:Math.atan2(n[0],n[2]),largeur:l,retrait:-2,distance:0,clos});
       if(l>3 && n[0]*nx+n[2]*nz<-.96)
         facades.push({x:(u[0]+v[0])/2,z:(u[1]+v[1])/2,angle:Math.atan2(n[0],n[2]),largeur:l,retrait:-1,distance:0,clos});
     }
@@ -77,6 +83,7 @@ export function voieBlanche(d:Donnees, murs:Surface, ardoises:Surface, facades:F
 }
 
 export function quartiers(monde:T.Group,d:Donnees,facades:Facade[],bloc:Bloc,repere:Repere,massifs:[number,number,number,number][]) {
+  const {face,contact,terminer}=finitions(monde);
   const blanc='#fffcf2', gris='#394453', verre='#47677c';
   // Repères temporaires : seuls les volumes instanciés restent dans la scène.
   function axe(x:number,z:number,a:number){
@@ -89,11 +96,21 @@ export function quartiers(monde:T.Group,d:Donnees,facades:Facade[],bloc:Bloc,rep
   function fenetre(g:T.Group,x:number,y:number,w:number,h:number){
     bloc(g,x,y,.095,w+.18,h+.2,.16,blanc);
     bloc(g,x,y,.19,w,h,.05,verre);
+    face(g,x,y,.217,w,h,Math.abs(Math.round(g.position.x))%3);
     bloc(g,x,y,.23,.055,h,.045,blanc);
     bloc(g,x,y-h/2-.06,.16,w+.27,.1,.33,'#dbd9cd');
   }
   for(const {x,z,angle,largeur:w,retrait,distance,clos} of facades) {
     const g=axe(x,z,angle);
+    const variante=Math.abs(Math.floor(x*19+z*13))%3;
+    if(retrait===-2) {
+      bloc(g,0,.165,.025,w,.32,.068,'#b7b3a5');
+      bloc(g,0,.353,.045,w,.056,.091,'#e1dbcb');
+      if(!clos && variante===1) {
+        for(let i=0;i<5;i++)massif(g,-w*.22+i*.45,.18,.52+.19*Math.sin(i));
+      }
+      continue;
+    }
     if(retrait<0) {
       fenetre(g,0,1.54,Math.min(w*.6,2.4),1.25);
       continue;
@@ -106,7 +123,11 @@ export function quartiers(monde:T.Group,d:Donnees,facades:Facade[],bloc:Bloc,rep
       const l=Math.min(2.65,w-.32);
       bloc(g,a,1.16,.045,l+.28,2.32,.11,'#aba8a0');
       bloc(g,a,1.14,.12,l,2.17,.09,'#f1f0e9');
-      for(let j=1;j<=5;j++)bloc(g,a,j*.365,.17,l,.022,.018,'#b3b7b9');
+      face(g,a,1.14,.167,l,2.17,4+variante);
+      // Bandeau, gouttière et descente le long du tableau.
+      bloc(g,0,2.48,.105,w,.09,.19,'#fff9ec');
+      bloc(g,a-l/2-.06,1.25,.285,.085,2.5,.075,'#67737a');
+      for(const y of [.37,1.98])bloc(g,a-l/2-.06,y,.286,.11,.08,.105,'#374652');
       bloc(g,a,1.09,.2,.24,.055,.05,gris);
       bloc(g,0,2.61,.12,w,.16,.31,gris);
       // Fenêtre de toit inclinée selon la pente du versant avant.
@@ -115,20 +136,26 @@ export function quartiers(monde:T.Group,d:Donnees,facades:Facade[],bloc:Bloc,rep
       lucarne.rotateX(Math.atan(.69));
       bloc(lucarne,0,-.045,0,1.18,.19,1.42,'#e5e0d4');
       bloc(lucarne,0,.054,0,1.05,.025,1.26,'#364c5c');
-      bloc(lucarne,0,.069,-.3,1,.012,.58,'#6f93a8');
+      face(lucarne,0,.07,0,1.06,1.28,7,true);
       for(const s of [-1,1])bloc(g,a+s*(l/2+.065),1.16,.19,.108,2.29,.16,blanc);
       const longueur=T.MathUtils.clamp(distance-4.3,.8,6);
       bloc(g,a,.01,longueur/2,l+.36,.09,longueur,'#c7bbb0');
+      face(g,a,.058,longueur/2,l+.36,longueur,11,true);
+      contact(g,a,.061,.14,l+.74,1.68);
     }
     if(entree){
       const h=garage?2.54:5.52;
-      bloc(g,e,h/2,.025,Math.min(w-.14,2.45),h,.08,'#b93e30');
+      bloc(g,e,h/2,.025,Math.min(w-.14,2.45),h,.08,['#b93e30','#c84936','#a73028'][variante]);
       bloc(g,e,1.15,.095,1.13,2.3,.12,blanc);
       bloc(g,e,1.1,.18,.98,2.2,.09,'#483331');
+      face(g,e,1.1,.228,.98,2.2,8+variante);
       bloc(g,e-.35,1.07,.26,.055,.24,.05,'#e1b272');
       bloc(g,e,2.34,.32,1.65,.1,.71,gris);
       const acces=T.MathUtils.clamp(distance-4.32,.6,9);
       bloc(g,e,.018,acces/2,1.38,.075,acces,'#d7c7af');
+      face(g,e,.058,acces/2,1.38,acces,11,true);
+      contact(g,e,.061,.2,2.7,1.9);
+      bloc(g,e,.074,.54,.87,.027,.48,'#654737');
       bloc(g,e+.59,1.41,.2,.24,.18,.16,'#e8e4d7');
       bloc(g,e,1.81,.24,.63,.54,.035,verre);
       if(!garage && acces>2) {
@@ -137,7 +164,17 @@ export function quartiers(monde:T.Group,d:Donnees,facades:Facade[],bloc:Bloc,rep
           if(i%2===0)massif(g,e-.99,.63+i,.59);
         }
       }
-      if(!garage) fenetre(g,e,3.98,1.12,1.32);
+      if(!garage) {
+        fenetre(g,e,3.98,1.12,1.32);
+        bloc(g,e,4.84,.17,1.44,.14,.27,'#f8f3e7');
+        if(variante!==1) {
+          bloc(g,e,3.21,.31,1.12,.18,.25,variante?'#8f4735':gris);
+          for(let j=-2;j<=2;j++) {
+            bloc(g,e+j*.19,3.34,.31,.2,.13,.21,'#456646');
+            bloc(g,e+j*.19,3.43,.34,.1,.086,.08,variante?'#ffcd70':'#fff4e9');
+          }
+        }
+      }
       if(clos && w>5.3){
         for(const y of [1.53,3.98])fenetre(g,1.95,y,1.12,1.2);
         bloc(g,0,5.83,.08,w,.14,.26,gris);
@@ -147,19 +184,33 @@ export function quartiers(monde:T.Group,d:Donnees,facades:Facade[],bloc:Bloc,rep
 
   // Le jardin de la Grosse Borne, ses lames de bois et ses bordures en acier patiné.
   const jardin=axe(-232,-213,.167);
-  const roche=new T.DodecahedronGeometry(1,1);
+  // Un grain stratifié suit les coordonnées de la pierre, même en tournant.
+  const roche=new T.DodecahedronGeometry(1,9);
+  const couleurs:number[]=[];
   const points=roche.attributes.position;
   for(let i=0;i<points.count;i++){
     const x=points.getX(i),y=points.getY(i),z=points.getZ(i);
-    const k=1+.09*Math.sin(x*3+y*4+z*2)+.04*Math.sin(z*12+x*9);
+    const grain=Math.sin(x*75+y*44+z*82)*Math.cos(x*58+z*64);
+    const veine=Math.sin(y*29+x*6+z*7+Math.sin(z*16+x*5));
+    const k=1+.066*Math.sin(x*3+y*4+z*2)+.021*Math.sin(z*12+x*9)+grain*.009;
+    const c=new T.Color('#796b61').lerp(new T.Color('#424a33'),T.MathUtils.smoothstep(-y,.1,.68));
+    c.multiplyScalar(.94+.3*grain+.12*veine+.26*y);
+    couleurs.push(c.r,c.g,c.b);
     points.setXYZ(i,k*(1.28*x+.27*y),k*(1.82*y-.32*x+.14*z),k*(.84*z+.16*x));
   }
+  roche.setAttribute('color',new T.Float32BufferAttribute(couleurs,3));
   roche.computeVertexNormals();
-  const borne=new T.Mesh(roche,new T.MeshStandardMaterial({color:'#82725d',flatShading:true,roughness:1}));
+  const borne=new T.Mesh(roche,new T.MeshStandardMaterial({vertexColors:true,roughness:1}));
   borne.position.set(-232,1.12,-213);borne.castShadow=borne.receiveShadow=true;
   monde.add(borne);
+  contact(jardin,0,.024,0,4.8,3.8);
+  monde.add(jardin);
+  prairie(jardin,true);
+  for(let i=0;i<11;i++)massif(jardin,-1.7+.3*i,.5+.28*Math.sin(i),.31+.18*Math.cos(i));
+  for(let i=0;i<12;i++)massif(jardin,-12+i*2.9,-8+.68*Math.sin(i),1.28+.58*Math.sin(i*8));
   for(const [x,z] of BANCS_BORNE){
     const g=axe(x,z,.167);
+    contact(g,0,.064,0,4.21,1.96);
     for(const a of [-1.29,0,1.29]) bloc(g,a,.26,0,.13,.52,.52,'#433c39');
     for(let i=-1;i<=1;i++)bloc(g,0,.54,i*.18,2.95,.075,.165,'#bb7951');
     for(const a of [-1.2,-.09]) bloc(g,a,.75,-.21,.07,.45,.065,gris);
@@ -193,6 +244,14 @@ export function quartiers(monde:T.Group,d:Donnees,facades:Facade[],bloc:Bloc,rep
         bloc(g,X-2.27,b.h/2,.06,.65,b.h,.14,j%2?'#a14337':'#e8c797');
         for(let k=1;k<etages;k++){
           const y=k*b.h/etages;
+          if((k+2*j)%3===1){
+            bloc(g,X-.6,y+1.02,1.42,1.67,.24,.31,'#964731');
+            for(let u=-3;u<=3;u++)bloc(g,X-.6+u*.21,y+1.23,1.43,.23,.23,.33,u%2?'#396836':'#789642');
+          }
+          if((j+3*k)%5===0) {
+            bloc(g,X,y+2.42,.77,3.75,.12,1.52,'#ba6241');
+            for(let u=-3;u<=3;u++)bloc(g,X+u*.51,y+2.42,1.56,.23,.24,.12,'#fff4da');
+          }
           bloc(g,X,y,.68,3.8,.22,1.42,'#e9dfca');
           bloc(g,X,y+1.09,1.36,3.8,.078,.09,gris);
           for(let m=-5;m<=5;m++)bloc(g,X+m*.37,y+.56,1.36,.046,1.08,.046,gris);
@@ -222,6 +281,9 @@ export function quartiers(monde:T.Group,d:Donnees,facades:Facade[],bloc:Bloc,rep
     bloc(ecole,i*3.35,4.19,.04,3.3,.27,.68,gris);
     bloc(ecole,i*3.35,2.08,.16,3.3,4.16,.41,blanc);
     bloc(ecole,i*3.35,1.94,.39,2.77,2.6,.12,verre);
+    face(ecole,i*3.35,1.94,.459,2.77,2.6,3);
+    bloc(ecole,i*3.35,1.16,.52,2.8,.081,.13,blanc);
+    bloc(ecole,i*3.35,2.74,.52,2.8,.081,.13,blanc);
     for(const s of [-1,1])bloc(ecole,i*3.35+s*.53,1.94,.49,.08,2.6,.12,blanc);
   }
   lettrage(ecole,'Les Cerfs-Volants',5.7,.64,0,3.72,.47,'#206174');
@@ -230,4 +292,16 @@ export function quartiers(monde:T.Group,d:Donnees,facades:Facade[],bloc:Bloc,rep
     bloc(ecole,s*3.65,1.27,2.14,4.1,.07,.06,blanc);
     for(let i=0;i<=22;i++)bloc(ecole,s*(1.6+i*.185),.78,2.14,.055,1.56,.055,blanc);
   }
+
+  for(const [index,a,motif] of [[0,3.38,12],[3,1.85,13],[4,2.1,14]]){
+    const [x,z]=REVERBERES[index];
+    const g=axe(x,z,a);
+    bloc(g,0,2.47,.1,1.25,.39,.066,gris);
+    face(g,0,2.47,.137,1.23,.37,motif);
+    if(motif===14){
+      bloc(g,0,2.08,.1,1.25,.39,.066,gris);
+      face(g,0,2.08,.137,1.23,.37,15);
+    }
+  }
+  terminer();
 }

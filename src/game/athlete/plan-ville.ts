@@ -1,3 +1,4 @@
+import { mobilierSurPlan } from './vie-quartiers';
 import { pointDuParc, bordTribune, bordEchauffement } from '../dimensions-amsalem';
 import { RETENUES, train } from './balades';
 import { aireDeJeu, jardin, obstaclesJardin } from './jardin';
@@ -458,6 +459,7 @@ export function planVille(d: Donnees, adulte: boolean) {
   for (const x of [-23, -17, -11, -5, 1]) terrain.obstacle(...train(x, -5.22), 0.78);
   for (const [x, z] of PROJECTEURS) terrain.obstacle(Math.round(x), Math.round(z), 0.5);
   // Pierre et bancs en retrait du platelage, dans le jardin de la Grosse Borne.
+  mobilierSurPlan(terrain);
   terrain.obstacle(-232, -213, 1.65);
   for (const [x,z] of BANCS_BORNE) {
     for (const a of [-1,0,1]) terrain.obstacle(x+a,z-a*.17,.73);
@@ -558,6 +560,9 @@ export function planVille(d: Donnees, adulte: boolean) {
   for (let i=0; i<8; i++) {
     arbres.push([-246+6*i,-218-1.02*i],[-241+6*i,-239-1.02*i]);
   }
+  arbres.push([-482.7,-293.3],[-461.75,-290.1],[-489.5,-294.1],[-472,-301.6],[-457,-302.5],
+    [-241.7,-210.4],[-237.4,-214.2],[-227.7,-213.1],[-219.6,-215.7],[-211,-217.4],
+    [-231.5,-202.5],[-221.3,-204.1],[-212,-205.7],[-211,-246.7],[-227,-249.1]);
   // Deux bosquets de part et d'autre de la promenade du parc de Sztum.
   // Le filtre commun laisse libres le chemin, le parvis et les entrées.
   for (const cote of [-1, 1]) {
@@ -637,7 +642,7 @@ export function planVille(d: Donnees, adulte: boolean) {
   for (const z of [-4, 3, 17, 24]) arbres.push(jardin(-18, z), jardin(45, z));
   const plantes = arbres.filter(([x, z]) => {
     // Garder le dégagement entre la pierre, le banc et le chemin.
-    if (Math.hypot(x+232,z+212)<4.4 || !libre(x, z) || terrain.voie(x, z)) return false;
+    if (Math.hypot(x+232,z+212)<4.4 || Math.hypot(x+474,z+290)<4 || !libre(x, z) || terrain.voie(x, z)) return false;
     terrain.obstacle(Math.round(x), Math.round(z), 0.45);
     return true;
   });

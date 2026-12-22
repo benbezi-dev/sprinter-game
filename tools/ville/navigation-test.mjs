@@ -6,6 +6,7 @@ const bundle = await build({
     contents: `export * from './src/game/dimensions-amsalem';
                export * from './src/game/athlete/plan-ville';
                export * from './src/game/athlete/balades';
+               export * from './src/game/athlete/vie-quartiers';
                export * from './src/game/athlete/navigation';
                export * from './src/game/athlete/sol-ville'; export * from './src/game/athlete/jardin';`,
     resolveDir: process.cwd(),
@@ -15,7 +16,7 @@ const bundle = await build({
   format: 'esm',
   platform: 'node',
 });
-const { PERRON, SEUIL, Terrain, cibleTribune, pointDuParc, proximiteTribune, reculVueParc, SolVille, planVille, sansDoublons, MONUMENTS, SUPPORTS, BALADES, RAME, trajetVers, jardin, longueur } = await import(
+const { TOURS, tourDuVoisin, PERRON, SEUIL, Terrain, cibleTribune, pointDuParc, proximiteTribune, reculVueParc, SolVille, planVille, sansDoublons, MONUMENTS, SUPPORTS, BALADES, RAME, trajetVers, jardin, longueur } = await import(
   'data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64')
 );
 const rive = new Terrain({
@@ -85,6 +86,20 @@ for (const adulte of [false, true]) {
   assert.ok(terrain.direct(jardin(0, -6), jardin(0, 24)), 'Terrains de basket traversables');
   assert.ok(!terrain.libre(...RAME), 'Rame à quai');
   assert.ok(terrain.direct(portes.gare, portes.deuxRives), 'Parvis accessible');
+  for (const [id, points] of Object.entries(TOURS)) {
+    const tour = tourDuVoisin(terrain,id);
+    let pos = tour.depart;
+    for (let i=0; i<points.length; i++) {
+      const suite = tour.etape(pos,.016);
+      assert.ok(suite.length, id);
+      for(const q of suite) {
+        assert.ok(terrain.direct(pos,q),id);
+        pos=q;
+      }
+    }
+    assert.deepEqual(pos,tour.depart,id);
+    assert.deepEqual(tour.etape(pos,.016),[],id);
+  }
   for (const lieu of Object.keys(BALADES)) {
     const depart = portes[lieu];
     const circuit = trajetVers(terrain, depart, lieu, depart);

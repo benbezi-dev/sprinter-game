@@ -1,3 +1,5 @@
+import { mobilier } from './mobilier-quartiers';
+import { tourDuVoisin } from './vie-quartiers';
 import { voieBlanche, type Facade } from './quartiers-3d';
 import { intemperies } from './meteo';
 import { ligneDroite } from './piste-express';
@@ -683,6 +685,8 @@ export class Ville {
   private air?:ReturnType<typeof particules>;
   private lumiereParvis = new THREE.PointLight(0xffc475,0,18,1.6);
   private directionSoleil=new THREE.Vector3(63,81,98);
+  private halos?: ReturnType<typeof mobilier>;
+  private vitresQuartiers?: THREE.MeshStandardMaterial;
   private murs: THREE.MeshStandardMaterial | null = null;
   private monde = new THREE.Group();
   private pietons!: Reseau;
@@ -734,6 +738,7 @@ export class Ville {
   private portes = {} as Record<Lieu, P2>;
   private moi: Personne | null = null;
   private passants: Personne[] = [];
+  private tours = new Map<Personne,NonNullable<ReturnType<typeof tourDuVoisin>>>();
   private compagnon?: VoisinId;
   accompagner(id?: VoisinId) { this.compagnon = id; }
   private suivrePassant(p:Personne, moi:Personne, dt:number) {
@@ -1053,7 +1058,9 @@ export class Ville {
     this.air?.animer(date,point,t,dt,this.vue==='derriere');
     this.directionSoleil.set(l.x,Math.max(.26,l.haut),l.z).setLength(144);
     this.lampe.emissiveIntensity=.15+l.nuit*2.35;
+    this.halos?.(l.nuit);
     this.lumiereParvis.intensity=46*l.nuit;
+    if(this.vitresQuartiers)this.vitresQuartiers.emissiveIntensity=2.85*l.nuit;
     if(this.murs)this.murs.emissiveIntensity=l.nuit*.86;
     this.rendu.toneMappingExposure=.92+.13*l.jour;
   }
@@ -1218,7 +1225,10 @@ export class Ville {
       const nx=Math.sin(angle),nz=Math.cos(angle);
       ruban(dalle,[[x,z],[x+nx*5,z+nz*5]],3.8,0,.22,true);
     }
+    // Stabilisé clair au pied des bancs et devant le portail de l'école.
     for(const place of [
+      [[-243,-208.8],[-208,-214.6],[-206,-212],[-239,-206.3]],
+      [[-225,-250.5],[-214,-256],[-211,-248.7],[-221,-245.4]],
       [[-151,70],[-116,49],[-97,79],[-124,94],[-148,84]],
       [[390,-114],[429,-135],[435,-121],[397,-101]],
       [[256,-76],[312,-101],[342,-91],[315,-65],[268,-57]],
@@ -1418,7 +1428,8 @@ export class Ville {
     // les batiments : murs a fenetres teintes, toits plats ou de tuiles
     const bardages = new Tampon(), murs = new Tampon(), vitrines = new Tampon(), toits = new Tampon(), tuiles = new Tampon(), acroteres = new Tampon();
     const facades: Facade[] = [];
-    const pavillon = voieBlanche(d, toits, tuiles, facades);
+    const crepi = new Tampon();
+    const pavillon = voieBlanche(d, crepi, tuiles, facades);
     const seuils: [number,number,number,number][] = [];
     const couleur = new THREE.Color(), gris = new THREE.Color();
     d.batiments.forEach((b, i) => {
@@ -1504,6 +1515,18 @@ export class Ville {
       c.fillStyle='#e6e1d5';c.fillRect(252,87,9,192);c.fillRect(85,282,342,12);
     })}),true,true);
     this.poser(vitrines, mat('#ffffff', { map: toile(512,384,c => facade(c,true)) }), true, true);
+    const enduit=toile(256,256,c=>{
+      const g=c.createLinearGradient(0,0,0,256);
+      for(const [h,ton] of [[0,'#aaa9a8'],[.065,'#f3ede5'],[.42,'#fffdf9'],[.88,'#f7f5f1'],[1,'#afa89b']] as const)
+        g.addColorStop(h,ton);
+      c.fillStyle=g;c.fillRect(0,0,256,256);
+      for(let i=0;i<9500;i++){
+        c.fillStyle=i%2?'#eedcc649':'#34455721';
+        c.fillRect((i*71.37)%256,128+127*Math.sin(i*31.64),1.6,1.4);
+      }
+    });
+    enduit.wrapT=THREE.ClampToEdgeWrapping;
+    this.poser(crepi,mat('#ffffff',{map:enduit,vertexColors:true}),true,true);
     this.poser(toits, mat('#ffffff', { vertexColors: true, roughness: 0.95 }), true, true);
     this.poser(tuiles, mat('#ffffff', { vertexColors: true, roughness: 0.8, map:surface('ardoise') }), true, true);
     this.poser(acroteres, mat('#5F636B', { roughness: 0.9 }), false, false);
@@ -1515,6 +1538,7 @@ export class Ville {
     this.instancier(new THREE.CylinderGeometry(0.07, 0.09, 5, 6), mat('#3A3F46', { metalness: 0.5 }), lampes, 2.5);
     this.instancier(new THREE.SphereGeometry(0.22, 10, 6), this.lampe, lampes, 5.1);
 
+    this.halos=mobilier(g,this.lampe);
     this.garer(garees);
     const massifs: [number,number,number,number][] = [];
     this.affichage=architecture(g,d,!!this.o.regieLocale,entreesVille,portes,facades,massifs);
@@ -1554,6 +1578,7 @@ export class Ville {
       for (const materiau of Array.isArray(o.material) ? o.material : [o.material]) {
         if (traites.has(materiau)) continue;
         traites.add(materiau);
+        if(materiau.name==='fenetres-quartiers')this.vitresQuartiers=materiau;
         materiau.onBeforeCompile = (sh: THREE.WebGLProgramParametersWithUniforms) => {
           sh.uniforms.fenetre = {value:this.fenetre};
           sh.fragmentShader = 'uniform vec4 fenetre;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `
@@ -1580,8 +1605,11 @@ export class Ville {
       const look=lookDuVoisin(id);
       const k = this.pietons.auHasard([dx, dz], 115);
       const pres=i<2?terrain.proche([dx+(i?6:-6),dz+5],3):null;
-      const [x,z]=pres||(k<0?[dx,dz]:[this.pietons.xs[k], this.pietons.zs[k]]);
-      this.passants.push(new Personne(look,x,z,this.scene,160));
+      const tour=tourDuVoisin(terrain,id);
+      const [x,z]=tour?.depart||pres||(k<0?[dx,dz]:[this.pietons.xs[k], this.pietons.zs[k]]);
+      const p=new Personne(look,x,z,this.scene,160);
+      if(tour)this.tours.set(p,tour);
+      this.passants.push(p);
     });
     for (let i = 0; i < 10; i++) {
       const k = this.chaussee.auHasard([dx, dz], 300);
@@ -1835,6 +1863,11 @@ export class Ville {
       p.court=false;
       if(this.rencontre(p,moi,i,dt))continue;
       p.avancer(dt, VOISINS[QUARTIER[i]].age>=65?1.1:1.55);
+      const tour=this.tours.get(p);
+      if(tour) {
+        if(!p.route.length) p.route=tour.etape([p.pos.x,p.pos.z],dt);
+        continue;
+      }
       if (!p.route.length && Math.random() < 0.02) p.route = this.pietons.chemin(this.pietons.proche(p.pos.x, p.pos.z), this.pietons.auHasard([moi.pos.x, moi.pos.z], 90));
       // trop loin du joueur : il revient pres de lui, la ou on le verra
       if (Math.hypot(p.pos.x - moi.pos.x, p.pos.z - moi.pos.z) > 160) {
