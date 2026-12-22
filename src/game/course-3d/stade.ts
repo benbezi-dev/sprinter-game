@@ -18,7 +18,7 @@ import { DROITE1, DROITE0_100, LANE_W, tourDuChamp, Q, R_CORDE, VIRAGE_SEG, PUBL
 import { ULTRA, palier, palierProgrammes } from './paliers';
 import { ANISOTROPIE, TELEPHONE } from './telephone';
 import { imagePeinte } from '../texture-stable';
-import { uPisteNoire, monde, texteCanvas, scene, hemi, soleil, renderer } from './scene';
+import { uPisteNoire, monde, texteCanvas, scene, hemi, soleil, renderer, assombrirLesCoins } from './scene';
 import { salleActive, ici, milieu, capIci } from './repere';
 import { chargerLaPlage, uFoule, atlasPlage, atlasPublic, P_SIL, P_GESTES, laFoule } from './public';
 import { construireNoel, toileDeNeige } from '../noel-3d';
@@ -30,6 +30,7 @@ import { uLisere, eclairerLesCorps, uLisereCoul, uLisereForce, uLisereFace, bloc
 import { soleilDecal } from './camera';
 import { ressourcesDe, liberer, compter } from './memoire';
 import { pieceBlanche, carteDeLumiere } from './cartes-lumiere';
+import { couleurs3D, stadeClair, lampesClaires, NAPPE_CLAIRE, COINS, COINS_CLAIRS, HORIZON_CLAIR } from './couleurs-stade';
 
 let envPalais: THREE.Texture | null = null;
 // LE REFLET DU STADE NEON (23/10, « plus de reflets de ce type sur la piste du stade cyberpunk ») :
@@ -183,6 +184,10 @@ export function construireLeStade(nCouloirs: number, th: any, T: any, C: any, st
 }
 
 function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stadeCle: string | null, etape: number, affluence = 1) {
+  // LE STADE ORDINAIRE ET LES MONDIAUX ont leurs couleurs et leurs lampes de la 3D (couleurs-stade.js, 22/12)
+  const themes = (globalThis as any).SprinterApp?.THEMES, clair = stadeClair(th, themes);
+  th = couleurs3D(th, themes);
+  assombrirLesCoins(clair ? COINS_CLAIRS : COINS);
   // le virage du depart : celui du stade sur un virage, plus loin derriere au 100 m (sa ligne droite est plus longue)
   const DROITE0 = T.curved ? DROITE1 - T.straight : DROITE0_100;
   if (miroir) { miroir.dispose(); miroir = null; }
@@ -198,7 +203,8 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
   // LE CIEL, en degrade, et ses nuages
   const ciel = texteCanvas((c, w, h) => {
     const g = c.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, css(th.skyTop || [57, 73, 178])); g.addColorStop(1, css(th.skyBot || [71, 87, 192], 1.3));
+    g.addColorStop(0, css(th.skyTop || [57, 73, 178]));
+    if (clair) g.addColorStop(HORIZON_CLAIR, css(th.skyBot)); else g.addColorStop(1, css(th.skyBot || [71, 87, 192], 1.3));
     c.fillStyle = g; c.fillRect(0, 0, w, h);
   }, 4, 256);
   scene.background = ciel;
@@ -256,6 +262,13 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
     uFoule.uLum.value = 0.92;
   }
   uFoule.uLum.value = luxe ? 0.42 : cyber ? 0.5 : nuit ? 0.7 : 1;
+  if (clair) {
+    const l = lampesClaires(th);
+    hemi.color.set(l.hemi[0]); hemi.groundColor.set(l.hemi[1]); hemi.intensity = l.hemi[2];
+    soleil.color.set(l.soleil[0]); soleil.intensity = l.soleil[1];
+    soleilDecal.set(l.decal[0], l.decal[1], l.decal[2]);
+    uFoule.uLum.value = l.foule;
+  }
   if (plage && nuit) {
     // LA PLAGE DE NUIT : la lune au-dessus de la mer, une ambiance bleue, les torches (plage-3d.ts)
     // la lumiere qui porte les ombres vient de la mer, des yachts : chaude ; la lune ne fait que l'ambiance
@@ -1327,7 +1340,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
       g.addColorStop(0, 'rgba(255,244,222,0.75)'); g.addColorStop(0.5, 'rgba(255,236,205,0.3)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       c.fillStyle = g; c.fillRect(0, 0, w, h);
     }, 256, 256);
-    const nappe = new THREE.MeshBasicMaterial({ map: tache, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.18,
+    const nappe = new THREE.MeshBasicMaterial({ map: tache, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: clair ? NAPPE_CLAIRE : 0.18,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     for (let x = DROITE0 + 8; x < DROITE1; x += 16) for (const y of [W * 0.6, yOppose + W * 0.4]) plan(20, W * 1.3, nappe, x, y, SOL_LUMIERE).receiveShadow = false;
     for (const [xc, a0, sens] of [[DROITE1, -Math.PI / 2, 1], [DROITE0, Math.PI / 2, 1]] as const) {
@@ -1354,7 +1367,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
     rangee(repere(DROITE1, yOppose - 3.2, Math.PI), LS, 0.4 + 16 * 0.85, 1.2 + 16 * 0.42 + 2.3);
     lLampe.finir(stade);
     // la foule est DANS les gradins violet-noir, pas devant (sprinter-app.js, danube) : dans la penombre
-    uFoule.uLum.value = 0.48;
+    if (!clair) uFoule.uLum.value = 0.48;
     // LA BANDE MAGENTA au pied des tribunes, entre la piste et les panneaux (la capture de reference
     // du 12/09) : un bandeau lumineux, le long des deux lignes droites
     const bandeMag = new THREE.MeshBasicMaterial({ color: c3(th.accent, [236, 46, 150]).multiplyScalar(0.7) });
