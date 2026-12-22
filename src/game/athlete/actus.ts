@@ -8,7 +8,7 @@
 
 import {
   type Athlete, type Epreuve, COMPETITIONS, EPREUVES, NATIONAL, MONDE, JEUX, SELECTION_JEUX, SALLE_DEBUT, SAISON,
-  moyenneDes, exigePourMonter, niveauMaxDe, semaineDeSaison, saisonEnSalle, semaineDesProchainsJeux, libelleEpreuve,
+  rendezVousActuel, moyenneDes, exigePourMonter, niveauMaxDe, semaineDeSaison, saisonEnSalle, semaineDesProchainsJeux, libelleEpreuve,
 } from './regles';
 import { MOTS } from './mots';
 import { classement, nomDeLEchelle } from './telephone';
@@ -18,17 +18,19 @@ const nomCompet = (niveau: number): Texte => MOTS[COMPETITIONS[niveau].cle] as T
 
 /* ------------------------------------------------------------ a venir */
 
-export type RendezVous = { dans: number; quoi: Texte; detail: Texte; ou: 'gare' | 'stade' };
+export type RendezVous = { debut?: number; dans: number; quoi: Texte; detail: Texte; ou: 'gare' | 'stade' };
 
 /** Les rendez-vous des six semaines qui viennent, du plus proche au plus lointain. */
 export function aVenir(a: Athlete): RendezVous[] {
   const r: RendezVous[] = [];
-  const dansComp = Math.max(0, a.prochaine - a.semaine);
-  r.push({ dans: dansComp, quoi: nomCompet(a.niveau), detail: ['Le championnat de ton niveau, au départ de la gare.', 'Your level’s championship, from the station.'], ou: 'gare' });
+  const reprise = a.tourAttendu?.semaine === a.semaine;
+  const debut = reprise ? undefined : rendezVousActuel(a)?.debut;
+  const dansComp = reprise ? 0 : debut ? Math.max(0, Math.ceil((debut - Date.now()) / 604800000)) : Math.max(0, a.prochaine - a.semaine);
+  r.push({ debut, dans: dansComp, quoi: nomCompet(a.niveau), detail: ['Le championnat de ton niveau, au départ du stade.', 'Your level’s championship, from the stadium.'], ou: 'stade' });
   // les meetings de club : chaque dimanche sans championnat, des la fin du scolaire
   if (a.niveau >= 1) {
-    const libres = [0, 1, 2].filter(d => d !== dansComp);
-    if (libres.length) r.push({ dans: libres[0], quoi: ['Meeting de club', 'Club meet'], detail: ['Chaque dimanche sans championnat : ne qualifie pour rien, compte pour ton record.', 'Every Sunday without a championship: no qualification, counts for your PB.'], ou: 'gare' });
+    const libres = [0, 1, 2].filter(d => (d !== 0 || a.meeting !== a.semaine) && (debut && debut > Date.now() || d !== dansComp));
+    if (libres.length) r.push({ dans: libres[0], quoi: ['Meeting de club', 'Club meet'], detail: ['Chaque dimanche sans championnat : ne qualifie pour rien, compte pour ton record.', 'Every Sunday without a championship: no qualification, counts for your PB.'], ou: 'stade' });
   }
   // la saison en salle (douze semaines d'hiver)
   const avantSalle = (SALLE_DEBUT - semaineDeSaison(a) + SAISON) % SAISON;
@@ -36,7 +38,7 @@ export function aVenir(a: Athlete): RendezVous[] {
   // les Jeux : seulement pour qui peut y aller
   if (a.niveau >= MONDE && niveauMaxDe(a.age ?? 14) >= JEUX) {
     const n = semaineDesProchainsJeux(a.semaine) - a.semaine;
-    if (n <= 6) r.push({ dans: n, quoi: ['Les 0.Games', 'The 0.Games'], detail: [`Sélection : un podium aux Mondes et ${SELECTION_JEUX} de moyenne.`, `Selection: a Worlds podium and a ${SELECTION_JEUX} average.`], ou: 'gare' });
+    if (n <= 6) r.push({ dans: n, quoi: ['Les 0.Games', 'The 0.Games'], detail: [`Sélection : un podium aux Mondes et ${SELECTION_JEUX} de moyenne.`, `Selection: a Worlds podium and a ${SELECTION_JEUX} average.`], ou: 'stade' });
   }
   return r.sort((x, y) => x.dans - y.dans);
 }
@@ -93,7 +95,7 @@ export type Premiere = { texte: Texte; fait: boolean };
 export function troisChoses(a: Athlete): Premiere[] | null {
   const l: Premiere[] = [
     { texte: ['Fais ta première séance : « Ma semaine » te dit où et quand.', 'Do your first session: “My week” tells you where and when.'], fait: (a.seances ?? 0) > 0 || a.faites.length > 0 },
-    { texte: ['Cours ta première compétition, le dimanche, au départ de la gare.', 'Run your first meet, on Sunday, from the station.'], fait: a.palmares.length > 0 },
+    { texte: ['Cours ta première compétition, le dimanche, au départ du stade.', 'Run your first meet, on Sunday, from the stadium.'], fait: a.palmares.length > 0 },
     { texte: ['Couche-toi le dimanche soir : la semaine tourne.', 'Go to bed on Sunday night: the week turns.'], fait: a.semaine > 1 },
   ];
   return l.every(x => x.fait) ? null : l;

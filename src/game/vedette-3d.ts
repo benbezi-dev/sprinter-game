@@ -27,6 +27,7 @@
 import * as THREE from 'three';
 import { aDessine } from './toile-endormie';
 import { chargeurGLTF, brancherKTX2 } from './chargeur-gltf';
+import { compilerEnFond } from './compiler-en-fond';
 import { habiller, teindre, type Teinte } from './athlete/corps-gens';
 
 type Squelette = {
@@ -34,7 +35,9 @@ type Squelette = {
   /** `ouv` : le roulis de la cuisse et de la jambe, qui les ecarte (look.ouverture). */
   jambes: { side: number; th: number; sk: number; ft: number; yT: number; yS: number; yF: number; ouv?: number }[];
   bras: { side: number; a: number; f: number; rB: number; rAv: number }[];
-  mains: 'poing' | 'plat' | 'sol';
+  // Mouvement de la ceinture scapulaire, en radians, propre aux exercices en appui.
+  epaules?: { elevation: number; avance: number };
+  mains: 'poing' | 'plat' | 'sol' | 'souple' | 'prise';
 };
 
 type Modele = {
@@ -337,7 +340,7 @@ async function prechauffer(m: Modele) {
   try {
     // (une carte qui ne repond plus — contexte perdu — ne finit jamais de
     // compiler : on n'attend pas le maillage pour toujours)
-    const compile = R.compileAsync(m.racine, camera, scene);
+    const compile = compilerEnFond(R, m.racine, camera, scene);   // (et non compileAsync : voir compiler-en-fond.ts)
     nePasJuger();
     await Promise.race([compile, attendre(4000)]);
     await apresUneImage();
@@ -390,11 +393,14 @@ export function pret(chemin: string): boolean { return modeles.has(chemin); }
 const _R = new THREE.Matrix4(), _q = new THREE.Quaternion(), _qa = new THREE.Quaternion();
 const _v = new THREE.Vector3();
 
+const _Gz = new THREE.Matrix4(), _Gx = new THREE.Matrix4(), _Gy = new THREE.Matrix4();
+
 /** L'orientation du jeu (lacet . roulis . angle), passee dans le repere du modele. */
 function orientation(a: number, roule: number, lacet: number, out: THREE.Quaternion) {
-  const g = new THREE.Matrix4().makeRotationZ(lacet)
-    .multiply(new THREE.Matrix4().makeRotationX(roule))
-    .multiply(new THREE.Matrix4().makeRotationY(-a));
+  // (les memes produits qu'avant, dans des matrices de travail : plus trois matrices neuves par os et par image)
+  const g = _Gz.makeRotationZ(lacet)
+    .multiply(_Gx.makeRotationX(roule))
+    .multiply(_Gy.makeRotationY(-a));
   _R.multiplyMatrices(Qi, g).multiply(Q);
   return out.setFromRotationMatrix(_R);
 }
@@ -404,8 +410,8 @@ const PHALANGES = ['index', 'middle', 'ring', 'pinky'];
 // (sol, 4/12 : le pont des blocs, doigts presque tendus sur la piste — repliees a 0,35 / 0,30, la main faisait un poing)
 // (souple, 14/12 : la main d'un sprinteur, a peine repliee. Le poing ferme creuse des griffes dans certaines mains Meshy ;
 //  a la taille du geant de l'ouverture, 7 m, l'auteur les voit : « l'asset geant a des doigts deformes »)
-const COURBE = { souple: [0.28, 0.36, 0.24], poing: [1.25, 1.45, 1.05], plat: [0.08, 0.06, 0.04], sol: [0.12, 0.10, 0.08] };
-const POUCE = { souple: [0.1, 0.12, 0.1], poing: [0.35, 0.55, 0.45], plat: [0.05, 0.05, 0.05], sol: [0.15, 0.2, 0.2] };
+const COURBE = { prise: [0.65, 1.16, 0.75], souple: [0.28, 0.36, 0.24], poing: [1.25, 1.45, 1.05], plat: [0.08, 0.06, 0.04], sol: [0.12, 0.10, 0.08] };
+const POUCE = { prise: [0.12, 0.28, 0.22], souple: [0.1, 0.12, 0.1], poing: [0.35, 0.55, 0.45], plat: [0.05, 0.05, 0.05], sol: [0.15, 0.2, 0.2] };
 /**
  * LA CHARNIERE DES DOIGTS (6/12/2026, l'auteur : « fais attention aux rigs des doigts, je ne veux pas qu'ils soient
  * deformes »). Chaque phalange se pliait autour de SON axe X local : juste sur les corps faits pour le jeu, mais les
@@ -446,55 +452,109 @@ function charnieresDuModele(m: Modele): Map<THREE.Bone, THREE.Vector3> {
   return out;
 }
 
-function poser(m: Modele, sq: Squelette) {
-  const cibles = new Map<string, [number, number, number]>();
-  cibles.set('pelvis', [sq.angB, 0, sq.yawHip]);
-  for (const n of ['spine_01', 'spine_02', 'spine_03']) cibles.set(n, [sq.lean, 0, sq.yawTop]);
-  cibles.set('clavicle_l', [sq.lean, 0, sq.yawTop]);
-  cibles.set('clavicle_r', [sq.lean, 0, sq.yawTop]);
-  cibles.set('neck_01', [sq.lean + sq.tete * 0.4, 0, sq.yawTop * 0.5]);
-  cibles.set('head', [sq.lean + sq.tete, 0, sq.yawTop * 0.2]);
-  for (const j of sq.jambes) {
-    const c = j.side > 0 ? '_l' : '_r';
+/**
+ * POSER SANS RIEN FABRIQUER (15/12/2026, fluidite). poser() tourne pour chaque corps a chaque image : il
+ * fabriquait une table des cibles, une table des orientations, et pour chaque os deux ou trois quaternions
+ * neufs et un decoupage de son nom — pres de 300 Ko par image a 9 coureurs, que le ramasse-miettes devait
+ * reprendre en plein sprint. Les calculs sont les memes, operation pour operation ; ils se font dans des
+ * objets gardes d'une image a l'autre :
+ *  - les cibles dans une table qui reste, datee de l'appel (`_gen`) : un os sans cible a cet appel n'en a pas ;
+ *  - pour chaque modele, une fois : l'indice du parent de chaque os dans `ordre` (le parent deja pose avant
+ *    lui, comme la table le donnait), ce que son nom dit d'un doigt, et un quaternion par os pour sa pose.
+ */
+type Cible = { g: number; a: number; r: number; l: number };
+const _cibles = new Map<string, Cible>();
+let _gen = 0;
+function viser(nom: string, a: number, r: number, l: number) {
+  let c = _cibles.get(nom);
+  if (!c) { c = { g: 0, a: 0, r: 0, l: 0 }; _cibles.set(nom, c); }
+  c.g = _gen; c.a = a; c.r = r; c.l = l;
+}
+const JAMBE = { _l: ['thigh_l', 'calf_l', 'foot_l'], _r: ['thigh_r', 'calf_r', 'foot_r'] };
+const BRAS = { _l: ['upperarm_l', 'lowerarm_l', 'hand_l'], _r: ['upperarm_r', 'lowerarm_r', 'hand_r'] };
+type Gabarit = { ordre: THREE.Bone[]; n: number; parent: Int32Array; doigt: Int8Array; rang: Int8Array; monde: THREE.Quaternion[] };
+const _qr = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _Bi = new THREE.Matrix4();
+function gabaritDe(m: Modele): Gabarit {
+  const deja = (m as any).gabaritPose as Gabarit | undefined;
+  if (deja && deja.ordre === m.ordre && deja.n === m.ordre.length) return deja;
+  const n = m.ordre.length, parent = new Int32Array(n), doigt = new Int8Array(n), rang = new Int8Array(n);
+  const vu = new Map<THREE.Bone, number>(), monde: THREE.Quaternion[] = [];
+  for (let i = 0; i < n; i++) {
+    const b = m.ordre[i];
+    // (la table des orientations ne connaissait que les os deja poses a cet instant : le dernier pose s'il y en a deux)
+    const ip = vu.get(b.parent as THREE.Bone);
+    parent[i] = ip === undefined ? -1 : ip;
+    vu.set(b, i);
+    const d = b.name.split('_');
+    doigt[i] = PHALANGES.includes(d[0]) ? 1 : d[0] === 'thumb' ? 2 : 0;
+    rang[i] = Math.max(0, Math.min(2, (parseInt(d[1], 10) || 1) - 1));
+    monde.push(new THREE.Quaternion());
+  }
+  const g = { ordre: m.ordre, n, parent, doigt, rang, monde };
+  (m as any).gabaritPose = g;
+  return g;
+}
+
+function poser(m: Modele, sq: Squelette, enVille = false) {
+  _gen++;
+  viser('pelvis', sq.angB, 0, sq.yawHip);
+  viser('spine_01', sq.lean, 0, sq.yawTop);
+  viser('spine_02', sq.lean, 0, sq.yawTop);
+  viser('spine_03', sq.lean, 0, sq.yawTop);
+  const elevation = sq.epaules?.elevation ?? 0, avance = sq.epaules?.avance ?? 0;
+  viser('clavicle_l', sq.lean, elevation, sq.yawTop - avance);
+  viser('clavicle_r', sq.lean, -elevation, sq.yawTop + avance);
+  viser('neck_01', sq.lean + sq.tete * 0.4, 0, sq.yawTop * 0.5);
+  viser('head', sq.lean + sq.tete, 0, sq.yawTop * 0.2);
+  for (let i = 0; i < sq.jambes.length; i++) {
+    const j = sq.jambes[i], noms = j.side > 0 ? JAMBE._l : JAMBE._r;
     // la cuisse et la jambe s'ecartent vers l'exterieur ; le pied reste a plat
-    cibles.set('thigh' + c, [j.th, j.ouv || 0, j.yT]);
-    cibles.set('calf' + c, [j.sk, j.ouv || 0, j.yS]);
-    cibles.set('foot' + c, [j.ft, 0, j.yF]);
+    viser(noms[0], j.th, j.ouv || 0, j.yT);
+    viser(noms[1], j.sk, j.ouv || 0, j.yS);
+    viser(noms[2], j.ft, 0, j.yF);
   }
-  for (const b of sq.bras) {
-    const c = b.side > 0 ? '_l' : '_r';
-    cibles.set('upperarm' + c, [b.a, b.rB, sq.yawTop]);
-    cibles.set('lowerarm' + c, [b.f, b.rAv, sq.yawTop]);
-    cibles.set('hand' + c, [b.f, b.rAv, sq.yawTop]);
+  for (let i = 0; i < sq.bras.length; i++) {
+    const b = sq.bras[i], noms = b.side > 0 ? BRAS._l : BRAS._r;
+    // Les corps Meshy ont le coude près du flanc au repos. Chaque clavicule
+    // accompagne son bras, avec une légère élévation et une protraction
+    // progressive. Les gestes imposés (exercices, siège) gardent leur pose.
+    if (enVille) {
+      const balancement = Math.sin(b.a - sq.lean);
+      viser(b.side > 0 ? 'clavicle_l' : 'clavicle_r', sq.lean,
+        b.side * (.035 + .065 * Math.abs(balancement)), sq.yawTop - .13 * b.side * balancement);
+    }
+    const bras = enVille ? b.side * (.265 + .045 * Math.abs(Math.sin(b.a))) : b.rB;
+    const avantBras = enVille ? b.side * .04 : b.rAv;
+    viser(noms[0], b.a, bras, sq.yawTop);
+    viser(noms[1], b.f, avantBras, sq.yawTop);
+    viser(noms[2], b.f, avantBras, sq.yawTop);
   }
-  const monde = new Map<THREE.Bone, THREE.Quaternion>();
   const courbe = COURBE[sq.mains] || COURBE.poing, pouce = POUCE[sq.mains] || POUCE.poing;
   const charnieres = charnieresDuModele(m);
-  for (const b of m.ordre) {
-    const parent = b.parent as THREE.Bone;
-    const qp = monde.get(parent) || null;
-    const t = cibles.get(b.name);
-    let qm: THREE.Quaternion;
-    if (t) {
-      qm = orientation(t[0], t[1], t[2], new THREE.Quaternion()).multiply(m.repos.get(b)!);
+  const G = gabaritDe(m), ordre = m.ordre;
+  for (let i = 0; i < G.n; i++) {
+    const b = ordre[i];
+    const qp = G.parent[i] >= 0 ? G.monde[G.parent[i]] : null;
+    const c = _cibles.get(b.name);
+    const qm = G.monde[i];
+    if (c && c.g === _gen) {
+      orientation(c.a, c.r, c.l, qm).multiply(m.repos.get(b)!);
     } else {
       // l'os suit son parent, avec son orientation de repos sous lui
-      const qr = m.reposLocal.get(b)!.clone();
-      const doigt = b.name.split('_');
-      if (PHALANGES.includes(doigt[0]) || doigt[0] === 'thumb') {
-        const k = Math.max(0, Math.min(2, (parseInt(doigt[1], 10) || 1) - 1));
-        const a = (doigt[0] === 'thumb' ? pouce : courbe)[k];
+      const qr = _qr.copy(m.reposLocal.get(b)!);
+      if (G.doigt[i]) {
+        const a = (G.doigt[i] === 2 ? pouce : courbe)[G.rang[i]];
         qr.multiply(_qa.setFromAxisAngle(charnieres.get(b) || _v.set(1, 0, 0), a));
       }
-      qm = (qp ? qp.clone() : new THREE.Quaternion()).multiply(qr);
+      if (qp) qm.copy(qp); else qm.identity();
+      qm.multiply(qr);
     }
-    monde.set(b, qm);
-    b.quaternion.copy(qp ? qp.clone().invert().multiply(qm) : qm);
+    b.quaternion.copy(qp ? _qi.copy(qp).invert().multiply(qm) : qm);
   }
   // la hanche : ou pose() l'a mise, le pivot des cuisses deux centimetres dessous
   const bassin = m.os.get('pelvis')!;
   _v.set(sq.hip[0], sq.hip[1], sq.hip[2] - 0.02).applyMatrix4(Qi);
-  bassin.position.copy(_v.applyMatrix4(m.bassinParent.clone().invert()));
+  bassin.position.copy(_v.applyMatrix4(_Bi.copy(m.bassinParent).invert()));
 }
 
 // --- LE RENDU ------------------------------------------------------------------

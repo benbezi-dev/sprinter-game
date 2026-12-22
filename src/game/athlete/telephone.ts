@@ -8,9 +8,9 @@
 
 import {
   type Athlete, type Epreuve, type Resultat, type Jour,
-  COMPETITIONS, JOURS, JOUR_DE, DIMANCHE, EPREUVES,
-  exerciceDuJour, lieuDeLExercice, jourDeCompetition, jourDe, heureDe, besoinsDe, avancer, payer, etape, categorie,
-  semaineDeSaison, SAISON, statutDe,
+  COMPETITIONS, JOURS, JOUR_DE, heureSeance, vitDuSport, DIMANCHE, EPREUVES,
+  exerciceDuJour, lieuDeLExercice, jourDeCompetition, jourDe, heureDe, besoinsDe, avancer, soldeCarriere, debiterBenbedollars, etape, categorie,
+  semaineDeSaison, SAISON, statutDe, meetingDe,
 } from './regles';
 import { type Personne, lienDe } from './gens';
 import { EXOS, MOTS } from './mots';
@@ -32,7 +32,7 @@ export function toutLire(a: Athlete) { for (const m of a.messages || []) m.lu = 
 
 const parmi = <T,>(l: T[], alea: () => number) => l[Math.floor(alea() * l.length) % l.length];
 const LIEUX_COURTS: Record<string, Texte> = {
-  stade: ['au stade', 'at the stadium'], cote: ['à la côte', 'on the hill'], parc: ['au parc', 'in the park'],
+  stade: ['au stade', 'at the stadium'], cote: ['en forêt de Bord', 'in Bord Forest'], parc: ['au parc', 'in the park'],
   club_quartier: ['à la salle du club', 'at the club gym'], club_horizon: ['à la salle du club', 'at the club gym'],
 };
 
@@ -66,7 +66,7 @@ export function messagesDuReveil(a: Athlete, alea: () => number = Math.random) {
     if (b.hygiene < 35) envoyer(a, 'maman', ['Douche. Tout de suite. 😅', 'Shower. Right now. 😅']);
     if ((a.ecole ?? 60) < 45) envoyer(a, 'papa', ['Le collège a appelé. On en parle ce soir.', 'School called. We’ll talk tonight.']);
   } else if (j === 0) envoyer(a, 'prof', ['Point d’équipe à 9 h lundi, sois là.', 'Team meeting at 9 on Monday, be there.']);
-  if (a.argent < 0) envoyer(a, 'banque', [`Votre compte est à découvert (${a.argent} €).`, `Your account is overdrawn (€${a.argent}).`]);
+  if (a.argent < 0) envoyer(a, 'banque', [`Votre compte est à découvert (${a.argent} BC).`, `Your account is overdrawn (${a.argent} BC).`]);
 }
 
 /** Le premier matin : la famille et Ines souhaitent bonne chance. */
@@ -187,12 +187,11 @@ export function tonRang(a: Athlete, reelsDe: (e: Epreuve) => Reel[] | null = () 
 export type Mode = 'pied' | 'velo' | 'bus';
 export const TICKET = 1;
 
-/** Ce que coute un trajet : en minutes de jeu, en euros, et pourquoi c'est impossible. */
+/** Ce que coute un trajet : en minutes de jeu, en Benbedollars, et pourquoi c'est impossible. */
 export function trajet(a: Athlete, mode: Mode, metres: number): { minutes: number; prix: number; refus: Texte | null } {
-  const h = heureDe(a);
   if (mode === 'pied') return { minutes: Math.max(1, Math.round(metres / 75)), prix: 0, refus: null };
   if (mode === 'velo') return { minutes: Math.max(1, Math.round(metres / 250) + 2), prix: 0, refus: a.velo ? null : ['Pas de vélo (à la boutique)', 'No bike (at the shop)'] };
-  const refus: Texte | null = h < 6 * 60 || h > 22 * 60 ? ['Plus de bus à cette heure', 'No buses at this time'] : a.argent < TICKET ? ['Pas de quoi payer le ticket', 'Can’t pay the ticket'] : null;
+  const refus: Texte | null = soldeCarriere(a) < TICKET ? ['Ticket · 1 B$ requis', 'Ticket · 1 B$ needed'] : null;
   return { minutes: Math.round(metres / 400) + 8, prix: TICKET, refus };
 }
 
@@ -200,28 +199,31 @@ export function trajet(a: Athlete, mode: Mode, metres: number): { minutes: numbe
 export function voyager(a: Athlete, mode: Mode, metres: number): Texte | null {
   const t = trajet(a, mode, metres);
   if (t.refus) return t.refus;
-  if (t.prix) payer(a, -t.prix, 'Ticket de bus', 'Bus ticket');
+  if (t.prix) debiterBenbedollars(a, t.prix);
   avancer(a, t.minutes, mode === 'bus' ? {} : { energie: -Math.min(8, metres / 600), hygiene: -Math.min(6, metres / 900) });
   return null;
 }
 
 /* ------------------------------------------------------------------ l'agenda */
 
-export type Rendez = { quand: [number, number]; quoi: Texte; ou: string };
+export type Rendez = { competition?: boolean; seance?: Jour; quand: [number, number]; quoi: Texte; ou: string };
 
 /** La semaine, jour par jour : l'ecole ou le travail, les seances, la competition. */
-export function agenda(a: Athlete): Rendez[][] {
+export function agenda(a: Athlete, competition: number | null = jourDeCompetition(a) ? DIMANCHE : null): Rendez[][] {
   const e = etape(a);
   const jours: Rendez[][] = Array.from({ length: 7 }, () => []);
   for (let j = 0; j < 5; j++) {
+    if (e === 'adulte' && vitDuSport(a)) continue;
     jours[j].push(e === 'adulte'
       ? { quand: [9 * 60, 17 * 60], quoi: ['Travail', 'Work'], ou: 'travail' }
-      : { quand: [8 * 60, 16 * 60 + 30], quoi: ['Cours', 'Classes'], ou: e === 'lycee' ? 'lycee' : 'college' });
+      : { quand: [9 * 60, 16 * 60 + 30], quoi: ['Cours', 'Classes'], ou: e === 'lycee' ? 'lycee' : 'college' });
   }
   for (const s of JOURS) {
     const ex = exerciceDuJour(a, s);
-    jours[JOUR_DE[s]].push({ quand: s === 'samedi' ? [10 * 60, 11 * 60 + 30] : [18 * 60, 19 * 60 + 30], quoi: EXOS[ex].nom, ou: lieuDeLExercice(a, ex) });
+    jours[JOUR_DE[s]].push({ quand: heureSeance(s), seance: s, quoi: EXOS[ex].nom, ou: lieuDeLExercice(a, ex) });
   }
-  if (jourDeCompetition(a)) jours[DIMANCHE].push({ quand: [9 * 60, 18 * 60], quoi: MOTS[COMPETITIONS[a.niveau].cle], ou: 'gare' });
+  if (competition !== null) jours[competition].push({ quand: [9 * 60, 18 * 60], quoi: MOTS[COMPETITIONS[a.niveau].cle], ou: 'stade', competition: true });
+  else if (a.niveau >= 1 && a.meeting !== a.semaine)
+    jours[DIMANCHE].push({ quand: [9 * 60, 18 * 60], quoi: meetingDe(a), ou: 'stade', competition: true });
   return jours;
 }

@@ -230,6 +230,8 @@
 }
 
 @import 'tailwindcss';
+/* Les octets des GLB ne sont pas des classes CSS. */
+@source not '../public/modeles';
 @import 'tw-animate-css';
 @plugin "@tailwindcss/typography";
 
@@ -420,11 +422,14 @@
 
    Le selecteur porte deux conditions pour passer devant `.dark`, qui repose
    l'or plus bas. Voir game/jeux.ts. */
+/* 21/12/2026, l'auteur : « un bleu aussi vif que le vert de Jumper ». Le cyan
+   d'avant (#22D3EE) laisse la place a un bleu ciel vif. Le bleu electrique
+   #1F9BFF essaye le meme jour « donne mal aux yeux » : choix C, #4FB3FF. */
 :root[data-jeu="hurdlers"] {
-  --primary: #22D3EE;
-  --ring: #22D3EE;
-  --primaire-rgb: 34 211 238;
-  --primaire-fonce: #0891B2;
+  --primary: #4FB3FF;
+  --ring: #4FB3FF;
+  --primaire-rgb: 79 179 255;
+  --primaire-fonce: #1A7FD6;
 }
 
 /* JUMPER : UN VERT ELECTRIQUE. Le vert d'eau d'avant (#34D399) etait poli,

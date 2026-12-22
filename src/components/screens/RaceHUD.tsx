@@ -15,7 +15,7 @@ import { HaiesHUD } from './HaiesHUD';
 import FeuDeDepart from './FeuDeDepart';
 import { HalloweenHUD, reboursDeLaNuit, couleurDuRebours, texteDuRebours } from './HalloweenHUD';
 import { HALLOWEEN_OUVERT, NOEL_OUVERT, EST_TEST } from '@/game/canal';
-import { DANSES_A_VENDRE, dansesAcquises, acheterDanse, boutiquePossible } from '@/game/achats';
+import { DANSES_A_VENDRE, dansesAcquises, acheterDanse, prixDanse } from '@/game/achats';
 // Le chrono a battre d'une case du calendrier de l'Avent (Avent.tsx), charge a la demande.
 const AventHUD = /* @__PURE__ */ lazy(() => import('./Avent').then(m => ({ default: m.AventHUD })));
 
@@ -44,8 +44,15 @@ function RoueDesDanses({ N }: { N: any }) {
   const acquises = dansesAcquises();
   let forcee = '';
   try { if ((import.meta as any).env?.DEV || EST_TEST) forcee = new URLSearchParams(location.search).get('danse') || ''; } catch { /* rien */ }
-  const boutique = boutiquePossible();
-  const payantes = DANSES_A_VENDRE.filter(d => acquises.includes(d.id) || boutique);
+  // le prix vient du store (monnaie du joueur) ; une danse que le store ne connait pas ne se propose pas
+  const [prix, setPrix] = React.useState<Record<string, string | null>>({});
+  React.useEffect(() => {
+    let vivant = true;
+    void Promise.all(DANSES_A_VENDRE.map(d => prixDanse(d.id).then(p => [d.id, p] as const)))
+      .then(l => { if (vivant) setPrix(Object.fromEntries(l)); });
+    return () => { vivant = false; };
+  }, []);
+  const payantes = DANSES_A_VENDRE.filter(d => acquises.includes(d.id) || prix[d.id]);
   return (
     <div className="pointer-events-auto absolute left-1/2 -translate-x-1/2 bottom-[calc(max(20vh,70px)+1rem)] z-[60] flex flex-col items-center gap-2">
       {ouverte && (
@@ -72,7 +79,7 @@ function RoueDesDanses({ N }: { N: any }) {
                     if (ok) lancer(d.clip);
                   }}
                   className={`rounded-xl px-3 py-2 text-sm font-bold active:scale-95 border ${a ? 'bg-primary/20 border-primary/50' : 'bg-white/5 border-white/10 text-foreground/70'}`}>
-                  {d.nom}{a ? '' : ' · 0,99 €'}
+                  {d.nom}{a ? '' : ` · ${prix[d.id]}`}
                 </button>
               );
             })}
@@ -213,6 +220,7 @@ export function RaceHUD() {
    */
   const rejeu = !!SprinterApp.G.rejeu;
   const course = rejeu ? lireRejeu() : null;
+  const titreCarriere = SprinterApp.G.etiquette === 'athlete' ? SprinterApp.G.reglagesJoueur?.titreCarriere : null;
 
   /**
    * L'EN-TETE DE LA RETRANSMISSION.
@@ -300,7 +308,7 @@ export function RaceHUD() {
    */
   const photoAttente = photo?.etat === 'attente';
   const photoTranche = photo?.etat === 'tranche' && photo.lui != null;
-  const posTxt = photoAttente ? '…' : N.ord(pos);
+  const posTxt = photoAttente || pos < 1 ? '…' : N.ord(pos);
   // Les deux lignes de la photo, dans l'ordre de passage. Les memes
   // millisecondes que la salle compare : le verdict ne peut pas differer.
   const photoLignes = photoTranche
@@ -351,10 +359,13 @@ export function RaceHUD() {
       {NOEL_OUVERT && isRace && SprinterApp.G.shotOpts?.avent && <Suspense fallback={null}><AventHUD /></Suspense>}
       
       {/* Top HUD Bar */}
-      <div className="absolute top-0 left-0 w-full bg-card/80 landscape:bg-transparent backdrop-blur-md landscape:backdrop-blur-none border-b-2 landscape:border-b-0 border-primary/50 landscape:shadow-none text-foreground flex flex-row flex-wrap landscape:flex-nowrap justify-between items-center px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)] pt-[max(env(safe-area-inset-top),0.5rem)] pb-2 sm:pt-[max(env(safe-area-inset-top),0.75rem)] sm:pb-3 shadow-lg gap-y-2">
+      <div style={EST_TEST ? { paddingTop: 'calc(env(safe-area-inset-top, 0px) + 16px)' } : undefined}
+           className="absolute top-0 left-0 w-full bg-card/80 landscape:bg-transparent backdrop-blur-md landscape:backdrop-blur-none border-b-2 landscape:border-b-0 border-primary/50 landscape:shadow-none text-foreground flex flex-row flex-wrap landscape:flex-nowrap justify-between items-center px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)] pt-[max(env(safe-area-inset-top),0.5rem)] pb-2 sm:pt-[max(env(safe-area-inset-top),0.75rem)] sm:pb-3 shadow-lg gap-y-2">
         <div className="flex justify-between w-1/2 landscape:w-auto landscape:flex-1 items-center gap-2 sm:gap-4 order-1 min-w-0">
-          <div className="flex-1 min-w-0 font-bold text-muted-foreground text-[10px] sm:text-xs md:text-sm tracking-widest uppercase truncate landscape:drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
-            {course ? (course.titre || course.sousTitre) : N.levelName(levelIdx)}
+          <div className="flex-1 min-w-0 font-bold text-muted-foreground text-[10px] sm:text-xs md:text-sm tracking-widest uppercase landscape:drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+            <span className={titreCarriere && !course ? 'line-clamp-2 leading-tight tracking-normal' : 'block truncate'}>
+              {course ? (course.titre || course.sousTitre) : titreCarriere || N.levelName(levelIdx)}
+            </span>
           </div>
           <div className={`shrink-0 font-black landscape:font-semibold font-display text-xl sm:text-2xl md:text-3xl landscape:!text-sm landscape:drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] ${pos === 1 && !photoAttente ? 'text-primary' : 'text-foreground'}`}>
             {posTxt}
@@ -425,10 +436,12 @@ export function RaceHUD() {
             {/* Transition section */}
             <div className="h-full bg-cyan-400/20" style={{ width: `${((C.TRANS_END - C.DRIVE_END) / total) * 100}%` }} />
             
-            {/* Player marker */}
+            {/* Player marker. (15/12, fluidite : la meme barre, etiree par une transformation plutot que
+                par sa largeur — le navigateur ne refait plus la mise en page de la barre a chaque image, et la
+                transition de 75 ms se joue sur la carte graphique. Le cadre arrondi la coupe comme avant.) */}
             <div 
-              className="absolute top-0 left-0 h-full bg-primary transition-all duration-75"
-              style={{ width: `${(Math.min(player?.d || 0, total) / total) * 100}%` }}
+              className="absolute top-0 left-0 h-full w-full origin-left bg-primary transition-transform duration-75"
+              style={{ transform: `scaleX(${Math.min(player?.d || 0, total) / total || 0})` }}
             />
           </div>
         </div>

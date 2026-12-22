@@ -2265,6 +2265,10 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     // Une marche de la carriere d'athlete peut porter ses chronos (game/athlete/regles.ts).
     const impose = G.reglagesJoueur && G.reglagesJoueur.plateau;
     const [lo, hi] = (impose && impose[R.key]) || (lvl.plateau && lvl.plateau[R.key]) || plateauDuNiveau(R, idx) || plateauDuNiveau(R, MONDIAUX);
+    if (G.reglagesJoueur && G.etiquette === 'athlete') {
+      const facteur = enTroisD(K.CONVERSION_ADVERSAIRES, R.key) || 1;
+      G.reglagesJoueur.bornesSeries = [lo * facteur, hi * facteur];
+    }
     // UN CHRONO FIXE, pour qui en a un. Un athlete reel qu'on vient defier
     // (voir `cibles`, STADES_HORS_SERIE) court le meme temps a chaque
     // tentative : sans cela, « le battre » dependrait du tirage.
@@ -2749,7 +2753,7 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     // le chrono annonce `autres: []` : lui armer l'adversaire du vieux chemin
     // posait sur la piste un coureur immobile etiquete ADVERSAIRE, contre qui
     // personne ne courait.
-    if (opts.autres) armLives(opts.autres);
+    if (opts.autres) armLives(opts.autres, opts.spectateur);
     else armLive(G.liveNom);
     // Une piste en direct ne se remplit pas : voir retirerOrdinateur.
     if (opts.sansOrdinateur) retirerOrdinateur();
@@ -3088,7 +3092,7 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
    * montre donc celui contre qui on se bat vraiment a cet instant, ce qui a
    * plus de sens a huit que de suivre toujours le meme.
    */
-  function armLives(autres) {
+  function armLives(autres, sansJoueur) {
     G.ghost = null;
     G.lives = new Map();
     G.fictifs = new Map();
@@ -3099,7 +3103,9 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     // Le joueur occupe toujours le meme couloir chez lui ; les adversaires se
     // repartissent sur les autres. On tient la liste de ce qui est pris, sinon
     // deux adversaires finissent superposes et l'un des deux devient invisible.
-    const pris = new Set([monCouloir]);
+    // EN SPECTATEUR, AUCUN COULOIR N'EST A MOI (14/12) : mon coureur est retire juste apres. En le reservant, un des huit
+    // athletes prenait la place d'un autre et disparaissait — celui que la camera suivait, parfois.
+    const pris = new Set(sansJoueur ? [] : [monCouloir]);
     const [bas, haut] = bornesDesCouloirs();
     const suivantLibre = () => {
       for (let l = bas; l <= haut; l++) if (!pris.has(l)) return l;
@@ -8514,7 +8520,17 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
   }
 
   function personCapsules(person, headAng, lean, mirror, applyCurve, lod) {
-    const parts = pose(person, lod === undefined ? 0 : lod);
+    return capsulesDesOs(pose(person, lod === undefined ? 0 : lod), person, headAng, lean, mirror, applyCurve);
+  }
+
+  /**
+   * LES TRONCS D'UNE POSE DEJA CALCULEE (15/12, fluidite). La course en 3D pose chaque coureur
+   * a chaque image — pose() remplit son squelette — mais un coureur en maillage n'a pas besoin de
+   * ses troncs : elle appelle pose() seule et ne demande les troncs qu'a qui les dessine (le temoin,
+   * le tapis de la hauteur, un corps pas encore charge). Le calcul est exactement celui de
+   * personCapsules, qui passe par ici.
+   */
+  function capsulesDesOs(parts, person, headAng, lean, mirror, applyCurve) {
     const sgn = mirror ? -1 : 1;
     const hc = Math.cos(headAng || 0), hs = Math.sin(headAng || 0);
     // La chute ajoute son propre deport lateral par-dessus l'inclinaison
@@ -9685,6 +9701,8 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     // profil, et surtout EN VIRAGE, ou la course elle-meme ne se laisse pas
     // arreter sur l'image qu'on veut regarder.
     personCapsules, drawFacetFigure, niveauDetail, repereDuCoureur,
+    // (la pose seule et ses troncs a part : la course en 3D, game/course-3d.ts)
+    poseDuCoureur: pose, capsulesDesOs,
     // la posture des blocs, que la course en 3D (game/course-3d.ts) pose elle-meme
     phaseBlocs,
     // les tenues des starters, pour tools/apercu-starter.html

@@ -1,22 +1,25 @@
+import type { DateJeu } from '@/game/athlete/calendrier-visuel';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { profilGraphique } from '@/game/athlete/graphismes';
 import { SprinterApp, SprinterCore } from '@/game/engine';
 import {
   type Athlete, type Jour, type Exercice, type Stat, type Seance as ResultatSeance,
-  SEANCES, BLESSURES, exerciceDuJour, faireLaSeance, humeurDe, HUMEURS,
+  intervenant, plafondEffectif, COMPETITIONS, ageQuiOuvre, niveauMaxDe, exigePourMonter, MONDE, SEANCES, BLESSURES, exerciceDuJour, faireLaSeance, humeurDe, HUMEURS,
 } from '@/game/athlete/regles';
 import { mot, dans, EXOS } from '@/game/athlete/mots';
 import { lookDe, apparenceDe } from '@/game/athlete/apparence';
 import { tenue, GARDE_ROBE_DE_DEPART } from '@/game/athlete/garde-robe';
 import { cheminDe } from '@/game/athlete/corps-gens';
 import { charger, pret, dessiner } from '@/game/vedette-3d';
-import { POSTURES } from '@/game/athlete/postures';
+import { amorti, avancerCote, noteForce, ZONE_FORCE } from '@/game/athlete/rythme-seance';
+import { POSTURES, educatif, appuiCote } from '@/game/athlete/postures';
 import { bonusDeSeance } from '@/game/athlete/gens';
 import { ouvrirLesDeparts } from '@/game/athlete/departs';
 import { sauver as sauverAthlete, demanderReouverture } from '@/game/athlete/carriere';
 import { demarrerSequence, pasDuTuto, rangerLeTuto, figerLaPiste } from '@/game/sprint-tuto.js';
 import { CLUB_PARTENAIRE, logoDuClub } from '@/game/athlete/partenaires';
-import { creerSeance3D, type Pinceaux } from '@/game/athlete/seance-3d';
+import { PENTE_BORD, creerSeance3D, type Pinceaux } from '@/game/athlete/seance-3d';
 import { EST_TEST } from '@/game/canal';
 
 /* ---------------------------------------------------------------------------
@@ -27,7 +30,7 @@ import { EST_TEST } from '@/game/canal';
    beaux et plus vivants, avec le personnage qui fait vraiment l'exercice ».
 
    Chaque seance a sa SCENE (Scene, plus bas) : un decor dessine — le stade et
-   sa tribune, la cote et ses pins, la salle de musculation, le tapis, le
+   sa tribune, la forêt de Bord, la salle de musculation, le tapis, le
    virage, le parc — et, au milieu, l'athlete du joueur, avec son corps et sa
    tenue de course (apparence.ts), anime par le moteur du jeu : la foulee suit
    la cadence, les blocs ont leur « a vos marques… prets », et les postures
@@ -63,7 +66,7 @@ type EtatScene = {
   /** Le coureur au sens du moteur : stride, v, enBloc, prets, posture, drivePitch… */
   corps: any;
   /** L'orientation : de profil vers la droite par defaut ; inclinaison vers la corde en virage. */
-  cap: number; incline: number;
+  cap: number; incline: number; profilCote: boolean;
   /** Les metres parcourus : le decor defile d'autant. */
   defile: number;
   /** La pente de la cote, en radians ; la hauteur d'un bond, en metres. */
@@ -75,6 +78,7 @@ type EtatScene = {
   /** Un eclair de couleur (le pistolet, une faute) ; la fumee du pistolet. */
   flash: number; couleurFlash: string; fumee: number;
   /** La sueur, de 0 a 1 ; une zone a marquer sur la piste ([debut, fin] en metres). */
+  fin?: { temps:number; vitesse:number; reussi:boolean };
   sueur: number; zone: [number, number] | null;
 };
 
@@ -84,7 +88,7 @@ function nouvelEtat(look: any, decor: Decor): EtatScene {
   return {
     decor,
     corps: { look, stride: 0, v: 0, maxSpeed: 12, fallAnim: 0, celebrate: 0, drivePitch: 0, d: 0, legStart: 0 },
-    cap: PROFIL, incline: 0, defile: 0, pente: 0, vol: 0, couloir: 0, barre: null,
+    cap: PROFIL, incline: 0, profilCote: false, defile: 0, pente: 0, vol: 0, couloir: 0, barre: null,
     flash: 0, couleurFlash: '#FFFFFF', fumee: 0, sueur: 0, zone: null,
   };
 }
@@ -118,7 +122,7 @@ type Particule = { x: number; y: number; vx: number; vy: number; t: number; c: s
 /** Le logo du club partenaire, charge une fois (partenaires.ts). */
 const LOGO: HTMLImageElement | null = (() => { const s = logoDuClub(); if (!s || typeof Image === 'undefined') return null; const i = new Image(); i.src = s; return i; })();
 
-function Scene({ etat }: { etat: React.MutableRefObject<EtatScene> }) {
+function Scene({ etat, sur3D, date }: { date:DateJeu; etat: React.MutableRefObject<EtatScene>; sur3D?: (active: boolean) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const hote = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -131,7 +135,7 @@ function Scene({ etat }: { etat: React.MutableRefObject<EtatScene> }) {
     let s3: ReturnType<typeof creerSeance3D>['s'] = null, perdu = false, pertes = 0, ferme = false;
     let note: HTMLDivElement | null = null;
     const dire = (t: string) => {
-      if (!EST_TEST) return;
+      if (!EST_TEST || ferme || !hote.current) return;
       if (!note) {
         note = document.createElement('div');
         note.style.cssText = 'position:absolute;left:6px;bottom:6px;z-index:2;font:10px sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:2px 6px;border-radius:6px;pointer-events:none';
@@ -140,14 +144,16 @@ function Scene({ etat }: { etat: React.MutableRefObject<EtatScene> }) {
       note.textContent = t;
     };
     const monter = () => {
-      const r = creerSeance3D(etat.current.decor, etat.current.corps.look, PINCEAUX);
+      const r = creerSeance3D(etat.current.decor, etat.current.corps.look, PINCEAUX, date);
       if (!r.s) { if (r.erreur) dire(`décor 3D indisponible : ${r.erreur}`); return; }
       const s = r.s; s3 = s; perdu = false;
       if (pertes) dire(`décor 3D relancé après ${pertes} perte${pertes > 1 ? 's' : ''}`);
       hote.current!.appendChild(s.toile);
+      sur3D?.(true);
       s.toile.addEventListener('webglcontextlost', (ev) => {
-        ev.preventDefault(); perdu = true; pertes++;
+        ev.preventDefault(); if(ferme || s !== s3)return; perdu = true; pertes++;
         s.toile.remove();
+        sur3D?.(false);
         dire(`décor 3D perdu par le téléphone (${pertes})${pertes <= 2 ? ', relance…' : ''}`);
         if (pertes <= 2) setTimeout(() => { if (!ferme) { try { s.detruire(); } catch { /* deja perdu */ } monter(); } }, 400);
       });
@@ -155,6 +161,7 @@ function Scene({ etat }: { etat: React.MutableRefObject<EtatScene> }) {
     monter();
     let id = 0, avant = 0, piedAvant = 0, sol0: number | null = null;
     const parts: Particule[] = [];
+    let profil = etat.current.profilCote;
     const tic = (ms: number) => {
       const dt = Math.min(0.05, avant ? (ms - avant) / 1000 : 0); avant = ms;
       // 2x au plus : au-dela, le telephone remplit 2,25 fois plus de pixels pour une nettete invisible
@@ -163,6 +170,23 @@ function Scene({ etat }: { etat: React.MutableRefObject<EtatScene> }) {
       if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       const e = etat.current;
+      if (e.fin) {
+        const f=e.fin;
+        f.temps+=dt;
+        const t=f.temps;
+        // Freinage puis un poing ramené à la poitrine. Le coude reste sous
+        // l'épaule, sans étirer la peau du dos au-dessus de la tête.
+        const v=f.vitesse*(1-amorti(t/.52));
+        if(v>0) courir(e,v,dt);
+        e.corps.v=v;
+        e.corps.buste*=Math.exp(-8*dt);
+        e.corps.debout=amorti(t/.55);
+        e.corps.posture=POSTURES.recuperation(t,f.reussi);
+        e.cap+=(PROFIL-e.cap)*(1-Math.exp(-7*dt));
+        e.sueur=Math.max(0,e.sueur-dt*.72);
+      }
+      // Les effets du plan précédent sont en coordonnées écran.
+      if (profil !== e.profilCote) { parts.length = 0; profil = e.profilCote; }
       const allonge = e.decor === 'tapis';
       let k = Math.min(H * 0.3, W * 0.42) * (allonge ? 0.72 : 1);   // l'echelle du corps : ~1,45 k de haut
       let ppm = k * 0.8;                                             // pixels par metre
@@ -176,14 +200,15 @@ function Scene({ etat }: { etat: React.MutableRefObject<EtatScene> }) {
       } else decor(c, e, W, H, ppm, sol, ax, ms / 1000);
 
       // le corps : ses volumes, poses sur le sol par leur point le plus bas
+      let y = sol - e.vol * ppm;
+      if (!corps3d) {
       const caps = A.personCapsules(e.corps, e.cap, e.incline, false, false, A.niveauDetail(k));
       if (sol0 === null) {
         const debout = { look: e.corps.look, stride: 0, v: 0, maxSpeed: 12, fallAnim: 0, celebrate: 0, drivePitch: 0, debout: 1 };
         sol0 = plusBas(A.personCapsules(debout, e.cap, 0, false, false, A.niveauDetail(k)));
       }
       const leve = (plusBas(caps) - sol0) * k;
-      const y = sol + leve - e.vol * ppm;
-      if (!corps3d) {
+      y += leve;
       // l'ombre, qui s'ecarte quand on vole
       const o = Math.max(0.3, 1 - e.vol * 0.8);
       c.fillStyle = `rgba(0,0,0,${0.28 * o})`;
@@ -199,14 +224,14 @@ function Scene({ etat }: { etat: React.MutableRefObject<EtatScene> }) {
       // la poussiere a chaque appui, les traits de vitesse, la sueur
       const v = e.corps.v || 0;
       const pied = Math.floor((e.corps.stride || 0) / Math.PI);
-      if (pied !== piedAvant && v > 2 && e.vol < 0.05) {
+      if (pied !== piedAvant && v > 2 && e.vol < 0.05 && !e.corps.posture?.w) {
         // une bouffee qui gonfle et se dissout, et quelques grains projetes
         const terre = e.decor === 'cote' || e.decor === 'parc';
         for (let i = 0; i < 3; i++) parts.push({ x: ax - k * 0.08, y: sol - 2, vx: -v * ppm * 0.05 - Math.random() * 25, vy: -8 - Math.random() * 14, t: 0.7, c: terre ? 'rgba(196,170,128,0.55)' : 'rgba(236,176,150,0.5)', r: 3 + Math.random() * 3, nuage: true });
         for (let i = 0; i < 3; i++) parts.push({ x: ax - k * 0.1, y: sol, vx: -v * ppm * 0.08 - Math.random() * 40, vy: -20 - Math.random() * 40, t: 0.5, c: terre ? '#9C8058' : '#C9614A', r: 1.2 + Math.random() * 1.5 });
       }
       piedAvant = pied;
-      if (e.sueur > 0.4 && Math.random() < e.sueur * dt * 8) parts.push({ x: ax + k * 0.05, y: y - k * 1.3, vx: (Math.random() - 0.5) * 30, vy: -30, t: 0.8, c: '#BFE6FF', r: 2 });
+      if (!allonge && e.sueur > 0.4 && Math.random() < e.sueur * dt * 8) parts.push({ x: ax + k * 0.05, y: y - k * 1.3, vx: (Math.random() - 0.5) * 30, vy: -30, t: 0.8, c: '#BFE6FF', r: 2 });
       for (let i = parts.length - 1; i >= 0; i--) {
         const p = parts[i]; p.t -= dt; if (p.t <= 0) { parts.splice(i, 1); continue; }
         p.x += p.vx * dt; p.y += p.vy * dt;
@@ -215,7 +240,7 @@ function Scene({ etat }: { etat: React.MutableRefObject<EtatScene> }) {
         c.beginPath(); c.arc(p.x, p.y, p.r, 0, Math.PI * 2); c.fill();
       }
       c.globalAlpha = 1;
-      if (v > 7.5) {
+      if (v > 7.5 && (e.decor !== 'cote' || e.profilCote)) {
         c.strokeStyle = `rgba(255,255,255,${Math.min(0.5, (v - 7.5) / 8)})`; c.lineWidth = 2;
         for (let i = 0; i < 7; i++) {
           const yy = y - k * (0.2 + fixe(i) * 1.2), l = 30 + fixe(i + 9) * 60, x0 = ax - k * 0.5 - ((ms / 3 + fixe(i + 3) * 400) % 220);
@@ -528,13 +553,10 @@ function decor(c: CanvasRenderingContext2D, e: EtatScene, W: number, H: number, 
     }
     case 'cote': {
       ciel(c, W, H, '#4F93D3', '#F3E7CF', [W * 0.18, H * 0.1]); nuages(c, W, H, t);
-      // la montagne au loin, puis les collines boisees, puis la cote elle-meme qui monte vers la droite
-      crete(c, W, H, H * 0.42, H * 0.07, 130, d * ppm * 0.02, '#A4B9CF');
-      crete(c, W, H, H * 0.47, H * 0.045, 75, d * ppm * 0.04, '#8AA9A6');
-      rangee(c, W, H * 0.5, d, ppm, 0.05, 16, 3.5, pin('#4F7C67', '#40695A'));
-      brume(c, W, H * 0.36, H * 0.54, '226,234,240', 0.55);
-      crete(c, W, H, H * 0.55, H * 0.025, 90, d * ppm * 0.1, '#7DAF63');
-      rangee(c, W, H * 0.565, d, ppm, 0.1, 14, 5, pin('#2F6B3E', '#24573A'));
+      // Le sous-bois de Bord dans le rendu de secours.
+      rangee(c,W,H*.52,d,ppm,.07,21,4,feuillu('#739466','#46644f','#9dac69',t));
+      rangee(c,W,H*.56,d,ppm,.10,17,5,pin('#416849','#334f41'));
+      rangee(c,W,H*.60,d,ppm,.16,15,4,feuillu('#527836','#304d30','#80a454',t));
       const p = Math.tan(e.pente);
       const yAt = (x: number) => sol - (x - ax) * p;
       const pente = c.createLinearGradient(0, yAt(W), 0, H);
@@ -708,10 +730,6 @@ const PINCEAUX: Pinceaux = {
     const [haut, bas] = lieu === 'cote' ? ['#4F93D3', '#F3E7CF'] : lieu === 'parc' ? ['#4E94D5', '#E6F1F8'] : ['#3F86CC', '#CFE6F5'];
     ciel(c, w, h, haut, bas, [w * 0.78, h * 0.1]); nuages(c, w, h, 0);
   },
-  montagnes(c, w, h) {
-    crete(c, w, h, h * 0.7, h * 0.32, 150, 0, '#A9BDD2');
-    crete(c, w, h, h * 0.86, h * 0.18, 80, 60, '#8FAEB0');
-  },
   affiche(c, w, h) {
     c.fillStyle = '#1D2A44'; c.fillRect(0, 0, w, h);
     const ox = w / 2, oy = h * 0.42, rx = w * 0.38, ry = h * 0.24;
@@ -733,51 +751,77 @@ type JeuProps = { fini: (score: number) => void; couleur: string; scene: React.M
 function useHorloge(tic: (t: number, dt: number) => boolean | void) {
   const f = useRef(tic); f.current = tic;
   useEffect(() => {
-    let id = 0, debut = 0, avant = 0;
+    let id = 0, avant = 0, temps = 0;
     const boucle = (ms: number) => {
-      if (!debut) { debut = ms; avant = ms; }
-      const fin = f.current((ms - debut) / 1000, Math.min(0.05, (ms - avant) / 1000));
+      if (document.hidden) { avant=0; id=requestAnimationFrame(boucle); return; }
+      const dt = avant ? Math.min(.12, Math.max(0,(ms-avant)/1000)) : 0;
       avant = ms;
+      temps += dt;
+      const fin = f.current(temps,dt);
       if (fin !== true) id = requestAnimationFrame(boucle);
     };
+    const reprise=()=>{avant=0;};
+    document.addEventListener('visibilitychange',reprise);
     id = requestAnimationFrame(boucle);
-    return () => cancelAnimationFrame(id);
+    return () => { document.removeEventListener('visibilitychange',reprise);cancelAnimationFrame(id); };
   }, []);
 }
 
 /** Les appuis : les deux zones, les fleches du clavier, et l'appui long (muscu). */
-function useAppuis(surAppui: (c: Cote, t: number) => void, surLache?: (c: Cote) => void) {
+function useAppuis(surAppui: (c: Cote, t: number) => void, surLache?: (c: Cote) => void, surAnnulation?: () => void) {
+  // Un maintien peut être repris par une seconde touche ou un autre doigt.
+  const actifs = useRef(new Map<string,Cote>());
+  const presser=(id:string,c:Cote)=>{
+    if(actifs.current.has(id))return;
+    actifs.current.set(id,c);
+    a.current(c,performance.now()/1000);
+  };
+  const annuler=useRef(surAnnulation);annuler.current=surAnnulation;
+  const relacher=(id:string,interruption=false)=>{
+    const c=actifs.current.get(id);
+    if(!c)return;
+    actifs.current.delete(id);
+    if(!actifs.current.size){ if(interruption) annuler.current?.(); else l.current?.(c); }
+  };
   const a = useRef(surAppui); a.current = surAppui;
   const l = useRef(surLache); l.current = surLache;
   useEffect(() => {
     const bas = (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      if (e.key === 'ArrowLeft') { e.preventDefault(); a.current('g', performance.now() / 1000); }
-      else if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); a.current('d', performance.now() / 1000); }
+      if(e.repeat || e.altKey || e.ctrlKey || e.metaKey)return;
+      if (['ArrowLeft','ArrowRight',' '].includes(e.key)) {
+        e.preventDefault(); presser(e.key,e.key==='ArrowLeft'?'g':'d');
+      }
     };
-    const haut = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft') l.current?.('g');
-      else if (e.key === 'ArrowRight' || e.key === ' ') l.current?.('d');
-    };
+    const haut = (e: KeyboardEvent) => relacher(e.key);
+    const quitter=()=>{ for(const k of actifs.current.keys())relacher(k,true); };
     window.addEventListener('keydown', bas); window.addEventListener('keyup', haut);
-    return () => { window.removeEventListener('keydown', bas); window.removeEventListener('keyup', haut); };
+    window.addEventListener('blur',quitter); document.addEventListener('visibilitychange',quitter);
+    return () => { window.removeEventListener('keydown', bas); window.removeEventListener('keyup', haut); window.removeEventListener('blur',quitter); document.removeEventListener('visibilitychange',quitter); };
   }, []);
+  const fin=(e:React.PointerEvent)=>relacher(String(e.pointerId),e.type!=='pointerup');
   return {
     zone: (c: Cote) => ({
-      onPointerDown: (e: React.PointerEvent) => { e.preventDefault(); a.current(c, performance.now() / 1000); },
-      onPointerUp: () => l.current?.(c),
-      onPointerCancel: () => l.current?.(c),
+      onPointerDown: (e: React.PointerEvent) => {
+        if(e.button!==0)return;
+        e.preventDefault();
+        if(e.currentTarget.hasPointerCapture(e.pointerId)===false && e.isTrusted)e.currentTarget.setPointerCapture(e.pointerId);
+        presser(String(e.pointerId),c);
+      },
+      onPointerUp:fin, onPointerCancel:fin, onLostPointerCapture:fin,
     }),
   };
 }
 
-function Zones({ zone, libelles = ['←', '→'] }: { zone: (c: Cote) => object; libelles?: [string, string] }) {
+function Zones({ zone, attendu, libelles = ['←', '→'] }: { attendu?:Cote; zone: (c: Cote) => object; libelles?: [string, string] }) {
   return (
-    <div className="grid grid-cols-2 gap-2 p-2 pb-[max(env(safe-area-inset-bottom),0.5rem)] h-[24vh] shrink-0 bg-[#0A1410]">
+    <div className="grid grid-cols-2 gap-2 p-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] h-[clamp(84px,21dvh,168px)] shrink-0 bg-[#0A1410]">
       {(['g', 'd'] as const).map((c, i) => (
-        <button key={c} {...zone(c)}
+        <button key={c} {...zone(c)} style={attendu===c ? {borderColor:VERT, color:VERT, backgroundColor:'#103526'} : undefined} aria-label={libelles[i].length>1 ? libelles[i] : c==='g' ? dans(['Gauche','Left']) : dans(['Droite','Right'])}
                 className="rounded-2xl border border-white/15 bg-gradient-to-b from-white/[0.12] to-white/[0.03] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] active:from-white/30 active:to-white/10 active:border-white/40 active:shadow-[0_0_24px_rgba(61,220,132,0.35)] active:scale-[0.97] transition-[transform,box-shadow] duration-75 font-black text-3xl text-white/70 select-none">
-          {libelles[i]}
+          {libelles[i].length>1 ? <span className="block text-base font-black">{libelles[i]}</span> : <>
+            <span className="block text-3xl leading-none">{libelles[i]}</span>
+            <span className="block mt-1 text-[11px] leading-none uppercase tracking-[.15em]">{c==='g'?dans(['Gauche','Left']):dans(['Droite','Right'])}</span>
+          </>}
         </button>
       ))}
     </div>
@@ -830,17 +874,18 @@ function Lancee({ fini, scene }: JeuProps) {
   const bons = useRef(0), debut = useRef(0), zoneDe = useRef<number | null>(null);
   const e = scene.current;
   useHorloge((tt, dt) => {
-    if (!debut.current) debut.current = performance.now() / 1000 - tt;
+    debut.current = performance.now() / 1000 - tt;
     setT(tt);
     const cad = c.cadence(performance.now() / 1000);
     courir(e, Math.min(12, 2 + cad * 0.85), dt);
     if (tt >= 3 && zoneDe.current === null) { zoneDe.current = e.defile; e.zone = [e.defile, e.defile + 30]; }
     e.sueur = tt / 6;
-    if (tt >= 6) { fini(borne((bons.current / 3 - 5) / 7) - c.fautes() * 0.01); return true; }
+    // Dix appuis alternés par seconde dans la zone donnent la note maximale.
+    if (tt >= 6) { fini(borne(bons.current / 30) - c.fautes() * 0.01); return true; }
   });
-  const { zone } = useAppuis((cote, ts) => { const bon = c.appui(cote, ts); if (bon && ts - debut.current >= 3) bons.current++; });
+  const { zone } = useAppuis((cote, ts) => { const bon = c.appui(cote, ts); if (bon && debut.current && ts - debut.current >= 3 && ts - debut.current <= 6) bons.current++; });
   const cad = c.cadence(performance.now() / 1000);
-  return { haut: t < 3 ? dans(['L’ÉLAN', 'BUILD-UP']) : dans(['ZONE LANCÉE', 'FLYING ZONE']), grand: `${cad}`, petit: mot('appuis', { n: cad }), zone };
+  return { haut: t < 3 ? dans(['L’ÉLAN', 'BUILD-UP']) : dans(['ZONE LANCÉE', 'FLYING ZONE']), grand: `${cad}`, petit: `${mot('appuis', { n: cad })} · ${Math.ceil((t < 3 ? 3 : 6) - t)} s`, zone };
 }
 
 /** Gammes : des notes descendent ; a chaque note tapee a temps, l'athlete fait l'educatif. */
@@ -862,44 +907,46 @@ function Gammes({ fini, couleur, scene }: JeuProps) {
   }
   const fin = notes.current[notes.current.length - 1].t + 1;
   const [t, setT] = useState(0);
-  const debut = useRef(0), touches = useRef(0), fautes = useRef(0), geste = useRef({ t: -9, cote: 1, pose: 'genoux' as string });
+  const lateralite = useRef(0);
+  const debut = useRef(0), touches = useRef(0), fautes = useRef(0);
   const e = scene.current;
   useHorloge((tt, dt) => {
-    if (!debut.current) debut.current = performance.now() / 1000 - tt;
+    debut.current = performance.now() / 1000 - tt;
     setT(tt);
-    // le geste : il monte vite, redescend en 0,3 s ; entre deux, l'athlete avance au pas
-    // (24/11, l'auteur : « le personnage ne bouge pas sur les gammes ») il ne bougeait que sur une note reussie : a 0 %,
-    // il restait fige. Il fait maintenant l'educatif sur CHAQUE note, en rythme ; reussie, le geste est entier, ratee, a moitie.
-    let auto: (typeof notes.current)[number] | null = null;
-    for (const n of notes.current) { if (n.t <= tt) auto = n; else break; }
-    const reussi = geste.current.t >= (auto ? auto.t - 0.13 : -9);
-    const g = reussi || !auto ? geste.current : { t: auto.t, cote: auto.c === 'g' ? 1 : -1, pose: EDUCATIFS[auto.ed].pose };
-    const a = Math.max(0, 1 - (tt - g.t) / 0.32), h = Math.sin(Math.min(1, a) * Math.PI / 2) * (reussi ? 1 : 0.55);
+    const note = notes.current.find(n => tt >= n.t - .175 && tt < n.t + .175);
+    const groupe = notes.current.find(n => n.t > tt - .25);
+    const lateral = groupe && EDUCATIFS[groupe.ed].pose === 'chasses' && groupe.t - tt < .85;
     const c = e.corps;
-    c.posture = h > 0.02
-      ? (g.pose === 'talons' || g.pose === 'griffes' ? POSTURES.talons(g.cote, h * (g.pose === 'griffes' ? 0.6 : 1)) : POSTURES.genoux(g.cote, h * (g.pose === 'chasses' ? 0.45 : 1)))
-      : { w: 0 };
-    c.debout = h > 0.02 ? 0 : 1;
-    c.marche = h > 0.02 ? 0 : 1; c.marcheT = (c.marcheT || 0) + dt * 5; c.v = 0;
-    e.defile += dt * 1.1;
+    e.cap += (PROFIL + (lateral ? Math.PI/2 : 0) - e.cap) * (1 - Math.exp(-7*dt));
+    c.posture = note ? educatif(EDUCATIFS[note.ed].pose, note.c === 'g' ? 1 : -1, .5 + (tt-note.t)/.35) : { w: 0 };
+    lateralite.current += ((lateral ? 1 : 0)-lateralite.current)*(1-Math.exp(-9*dt));
+    const face = lateralite.current;
+    c.debout = 1;
+    c.look.ouverture = .055 + face*.22*c.posture.w;
+    const direction = note?.c === 'g' ? -1 : 1;
+    const pas = 1.1*(1-face) + face*direction*c.posture.w*1.52;
+    c.marche = 1-face;
+    c.marcheT = (c.marcheT || 0) + dt*5;
+    c.v = 0;
+    e.defile += dt*pas;
     if (tt >= fin) { fini(borne(touches.current / notes.current.length - fautes.current * 0.02)); return true; }
   });
   const { zone } = useAppuis((c, ts) => {
     const tt = ts - debut.current;
     const n = notes.current.find(x => !x.vu && x.c === c && Math.abs(x.t - tt) <= 0.12);
-    if (n) { n.vu = true; touches.current++; geste.current = { t: tt, cote: c === 'g' ? 1 : -1, pose: EDUCATIFS[n.ed].pose }; }
+    if (n) { n.vu = true; touches.current++; e.flash = .16; e.couleurFlash = VERT; }
     else { fautes.current++; e.flash = 0.4; e.couleurFlash = '#FF3B3B'; }
   });
   const enCours = notes.current.find(x => x.t > t - 0.2);
   const AVANCE = 1.6;
   const pistes = (
-    <div className="absolute right-2 top-14 bottom-2 w-24 grid grid-cols-2 gap-1">
+    <div className="absolute inset-x-4 bottom-2 h-[23%] grid grid-cols-2 gap-2">
       {(['g', 'd'] as const).map(c => (
         <div key={c} className="relative rounded-lg bg-black/35 overflow-hidden">
-          <div className="absolute inset-x-0 bottom-3 h-1 bg-white/60" />
+          <div className="absolute inset-x-0 bottom-3 h-1 bg-white/70" />
           {notes.current.filter(n => n.c === c && n.t > t - 0.3 && n.t < t + AVANCE).map((n, i) => (
             <div key={i} className="absolute left-1/2 -ml-4 w-8 h-3.5 rounded-full"
-                 style={{ bottom: `calc(${((n.t - t) / AVANCE) * 100}% + 4px)`, background: n.vu ? '#ffffff44' : couleur, boxShadow: n.vu ? undefined : `0 0 8px ${couleur}` }} />
+                 style={{ bottom: `calc(${((n.t - t) / AVANCE) * 100}% + 7px)`, background: n.vu ? VERT : couleur, boxShadow: n.vu ? undefined : `0 0 8px ${couleur}` }} />
           ))}
         </div>
       ))}
@@ -911,13 +958,14 @@ function Gammes({ fini, couleur, scene }: JeuProps) {
 /** Virage : la cadence fait la vitesse ; trop vite, la courbe pousse dehors ; trop lent, on perd. */
 function Virage({ fini, couleur, scene }: JeuProps) {
   const c = useCadence();
-  const x = useRef(0.5), dedans = useRef(0), total = useRef(0);
+  const temps=useRef(0), x = useRef(0.5), dedans = useRef(0), total = useRef(0);
   const [, maj] = useState(0);
   const e = scene.current;
   useHorloge((tt, dt) => {
     const cad = c.cadence(performance.now() / 1000);
+    temps.current=tt;
     x.current = Math.max(0, Math.min(1, x.current + (cad > 9 ? 0.35 : cad < 6 ? -0.25 : (0.5 - x.current)) * dt));
-    if (tt > 1) { total.current++; if (cad >= 6 && cad <= 9 && x.current > 0.2 && x.current < 0.8) dedans.current++; }
+    if (tt > 1) { total.current+=dt; if (cad >= 6 && cad <= 9 && x.current > 0.2 && x.current < 0.8) dedans.current+=dt; }
     courir(e, Math.min(11, 2 + cad * 0.9), dt);
     e.couloir = (x.current - 0.5) * 2;
     e.incline = -0.05 - 0.012 * cad;
@@ -928,8 +976,8 @@ function Virage({ fini, couleur, scene }: JeuProps) {
   const { zone } = useAppuis((cote, ts) => { c.appui(cote, ts); });
   const cad = c.cadence(performance.now() / 1000);
   return {
-    haut: dans(['VIRAGE', 'BEND']), grand: `${cad}`, couleur: cad >= 6 && cad <= 9 ? VERT : '#FF5A5F',
-    petit: cad > 9 ? dans(['Trop vite : tu sors du couloir', 'Too fast: drifting out']) : cad < 6 ? dans(['Trop lent', 'Too slow']) : dans(['Bien à la corde', 'Nicely on the line']),
+    haut: dans(['VIRAGE', 'BEND']), grand: `${cad} / s`, couleur: cad >= 6 && cad <= 9 ? VERT : '#FF5A5F',
+    petit: `${cad>9?dans(['Ralentis','Slower']):cad<6?dans(['Accélère','Faster']):dans(['Maintiens','Hold'])} · 6–9 ${dans(['appuis/s','taps/s'])} · ${Math.ceil(10-temps.current)} s`,
     zone, extra: <JaugeAllure v={cad} lo={6} hi={9} couleur={couleur} />,
   };
 }
@@ -941,44 +989,74 @@ function Cotes({ fini, scene }: JeuProps) {
   const debutRep = useRef(0), scores = useRef<number[]>([]), dist = useRef(0), dernier = useRef<Cote | null>(null);
   const pause = useRef(0), vitesse = useRef(0), t0 = useRef(0);
   const e = scene.current;
-  e.pente = 0.2; e.corps.buste = -0.18;
+  // La foulée et le défilement utilisent exactement les mêmes mètres.
+  // Quelques pas de récupération puis un fondu entre les montées.
+  const cible = useRef(0), departRepos=useRef(0), derniereVitesse=useRef(0);
+  const erreurs = useRef(0);
   useHorloge((tt, dt) => {
     t0.current = tt;
-    if (rep >= 4) return true;
-    const c = e.corps;
-    if (pause.current) {
-      // on redescend en marchant, le dos a la pente
-      c.marche = 1; c.marcheT = (c.marcheT || 0) + dt * 6; c.v = 0; e.cap = -PROFIL;
-      e.defile = Math.max(0, e.defile - dt * 22);
-      if (tt >= pause.current) { pause.current = 0; debutRep.current = tt; dist.current = 0; e.defile = 0; c.marche = 0; e.cap = PROFIL; }
-      maj(n => n + 1); return;
+    const c=e.corps;
+    e.pente=PENTE_BORD;
+    if(pause.current){
+      const retour=tt-departRepos.current;
+      const tourne=amorti((retour-.43)/.67);
+      e.cap=PROFIL-Math.PI*tourne;
+      const frein=amorti(retour/.48);
+      c.marche=amorti((retour-.25)/.38);
+      c.marcheT=(c.marcheT||0)+dt*5.2;
+      if(frein<1) courir(e,derniereVitesse.current*(1-frein),dt);
+      else c.v=0;
+      c.buste=-.13*(1-frein);
+      e.defile=Math.max(0,e.defile-1.42*dt*tourne);
+      if(tt>=pause.current){
+        debutRep.current=tt; pause.current=0; dernier.current=null;
+        erreurs.current=vitesse.current=dist.current=cible.current=e.defile=0;
+        c.marche=0;c.debout=1;e.cap=PROFIL;
+      }
+    }else{
+      const el=tt-debutRep.current;
+      // Amortissement indépendant du nombre d’images, sans saut du décor au toucher.
+      const avant=dist.current;
+      dist.current=avancerCote(avant,cible.current,dt);
+      const instantanee = dt ? (dist.current-avant)/dt : 0;
+      vitesse.current += (instantanee-vitesse.current)*(1-Math.exp(-12*dt));
+      c.debout=1-borne(vitesse.current/1.35);
+      c.buste=-.13*(1-c.debout);
+      courir(e,instantanee,dt);
+      c.v = vitesse.current;
+      e.defile=dist.current;
+      e.sueur=rep/3;
+      if(dist.current>=60 || (el>=8 && dist.current>=cible.current)){
+        derniereVitesse.current=vitesse.current;
+        const d=cible.current;
+        scores.current.push(d>=60?1:borne(d/60)*.9);
+        if(rep===3){fini(scores.current.reduce((a,b)=>a+b,0)/4);return true;}
+        setRep(rep+1);departRepos.current=tt;pause.current=tt+2.2;
+      }
     }
-    if (!debutRep.current) debutRep.current = tt;
-    const el = tt - debutRep.current;
-    vitesse.current *= Math.exp(-2.2 * dt);
-    courir(e, vitesse.current, dt);
-    e.defile = dist.current;
-    e.sueur = rep / 3;
-    if (dist.current >= 60 || el >= 8) {
-      scores.current.push(borne(dist.current / 60) * (dist.current >= 60 ? 1 : 0.85) + (dist.current >= 60 ? borne((8 - el) / 8) * 0.25 : 0));
-      const n = rep + 1; setRep(n);
-      if (n >= 4) { fini(borne(scores.current.reduce((x, y) => x + y, 0) / 4)); return true; }
-      pause.current = tt + 2.2;
-    }
-    maj(n => n + 1);
+    maj(n=>n+1);
   });
-  const { zone } = useAppuis(c => {
-    if (pause.current) return;
-    const bon = dernier.current !== c; dernier.current = c;
-    // la pente : 0,9 m par appui en bas, 0,45 m en haut ; deux fois le meme pied, presque rien
-    const pas = bon ? 0.9 - 0.45 * (dist.current / 60) : 0.1;
-    dist.current += pas;
-    vitesse.current = Math.min(9, vitesse.current + pas * 2.2);
+  const {zone}=useAppuis(c=>{
+    if(pause.current || cible.current>=60 || t0.current-debutRep.current>=8)return;
+    if(dernier.current===c){erreurs.current=t0.current+.32;e.flash=.22;e.couleurFlash='#FF5A5F';return;}
+    erreurs.current=0;
+    dernier.current=c;
+    cible.current=appuiCote(cible.current);
   });
-  const reste = Math.max(0, 8 - (t0.current - debutRep.current));
+  const repos=!!pause.current;
+  const reste=Math.max(0,(repos?pause.current:debutRep.current+8)-t0.current);
+  const metres=Math.floor(dist.current);
+  const suivant:Cote=dernier.current==='g'?'d':'g';
+  const conseil=erreurs.current>t0.current ? (suivant==='d' ? dans(['À droite →','Right →']) : dans(['← À gauche','← Left']))
+    : cible.current===60 ? dans(['Ligne en vue','Finish ahead']) : dans(['Alterne gauche et droite','Alternate left and right']);
+  const fondu=repos?borne((.36-reste)/.30):rep?borne(1-(t0.current-debutRep.current)/.26):0;
   return {
-    haut: `${dans(['MONTÉE', 'REP'])} ${Math.min(4, rep + 1)} / 4`, grand: `${Math.min(60, dist.current).toFixed(0)} m`,
-    petit: pause.current ? dans(['Retour en marchant…', 'Walk back down…']) : `${reste.toFixed(1)} s`, zone,
+    haut: `${dans(['MONTÉE','REP'])} ${repos?rep:rep+1} / 4`,
+    grand: `${metres} / 60 m`, couleur: erreurs.current>t0.current?'#ffcd67':undefined,
+    petit: repos ? `${dans(['Récupération','Recovery'])} · ${Math.ceil(reste)} s` : `${reste.toFixed(1)} s · ${conseil}`,
+    attendu: repos || cible.current===60 || !dernier.current ? undefined : suivant,
+    zone,extra:<><div className="absolute bottom-4 inset-x-5 h-2.5 rounded-full bg-black/50 overflow-hidden"><div className="h-full bg-[#3ddc84]" style={{width:100*dist.current/60+'%'}}/></div>
+      <div className="absolute inset-0 bg-[#091713] pointer-events-none" style={{opacity:fondu}}/></>,
   };
 }
 
@@ -988,7 +1066,7 @@ function Muscu({ fini, scene }: JeuProps) {
   const [msg, setMsg] = useState('');
   const [, maj] = useState(0);
   const prof = useRef(0), appuye = useRef(false), monte = useRef(false), bons = useRef(0), bas = useRef(0);
-  const ZONE: [number, number] = [0.82, 0.97];
+  const ZONE = ZONE_FORCE;
   const e = scene.current;
   // sans club, la seance se fait dans la chambre : des pompes, pas de barre
   const pompes = e.decor === 'tapis';
@@ -996,15 +1074,15 @@ function Muscu({ fini, scene }: JeuProps) {
     if (!appuye.current) return;
     appuye.current = false; bas.current = 0;
     const v = p ?? prof.current;
-    let s = 0, m: string;
+    const s = noteForce(v); let m: string;
     if (v > 1) { m = pompes ? dans(['Trop bas, tu t’écrases au sol', 'Too low, you collapse']) : dans(['Trop bas, la barre t’écrase', 'Too deep, the bar wins']); e.flash = 0.6; e.couleurFlash = '#FF3B3B'; }
-    else if (v >= ZONE[0] && v <= ZONE[1]) { s = 1; m = pompes ? dans(['Parfait : la poitrine frôle le sol', 'Perfect: chest brushes the floor']) : dans(['Parfait : cuisses parallèles', 'Perfect: thighs parallel']); e.flash = 0.4; e.couleurFlash = VERT; }
-    else if (v >= 0.6) { s = 0.5; m = dans(['Pas assez profond', 'Not deep enough']); }
+    else if (v >= ZONE[0] && v <= ZONE[1]) { m = pompes ? dans(['Parfait : la poitrine frôle le sol', 'Perfect: chest brushes the floor']) : dans(['Parfait : cuisses parallèles', 'Perfect: thighs parallel']); e.flash = 0.4; e.couleurFlash = VERT; }
+    else if (v > ZONE[1]) { m=dans(['Un peu trop bas','A little too deep']); }
+    else if (v >= 0.6) { m = dans(['Pas assez profond', 'Not deep enough']); }
     else m = pompes ? dans(['Demi-pompe…', 'Half push-up…']) : dans(['Demi-squat…', 'Half squat…']);
     bons.current += s;
     monte.current = true; setMsg(m);
-    const n = rep + 1; setRep(n);
-    if (n >= 5) setTimeout(() => fini(bons.current / 5), 900);
+    setRep(n => n+1);
   };
   useHorloge((tt, dt) => {
     if (monte.current) { prof.current -= dt * 1.4; if (prof.current <= 0) { prof.current = 0; monte.current = false; } }
@@ -1012,13 +1090,19 @@ function Muscu({ fini, scene }: JeuProps) {
       prof.current += dt * 0.7;
       if (prof.current >= 1) { prof.current = 1; bas.current += dt; if (bas.current > 0.35) lacher(1.01); }
     }
-    e.corps.posture = pompes ? POSTURES.pompes(prof.current) : POSTURES.squat(prof.current);
-    e.barre = pompes ? null : prof.current;
+    const profondeur=amorti(prof.current);
+    e.corps.posture = pompes ? POSTURES.pompes(profondeur) : POSTURES.squat(profondeur);
+    e.barre = pompes ? null : profondeur;
     e.sueur = rep / 4;
     maj(n => n + 1);
-    if (rep >= 5 && !monte.current) return true;
+    if (rep >= 5 && !monte.current) { fini(bons.current/5); return true; }
   });
-  const { zone } = useAppuis(() => { if (!monte.current && rep < 5) appuye.current = true; }, () => lacher());
+  const { zone } = useAppuis(() => { if (!monte.current && rep < 5) { appuye.current = true; setMsg(''); } }, () => lacher(), () => {
+    if(!appuye.current) return;
+    appuye.current=false;bas.current=0;monte.current=true;
+    setMsg(dans(['Appui interrompu · Recommence','Interrupted · Try again']));
+  });
+  const vert = appuye.current && prof.current>=ZONE[0] && prof.current<=ZONE[1];
   const jauge = (
     <div className="absolute right-3 top-14 bottom-3 w-5 rounded-full bg-black/40 overflow-hidden">
       <div className="absolute inset-x-0" style={{ top: `${ZONE[0] * 100}%`, height: `${(ZONE[1] - ZONE[0]) * 100}%`, background: `${VERT}AA` }} />
@@ -1026,9 +1110,9 @@ function Muscu({ fini, scene }: JeuProps) {
     </div>
   );
   return {
-    haut: `${pompes ? dans(['POMPES', 'PUSH-UPS']) : 'SQUAT'} ${Math.min(5, rep + 1)} / 5`, grand: undefined,
-    petit: msg || dans(['Garde appuyé pour descendre', 'Hold to go down']), zone,
-    libelles: [dans(['DESCENDRE', 'DOWN']), dans(['DESCENDRE', 'DOWN'])] as [string, string], extra: jauge,
+    haut: `${pompes ? dans(['POMPES', 'PUSH-UPS']) : 'SQUAT'} ${Math.min(5, rep + (monte.current ? 0 : 1))} / 5`, grand: undefined,
+    petit: msg || (vert?dans(['Relâche !','Release!']):dans(['Maintiens puis relâche dans le vert','Hold, release in green'])), couleur:vert?VERT:'#fff', zone,
+    maintien: monte.current ? dans(['Remontée…','Rising…']) : vert ? dans(['Relâche !','Release!']) : dans(['Maintenir','Hold']), extra:jauge,
   };
 }
 
@@ -1041,29 +1125,49 @@ function Bonds({ fini, couleur, scene }: JeuProps) {
     for (let i = 0; i < 12; i++) { contacts.current.push({ t: tt, c: i % 2 ? 'd' : 'g', vu: false, bon: false }); tt += p; p = Math.max(0.48, p - 0.012); }
   }
   const fin = contacts.current[contacts.current.length - 1].t + 0.8;
+  const impulsion = useRef(0);
   const debut = useRef(0), bons = useRef(0);
   const e = scene.current;
   useHorloge((tt, dt) => {
-    if (!debut.current) debut.current = performance.now() / 1000 - tt;
+    debut.current = performance.now() / 1000 - tt;
     setT(tt);
     const L = contacts.current, i = L.findIndex(x => x.t > tt);
-    const a = i > 0 ? L[i - 1].t : 0, b = i >= 0 ? L[i].t : fin;
-    const u = i < 0 ? 0 : Math.min(1, Math.max(0, (tt - a) / (b - a)));
-    // un bond reussi va plus loin et plus haut
-    const reussi = i > 0 ? L[i - 1].bon : true;
-    e.vol = tt < 1.2 ? 0 : Math.sin(Math.PI * u) * (reussi ? 0.55 : 0.3);
-    e.corps.posture = tt < 1.2 ? { w: 0 } : POSTURES.bond(u, i % 2 ? 1 : -1);
-    courir(e, tt < 1.2 ? 2 : reussi ? 6.5 : 4.5, dt);
+    const dernier = L[L.length-1];
+    // Préparation, parabole de vol, réception amortie puis retour au trot.
+    const u = i > 0 ? (tt - L[i-1].t) / (L[i].t - L[i-1].t) : 0;
+    const bon = i > 0 && L[i-1].bon;
+    impulsion.current += ((bon ? 1 : 0)-impulsion.current) * (1 - Math.exp(-15*dt));
+    const poids = borne(1 + (tt-L[0].t)/.23) * borne(1 - (tt-dernier.t)/.28);
+    const pose = POSTURES.bond(u, i < 0 || i % 2 === 0 ? 1 : -1);
+    pose.w = poids;
+    e.corps.posture = pose;
+    e.vol = 4*u*(1-u)*(.25+.1*impulsion.current);
+    courir(e,2 + poids * (2.5+1.7*impulsion.current), dt);
     if (tt >= fin) { e.vol = 0; fini(borne(bons.current / L.length)); return true; }
   });
   const { zone } = useAppuis((c, ts) => {
     const tt = ts - debut.current;
-    const k = contacts.current.find(x => !x.vu && Math.abs(x.t - tt) <= 0.09);
-    if (k) { k.vu = true; if (k.c === c) { k.bon = true; bons.current++; } }
+    const k = contacts.current.find(x => !x.vu && Math.abs(x.t - tt) <= .12);
+    if (!k) return;
+    k.vu = true;
+    if (k.c !== c) { e.flash=.17; e.couleurFlash='#FF5A5F'; return; }
+    k.bon = true;
+    bons.current++;
+    e.flash=.16; e.couleurFlash=VERT;
   });
-  const i = contacts.current.findIndex(x => x.t > t);
-  const prochain = i >= 0 ? contacts.current[i].c : 'g';
-  return { haut: dans(['BONDISSEMENTS', 'BOUNDING']), grand: `${bons.current} / ${contacts.current.length}`, petit: `${dans(['Pied', 'Foot'])} ${prochain === 'g' ? mot('gauche') : mot('droite')}`, couleur, zone };
+  const prochain = contacts.current.find(x => !x.vu && x.t >= t-.12);
+  const delai = prochain ? prochain.t-t : 0;
+  const cible = prochain && (
+    <div className="absolute inset-x-3 bottom-4 grid grid-cols-2 gap-2">
+      <div className="relative justify-self-center rounded-full w-12 h-12 border-2 border-white bg-black/55 grid place-items-center text-2xl"
+        style={{gridColumn:prochain.c==='g'?1:2,backgroundColor:delai<=.12?VERT:undefined}}>
+        {prochain.c==='g'?'←':'→'}
+        <span className="absolute inset-0 border-[3px] rounded-full" style={{borderColor:couleur,transform:`scale(${1+borne(delai/.5)*.65})`}} />
+      </div>
+    </div>
+  );
+  return { haut: dans(['BONDISSEMENTS', 'BOUNDING']), grand: `${bons.current} / ${contacts.current.length}`,
+    petit: prochain && (delai<=.12 ? dans(['Tape !','Tap!']) : prochain.c==='g' ? mot('gauche') : mot('droite')), zone, extra:cible };
 }
 
 /** Gainage : le corps penche ; corriger a gauche et a droite pour rester aligne. */
@@ -1074,12 +1178,12 @@ function Gainage({ fini, couleur, scene }: JeuProps) {
   useHorloge((tt, dt) => {
     t0.current = tt;
     // le tremblement monte avec le temps : la fin d'une planche, on la sent
-    pousse.current += (Math.random() - 0.5) * (1.2 + tt * 0.12) * dt * 6;
-    pousse.current *= 0.96;
-    v.current += (pousse.current + ang.current * 0.9) * dt; v.current *= 0.97;
+    pousse.current += (Math.random() - 0.5) * (1.2 + tt * 0.12) * Math.sqrt(dt/60) * 6;
+    pousse.current *= Math.pow(.96,dt*60);
+    v.current += (pousse.current + ang.current * 0.9) * dt; v.current *= Math.pow(.97,dt*60);
     ang.current = Math.max(-1, Math.min(1, ang.current + v.current * dt * 3));
-    total.current++; if (Math.abs(ang.current) < 0.25) dedans.current++;
-    e.corps.posture = POSTURES.gainage(ang.current * 0.22 + Math.sin(tt * 40) * 0.006 * (1 + tt / 6));
+    total.current+=dt; if (Math.abs(ang.current) < 0.25) dedans.current+=dt;
+    e.corps.posture = POSTURES.gainage(ang.current * 0.11 + Math.sin(tt * 12) * 0.004 * (1 + tt / 6));
     e.sueur = tt / 20;
     maj(n => n + 1);
     if (tt >= 20) { fini(borne(dedans.current / total.current)); return true; }
@@ -1094,7 +1198,7 @@ function Gainage({ fini, couleur, scene }: JeuProps) {
   );
   return {
     haut: dans(['PLANCHE', 'PLANK']), grand: `${Math.max(0, 20 - t0.current).toFixed(0)} s`,
-    petit: Math.abs(a) < 0.25 ? dans(['Aligné', 'Straight']) : a < 0 ? dans(['Tu penches à gauche', 'Leaning left']) : dans(['Tu penches à droite', 'Leaning right']),
+    petit: Math.abs(a) < 0.25 ? dans(['Aligné', 'Straight']) : a < 0 ? dans(['Corrige à droite →', 'Tap right →']) : dans(['← Corrige à gauche', '← Tap left']),
     zone, extra: niveau,
   };
 }
@@ -1107,14 +1211,14 @@ function Allure({ fini, couleur, scene, reps, duree, zones }: JeuProps & { reps:
   const e = scene.current;
   useHorloge((tt, dt) => {
     const cycle = duree + 2.5, rep = Math.floor(tt / cycle), el = tt - rep * cycle;
-    if (rep >= reps) { fini(borne(total.current ? dedans.current / total.current : 0)); return true; }
+    if (rep >= reps || (rep === reps - 1 && el >= duree)) { fini(borne(total.current ? dedans.current / total.current : 0)); return true; }
     const repos = el > duree, cad = c.cadence(performance.now() / 1000);
     if (repos) {
       e.corps.marche = 1; e.corps.marcheT = (e.corps.marcheT || 0) + dt * 6; e.corps.v = 0; e.defile += dt * 1.4;
     } else {
       e.corps.marche = 0;
       courir(e, Math.min(11, 1.5 + cad * 0.9), dt);
-      if (el > 0.8) { const [lo, hi] = zones[rep]; total.current++; if (cad >= lo && cad <= hi) dedans.current++; }
+      if (el > 0.8) { const [lo, hi] = zones[rep]; total.current+=dt; if (cad >= lo && cad <= hi) dedans.current+=dt; }
     }
     e.corps.fatigue = Math.min(1, (rep + el / duree) / (reps + 0.5));
     e.sueur = e.corps.fatigue;
@@ -1125,12 +1229,12 @@ function Allure({ fini, couleur, scene, reps, duree, zones }: JeuProps & { reps:
   return {
     haut: reps > 1 ? `${dans(['RÉPÉTITION', 'REP'])} ${etat.rep + 1} / ${reps}` : dans(['TEMPO', 'TEMPO']),
     grand: etat.repos ? '…' : `${cad}`, couleur: etat.repos ? undefined : cad >= lo && cad <= hi ? VERT : '#FF5A5F',
-    petit: etat.repos ? dans(['Récupération', 'Recovery']) : `${dans(['Zone', 'Zone'])} ${lo}–${hi} ${dans(['appuis/s', 'taps/s'])}`,
+    petit: etat.repos ? `${dans(['Récupération', 'Recovery'])} · ${Math.ceil(duree+2.5-etat.e)} s` : `${cad<lo?dans(['Accélère','Faster']):cad>hi?dans(['Ralentis','Slower']):dans(['Maintiens','Hold'])} · ${Math.ceil(lo)}–${hi} ${dans(['appuis/s', 'taps/s'])} · ${Math.ceil(duree-etat.e)} s`,
     zone, extra: <JaugeAllure v={cad} lo={lo} hi={hi} couleur={couleur} />,
   };
 }
 
-type Rendu = { haut?: React.ReactNode; grand?: React.ReactNode; petit?: React.ReactNode; couleur?: string; zone: (c: Cote) => object; libelles?: [string, string]; extra?: React.ReactNode };
+type Rendu = { attendu?:Cote; maintien?:string; haut?: React.ReactNode; grand?: React.ReactNode; petit?: React.ReactNode; couleur?: string; zone: (c: Cote) => object; libelles?: [string, string]; extra?: React.ReactNode };
 
 // les departs en blocs n'ont pas de jeu dessine : ils se font sur la piste du jeu (DepartsEnPiste)
 const JEUX: Record<Exclude<Exercice, 'departs'>, { decor: Decor; jeu: (p: JeuProps) => Rendu }> = {
@@ -1150,12 +1254,13 @@ function EnJeu({ ex, fini, couleur, scene }: { ex: Exclude<Exercice, 'departs'> 
   const r = JEUX[ex].jeu({ fini, couleur, scene });
   return (
     <>
-      <div className="relative flex-1 min-h-0 overflow-hidden">
-        <Scene etat={scene} />
+      <div className="relative flex-1 min-h-0 overflow-hidden pointer-events-none">
         <Bandeau haut={r.haut} grand={r.grand} petit={r.petit} couleur={r.couleur} />
         {r.extra}
       </div>
-      <Zones zone={r.zone} libelles={r.libelles} />
+      {r.maintien ? <div className="h-[clamp(84px,21dvh,168px)] p-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] bg-[#0A1410]">
+        <button {...r.zone('g')} className="h-full w-full rounded-2xl bg-white/10 border border-white/25 text-lg font-black uppercase tracking-widest active:bg-emerald-500/25">{r.maintien}</button>
+      </div> : <Zones zone={r.zone} attendu={r.attendu} libelles={r.libelles} />}
     </>
   );
 }
@@ -1176,39 +1281,46 @@ function VersLaPiste({ jour, a, onFin, ex }: { jour: Jour; a: Athlete; onFin: ()
   return null;
 }
 
-function SeanceDessinee({ jour, a, onFin, ex }: { jour: Jour; a: Athlete; onFin: () => void; ex: Exclude<Exercice, 'departs'> }) {
+function SeanceDessinee({ jour, a, onFin, ex, exercice }: { exercice?: Exercice; jour: Jour; a: Athlete; onFin: () => void; ex: Exclude<Exercice, 'departs'> }) {
   const e = EXOS[ex];
   // le lieu decide du decor : seul, les seances de piste se font au parc
   const decor: Decor = !a.club && JEUX[ex].decor === 'piste' ? 'parc' : !a.club && ex === 'muscu' ? 'tapis' : JEUX[ex].decor;
   const couleur = COULEUR[SEANCES[jour].stat];
   // le corps MakeHuman de la ville (corps-gens.ts), dans sa tenue d'entrainement ; les facettes en attendant
-  const look = useRef((() => {
+  const [aspect] = useState(() => {
     const l = lookDe(apparenceDe(a), false, tenue((a.garde || GARDE_ROBE_DE_DEPART).porte.entrainement));
     l.maillage = cheminDe(l);
     return l;
-  })());
-  useEffect(() => { charger(look.current.maillage); }, []);
-  const scene = useRef<EtatScene>(nouvelEtat(look.current, decor));
+  });
+  useEffect(() => { charger(aspect.maillage); }, [aspect]);
+  const scene = useRef<EtatScene>(nouvelEtat(aspect, decor));
   const [phase, setPhase] = useState<'pret' | 'jeu' | 'fini'>('pret');
+  const [cameraDisponible, setCameraDisponible] = useState(false);
+  const [profil, setProfil] = useState(false);
   const [res, setRes] = useState<{ score: number; r: ResultatSeance | null } | null>(null);
   // commencee puis quittee : la seance compte, a zero (sinon on la rejouait a volonte, sans fatigue ni usure)
   const enCours = useRef(false);
-  useEffect(() => () => { if (enCours.current) { enCours.current = false; faireLaSeance(a, jour, 0, Math.random, bonusDeSeance(a)); sauverAthlete(a); } }, []);
+  useEffect(() => () => { if (enCours.current) { enCours.current = false; faireLaSeance(a, jour, 0, Math.random, bonusDeSeance(a)); if (!exercice) sauverAthlete(a); } }, []);
   const finir = (s: number) => {
     enCours.current = false;
     const score = borne(s);
     // le conseil du coach, la seance a deux, la confiance du coach : la seance rend plus
     setRes({ score, r: faireLaSeance(a, jour, score, Math.random, bonusDeSeance(a)) });
-    // le corps se pose : bras leves si la seance est belle, debout sinon
+    if (!exercice) sauverAthlete(a);
     const c = scene.current.corps;
-    c.v = 0; c.posture = { w: 0 }; c.marche = 0; scene.current.barre = null; scene.current.vol = 0;
-    c.debout = 1; c.celebrate = score >= 0.7 ? 1 : 0;
+    c.marche=0; scene.current.vol=0; scene.current.incline=0;scene.current.zone=null;
+    if (ex==='gainage') c.posture=POSTURES.gainage();
+    else if(ex!=='muscu') {
+      c.posture={w:0}; c.look.ouverture=0; c.celebrate=0;
+      scene.current.fin={temps:0,vitesse:c.v,reussi:score>=.7};
+    }
     setPhase('fini');
   };
   // avant de commencer : l'athlete attend, en place pour l'exercice
   useEffect(() => {
     const s = scene.current, c = s.corps;
     // au squat, les pieds a la largeur des epaules (l'ouverture des jambes du moteur)
+    if (ex === 'cotes') s.pente = PENTE_BORD;
     if (ex === 'muscu' && decor === 'tapis') c.posture = POSTURES.pompes(0);
     else if (ex === 'muscu') { c.posture = POSTURES.squat(0); s.barre = 0; c.look.ouverture = 0.25; }
     else if (ex === 'gainage') c.posture = POSTURES.gainage();
@@ -1216,22 +1328,46 @@ function SeanceDessinee({ jour, a, onFin, ex }: { jour: Jour; a: Athlete; onFin:
   }, [ex]);
 
   return createPortal(
-    <div className="fixed inset-0 z-[85] flex flex-col bg-[#0A1410] text-foreground select-none touch-none">
+    <div className="fixed inset-0 z-[85] flex flex-col bg-[#0A1410] text-foreground select-none" style={{touchAction:phase==='fini'?'pan-y':'none'}}>
       <div className="px-4 pt-[max(env(safe-area-inset-top),0.75rem)] pb-2 flex flex-col gap-0.5 max-w-lg w-full mx-auto shrink-0">
-        <span className="text-[10px] font-black tracking-[0.22em]" style={{ color: couleur }}>
-          {mot(jour)} · {mot(SEANCES[jour].stat).toUpperCase()}
-        </span>
-        <h2 className="font-black font-display text-2xl leading-tight">{dans(e.nom)}</h2>
-        <p className="text-xs text-white/70">{dans(a.coach ? e.serie : e.seul)}</p>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[10px] font-black tracking-[0.22em]" style={{ color: couleur }}>
+              {mot(jour)} · {mot(SEANCES[jour].stat).toUpperCase()}
+            </span>
+            <h2 className="font-black font-display text-2xl leading-tight">{dans(e.nom)}</h2>
+          </div>
+          {ex === 'cotes' && cameraDisponible && (
+            <div role="group" aria-label={dans(['Caméra', 'Camera'])} className="flex shrink-0 rounded-xl bg-white/10 p-0.5">
+              {[false, true].map(side => (
+                <button key={String(side)} type="button" aria-pressed={profil === side}
+                  onClick={() => { scene.current.profilCote = side; setProfil(side); }}
+                  className={`min-h-11 min-w-14 rounded-[10px] px-3 text-xs font-black ${profil === side ? 'bg-[#3ddc84] text-black' : 'text-white/80'}`}>
+                  {side ? dans(['Profil', 'Side']) : dans(['Dos', 'Rear'])}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <p className="text-xs text-white/70">{dans(a.club ? e.serie : e.seul)}</p>
         {/* l'humeur teinte la seance (regles.ts, HUMEURS) : on le dit avant de jouer */}
-        {phase !== 'jeu' && HUMEURS[humeurDe(a)].seance !== 1 && (
+        {phase === 'pret' && HUMEURS[humeurDe(a)].seance !== 1 && (
           <p className="text-[11px] font-black" style={{ color: HUMEURS[humeurDe(a)].couleur }}>{dans(HUMEURS[humeurDe(a)].nom)} · {dans(HUMEURS[humeurDe(a)].dit)}</p>
         )}
       </div>
 
-      {phase === 'jeu' ? <EnJeu ex={ex} fini={finir} couleur={couleur} scene={scene} /> : (
+      <div className={`relative flex-1 min-h-0 flex overflow-hidden ${phase==='fini'?'flex-col [@media(max-height:500px)_and_(orientation:landscape)]:flex-row':'flex-col'}`}>
+      <div className={phase==='fini' ? 'relative flex-1 min-h-0' : 'absolute inset-x-0 top-0'} style={{bottom:phase==='jeu'?'clamp(84px,21dvh,168px)':0}}>
+        <Scene date={a} etat={scene} sur3D={ex === 'cotes' ? setCameraDisponible : undefined}/>
+      </div>
+      {phase === 'jeu' ? <EnJeu ex={ex} fini={finir} couleur={couleur} scene={scene} /> : phase==='fini' && res ? (
+        <div className="shrink-0 max-h-[52%] [@media(max-height:500px)_and_(orientation:landscape)]:max-h-full [@media(max-height:500px)_and_(orientation:landscape)]:w-[45%] overflow-y-auto touch-pan-y bg-[#0A1713] border-t border-white/10">
+          <div className="flex flex-col items-center gap-2 text-center px-4 py-3 pb-[max(env(safe-area-inset-bottom),.75rem)]">
+            <Bilan a={a} res={res} onFin={onFin} />
+          </div>
+        </div>
+      ) : (
         <div className="relative flex-1 min-h-0 overflow-hidden">
-          <Scene etat={scene} />
           <div className="absolute inset-x-0 bottom-0 p-4 pb-[max(env(safe-area-inset-bottom),1rem)] flex flex-col items-center gap-3 text-center bg-gradient-to-t from-black/80 to-transparent">
             {phase === 'pret' && (
               <>
@@ -1249,29 +1385,47 @@ function SeanceDessinee({ jour, a, onFin, ex }: { jour: Jour; a: Athlete; onFin:
                 </button>
               </>
             )}
-            {phase === 'fini' && res && <Bilan a={a} res={res} onFin={onFin} />}
           </div>
         </div>
       )}
+      </div>
     </div>,
     document.body,
   );
 }
 
 /** Le bilan d'une seance : la note, ce qu'elle a rapporte, ou la blessure. */
+function ConseilPlafond({a}: {a: Athlete}) {
+  const max = plafondEffectif(a);
+  const etape = COMPETITIONS[a.niveau];
+  const suite = a.niveau < MONDE ? COMPETITIONS[a.niveau + 1] : null;
+  const age = a.niveau >= niveauMaxDe(a.age ?? 14) && suite ? ageQuiOuvre(a.niveau) : null;
+  const objectif = max < etape.plafond
+    ? dans([`La prochaine limite est ${etape.plafond}. Elle se débloque progressivement avec les jours réels et les heures actives.`,
+      `Your next cap is ${etape.plafond}. It opens gradually with real days and active hours.`])
+    : suite ? dans([`Pour atteindre ${mot(suite.cle)}, vise le podium et ${exigePourMonter(a.niveau)} de moyenne${age ? ' dès ' + age + ' ans' : ''}.`,
+      `Reach ${mot(suite.cle)} with a podium and a ${exigePourMonter(a.niveau)} average${age ? ' from age ' + age : ''}.`])
+    : dans(['Qualités au maximum. Vise ton record personnel.', 'Full potential reached. Go for a personal best.']);
+  return <div className="rounded-xl border border-emerald-300/30 bg-emerald-400/10 px-4 py-2 text-sm text-center max-w-sm">
+    <strong className="text-emerald-200">{dans(['Maîtrise · +1 en réputation', 'Mastery · +1 reputation'])}</strong>
+    <p className="text-white/85 mt-1">{dans(['Plafond atteint', 'Cap reached'])} · {max}/100. {objectif}</p>
+  </div>;
+}
+
 function Bilan({ a, res, onFin }: { a: Athlete; res: { score: number; r: ResultatSeance | null }; onFin: () => void }) {
   return (
     <>
-      <span className="font-black font-display text-3xl text-white">{mot('score', { n: Math.round(res.score * 100) })}</span>
+      <span className="font-black font-display text-[clamp(18px,5.6vw,28px)] text-white">{mot('score', { n: Math.round(res.score * 100) })}</span>
       {res.r?.blessure
         ? <span className="text-red-400 font-bold">{res.r.type ? dans(BLESSURES[res.r.type].nom) : mot('blessure_s')} · {a.blessure} {dans(['sem. d’arrêt', 'wk out'])}</span>
-        : res.r && (
-          <div className="flex gap-3">
+        : res.r?.maitrise ? <ConseilPlafond a={a}/> : res.r && (
+          <div className="flex flex-wrap justify-center gap-x-3 gap-y-1">
             {Object.entries(res.r.gains).map(([k, v]) => (
               <span key={k} className="font-black" style={{ color: COULEUR[k as Stat] }}>{mot(k)} +{v}</span>
             ))}
           </div>
         )}
+      {res.r && !res.r.blessure && <span className="text-xs text-[#8aedc0]">{intervenant(a).nom} · +{intervenant(a).bonus} % {dans(['inclus avant plafond', 'included before cap'])}</span>}
       {res.r?.gene && <span className="text-amber-300 text-sm font-bold">⚠ {dans(BLESSURES[res.r.gene].gene)}</span>}
       <button onClick={onFin} className="mt-1 rounded-xl px-8 py-3 font-black tracking-widest text-black" style={{ background: VERT }}>
         {mot('continuer')}
@@ -1296,7 +1450,7 @@ const noteVirage = (t: number) => borne((13 - t) / 4.2);
  * et le pistolet du moteur, le corps de l'athlete. Cinq essais ; la reaction que mesure le
  * moteur fait la note (0,13 s : parfait ; 0,35 s et plus, ou faux depart : rien).
  */
-export function DepartsEnPiste({ a, jour, onFin, ex = 'departs' }: { a: Athlete; jour: Jour; onFin: () => void; ex?: 'departs' | 'virage' }) {
+export function DepartsEnPiste({ a, jour, onFin, ex = 'departs', apercu = false }: { apercu?: boolean; a: Athlete; jour: Jour; onFin: () => void; ex?: 'departs' | 'virage' }) {
   const virage = ex === 'virage', ESSAIS = virage ? ESSAIS_VIRAGE : ESSAIS_DEPARTS;
   const [essai, setEssai] = useState(0);
   const [dernier, setDernier] = useState<string | null>(null);
@@ -1306,10 +1460,10 @@ export function DepartsEnPiste({ a, jour, onFin, ex = 'departs' }: { a: Athlete;
   // la seance a ete comptee (au bilan ou en quittant) : une fois seulement
   const traite2 = useRef(false);
 
-  const lancer = () => { traite.current = false; setDernier(null); demarrerSequence(virage ? { geste: 'virage', tempo: 1, demo: false, cle: '200' } : { geste: 'depart', tempo: 1, demo: false }); };
+  const lancer = () => { traite.current = false; setDernier(null); demarrerSequence(virage ? { geste: 'virage', tempo: 1, demo: false, cle: '200' } : { geste: 'depart', tempo: 1, demo: false }); (SprinterApp.G as any).player.seanceAthlete=true; };
   useEffect(() => {
     const G = SprinterApp.G as any;
-    G.reglagesJoueur = { look: lookDe(apparenceDe(a), false) };
+    G.reglagesJoueur = { renduCarriere: profilGraphique(), look: lookDe(apparenceDe(a), false, tenue((a.garde || GARDE_ROBE_DE_DEPART).porte.entrainement)) };
     lancer();
     let raf = 0, minuteur = 0;
     const pas = () => {
@@ -1334,7 +1488,7 @@ export function DepartsEnPiste({ a, jour, onFin, ex = 'departs' }: { a: Athlete;
           traite2.current = true;
           const score = scores.current.reduce((x, y) => x + y, 0) / ESSAIS;
           setRes({ score, r: faireLaSeance(a, jour, score, Math.random, bonusDeSeance(a)) });
-          sauverAthlete(a);
+          if (!apercu) sauverAthlete(a);
         }, 1500);
       }
       raf = requestAnimationFrame(pas);
@@ -1348,7 +1502,7 @@ export function DepartsEnPiste({ a, jour, onFin, ex = 'departs' }: { a: Athlete;
       if (n > 0 && !traite2.current) {
         traite2.current = true;
         faireLaSeance(a, jour, scores.current.reduce((x, y) => x + y, 0) / ESSAIS, Math.random, bonusDeSeance(a));
-        sauverAthlete(a);
+        if (!apercu) sauverAthlete(a);
       }
     };
   }, []);
@@ -1365,7 +1519,7 @@ export function DepartsEnPiste({ a, jour, onFin, ex = 'departs' }: { a: Athlete;
       {res && (
         <div className="pointer-events-auto mt-auto w-full max-w-sm rounded-2xl bg-[#0A1410]/95 border border-white/10 p-4 flex flex-col items-center gap-3 text-center">
           {/* la carriere se rouvre a l'accueil, la ou on l'a laissee */}
-          <Bilan a={a} res={res} onFin={() => { demanderReouverture(); onFin(); }} />
+          <Bilan a={a} res={res} onFin={() => { if (!apercu) demanderReouverture(); onFin(); }} />
         </div>
       )}
     </div>

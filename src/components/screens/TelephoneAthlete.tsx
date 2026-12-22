@@ -1,3 +1,9 @@
+import { Voisinage } from './Voisinage';
+import type { VoisinId } from '@/game/athlete/quartier';
+import { Portefeuille } from './RythmeCarriere';
+import { balade } from '@/game/athlete/balades';
+import { groupeLieu } from '@/game/athlete/sorties';
+import { jourAuProgramme } from '@/game/athlete/carriere';
 import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
@@ -6,7 +12,8 @@ import {
   Footprints, Bike, Bus, Wifi, BatteryFull, Phone, Newspaper, Check,
 } from 'lucide-react';
 import {
-  type Athlete, type Epreuve, COMPETITIONS, EPREUVES, libelleEpreuve, etape, categorie, jourDe, heureDe,
+  type Athlete, type Epreuve, COMPETITIONS, EPREUVES, MONDE, JEUX, SELECTION_JEUX, exigePourMonter,
+  moyenneDes, niveauMaxDe, ageQuiOuvre, plafondEffectif, HEURES_SOMMET, finDeuxCycles, libelleEpreuve, etape, categorie, jourDe, heureDe,
 } from '@/game/athlete/regles';
 import { type Personne, GENS, PERSONNES, ouEst, lienDe, etiquette, interagir, roleDe } from '@/game/athlete/gens';
 import { type Mode, type Auteur, type Echelle, ECHELLES, toutLire, nonLus, classement, nomDeLEchelle, trajet, agenda } from '@/game/athlete/telephone';
@@ -44,6 +51,8 @@ type Props = {
   a: Athlete;
   ville: VueVille | null;
   depart?: App;
+  attente?: string;
+  ouvrirVoisin: (id: VoisinId) => void;
   /** Le lieu a montrer en ouvrant la carte. */
   vise?: Lieu | null;
   nom: (l: Lieu) => string;
@@ -71,6 +80,9 @@ export function Telephone(p: Props) {
           <span className="flex items-center gap-1.5"><Wifi size={13} /><BatteryFull size={16} /></span>
         </div>
         <div className="relative flex-1 min-h-0 flex flex-col" style={{ background: app === 'accueil' ? 'radial-gradient(120% 80% at 20% 0%,#1F6F4A 0%,#0E2A1E 55%,#071510 100%)' : '#0F1412' }}>
+          {p.attente && <button className="shrink-0 flex justify-between bg-emerald-300 px-4 py-2 text-xs font-bold text-[#092d20]" onClick={p.onFermer}>
+            <span className="tabular-nums">{p.attente}</span><span>{dans(['Retour', 'Back'])} ›</span>
+          </button>}
           {app === 'accueil' ? <Accueil a={p.a} ouvrir={ouvrir} /> : (
             <>
               <div className="flex items-center gap-1 px-2 py-2 border-b border-white/10">
@@ -83,8 +95,8 @@ export function Telephone(p: Props) {
                 {app === 'agenda' && <AgendaApp a={p.a} nom={p.nom} montrer={l => ouvrir('carte', l)} />}
                 {app === 'carriere' && <CarriereApp a={p.a} />}
                 {app === 'classement' && <ClassementApp a={p.a} />}
-                {app === 'banque' && <Banque a={p.a} />}
-                {app === 'contacts' && <Contacts a={p.a} nom={p.nom} changer={p.changer} />}
+                {app === 'banque' && <Banque a={p.a} changer={p.changer} />}
+                {app === 'contacts' && <><Voisinage a={p.a} ouvrir={p.ouvrirVoisin}/><Contacts a={p.a} nom={p.nom} changer={p.changer} /></>}
                 {app === 'carte' && <CarteApp a={p.a} ville={p.ville} nom={p.nom} vise={vise} setVise={setVise} aller={p.aller} />}
               </div>
             </>
@@ -106,13 +118,13 @@ export function Telephone(p: Props) {
 function Accueil({ a, ouvrir }: { a: Athlete; ouvrir: (x: App) => void }) {
   const n = nonLus(a);
   return (
-    <div className="flex-1 flex flex-col px-5 pt-6">
+    <div className="flex-1 min-h-0 overflow-y-auto flex flex-col px-5 py-5">
       <div className="text-center text-white">
         <div className="text-[13px] font-semibold opacity-80">{dans(JOURS[jourDe(a)])} · {mot('semaine', { n: a.semaine })}</div>
         <div className="font-black text-6xl tabular-nums tracking-tight">{hm(heureDe(a))}</div>
       </div>
       <div className="grid grid-cols-4 gap-x-3 gap-y-5 mt-8">
-        {APPS.map(x => {
+        {APPS.filter(x => !a.activite || x.id !== 'contacts').map(x => {
           const I = x.icone;
           return (
             <button key={x.id} onClick={() => ouvrir(x.id)} className="flex flex-col items-center gap-1.5 active:scale-95 transition-transform">
@@ -194,7 +206,7 @@ function ActusApp({ a, montrer }: { a: Athlete; montrer: (l: Lieu) => void }) {
         {aVenir(a).map((r, i) => (
           <button key={i} onClick={() => montrer(r.ou)} className="flex items-start gap-2 py-1 text-left">
             <span className="w-20 shrink-0 text-[11px] font-black" style={{ color: r.dans === 0 ? VERT : undefined }}>
-              {r.dans === 0 ? dans(['CETTE SEMAINE', 'THIS WEEK']) : dans([`DANS ${r.dans} SEM.`, `IN ${r.dans} WK`])}</span>
+              {r.debut ? new Date(r.debut).toLocaleString(dans(['fr-FR','en-GB']), {day:'numeric', month:'short',hour:'2-digit',minute:'2-digit'}) : r.dans === 0 ? dans(['CETTE SEMAINE', 'THIS WEEK']) : dans([`DANS ${r.dans} SEM.`, `IN ${r.dans} WK`])}</span>
             <span className="flex-1 min-w-0">
               <span className="block text-[13px] font-black">{dans(r.quoi)}</span>
               <span className="block text-[11px] text-white/55 leading-snug">{dans(r.detail)}</span>
@@ -220,7 +232,7 @@ function ActusApp({ a, montrer }: { a: Athlete; montrer: (l: Lieu) => void }) {
 }
 
 function AgendaApp({ a, nom, montrer }: { a: Athlete; nom: (l: Lieu) => string; montrer: (l: Lieu) => void }) {
-  const jours = agenda(a), auj = jourDe(a);
+  const jours = agenda(a, jourAuProgramme(a)), auj = jourDe(a);
   return (
     <div className="flex flex-col gap-2 p-3">
       {jours.map((l, j) => (
@@ -231,7 +243,7 @@ function AgendaApp({ a, nom, montrer }: { a: Athlete; nom: (l: Lieu) => string; 
           {!l.length && <span className="text-[12px] text-white/40">{dans(['Repos', 'Rest'])}</span>}
           {l.map((r, i) => (
             <button key={i} onClick={() => montrer(r.ou as Lieu)} className="w-full flex items-center gap-2 py-1 text-left">
-              <span className="text-[11px] tabular-nums text-white/55 w-20 shrink-0">{hm(r.quand[0])}–{hm(r.quand[1])}</span>
+              <span className="text-[11px] tabular-nums text-white/55 w-20 shrink-0">{r.seance ? dans(['Libre','Open']) : hm(r.quand[0])+'–'+hm(r.quand[1])}</span>
               <span className="flex-1 text-[13px] text-white truncate">{dans(r.quoi)}</span>
               <span className="text-[11px] font-bold shrink-0" style={{ color: VERT }}>{nom(r.ou as Lieu)} ›</span>
             </button>
@@ -244,6 +256,10 @@ function AgendaApp({ a, nom, montrer }: { a: Athlete; nom: (l: Lieu) => string; 
 
 function CarriereApp({ a }: { a: Athlete }) {
   const cat = categorie(a.age ?? 14), e = etape(a);
+  const moyenne = moyenneDes(a);
+  const seuil = a.niveau === MONDE ? SELECTION_JEUX : exigePourMonter(a.niveau);
+  const age = a.niveau >= niveauMaxDe(a.age ?? 14) ? ageQuiOuvre(a.niveau) : null;
+  const jours = Math.max(0,Math.ceil((finDeuxCycles(a.nee ?? Date.now()) - Date.now()) / 86400000));
   const vie: [string, string] = e === 'college' ? ['Collégien', 'Secondary school'] : e === 'lycee' ? ['Lycéen', 'High school'] : ['Vie active', 'Working life'];
   return (
     <div className="flex flex-col gap-3 p-4 text-white">
@@ -253,7 +269,21 @@ function CarriereApp({ a }: { a: Athlete }) {
       </div>
       <Bloc t={['NIVEAU', 'LEVEL']}>
         <div className="text-sm font-black">{mot(COMPETITIONS[a.niveau].cle)}</div>
-        <div className="text-[12px] text-white/60">{dans(['Un podium fait monter d’un niveau.', 'A podium moves you up a level.'])} {a.niveau < COMPETITIONS.length - 1 && `${dans(['Ensuite :', 'Next:'])} ${mot(COMPETITIONS[a.niveau + 1].cle)}`}</div>
+        {a.niveau < JEUX ? <>
+          <div className="text-xs text-white/70">{dans(['Prochaine étape', 'Next level'])} · {mot(COMPETITIONS[a.niveau+1].cle)}</div>
+          <div className="flex items-center justify-between mt-2 text-xs">
+            <strong>{dans(['Moyenne', 'Average'])}</strong><b className="tabular-nums text-emerald-200">{moyenne.toFixed(1)} / {seuil}</b>
+          </div>
+          <progress className="w-full h-1.5 accent-emerald-400" value={Math.min(moyenne,seuil)} max={seuil} aria-label={dans(['Moyenne', 'Average'])}/>
+          <p className="text-xs text-white/80">{a.niveau === MONDE
+            ? dans([`Podium aux Mondes de la saison des Jeux et ${seuil} de moyenne.`,`Worlds podium in a Games season and a ${seuil} average.`])
+            : dans([`Vise le podium et ${seuil} de moyenne.`, `Aim for a podium and a ${seuil} average.`])}
+            {age && dans([` Dès ${age} ans.`,` From age ${age}.`])}</p>
+        </> : <p className="text-xs text-emerald-200">{dans(['Objectif or aux Jeux', 'Go for gold at the Games'])}</p>}
+      </Bloc>
+      <Bloc t={['PROGRESSION','PROGRESS']}>
+        <div className="flex justify-between text-sm font-bold"><span>{dans(['Plafond actuel','Current cap'])}</span><span className="text-emerald-200">{plafondEffectif(a)} / 100</span></div>
+        <p className="text-xs text-white/75">{((a.secondesActives ?? 0)/3600).toFixed(1)} / {HEURES_SOMMET} h {dans(['actives','active'])} · {jours} {dans(['jours restants sur les deux cycles', 'days left across both cycles'])}</p>
       </Bloc>
       <Bloc t={['RECORDS PERSONNELS', 'PERSONAL BESTS']}>
         <div className="grid grid-cols-3 gap-2">
@@ -342,7 +372,7 @@ function ClassementApp({ a }: { a: Athlete }) {
   );
 }
 
-function Banque({ a }: { a: Athlete }) {
+function Banque({ a, changer }: { a: Athlete; changer: (f: () => void) => void }) {
   const l = a.compte || [];
   const semaine = l.filter(x => x.s === a.semaine);
   const entrees = semaine.filter(x => x.m > 0).reduce((s, x) => s + x.m, 0), sorties = semaine.filter(x => x.m < 0).reduce((s, x) => s + x.m, 0);
@@ -351,14 +381,15 @@ function Banque({ a }: { a: Athlete }) {
       <div className="rounded-3xl p-4" style={{ background: 'linear-gradient(140deg,#0F766E,#134E4A)' }}>
         <div className="text-[11px] font-bold text-white/70">{dans(['SOLDE', 'BALANCE'])}</div>
         <div className={`font-black text-4xl tabular-nums ${a.argent < 0 ? 'text-red-300' : ''}`}>{mot('argent', { n: a.argent })}</div>
-        <div className="flex gap-4 mt-2 text-[12px]"><span className="text-emerald-200">+{entrees} € {dans(['cette semaine', 'this week'])}</span><span className="text-red-200">{sorties} €</span></div>
+        <div className="flex gap-4 mt-2 text-[12px]"><span className="text-emerald-200">+{entrees} BC {dans(['cette semaine', 'this week'])}</span><span className="text-red-200">{sorties} BC</span></div>
       </div>
+      <Portefeuille a={a} changer={changer} />
       {!l.length ? <Vide t={['Aucune opération.', 'No transactions.']} /> : (
         <div className="rounded-2xl bg-white/5 overflow-hidden">
           {l.map((x, i) => (
             <div key={i} className="flex items-center justify-between px-3 py-2.5 border-b border-white/5 text-[13px]">
               <span className="flex flex-col"><span>{dans([x.fr, x.en])}</span><span className="text-[10px] text-white/40">S{x.s} · {dans(JOURS[x.j])}</span></span>
-              <span className={`font-black tabular-nums ${x.m > 0 ? 'text-emerald-300' : 'text-white'}`}>{x.m > 0 ? '+' : ''}{x.m} €</span>
+              <span className={`font-black tabular-nums ${x.m > 0 ? 'text-emerald-300' : 'text-white'}`}>{x.m > 0 ? '+' : ''}{x.m} BC</span>
             </div>
           ))}
         </div>
@@ -408,7 +439,16 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
   const lieux = (Object.keys(LIEUX) as Lieu[]).filter(l => ville?.porte(l));
   useEffect(() => { chargerVille().then(setD); }, []);
   // le cadre : toute la ville, ou centre sur le joueur et le lieu vise
-  const vue = useRef({ cx: 0, cz: 0, k: 0.12 });
+  const vue = useRef({ cx: 0, cz: 0, k: 0 });
+  const reperes = useRef<{ lieu: Lieu; x: number; y: number; largeur: number }[]>([]);
+  const ici = ville?.position();
+  const route = useMemo(() => vise && ville ? ville.itineraire(vise) : [], [vise, ville, ici?.[0], ici?.[1]]);
+  useEffect(() => {
+    const cadre = new ResizeObserver(() => { vue.current.k = 0; maj(); });
+    if (ref.current) cadre.observe(ref.current);
+    return () => cadre.disconnect();
+  }, []);
+  useEffect(() => { vue.current.k = 0; }, [vise, ville]);
 
   useEffect(() => {
     const cv = ref.current; if (!cv || !d) return;
@@ -417,9 +457,15 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
     cv.width = W * dpr; cv.height = H * dpr;
     const c = cv.getContext('2d')!; c.setTransform(dpr, 0, 0, dpr, 0, 0);
     const v = vue.current;
-    if (!v.k || v.k === 0.12) {
+    if (!W || !H) return;
+    if (!v.k) {
       const moi = ville?.position() || [0, 0];
-      v.cx = moi[0]; v.cz = moi[1]; v.k = Math.min(W, H) / 1100;
+      const cible = vise && ville?.porte(vise);
+      const points = cible ? [moi, cible, ...route] : [moi];
+      const xs = points.map(p => p[0]), zs = points.map(p => p[1]);
+      const xmin = Math.min(...xs), xmax = Math.max(...xs), zmin = Math.min(...zs), zmax = Math.max(...zs);
+      v.cx = (xmin + xmax) / 2; v.cz = (zmin + zmax) / 2;
+      v.k = cible ? Math.min(1.2, Math.max(50, W - 132) / Math.max(1, xmax - xmin), Math.max(40, H - 150) / Math.max(1, zmax - zmin)) : Math.min(W, H) / 1100;
     }
     const X = (x: number) => W / 2 + (x - v.cx) * v.k, Z = (z: number) => H / 2 + (z - v.cz) * v.k;
     c.fillStyle = '#1B2620'; c.fillRect(0, 0, W, H);
@@ -437,14 +483,45 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
     c.setLineDash([]);
     for (const b of d.batiments) poly(b.p, '#C9C2B4');
     for (const t of d.pistes) if (t.ferme) poly(t.p, '#C8553D');
+    if (ici && route.length) {
+      c.beginPath(); c.moveTo(X(ici[0]), Z(ici[1]));
+      for (const [x, z] of route) c.lineTo(X(x), Z(z));
+      c.lineWidth = 6; c.strokeStyle = '#13291f'; c.stroke();
+      c.lineWidth = 3.5; c.strokeStyle = vise && balade(vise) ? '#67e8f9' : '#ffdb69'; c.stroke();
+    }
+    // Noms des axes pour retrouver ses repères sans masquer les destinations.
+    c.save();c.font='600 10px system-ui';c.textAlign='center';c.lineWidth=3;
+    const noms: [string,number,number,number][] = [
+      ['Rue Grande',160,-27,-.46], ['Route de Louviers',-57,-95,-.395],
+      ['Avenue des Falaises',494,-15,-.4],['L’Eure',862,-6,1.42],
+      ['Route de Seine',935,800,0],['Parc des sports',-968,127,-.51],
+      ['Place de l’Astrolabe',-116,71,-.46], ['Passerelle',778,-297,-.47],
+    ];
+    for(const [nomRue,x,z,a] of noms){
+      if(v.k<.58 && nomRue!=='L’Eure')continue;
+      const sx=X(x),sz=Z(z),w=c.measureText(nomRue).width;
+      if (sx<w/2 || sx>W-w/2 || sz<60 || sz>H-25 || lieux.some(l=>{
+        const [u,v]=ville!.porte(l)!;
+        return Math.abs(X(u)-sx)<w/2+27 && Math.abs(Z(v)-sz-9)<23;
+      }))continue;
+      c.save();c.translate(sx,sz);c.rotate(a);
+      c.strokeStyle='#14241eee';c.strokeText(nomRue,0,0);
+      c.fillStyle=nomRue==='L’Eure'?'#9ae6ff':'#e4e6d9';c.fillText(nomRue,0,0);c.restore();
+    }
+    c.restore();
+    // Afficher le lieu choisi en priorité. Ne pas empiler les légendes au dézoom.
+    reperes.current = [];
+    const ordonnes = lieux.slice().sort((a,b) => Number(b === vise) - Number(a === vise));
     // les lieux du jeu
     c.font = '700 10px system-ui'; c.textAlign = 'center';
-    for (const l of lieux) {
+    for (const l of ordonnes) {
       const [x, z] = ville!.porte(l)!, sx = X(x), sz = Z(z), choisi = l === vise;
-      c.fillStyle = choisi ? '#FFFFFF' : VERT; c.beginPath(); c.arc(sx, sz, choisi ? 8 : 6, 0, Math.PI * 2); c.fill();
-      c.strokeStyle = '#0B1A12'; c.lineWidth = 2; c.stroke();
       const t = nom(l), w = c.measureText(t).width + 10;
-      c.fillStyle = choisi ? '#FFFFFF' : 'rgba(8,18,14,0.85)'; c.beginPath(); c.roundRect(sx - w / 2, sz - 24, w, 15, 7); c.fill();
+      if (!choisi && reperes.current.some(p => Math.abs(p.x-sx)<(p.largeur+w)/2+4 && Math.abs(p.y-sz)<32)) continue;
+      reperes.current.push({ lieu: l, x: sx, y: sz, largeur: w });
+      c.fillStyle = choisi ? '#ffdb69' : balade(l) ? '#67e8f9' : groupeLieu(l)==='culture' ? '#d5a5ff' : groupeLieu(l)==='sport' ? '#6ecaff' : VERT; c.beginPath(); c.arc(sx, sz, choisi ? 8 : 6, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#0B1A12'; c.lineWidth = 2; c.stroke();
+      c.fillStyle = choisi ? '#ffdb69' : 'rgba(8,18,14,0.85)'; c.beginPath(); c.roundRect(sx - w / 2, sz - 24, w, 15, 7); c.fill();
       c.fillStyle = choisi ? '#0B1A12' : '#FFFFFF'; c.fillText(t, sx, sz - 13);
     }
     // toi
@@ -456,48 +533,91 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
   });
 
   // toucher : un lieu, ou faire glisser la carte ; deux doigts ou la molette : zoomer
+  const doigts = useRef(new Map<number, [number,number]>());
+  const pince = useRef(0);
+  const ecart = () => {
+    const [a,b] = doigts.current.values();
+    return a && b ? Math.hypot(a[0]-b[0],a[1]-b[1]) : 0;
+  };
+  const zoomer = (k: number) => { vue.current.k = Math.min(1.6, Math.max(.05, k)); maj(); };
   const tir = useRef<{ x: number; y: number; cx: number; cz: number; bouge: boolean } | null>(null);
   const toucher = (e: React.PointerEvent) => {
-    const r = ref.current!.getBoundingClientRect(), v = vue.current;
-    const x = (e.clientX - r.left - r.width / 2) / v.k + v.cx, z = (e.clientY - r.top - r.height / 2) / v.k + v.cz;
-    let best: Lieu | null = null, bd = 26 / v.k;
-    for (const l of lieux) { const [px, pz] = ville!.porte(l)!; const dd = Math.hypot(px - x, pz - z); if (dd < bd) { bd = dd; best = l; } }
+    const r = ref.current!.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    // Seuls les repères effectivement dessinés captent le toucher. Le nom
+    // entier est actif, même loin du point dans le cas des noms longs.
+    let best: Lieu | null = null, distance = 24;
+    for (const p of reperes.current) {
+      if (Math.abs(x - p.x) <= p.largeur / 2 && y >= p.y - 24 && y <= p.y - 9) {
+        best = p.lieu; break;
+      }
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d < distance) { distance = d; best = p.lieu; }
+    }
     setVise(best);
   };
 
-  const metres = vise && ville ? Math.round((ville.distance(vise) || 0) * 1.3) : 0;
+  const metres = vise && ville ? ville.metresTrajet(vise, route) : 0;
   return (
-    <div className="relative h-full min-h-[480px]">
-      <canvas ref={ref} className="absolute inset-0 w-full h-full touch-none"
-              onPointerDown={e => { tir.current = { x: e.clientX, y: e.clientY, cx: vue.current.cx, cz: vue.current.cz, bouge: false }; }}
+    <div className="relative h-full flex flex-col">
+      <div className="relative flex-1 min-h-0 overflow-hidden"><canvas ref={ref} className="absolute inset-0 w-full h-full touch-none"
+              onPointerCancel={e => { doigts.current.delete(e.pointerId); tir.current = null; }}
+              onPointerDown={e => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                doigts.current.set(e.pointerId,[e.clientX,e.clientY]);
+                if (doigts.current.size > 1) { tir.current = null; pince.current = ecart(); return; }
+                tir.current = { x: e.clientX, y: e.clientY, cx: vue.current.cx, cz: vue.current.cz, bouge: false }; }}
               onPointerMove={e => {
+                if (!doigts.current.has(e.pointerId)) return;
+                doigts.current.set(e.pointerId,[e.clientX,e.clientY]);
+                if (doigts.current.size > 1) {
+                  const d = ecart();
+                  if (pince.current) zoomer(vue.current.k * d / pince.current);
+                  pince.current = d; return;
+                }
                 const t = tir.current; if (!t) return;
                 if (Math.hypot(e.clientX - t.x, e.clientY - t.y) > 6) t.bouge = true;
                 if (t.bouge) { vue.current.cx = t.cx - (e.clientX - t.x) / vue.current.k; vue.current.cz = t.cz - (e.clientY - t.y) / vue.current.k; maj(); }
               }}
-              onPointerUp={e => { if (tir.current && !tir.current.bouge) toucher(e); tir.current = null; }}
-              onWheel={e => { vue.current.k = Math.min(1.2, Math.max(0.05, vue.current.k * (e.deltaY > 0 ? 0.88 : 1.14))); maj(); }} />
+              onPointerUp={e => { doigts.current.delete(e.pointerId); if (tir.current && !tir.current.bouge) toucher(e); tir.current = null; }}
+              onWheel={e => zoomer(vue.current.k * (e.deltaY > 0 ? .88 : 1.14))} />
+      <select aria-label={dans(['Destination','Destination'])} className="absolute top-2 left-2 max-w-[52%] rounded-lg border border-white/15 bg-[#091c18]/95 text-white font-bold text-xs p-2"
+        value={vise || ''} onChange={e=>setVise((e.target.value || null) as Lieu|null)}>
+        <option value="">{dans(['Destination…','Destination…'])}</option>
+        {(['ville','sport','culture','balade'] as const).map(g => (
+          <optgroup key={g} label={g==='ville'?dans(['Vie quotidienne','Daily life']):g==='sport'?'Sport':g==='balade'?dans(['Balades','Walks']):'Culture'}>
+            {lieux.filter(l => groupeLieu(l)===g).sort((a,b)=>nom(a).localeCompare(nom(b))).map(l => <option key={l} value={l}>{nom(l)}</option>)}
+          </optgroup>
+        ))}
+      </select>
       <div className="absolute right-2 top-2 flex flex-col gap-1">
         {['+', '−'].map((s, i) => (
-          <button key={s} onClick={() => { vue.current.k = Math.min(1.2, Math.max(0.05, vue.current.k * (i ? 0.75 : 1.33))); maj(); }}
+          <button key={s} onClick={() => zoomer(vue.current.k * (i ? .75 : 1.33))}
                   className="w-9 h-9 rounded-xl bg-black/60 text-white font-black text-lg">{s}</button>
         ))}
       </div>
+      <span className="absolute left-1 bottom-1 px-1 text-[9px] bg-black/70 text-white/85 pointer-events-none">© OpenStreetMap · IGN BD TOPO</span>
+      </div>
       {vise && (
-        <div className="absolute inset-x-2 bottom-2 rounded-2xl bg-[#0F1412]/95 border border-white/10 p-3 text-white">
+        <div className="bg-[#0d201b] border-t border-white/10 p-3 pb-[max(12px,env(safe-area-inset-bottom))] text-white">
           <div className="flex items-baseline justify-between gap-2">
             <span className="font-black">{nom(vise)}</span>
             <span className="text-[11px] text-white/55">{LIEUX[vise].vrai || 'Val-de-Reuil'} · {metres} m</span>
           </div>
+          {a.activite && <p className="text-xs text-emerald-200">{dans(['Tu pourras partir dès la fin de ton activité.', 'You can leave once your activity ends.'])}</p>}
           <div className="grid grid-cols-3 gap-2 mt-2">
             {([['pied', Footprints, ['À pied', 'Walk']], ['velo', Bike, ['Vélo', 'Bike']], ['bus', Bus, ['Bus', 'Bus']]] as [Mode, typeof Bus, [string, string]][]).map(([m, I, t]) => {
               const tr = trajet(a, m, metres);
+              const boucle = !!balade(vise);
+              const devant = !boucle && ville && ville.distance(vise) < 4;
+              if (boucle && m !== 'pied') return null;
+              if (devant && m !== 'pied') return null;
               return (
-                <button key={m} disabled={!!tr.refus} onClick={() => aller(vise, m)}
-                        className="rounded-xl bg-white/10 enabled:hover:bg-white/15 disabled:opacity-35 p-2 flex flex-col items-center gap-0.5">
+                <button key={m} disabled={!!a.activite || !!tr.refus || (!devant && m === 'pied' && !route.length)} onClick={() => aller(vise, m)}
+                        className={`rounded-xl disabled:opacity-50 py-2 px-1 flex flex-col items-center gap-0.5 ${devant || boucle ? 'col-span-3' : ''} ${m === 'pied' ? 'bg-[#3ddc84] text-black' : 'bg-white/10'}`}>
                   <I size={18} />
-                  <span className="text-[11px] font-black">{dans(t)}</span>
-                  <span className="text-[10px] text-white/60 tabular-nums">{tr.refus ? dans(tr.refus) : `${tr.minutes} min${tr.prix ? ` · ${tr.prix} €` : ''}`}</span>
+                  <span className="text-[11px] font-black">{devant ? dans(['Entrer','Enter']) : boucle ? dans(['Suivre la balade à pied','Follow the walk']) : dans(t)}</span>
+                  <span className="text-[10px] opacity-80 tabular-nums">{devant ? '' : m === 'pied' && !route.length ? dans(['Bloqué','Blocked']) : tr.refus ? dans(tr.refus) : `${tr.minutes} min${tr.prix ? ` · ${tr.prix} B$` : ''}`}</span>
                 </button>
               );
             })}

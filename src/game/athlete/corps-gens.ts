@@ -105,7 +105,14 @@ function teindreLeCoureur(zones: [string, THREE.MeshStandardMaterial][], L: any,
   const haut = rgb(t ? (sport && L.jersey ? L.jersey : t.haut) : L.jersey, [200, 40, 50]);
   const bas = rgb(t ? t.bas : L.shorts, [30, 30, 40]), pied = rgb(t ? t.chaussures : L.shoe, [240, 240, 240]);
   const clair = (pied.r + pied.g + pied.b) / 3 > 0.45;
-  if (tripo) reglerTenueTripo(tripo, haut, bas, L.build === 'f', sport && L.kit === 'vrac', null);
+  if (tripo) {
+    reglerTenueTripo(tripo, haut, bas, L.build === 'f', sport && L.kit === 'vrac', null);
+    tripo.uCivil.value = t?.moment === 'ville' ? 1 : 0;
+    tripo.uChaussure.value.copy(pied);
+    tripo.uManche.value = t?.couvre?.avantbras === 'haut' ? 1 : 0;
+    tripo.uPantalon.value = t?.couvre.mollets === 'bas' ? 1 : 0;
+    if (tripo.uCivil.value) tripo.uTaille.value = L.build === 'f' ? .88 : .95;
+  }
   for (const [z, m] of zones) {
     if (z === 'peau' || z === 'pointes') m.color.copy(peau);
     else if (z === 'maillot' || z === 'debardeur' || z === 'ventre') m.color.copy(haut);
@@ -209,11 +216,20 @@ export function tenueTripo(copie: THREE.Object3D, m: THREE.MeshStandardMaterial)
     if (!o.isSkinnedMesh || o.material !== m || o.geometry.getAttribute('tronc')) return;
     const si = o.geometry.getAttribute('skinIndex'), sw = o.geometry.getAttribute('skinWeight');
     const duTronc = o.skeleton.bones.map((b: THREE.Bone) => /^(pelvis|spine_|thigh_|clavicle_)/.test(b.name));
+    const civil = new Float32Array(si.count*4);
+    // Les manches et jambes suivent les poids du squelette, jamais la position des mains en mouvement.
+    const zones = o.skeleton.bones.map((b:THREE.Bone) => /^upperarm_/.test(b.name)?0:/^lowerarm_/.test(b.name)?1:/^calf_/.test(b.name)?2:/^(foot_|ball_|toe_)/.test(b.name)?3:-1);
+    for(let i=0;i<si.count;i++)for(let k=0;k<4;k++){
+      const zone=zones[si.getComponent(i,k)];
+      if(zone>=0)civil[i*4+zone]+=sw.getComponent(i,k);
+    }
+    o.geometry.setAttribute('civil',new THREE.BufferAttribute(civil,4));
     const t = new Float32Array(si.count);
     for (let i = 0; i < si.count; i++) for (let k = 0; k < 4; k++) if (duTronc[si.getComponent(i, k)]) t[i] += sw.getComponent(i, k);
     o.geometry.setAttribute('tronc', new THREE.BufferAttribute(t, 1));
   });
   const U: TenueTripo = {
+    uCivil:{value:0}, uManche:{value:0}, uPantalon:{value:0}, uChaussure:{value:new THREE.Color()},
     uMaillot: { value: new THREE.Color() }, uBas: { value: new THREE.Color() }, uBib: { value: new THREE.Vector3() },
     uTaille: { value: 0.96 }, uDecal: { value: 0 }, uVrac: { value: 0 },
     uDossard: { value: VIDE }, uVracFace: { value: VIDE }, uVracDos: { value: VIDE },
@@ -223,10 +239,10 @@ export function tenueTripo(copie: THREE.Object3D, m: THREE.MeshStandardMaterial)
     avant.call(m, sh, r);
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float tronc; varying vec3 vRepos, vReposN; varying float vTronc;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRepos = position; vReposN = normal; vTronc = tronc;');
+      .replace('#include <common>', '#include <common>\nattribute float tronc; attribute vec4 civil; varying vec4 vCivil; uniform float uCivil, uPantalon, uManche; varying vec3 vRepos, vReposN; varying float vTronc;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRepos = position; vReposN = normal; vTronc = tronc; vCivil=civil; transformed+=objectNormal*uCivil*(0.012*tronc+0.009*(civil.x+civil.y*uManche+civil.z*uPantalon));');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRepos, vReposN; varying float vTronc; uniform vec3 uMaillot, uBas, uBib; uniform float uVrac, uTaille, uDecal; uniform sampler2D uDossard, uVracFace, uVracDos;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRepos, vReposN; varying float vTronc; varying vec4 vCivil; uniform vec3 uChaussure; uniform float uCivil, uPantalon, uManche; uniform vec3 uMaillot, uBas, uBib; uniform float uVrac, uTaille, uDecal; uniform sampler2D uDossard, uVracFace, uVracDos;')
       .replace('#include <map_fragment>', `#include <map_fragment>
 {
   // (le masque du tissu est dans l'alpha de la texture — tripo-vers-jeu.mjs ; sans alpha, rien n'est teint)
@@ -235,6 +251,15 @@ export function tenueTripo(copie: THREE.Object3D, m: THREE.MeshStandardMaterial)
   float tissu = masque * smoothstep(0.50, 0.56, vRepos.y) * (1.0 - smoothstep(1.44, 1.50, vRepos.y)) * smoothstep(0.35, 0.6, vTronc);
   float haut = step(uTaille, vRepos.y), devant = step(0.0, vReposN.x);
   vec3 teinte = mix(uBas, uMaillot, haut);
+  if (uCivil > .5) {
+    float manches = vCivil.x + vCivil.y*uManche;
+    float pantalon = vCivil.z*uPantalon;
+    float tronc = vTronc * smoothstep(.5,.57,vRepos.y);
+    tissu = smoothstep(.32,.68,tronc+manches+pantalon+vCivil.w);
+    teinte = mix(teinte,uMaillot,smoothstep(.22,.62,manches));
+    teinte = mix(teinte,uChaussure,smoothstep(.24,.71,vCivil.w));
+    hi = .126 + .034 * smoothstep(.02,.45,hi);
+  }
   if (uVrac > 0.5 && haut > 0.5) {
     vec2 q = vec2(0.19 + (vRepos.z + 0.20) / 0.40 * 0.62, 0.109 + uDecal + (1.46 - vRepos.y) / 0.50 * 0.806);
     q = clamp(q, vec2(0.02, 0.11), vec2(0.98, 0.91));

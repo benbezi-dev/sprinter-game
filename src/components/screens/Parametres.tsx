@@ -9,6 +9,7 @@ import { sansPubs, prixSansPubs, acheterSansPubs, restaurerAchats, boutiquePossi
          DANSES_A_VENDRE, DANSES_CHANGE, ESSAI, type DanseAVendre, dansesAcquises, danseDeVictoireChoisie, choisirDanse, prixDanse, acheterDanse } from '@/game/achats';
 import { EST_NATIF } from '@/game/canal';
 import { tousLesBloques, debloquer } from '@/game/moderation';
+import { FAMILLES, lireCoupes, poserCoupes, type Famille } from '@/game/notif-reglages';
 import { VOILE, PANNEAU } from '@/lib/mouvement';
 
 /** Un interrupteur on/off, lisible au pouce. */
@@ -171,6 +172,46 @@ function BlocDanses() {
 }
 
 /** Les joueurs bloques, avec de quoi revenir sur un blocage. Rien a montrer : rien. */
+/**
+ * Les notifications du telephone (21/12/2026) : un interrupteur pour tout, un
+ * par famille. Allume = on recoit. Le reglage vit sur le serveur, par appareil.
+ */
+function BlocNotifications() {
+  const { N } = SprinterApp;
+  const [coupes, setCoupes] = useState<Famille[] | null>(null);
+  const [panne, setPanne] = useState(false);
+  useEffect(() => { void lireCoupes().then(c => { if (c) setCoupes(c); else setPanne(true); }); }, []);
+  const basculer = (f: Famille) => {
+    if (!coupes) return;
+    const avant = coupes;
+    const apres = coupes.includes(f) ? coupes.filter(c => c !== f) : [...coupes, f];
+    setCoupes(apres);
+    void poserCoupes(apres).then(r => { if (r) setCoupes(r); else { setCoupes(avant); setPanne(true); } });
+  };
+  const tout = !!coupes && coupes.includes('tout');
+  return (
+    <div className="w-full">
+      <div className="font-bold text-sm text-foreground/90">{N.t('reg_notif')}</div>
+      <div className="text-[10px] text-muted-foreground leading-snug">
+        {panne && !coupes ? N.t('reg_notif_hors_ligne') : N.t('reg_notif_note')}
+      </div>
+      {coupes && (
+        <>
+          <Ligne titre={N.t('reg_notif_tout')}>
+            <Interrupteur on={!tout} onClick={() => basculer('tout')} label={N.t('reg_notif_tout')} />
+          </Ligne>
+          {FAMILLES.map(f => (
+            <Ligne key={f} titre={N.t('reg_notif_' + f)}>
+              <Interrupteur on={!tout && !coupes.includes(f)} disabled={tout}
+                            onClick={() => basculer(f)} label={N.t('reg_notif_' + f)} />
+            </Ligne>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+
 function BlocBloques() {
   const { N } = SprinterApp;
   const [noms, setNoms] = useState<string[]>([]);
@@ -260,6 +301,8 @@ export function Parametres() {
 
               {boutiquePossible() && <BlocSansPubs />}
               {boutiquePossible() && <BlocDanses />}
+
+              <BlocNotifications />
 
               <BlocBloques />
 

@@ -84,6 +84,41 @@ console.log('\n── LA CARRIERE D\'ATHLETE ──');
   ok('vitrine : 20 au plus', P(fusionnerCle('sprinter_athlete_vitrine_v1', J(Array.from({ length: 30 }, (_, i) => ({ nee: i }))), J([{ nee: 99 }]))).length === 20);
 }
 
+{
+  const fusion = (a,b) => P(fusionnerCle('sprinter_athlete_v1',J(a),J(b)));
+  const base = {nee:1000,semaine:3,jour:0,heure:432,benbedollars:12,argent:100,secondesActives:345};
+  const ancien = {...base,benbedollars:17,argent:50,change:{jour:20,total:5},secondesActives:375};
+  ok('même heure, ancienne sauvegarde avec change conservée dans les deux sens',
+    J(fusion(base,ancien)) === J(ancien) && J(fusion(ancien,base)) === J(ancien));
+  const a = {...ancien,revisionJeu:2,pratique:{initial:345,mac:30},conversions:{20:{mac:5}}};
+  const b = {...base,revisionJeu:2,pratique:{initial:345,tel:45},secondesActives:390,benbedollars:13,
+    argent:90,change:{jour:20,total:1},conversions:{20:{tel:1}}};
+  const r = fusion(a,b);
+  ok('change et entraînement indépendants de l’ordre des appareils', J(r) === J(fusion(b,a)));
+  ok('une base commune et deux durées distinctes', r.secondesActives === 420);
+  ok('chaque B$ ajouté coûte ses BC', r.argent === 40 && r.benbedollars === 18 && r.change.total === 6);
+  ok('aucun double crédit au retour sur chaque appareil', J(r) === J(fusion(r,a)) && J(r) === J(fusion(b,r)));
+  const complet = {...b,argent:0,benbedollars:22,change:{jour:20,total:10},conversions:{20:{tel:10}}};
+  const limite = fusion(complet,a);
+  ok('plafond de change commun',limite.change.total === 10 && limite.argent === 0 && limite.benbedollars === 22);
+  const demi = {...base,revisionJeu:2,benbedollars:4,tourAttendu:{tour:'demie',semaine:3,epreuve:'100'}};
+  const reprise = fusion(demi,a);
+  ok('trajet déjà payé et change simultané',reprise.tourAttendu?.tour === 'demie' &&
+    reprise.benbedollars === 9 && reprise.argent === 50 && J(reprise) === J(fusion(a,demi)));
+  const fin = {...reprise,revisionJeu:4,tourAttendu:undefined,benbedollars:8};
+  const finale = {...demi, tourAttendu:{...demi.tourAttendu,tour:'finale'}};
+  const retard = {...demi,heure:1400,revisionJeu:30};
+  const classe = {...fin,palmares:[{s:3,niveau:3,epreuve:'100',place:1,chrono:10.1}]};
+  const forfait = {...fin,finChampionnat:3};
+  for (const [moins,plus] of [[retard,finale],[retard,classe],[finale,forfait],[classe,{...classe,semaine:4}]]) {
+    ok('ordre sportif entre deux appareils, sans remonter une semaine', [fusion(moins,plus),fusion(plus,moins)].every(r =>
+      r.semaine===plus.semaine && r.tourAttendu?.tour===plus.tourAttendu?.tour && r.benbedollars===plus.benbedollars));
+  }
+  const autreMeeting = {...demi, palmares:[{s:3,meeting:'Lille'}]};
+  ok('un meeting ne clôture pas un championnat',fusion(autreMeeting,finale).tourAttendu?.tour==='finale');
+  ok('une qualification utilisée ne réapparaît pas', !fusion(reprise,fin).tourAttendu && fusion(fin,reprise).benbedollars === 8);
+}
+
 console.log('\n── CE QUI NE SE LIT PAS ──');
 ok('une valeur illisible ici cede a celle du serveur', fusionnerCle('sprinter_legende_v1', '{oups', a.sprinter_legende_v1) === a.sprinter_legende_v1);
 ok('une valeur illisible au serveur ne remplace rien', fusionnerCle('sprinter_legende_v1', a.sprinter_legende_v1, '{oups') === a.sprinter_legende_v1);

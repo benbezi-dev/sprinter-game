@@ -1,3 +1,4 @@
+import { TAUX_CHANGE, CHANGE_MAX } from './athlete/change.js';
 // La fusion de deux profils (src/game/profil.ts), sans navigateur : ce fichier
 // ne touche ni au stockage ni au reseau, pour que tools/profil-fusion-test.mjs
 // le prenne en defaut avec node seul.
@@ -44,6 +45,68 @@ function parClef(a, b, garder) {
 }
 const plusPetit = (x, y) => (nombre(x) !== null && nombre(y) !== null ? Math.min(x, y) : nombre(x) ?? y);
 const plusGrand = (x, y) => (nombre(x) !== null && nombre(y) !== null ? Math.max(x, y) : nombre(x) ?? y);
+
+// Toujours choisir une partie entière pour les courses, l'inventaire et les dépenses.
+// Les heures et le change sont indépendants. Les compteurs par installation se
+// rejoignent par maximum, même si les mêmes données transitent via un troisième téléphone.
+function compteurs(a, b) {
+  const x = objet(a) || {}, y = objet(b) || {};
+  const cles = [...new Set([...Object.keys(x), ...Object.keys(y)])].sort();
+  return Object.fromEntries(cles.filter(k => /^[a-zA-Z0-9_-]{1,64}$/.test(k)).map(k => [
+    k, Math.max(0, nombre(x[k]) || 0, nombre(y[k]) || 0),
+  ]));
+}
+const total = lignes => Object.values(lignes).reduce((s,n) => s + n, 0);
+function reprendreAthlete(a,b) {
+  const na = nombre(a.nee) || 0, nb = nombre(b.nee) || 0;
+  if (na !== nb) return nb > na ? b : a;
+  const t = c => ((nombre(c.semaine) || 0) * 7 + (nombre(c.jour) || 0)) * 1440 + (nombre(c.heure) || 0);
+  // Les horloges de deux appareils peuvent diverger. À semaine égale, une
+  // finale prime sur une demie et une course clôturée sur un tour en attente.
+  const tour = c => {
+    if (!Number.isInteger(c.semaine)) return 0;
+    if (c.finChampionnat === c.semaine || (Array.isArray(c.palmares) &&
+        c.palmares.some(p => p?.s === c.semaine && !p.meeting))) return 3;
+    if (c.tourAttendu?.semaine !== c.semaine) return 0;
+    return c.tourAttendu.tour === 'finale' ? 2 : 1;
+  };
+  const ta = tour(a), tb = tour(b);
+  const sportif = a.semaine === b.semaine && ta && tb ? ta - tb : 0;
+  const ordre = sportif || t(a) - t(b) || (nombre(a.revisionJeu) || 0) - (nombre(b.revisionJeu) || 0)
+    || ta - tb
+    || (nombre(a.change?.jour) || 0) - (nombre(b.change?.jour) || 0)
+    || (nombre(a.change?.total) || 0) - (nombre(b.change?.total) || 0)
+    || (nombre(a.secondesActives) || 0) - (nombre(b.secondesActives) || 0);
+  // Dernier départage stable, y compris pour deux anciens profils sans révision.
+  const [principal, autre] = ordre > 0 || (!ordre && JSON.stringify(a) > JSON.stringify(b)) ? [a,b] : [b,a];
+  const r = { ...principal };
+  if (a.pratique || b.pratique) {
+    const pratique = c => objet(c.pratique) || { initial: nombre(c.secondesActives) || 0 };
+    r.pratique = compteurs(pratique(a),pratique(b));
+    r.secondesActives = total(r.pratique);
+  } else if (autre.secondesActives > (r.secondesActives || 0)) r.secondesActives = autre.secondesActives;
+  if (!objet(autre.conversions)) return r;
+
+  // N'intégrer que la différence encore absente du relevé de la partie retenue.
+  // Une conversion crédite les B$ ET débite les BC, dans la limite du jour.
+  r.conversions = {...r.conversions};
+  for (const [jour, lignes] of Object.entries(autre.conversions)) {
+    if (!/^\d+$/.test(jour) || !objet(lignes)) continue;
+    const avant = compteurs(r.conversions[jour], {});
+    const apres = compteurs(avant, lignes);
+    const n = total(apres) - total(avant);
+    const deja = Math.max(total(avant), r.change?.jour === +jour ? r.change.total : 0);
+    if (!Number.isSafeInteger(n) || n <= 0 || deja + n > CHANGE_MAX || !(r.argent >= n * TAUX_CHANGE)) continue;
+    r.revisionJeu = Math.max(nombre(a.revisionJeu) || 0, nombre(b.revisionJeu) || 0) + 1;
+    r.conversions[jour] = apres;
+    if (+jour >= (r.change?.jour ?? 0)) r.change = {jour: +jour, total: deja + n};
+    r.argent -= n * TAUX_CHANGE;
+    r.benbedollars = (r.benbedollars ?? 12) + n;
+    const ligne = { s: r.semaine, j: r.jour ?? 0, m: -n * TAUX_CHANGE, fr: 'Change synchronisé', en: 'Synced exchange' };
+    r.compte = [ligne, ...(Array.isArray(r.compte) ? r.compte : [])].slice(0,40);
+  }
+  return r;
+}
 
 const REGLES = {
   sprinter_web_v1(a, b) {
@@ -93,9 +156,6 @@ const REGLES = {
     const [ta, ja] = t(a), [tb, jb] = t(b);
     return tb > ta || (tb === ta && jb > ja) ? b : a;
   },
-  // Une vie d'athlete ne se decoupe pas : on la garde ENTIERE. Deux carrieres
-  // differentes (nee ≠) : la plus recente, celle qu'on vient de recommencer.
-  // La meme : la plus avancee dans le temps du jeu.
   // les carrieres finies des deux appareils, une fois chacune (la meme `nee`), les plus recentes d'abord, 20 au plus
   sprinter_athlete_vitrine_v1(a, b) {
     const vus = new Set();
@@ -104,12 +164,9 @@ const REGLES = {
       .sort((x, y) => (nombre(y.nee) || 0) - (nombre(x.nee) || 0))
       .slice(0, 20);
   },
-  sprinter_athlete_v1(a, b) {
-    const na = nombre(a.nee) || 0, nb = nombre(b.nee) || 0;
-    if (na !== nb) return nb > na ? b : a;
-    const t = c => ((nombre(c.semaine) || 0) * 7 + (nombre(c.jour) || 0)) * 1440 + (nombre(c.heure) || 0);
-    return t(b) > t(a) ? b : a;
-  },
+  // Une nouvelle carrière remplace la précédente. Pour une même carrière,
+  // conserver un seul parcours et réconcilier la pratique et le change.
+  sprinter_athlete_v1: reprendreAthlete,
 };
 
 function fusionSaut(a, b) {

@@ -18,7 +18,7 @@
 // des partenaires reels (docs/carriere-athlete.md). Ce fichier n'importe que
 // les regles, et rien qui dessine.
 
-import { type Athlete, type Epreuve, type Objectif, type Sponsor, club, noter, NATIONAL, payer, etape, SPONSORS, sponsorPossible, signer } from './regles';
+import { plafondCarriere, type Athlete, type Epreuve, type Objectif, type Sponsor, club, noter, NATIONAL, payer, etape, SPONSORS, sponsorPossible, signer } from './regles';
 
 type Texte = [string, string];
 
@@ -55,10 +55,10 @@ function sponsorise(s: Sponsor): Evenement {
     id: 'sponsor_' + s.id,
     force: a => sponsorPossible(a, s),
     qui: s.nom,
-    texte: a => [`« On suit tes résultats${a.abonnes >= 20000 ? ' et tes réseaux' : ''}. ${s.paie} € par semaine contre notre logo et deux posts par mois.${pointes[0]} »`,
-                 `“We follow your results${a.abonnes >= 20000 ? ' and your socials' : ''}. €${s.paie} a week for our logo and two posts a month.${pointes[1]}”`],
+    texte: a => [`« On suit tes résultats${a.abonnes >= 20000 ? ' et tes réseaux' : ''}. ${s.paie} BC par semaine contre notre logo et deux posts par mois.${pointes[0]} »`,
+                 `“We follow your results${a.abonnes >= 20000 ? ' and your socials' : ''}. ${s.paie} BC a week for our logo and two posts a month.${pointes[1]}”`],
     choix: [
-      { t: ['Signer', 'Sign'], d: [`+${s.paie} €/semaine, abonnés +${s.abonnes.toLocaleString('fr-FR')}`, `+€${s.paie}/week, followers +${s.abonnes.toLocaleString('en')}`], faire: a => signer(a, s.id) },
+      { t: ['Signer', 'Sign'], d: [`+${s.paie} BC/semaine, abonnés +${s.abonnes.toLocaleString('fr-FR')}`, `+${s.paie} BC/week, followers +${s.abonnes.toLocaleString('en')}`], faire: a => signer(a, s.id) },
       { t: ['Refuser', 'Decline'], d: ['Moral +3', 'Morale +3'], faire: a => moral(a, 3) },
     ],
   };
@@ -119,17 +119,17 @@ export const EVENEMENTS: Evenement[] = [
     texte: a => {
       const bon = a.palmares.some(p => p.niveau === 0 && p.place <= 3);
       return bon
-        ? ['Deux entraîneurs t’attendent après la course. Coach Mireille, du Club Athlé Horizon — piste couverte, groupe d’élite, licence 220 €. Et Coach Dédé, des Foulées du Quartier — un club de quartier où tout le monde se connaît, licence 90 €.',
-           'Two coaches are waiting after the race. Coach Mireille, from Club Athlé Horizon — indoor track, elite group, €220 licence. And Coach Dédé, from Foulées du Quartier — a neighbourhood club where everyone knows everyone, €90 licence.']
+        ? ['Deux entraîneurs t’attendent après la course. Coach Mireille, du Club Athlé Horizon — piste couverte, groupe d’élite, licence 220 BC. Et Coach Dédé, des Foulées du Quartier — un club de quartier où tout le monde se connaît, licence 90 BC.',
+           'Two coaches are waiting after the race. Coach Mireille, from Club Athlé Horizon — indoor track, elite group, 220 BC licence. And Coach Dédé, from Foulées du Quartier — a neighbourhood club where everyone knows everyone, 90 BC licence.']
         : ['Tu n’as pas fait de podium, mais Coach Dédé, des Foulées du Quartier, a vu ta foulée. « Viens essayer mercredi. » Coach Mireille, du Club Athlé Horizon, est passée sans s’arrêter… mais t’a laissé sa carte.',
            'No podium, but Coach Dédé, from Foulées du Quartier, saw your stride. “Come and try on Wednesday.” Coach Mireille, from Club Athlé Horizon, walked past… but left her card.'];
     },
     choix: [
       { t: ['Club Athlé Horizon — Coach Mireille', 'Club Athlé Horizon — Coach Mireille'],
-        d: ['Licence 220 €. Séances +30 %.', '€220 licence. Sessions +30%.'],
+        d: ['Licence 220 BC. Séances +30 %.', '220 BC licence. Sessions +30%.'],
         possible: a => a.argent >= 220, faire: a => rejoindre(a, 'horizon') },
       { t: ['Foulées du Quartier — Coach Dédé', 'Foulées du Quartier — Coach Dédé'],
-        d: ['Licence 90 € (offerte aux familles modestes). Séances +20 %.', '€90 licence (free for low-income families). Sessions +20%.'],
+        d: ['Licence 90 BC (offerte aux familles modestes). Séances +20 %.', '90 BC licence (free for low-income families). Sessions +20%.'],
         possible: a => a.origine === 'modeste' || a.argent >= 90, faire: a => rejoindre(a, 'quartier') },
       { t: ['Continuer seul pour l’instant', 'Keep going alone for now'],
         d: ['Ils reviendront après la prochaine course.', 'They’ll come back after the next race.'],
@@ -258,13 +258,13 @@ export const EVENEMENTS: Evenement[] = [
     tirable: a => a.chapitre === 'club',
     repetable: true,
     qui: ['Ton coach', 'Your coach'],
-    texte: () => ['Stage d’entraînement d’une semaine à la montagne pendant les vacances. 180 €, hébergement compris.',
-                  'A one-week training camp in the mountains over the holidays. €180, accommodation included.'],
+    texte: () => ['Stage d’entraînement d’une semaine à la montagne pendant les vacances. 180 BC, hébergement compris.',
+                  'A one-week training camp in the mountains over the holidays. 180 BC, accommodation included.'],
     choix: [
-      { t: ['Partir en stage', 'Go to the camp'], d: ['−180 €. Toutes les stats +2, fatigue +20', '−€180. All stats +2, fatigue +20'],
+      { t: ['Partir en stage', 'Go to the camp'], d: ['−180 BC. Toutes les stats +2, fatigue +20', '−180 BC. All stats +2, fatigue +20'],
         possible: a => a.argent >= 180,
         faire: a => { payer(a, -180, 'Stage', 'Training camp'); for (const k of ['vitesse', 'force', 'technique', 'endurance'] as const) a.stats[k] = Math.min(100, a.stats[k] + 2); fatigue(a, 20); rel(a, 'coach', 5); } },
-      { t: ['Le club t’aide : moitié prix', 'The club helps: half price'], d: ['−90 €. Toutes les stats +2', '−€90. All stats +2'],
+      { t: ['Le club t’aide : moitié prix', 'The club helps: half price'], d: ['−90 BC. Toutes les stats +2', '−90 BC. All stats +2'],
         possible: a => a.origine === 'modeste' && a.relations.club >= 15 && a.argent >= 90,
         faire: a => { payer(a, -90, 'Stage', 'Training camp'); for (const k of ['vitesse', 'force', 'technique', 'endurance'] as const) a.stats[k] = Math.min(100, a.stats[k] + 2); fatigue(a, 20); rel(a, 'club', 5); } },
       { t: ['Rester à la maison', 'Stay home'], d: ['Moral −5', 'Morale −5'], faire: a => moral(a, -5) },
@@ -275,10 +275,10 @@ export const EVENEMENTS: Evenement[] = [
     tirable: a => a.chapitre === 'club' && a.niveau >= 1,
     repetable: true,
     qui: ['Le club', 'The club'],
-    texte: () => ['Le club monte un déplacement pour un meeting à l’étranger. Minibus, auberge de jeunesse, 250 €.',
-                  'The club is organising a trip to a meet abroad. Minibus, youth hostel, €250.'],
+    texte: () => ['Le club monte un déplacement pour un meeting à l’étranger. Minibus, auberge de jeunesse, 250 BC.',
+                  'The club is organising a trip to a meet abroad. Minibus, youth hostel, 250 BC.'],
     choix: [
-      { t: ['Partir avec le groupe', 'Go with the group'], d: ['−250 €. Réputation +8, moral +12', '−€250. Reputation +8, morale +12'],
+      { t: ['Partir avec le groupe', 'Go with the group'], d: ['−250 BC. Réputation +8, moral +12', '−250 BC. Reputation +8, morale +12'],
         possible: a => a.argent >= 250,
         faire: a => { payer(a, -250, 'Voyage du club', 'Club trip'); a.reputation += 8; moral(a, 12); rel(a, 'club', 8); } },
       { t: ['Pas cette fois', 'Not this time'], faire: a => moral(a, -4) },
@@ -325,8 +325,9 @@ export function repondre(a: Athlete, i: number): boolean {
   const c = e.choix[i];
   if (!c || (c.possible && !c.possible(a))) return false;
   if (!a.vus.includes(e.id)) a.vus.push(e.id);
+  const avant = { ...a.stats };
   c.faire(a);
-  for (const k of ['vitesse', 'force', 'technique', 'endurance'] as const) a.stats[k] = Math.min(100, a.stats[k]);
+  for (const k of ['vitesse', 'force', 'technique', 'endurance'] as const) a.stats[k] = Math.min(Math.max(avant[k], plafondCarriere(a)), a.stats[k]);
   noter(a, `${e.qui[0]} — ${c.t[0]}`, `${e.qui[1]} — ${c.t[1]}`);
   // Un tournant peut en appeler un autre (le club rejoint, le programme suit).
   a.evenement = tournant(a);

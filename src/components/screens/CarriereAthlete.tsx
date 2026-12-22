@@ -1,3 +1,14 @@
+import { DefiRue } from './DefiRue';
+import { useBandeSon } from '@/game/athlete/bande-son';
+import { adversaire, dejaCouru, nomsEpreuves } from '@/game/athlete/defis-rue';
+import { calendrier, lumiere, nomsSaisons, moments } from '@/game/athlete/calendrier-visuel';
+import { commencerActivite, finirActivite, secondesActivite, DUREE_BOULOT } from '@/game/athlete/activites';
+import { RencontreVoisin } from './Voisinage';
+import { estVoisin, QUARTIER, VOISINS, type VoisinId } from '@/game/athlete/quartier';
+import { CoachSemaine, Portefeuille, RencontreCoach, Rythme } from './RythmeCarriere';
+import { TrajetCompetition } from './TrajetCompetition';
+import { balade } from '@/game/athlete/balades';
+import { sortie, type Sortie } from '@/game/athlete/sorties';
 import { cheminDe, peauxDesCorps, memeCorps } from '@/game/athlete/corps-gens';
 import { POSTURES } from '@/game/athlete/postures';
 import { charger as chargerMaillage, pret, dessiner } from '@/game/vedette-3d';
@@ -5,7 +16,7 @@ import React, { useEffect, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import {
-  Footprints, ChevronRight, ChevronLeft, X, Trophy, Wallet, HeartPulse, BatteryMedium,
+  Sun, Moon, SlidersHorizontal, ArrowUp, BusFront, Car, TrainFront, Footprints, ChevronRight, ChevronLeft, X, Trophy, Wallet, HeartPulse, BatteryMedium,
   Briefcase, ShoppingBag, Users, BookOpen, Flag, Star, Smartphone, MapPin, RotateCcw, RotateCw,
   Zap, Utensils, ShowerHead, MessageCircle, Smile, Pause, Play, FastForward, Check, Navigation, Video, Map as Plan, Flame, Snowflake, ListOrdered,
 } from 'lucide-react';
@@ -14,42 +25,44 @@ import { conseil, journee, seanceDuJourDe, heureSeance } from '@/game/athlete/gu
 import { suspendreLeDessin } from '@/game/dessin-suspendu';
 import { type Moment, type Tenue, TENUES, tenue, tenuesDu, GARDE_ROBE_DE_DEPART, momentDe } from '@/game/athlete/garde-robe';
 import { SprinterApp, useGameStore } from '@/game/engine';
-import { getSavedName } from '@/game/leaderboard';
+import { getDeviceId, getSavedName } from '@/game/leaderboard';
 import {
   type Athlete, type Jour, type Stat, type Epreuve, type Origine, type Voie,
   MONDE, JEUX, SELECTION_JEUX, SEMAINE_DES_JEUX, semaineDesProchainsJeux, anneeDesJeux, semaineDeSaison, changerDeDiscipline, garderSaDiscipline,
-  moyenneDes, exigePourMonter, EPREUVES_SALLE, saisonEnSalle, niveauMaxDe, ageQuiOuvre, semainesAvantLaSalle, libelleEpreuve, type Course, STATS, JOURS, EPREUVES, BOULOTS, MATERIEL, COMPETITIONS, SEANCES, NIVEAU_OBJECTIF, ecart,
-  nouvelAthlete, seancePossible, faireLaSeance, prendreUnBoulot, achatPossible, acheter,
+  moyenneDes, exigePourMonter, EPREUVES_SALLE, saisonEnSalle, niveauMaxDe, ageQuiOuvre, semainesAvantLaSalle, libelleEpreuve, type Course, STATS, JOURS, JOUR_DE, EPREUVES, BOULOTS, MATERIEL, COMPETITIONS, SEANCES, NIVEAU_OBJECTIF, ecart,
+  nouvelAthlete, secondeActive, seancePossible, faireLaSeance, achatPossible, acheter,
   bonusMateriel, coutDuDeplacement, picDeForme, usureDuMateriel,
   type Resultat, type Apparence, APPARENCE, CORPS, PEAUX, COULEURS,
-  exerciceDuJour, lieuDeLExercice, chezLeKine, prixDuKine, footingAuParc,
-  type Besoin, BESOINS, ACTIONS, actionPossible, seanceMaintenant, besoinsDe, jourDe, heureDe, avancer, DIMANCHE,
+  exerciceDuJour, lieuDeLExercice, prixDuKine,
+  type Besoin, BESOINS, ACTIONS, actionPossible, soldeCarriere, intervenant, plafondEffectif, besoinsDe, jourDe, heureDe, avancer, DIMANCHE,
   soulager, REVEIL, boulotFait, BOULOTS_PAR_SEMAINE, paieDu, etape, categorie, LOYER, METIERS, metierDe, salaireDe, payer, BLESSURES, usureDe, SEUIL_BLESSURE, NOMS_ZONES, ZONES, SEUIL_GENE, type Zone, chargeDe,
-  meetingPossible, meetingDe, coutDuMeeting, prixDuMateriel, statutDe, STATUTS, PART_DE_TA_POCHE, revenuDuSport, sponsor, sponsorisable, KINE, type Statut, humeurDe, HUMEURS, causeHumeur,
+  transportsCompetition, billetCourse, meetingPossible, meetingDe, coutDuMeeting, prixDuMateriel, statutDe, STATUTS, PART_DE_TA_POCHE, revenuDuSport, sponsor, sponsorisable, KINE, type Statut, humeurDe, HUMEURS, causeHumeur,
 } from '@/game/athlete/regles';
 import { evenement, repondre } from '@/game/athlete/recit';
 import { ASPIRATIONS, aspiration, suivreAspiration, peutRaccrocher, raccrocher, bilan, ranger, vitrine, AGE_FIN, type AspirationId, type Trophee,
   pointerLeJour, prochainCadeau, GELS_MAX, xpDe, xpDeLaSemaine, niveauXpDe, NIVEAUX_XP, deblocage, suivreNiveau,
   ECHELONS_CLUB, conditionsClub, echelonClub, suivreFilieres } from '@/game/athlete/vie';
 import {
-  charger, sauver, semaineSuivante, siLaSemaineATourne, partirALaCompetition, conclureLaCourse,
-  chargerCalendrier, jourDeLAthlete, forfait, agir,
+  charger, sauver, passerLaSemaine, siLaSemaineATourne, partirALaCompetition, conclureLaCourse,
+  chargerCalendrier, jourDeLAthlete, jourAuProgramme, forfait, passerAuDimanche,
   rangerLaCourse, aRouvrir, demanderReouverture, partirAuMeeting,
 } from '@/game/athlete/carriere';
 import { mot, dans, seanceDuJour, lang, EXOS } from '@/game/athlete/mots';
 import { lookDe, apparenceDe, lookDePersonne } from '@/game/athlete/apparence';
 import { type Personne, GENS, PERSONNES, ouEst, lienDe, etiquette, interactionsAvec, interagir, roleDe } from '@/game/athlete/gens';
 import { Ville, LIEUX, type Lieu, type VueVille } from '@/game/athlete/ville';
+import { GraphismesCarriere } from './GraphismesCarriere';
+import { choisirGraphismes, lireGraphismes } from '@/game/athlete/graphismes';
 import { VilleLegere, vueLegere, choisirVueLegere } from '@/game/athlete/ville-legere';
 import { Interieur, AMENAGEMENT, actionsDuMeuble, type Meuble } from '@/game/athlete/interieur';
 import { phraseDuJour, athletesPresents, COINS } from '@/game/athlete/lieux';
 import { Telephone, CarteApp, type App } from './TelephoneAthlete';
-import { type Mode, voyager, trajet, nonLus, messagesDuReveil, messagesDeBienvenue, tonRang, nomDeLEchelle } from '@/game/athlete/telephone';
+import { type Mode, voyager, agenda, nonLus, messagesDuReveil, messagesDeBienvenue, tonRang, nomDeLEchelle } from '@/game/athlete/telephone';
 import { chargerJoueurs, joueursEnCache } from '@/game/athlete/joueurs';
 import { SeanceJeu } from './SeancesAthlete';
 import { nomDuClub, logoDuClub, CLUB_PARTENAIRE } from '@/game/athlete/partenaires';
 import { DEPARTEMENTS, REGIONS, DEPARTEMENT_DEFAUT, regionDe } from '@/game/athlete/departements';
-import { type Soin, etatDeSante, soigner, soinPossible, resteACharge, certificatRequis, EXAMEN } from '@/game/athlete/sante';
+import { type Soin, etatDeSante, soinPossible, resteACharge, certificatRequis, EXAMEN } from '@/game/athlete/sante';
 import { TenirDansLEcran } from '@/components/TenirDansLEcran';
 import { ATHLETE_RELU } from '@/game/profil';
 
@@ -210,12 +223,12 @@ function CarteStatut({ a }: { a: Athlete }) {
       </div>
       <div className="grid grid-cols-2 gap-2 text-center">
         <div className="rounded-xl bg-white/5 py-2"><div className="text-[11px] text-white/55">{dans(['De ta poche', 'Out of pocket'])}</div><div className="font-black tabular-nums">{poche} %</div></div>
-        <div className="rounded-xl bg-white/5 py-2"><div className="text-[11px] text-white/55">{dans(['Le sport te rapporte', 'Sport pays you'])}</div><div className="font-black tabular-nums">{gagne} €/{dans(['sem.', 'wk'])}</div></div>
+        <div className="rounded-xl bg-white/5 py-2"><div className="text-[11px] text-white/55">{dans(['Le sport te rapporte', 'Sport pays you'])}</div><div className="font-black tabular-nums">{gagne} BC/{dans(['sem.', 'wk'])}</div></div>
       </div>
       {a.sponsors.length > 0 ? (
         <ul className="flex flex-col gap-1">
           {a.sponsors.map(id => { const sp = sponsor(id); return (
-            <li key={id} className="flex justify-between text-xs"><span>{sp ? dans(sp.nom) : id}</span><span className="font-black tabular-nums">{sp?.paie ?? 60} €/{dans(['sem.', 'wk'])}</span></li>
+            <li key={id} className="flex justify-between text-xs"><span>{sp ? dans(sp.nom) : id}</span><span className="font-black tabular-nums">{sp?.paie ?? 60} BC/{dans(['sem.', 'wk'])}</span></li>
           ); })}
         </ul>
       ) : (
@@ -301,7 +314,7 @@ function CarteFiliereClub({ a }: { a: Athlete }) {
       <p className="text-sm font-black">{dans(ECHELONS_CLUB[i].nom)}</p>
       {suivant ? (
         <>
-          <p className="text-[11px] text-white/60">{dans(['Prochain échelon', 'Next step'])} : <b>{dans(suivant.nom)}</b>{suivant.argent ? ` · ${dans([`prime ${suivant.argent} €`, `€${suivant.argent} bonus`])}` : ''}</p>
+          <p className="text-[11px] text-white/60">{dans(['Prochain échelon', 'Next step'])} : <b>{dans(suivant.nom)}</b>{suivant.argent ? ` · ${dans([`prime ${suivant.argent} BC`, `${suivant.argent} BC bonus`])}` : ''}</p>
           {conditionsClub(a, i + 1).map(c => (
             <div key={c.t[0]} className="flex flex-col gap-0.5">
               <span className="flex justify-between text-[10px] text-white/60"><span>{dans(c.t)}</span><span className="tabular-nums">{c.v} / {c.max}</span></span>
@@ -322,13 +335,13 @@ function CarteMetier({ a }: { a: Athlete }) {
     <Carte titre={`${dans(['TON MÉTIER', 'YOUR JOB'])} · ${i + 1}/${METIERS.length}`} icone={Briefcase}>
       <div className="flex items-baseline justify-between text-xs">
         <span className="text-sm font-black">{dans(m.nom)}</span>
-        <span className="tabular-nums text-white/70">{dans([`${m.salaire} € / jour`, `€${m.salaire} / day`])}</span>
+        <span className="tabular-nums text-white/70">{dans([`${m.salaire} BC / jour`, `${m.salaire} BC / day`])}</span>
       </div>
       <p className="text-[11px] text-white/60">{dans([`Compétence : ${jours} jour${jours > 1 ? 's' : ''} de métier`, `Skill: ${jours} day${jours > 1 ? 's' : ''} on the job`])}</p>
       {suivant ? (
         <>
           <Jauge v={jours - m.jours} max={suivant.jours - m.jours} couleur="#FFD166" />
-          <p className="text-[11px] text-white/55">{dans([`${suivant.nom[0]} à ${suivant.jours} jours (encore ${suivant.jours - jours}) · ${suivant.salaire} € / jour`, `${suivant.nom[1]} at ${suivant.jours} days (${suivant.jours - jours} to go) · €${suivant.salaire} / day`])}</p>
+          <p className="text-[11px] text-white/55">{dans([`${suivant.nom[0]} à ${suivant.jours} jours (encore ${suivant.jours - jours}) · ${suivant.salaire} BC / jour`, `${suivant.nom[1]} at ${suivant.jours} days (${suivant.jours - jours} to go) · ${suivant.salaire} BC / day`])}</p>
         </>
       ) : <p className="text-[11px] text-white/55">{dans(['Le plus haut poste.', 'The top position.'])}</p>}
     </Carte>
@@ -461,7 +474,7 @@ function Barres({ a, compact = false }: { a: Athlete; compact?: boolean }) {
             <span>{mot(s).toUpperCase()}</span>
             <span className="tabular-nums">
               {Math.floor(a.stats[s])}{m[s] ? <span className="text-white/45"> +{m[s]}</span> : null}
-              {!compact && <span className="text-white/35"> / {COMPETITIONS[a.niveau].plafond}</span>}
+              {!compact && <span className="text-white/35"> / {Math.max(a.stats[s],plafondEffectif(a))}</span>}
             </span>
           </span>
           <Jauge v={a.stats[s]} couleur={COULEUR[s]} />
@@ -649,14 +662,14 @@ function Creation({ onFini, onFermer }: { onFini: (a: Athlete) => void; onFermer
    L'athlete se promene dans Val-de-Reuil (game/athlete/ville.ts). Arriver a
    une porte ouvre le lieu : on y fait ce qu'on y fait dans la vraie vie. Les
    seances se font la ou l'exercice se fait (lieuDeLExercice) ; la competition
-   part de la gare ; on dort a la maison, ce qui fait tourner la semaine. */
+   part du stade ou de la gare ; on dort a la maison, ce qui fait tourner la semaine. */
 
-const NOMS_LIEUX: Record<Lieu, [string, string]> = {
+const NOMS_LIEUX: Record<Exclude<Lieu,Sortie>, [string, string]> = {
   maison: ['Maison', 'Home'], college: ['Collège', 'School'], lycee: ['Lycée', 'High school'],
   stade: ['Stade', 'Stadium'], club_quartier: ['Les Foulées du Quartier', 'Les Foulées du Quartier'],
   club_horizon: ['Horizon Athlétisme', 'Horizon Athletics'], kine: ['Espace santé', 'Health centre'],
   boutique: ['Magasin de sport', 'Sports shop'], marche: ['Marché', 'Market'], livraison: ['Pizzeria', 'Pizzeria'],
-  babysitting: ['Les voisins', 'Neighbours'], gare: ['Gare', 'Station'], cote: ['La côte', 'The hill'],
+  babysitting: ['Les voisins', 'Neighbours'], gare: ['Gare de Val-de-Reuil', 'Val-de-Reuil station'], cote: ['Forêt de Bord', 'Bord Forest'],
   parc: ['Parc', 'Park'], piscine: ['Piscine', 'Pool'], mairie: ['Mairie', 'Town hall'],
   travail: ['Ton travail', 'Your job'], parents: ['Chez tes parents', 'Your parents’ home'],
 };
@@ -670,7 +683,7 @@ const NOMS_MEUBLES: Record<Meuble, [string, string]> = {
   guichet: ['Le guichet', 'Counter'], comptoir: ['Le comptoir', 'Counter'], bassin: ['Le bassin', 'Pool'],
 };
 const nomLieu = (l: Lieu, a?: Athlete) => (l === 'maison' && a && etape(a) === 'adulte' ? dans(['Ton appart', 'Your flat'])
-  : l === 'club_quartier' && CLUB_PARTENAIRE ? CLUB_PARTENAIRE.court : dans(NOMS_LIEUX[l]));
+  : l === 'club_quartier' && CLUB_PARTENAIRE ? CLUB_PARTENAIRE.court : sortie(l)?.nom ?? dans(NOMS_LIEUX[l as Exclude<Lieu,Sortie>]));
 const PRIX_VELO = 120;
 const NOMS_JOURS: [string, string][] = [['Lundi', 'Monday'], ['Mardi', 'Tuesday'], ['Mercredi', 'Wednesday'], ['Jeudi', 'Thursday'], ['Vendredi', 'Friday'], ['Samedi', 'Saturday'], ['Dimanche', 'Sunday']];
 const nomDuJour = (j: number) => dans(NOMS_JOURS[j]);
@@ -680,6 +693,8 @@ const NOMS_BESOINS: Record<Besoin, [string, string]> = {
 };
 const ICONES_BESOINS: Record<Besoin, typeof Zap> = { energie: Zap, faim: Utensils, hygiene: ShowerHead, social: MessageCircle, plaisir: Smile };
 const NOMS_ACTIONS: Record<string, [string, string]> = {
+  kine: ['Kiné','Physio'], medecin: ['Médecin du sport','Sports doctor'], radio:['Radiographie','X-ray'], irm:['IRM','MRI'], osteo:['Ostéopathe','Osteopath'],
+  natation: ['Natation','Swimming'], footing:['Footing de récupération','Recovery jog'],
   dormir: ['Dormir jusqu’au matin', 'Sleep till morning'], sieste: ['Faire une sieste', 'Take a nap'], manger: ['Manger en famille', 'Eat with the family'],
   douche: ['Prendre une douche', 'Have a shower'], devoirs: ['Faire ses devoirs', 'Do homework'], console: ['Jouer à la console', 'Play video games'],
   telephone: ['Appeler un ami', 'Call a friend'], cours: ['Aller en cours', 'Go to class'], cours_lycee: ['Aller en cours', 'Go to class'],
@@ -688,6 +703,11 @@ const NOMS_ACTIONS: Record<string, [string, string]> = {
   couloirs: ['Les couloirs : foulées libres', 'The lanes: easy strides'], sautoir: ['Le sautoir : quelques sauts dans le sable', 'The pit: a few jumps in the sand'],
   tribune: ['La tribune : regarder les autres', 'The stand: watch the others'], muscu: ['La salle de muscu : gainage', 'The weights room: core work'],
 };
+function titreActivite(id:string, a:Athlete){
+  if(id==='manger' && etape(a)==='adulte') return dans(['Prendre un repas','Have a meal']);
+  if(id.startsWith('boulot:')) return mot(id.slice(7));
+  return dans(NOMS_ACTIONS[id] ?? sortie(id.slice(7))?.action ?? [id,id]);
+}
 const RAISONS: Record<string, [string, string]> = {
   heure: ['Pas à cette heure', 'Not at this time'], argent: ['Pas assez d’argent', 'Not enough money'], fait: ['Déjà fait', 'Already done'],
   'week-end': ['Pas le week-end', 'Not at weekends'], etape: ['Pas à ton âge', 'Not at your age'], pas_ce_jour: ['Pas aujourd’hui', 'Not today'], pas_l_heure: ['Après les cours : 16 h 30 – 21 h (samedi 9 h – 19 h)', 'After school: 4:30–9 pm (Saturday 9 am–7 pm)'],
@@ -715,7 +735,7 @@ function Actions({ a, lieu, ev, changer, ids, titre }: { a: Athlete; lieu: strin
         const r = actionPossible(a, x.id);
         // fait aujourd'hui : la ligne se grise et se coche, on peut encore la refaire si elle se repete
         const deja = r === 'fait' || (!r && (a.faitAujourdhui || []).includes(x.id));
-        const duree = x.duree === 'nuit' ? dans(['la nuit', 'overnight']) : x.duree === 'cours' ? (x.id === 'travail' ? dans([`jusqu’à 17 h · +${salaireDe(a)} €`, `till 5 pm · +€${salaireDe(a)}`]) : dans(['jusqu’à 16 h 30', 'till 4:30 pm'])) : `${x.duree} min`;
+        const duree = x.duree === 'nuit' ? dans(['la nuit', 'overnight']) : x.duree === 'cours' ? (x.id === 'travail' ? dans([`jusqu’à 17 h · +${salaireDe(a)} BC`, `till 5 pm · +${salaireDe(a)} BC`]) : dans(['jusqu’à 16 h 30', 'till 4:30 pm'])) : `${x.duree} min`;
         return (
           <motion.div layout key={x.id} className={`flex items-center gap-2 ${deja ? 'opacity-55' : ''} ${x.id === vise && !deja ? 'rounded-xl -mx-1.5 px-1.5 py-1 ring-2 ring-[#F5C542] bg-[#F5C542]/10' : ''}`} transition={RESSORT.rang}>
             <span className="flex-1 min-w-0 flex flex-col">
@@ -724,13 +744,13 @@ function Actions({ a, lieu, ev, changer, ids, titre }: { a: Athlete; lieu: strin
                   <motion.span key="ok" initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={RESSORT.trophee}
                                className="w-4 h-4 rounded-full flex items-center justify-center text-black shrink-0" style={{ background: VERT }}><Check size={11} strokeWidth={3} /></motion.span>
                 )}</AnimatePresence>
-                {dans(NOMS_ACTIONS[x.id] || [x.id, x.id])}
+                {titreActivite(x.id,a)}
               </span>
-              <span className="text-[10px] text-white/55">{duree}{x.cout ? ` · ${x.cout} €` : ''}{effetsTexte(x.effets) ? ` · ${effetsTexte(x.effets)}` : ''}</span>
+              <span className="text-[10px] text-white/55">{duree} · {secondesActivite(x.id)} s {dans(['réelles','real time'])}{x.cout ? ` · ${x.cout} BC` : ''}{effetsTexte(x.effets) ? ` · ${effetsTexte(x.effets)}` : ''}</span>
               {r && r !== 'fait' && <span className="text-[10px] text-amber-300/80">{dans(RAISONS[r])}</span>}
               {deja && <span className="text-[10px] font-bold" style={{ color: VERT }}>{dans(['Fait aujourd’hui', 'Done today'])}</span>}
             </span>
-            {r === 'fait' ? null : <Bouton plein={!deja} disabled={!!r || ev} onClick={() => changer(() => { agir(a, x.id); })}>{deja ? dans(['ENCORE', 'AGAIN']) : dans(['OK', 'GO'])}</Bouton>}
+            {r === 'fait' ? null : <Bouton plein={!deja} disabled={!!r || ev} onClick={() => changer(() => { commencerActivite(a, x.id); })}>{deja ? dans(['ENCORE', 'AGAIN']) : dans(['OK', 'GO'])}</Bouton>}
           </motion.div>
         );
       })}
@@ -838,12 +858,15 @@ function Mesure({ ville }: { ville: React.MutableRefObject<Ville | null> }) {
 
 /**
  * LE JOYSTICK (25/10, d'apres Lagos Life). Un disque sous le pouce : la direction fait marcher
- * le long des trottoirs (ville.ts, comme les fleches), pousser au bord fait courir. Le bouton
+ * dans la ville (comme les flèches), pousser au bord fait courir. Le bouton
  * revient au centre en ressort quand on lache.
  */
 function Joystick({ surDirection }: { surDirection: (x: number, y: number) => void }) {
   const R = 46;
   const [pos, setPos] = useState({ x: 0, y: 0 });
+  const arreter = useRef(surDirection);
+  arreter.current = surDirection;
+  useEffect(() => () => { if (centre.current) arreter.current(0,0); }, []);
   const centre = useRef<{ x: number; y: number } | null>(null);
   const bouger = (e: React.PointerEvent) => {
     if (!centre.current) return;
@@ -856,8 +879,9 @@ function Joystick({ surDirection }: { surDirection: (x: number, y: number) => vo
   const fort = Math.hypot(pos.x, pos.y) / R > 0.85;
   return (
     <div className="absolute right-[max(env(safe-area-inset-right),0.75rem)] bottom-[max(env(safe-area-inset-bottom),0.75rem)] w-32 h-32 rounded-full bg-[rgba(8,18,14,0.45)] border border-white/20 backdrop-blur-sm touch-none select-none"
+         style={{opacity: centre.current ? 1 : .09, transition: 'opacity 140ms'}}
          onPointerDown={e => { const r = e.currentTarget.getBoundingClientRect(); centre.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; e.currentTarget.setPointerCapture(e.pointerId); bouger(e); }}
-         onPointerMove={bouger} onPointerUp={lacher} onPointerCancel={lacher}
+         onPointerMove={bouger} onPointerUp={lacher} onPointerCancel={lacher} onLostPointerCapture={() => { if (centre.current) lacher(); }}
          role="application" aria-label={dans(['Joystick : glisser pour marcher, au bord pour courir', 'Joystick: drag to walk, push to the edge to run'])}>
       <motion.div className="absolute left-1/2 top-1/2 -ml-7 -mt-7 w-14 h-14 rounded-full shadow-xl flex items-center justify-center"
                   animate={{ x: pos.x, y: pos.y, scale: fort ? 1.08 : 1 }} transition={centre.current ? { duration: 0 } : RESSORT.trophee}
@@ -922,21 +946,9 @@ function Guide({ a, competition, aller }: { a: Athlete; competition: boolean; al
 }
 
 const BOULOT_DU_LIEU: Partial<Record<Lieu, string>> = { marche: 'marche', livraison: 'livraison', babysitting: 'babysitting' };
-/** Le temps que prend chaque petit boulot, en minutes. */
-const DUREE_BOULOT: Record<string, number> = { babysitting: 180, livraison: 120, marche: 240 };
 const lieuDuClub = (a: Athlete): Lieu | null => (a.club === 'horizon' ? 'club_horizon' : a.club === 'quartier' ? 'club_quartier' : null);
 
-/**
- * LA VERSION SIMPLE, PAR DEFAUT (26/10). L'auteur, apres avoir rejoue les deux : « la toute
- * premiere version de test etait vraiment pas mal finalement, simple et efficace, juste les
- * mini-jeux ameliores », puis « donne-moi la version optimale a partir des deux ». Le tableau
- * de bord du 24/10 — la semaine, les seances, la course du dimanche — sur les regles
- * d'aujourd'hui (tours, departementaux, calendrier, meetings, sante) et avec les mini-jeux
- * illustres (SeancesAthlete.tsx). La ville de Val-de-Reuil reste, derriere ?ville=1.
- */
-// LE MARIAGE DES DEUX (l'auteur, 26/10 : « fais en sorte que ca se marie avec le mode 3D ») : le
-// tableau est l'accueil ; « EN VILLE » ouvre Val-de-Reuil sur la meme sauvegarde, et la croix de
-// la ville ramene au tableau. ?ville=1 ouvre directement la ville.
+// La ville et les sept jours utilisent le même état de carrière.
 function TableauDeBord(p: { a: Athlete; onFermer: () => void; onEffacer: (nouvelle?: boolean) => void }) {
   // la serie (vie.ts) : le jour reel compte a l'ouverture du tableau, une fois par jour
   useState(() => { const j = pointerLeJour(p.a); if (suivreNiveau(p.a).length + suivreFilieres(p.a).length || j) sauver(p.a); return 0; });
@@ -952,18 +964,25 @@ function TableauDeBord(p: { a: Athlete; onFermer: () => void; onEffacer: (nouvel
  * chaque bouton mene au lieu ou la chose se fait (`vers`), a son heure : rien ne se fait a distance,
  * et la semaine tourne en dormant le dimanche soir, comme en ville.
  */
-function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffacer: (nouvelle?: boolean) => void; onFermer: () => void; vers: (l: Lieu) => void; changer: (f: () => void) => void }) {
+function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffacer: (nouvelle?: boolean) => void; onFermer: () => void; vers: (l?: Lieu, jour?: number) => void; changer: (f: () => void) => void }) {
   const [efface, setEfface] = useState(false);
   // raccrocher (CarteFin) : la ceremonie, tout de suite
   if (a.retraite) return <Ceremonie a={a} onFermer={onFermer} onNouvelle={() => { ranger(a); onEffacer(true); }} />;
   const comp = COMPETITIONS[a.niveau];
-  const leJour = jourDeLAthlete(a).jour;
-  const cout = coutDuDeplacement(a, a.niveau), payable = a.argent >= cout;
-  const sansCertificat = leJour && certificatRequis(a);
+  const rdv = jourDeLAthlete(a);
+  const reprise = a.tourAttendu?.semaine === a.semaine;
+  const { cetteSemaine, date } = rdv;
+  const leJour = rdv.jour || reprise;
+  const cout = reprise ? 0 : coutDuDeplacement(a, a.niveau), solidaire = billetCourse(a, cout).solidaire;
+  const sansCertificat = leJour && !reprise && certificatRequis(a);
   const ev = evenement(a.evenement);
 
   return (
     <>
+      <Bouton plein onClick={() => vers()}><Plan size={14}/>{dans(['VOIR LA SEMAINE SUR LA CARTE', 'SHOW WEEK ON MAP'])}</Bouton>
+      <SuiteSemaine a={a} changer={changer} vers={(j,l) => vers(l,j)} />
+      <CoachSemaine a={a}/>
+      <Rythme a={a}/>
       <p className="text-[10px] font-bold tracking-widest text-white/60">
         {mot('semaine', { n: a.semaine })}
         {a.specialite ? ` · ${a.specialite} m` : ` · ${mot('polyvalent').toUpperCase()}`}
@@ -972,7 +991,7 @@ function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffa
 
       <div className="grid grid-cols-3 gap-2 text-xs">
         <div className="rounded-xl bg-white/[0.04] border border-white/10 p-2 flex flex-col gap-1">
-          <span className="flex items-center gap-1 text-white/60"><Wallet size={12} /> €</span>
+          <span className="flex items-center gap-1 text-white/60"><Wallet size={12} /> BC</span>
           <span className="font-black tabular-nums text-base">{mot('argent', { n: a.argent })}</span>
         </div>
         <div className="rounded-xl bg-white/[0.04] border border-white/10 p-2 flex flex-col gap-1">
@@ -1025,9 +1044,16 @@ function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffa
         <div className="flex items-baseline justify-between gap-2">
           <span className="font-black text-sm">{mot(comp.cle)}</span>
           <span className="text-[10px] font-bold tracking-widest" style={{ color: leJour ? VERT : undefined }}>
-            {leJour ? mot('ce_dimanche') : mot('dans', { n: Math.max(1, a.prochaine - a.semaine) })}
+            {date ? quand(date) : leJour ? dans(['Aujourd’hui', 'Today']) : cetteSemaine ? mot('ce_dimanche') : mot('dans', { n: Math.max(1, a.prochaine - a.semaine) })}
           </span>
         </div>
+        {date && !leJour && !a.blessure && a.meeting !== a.semaine && <div className="bg-white/5 rounded-xl p-3 flex flex-col gap-2">
+          <p className="text-xs text-white/80">{dans(['Le championnat garde sa date. En attendant, cours un meeting pour améliorer ton record.', 'The championship keeps its date. Race a meet for a personal best in the meantime.'])}</p>
+          <Bouton plein disabled={!!ev} onClick={() => {
+            changer(() => passerAuDimanche(a));
+            vers('stade', DIMANCHE);
+          }}>{dans(['Rejoindre le meeting du dimanche','Head to the Sunday meet'])}</Bouton>
+        </div>}
         {a.objectif && (
           <p className="text-[11px] text-white/60">
             {mot('objectif', { o: mot(COMPETITIONS[NIVEAU_OBJECTIF[a.objectif]].cle) })} · {mot('assiduite', { f: a.assiduite.faites, p: a.assiduite.proposees })}
@@ -1061,21 +1087,22 @@ function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffa
           );
         })()}
         {leJour ? <>
+          {reprise && <p className="text-xs font-bold text-emerald-200">{dans(['Tour suivant en attente · Trajet déjà réglé', 'Next round pending · Travel already covered'])}</p>}
           {sansCertificat && <p className="text-[11px] text-amber-300/90">{dans(['Pas de certificat médical pour cette saison : passe d’abord par l’espace santé.', 'No medical certificate this season: go through the health space first.'])}</p>}
-          <p className="text-[11px] text-white/60">
-            {cout === 0 ? mot('paye') : mot('deplacement', { n: cout })}
-            {!payable && <span className="text-red-400"> · {mot('pas_moyens')}</span>}
-          </p>
-          {/* on court au depart de la gare, le jour J (DansLeLieu, gare) */}
-          <Bouton plein className="py-3 text-sm" disabled={!!ev} onClick={() => vers('gare')}>{dans(['ALLER À LA GARE', 'GO TO THE STATION'])}</Bouton>
+          {!reprise && <p className="text-[11px] text-white/60">
+            {solidaire ? dans(['Trajet solidaire gratuit · Stade ou gare', 'Free travel assistance · Stadium or station'])
+              : cout === 0 ? mot('paye') : mot('deplacement', { n: cout })}
+          </p>}
+          {/* on court au depart du stade ou de la gare, le jour J (DansLeLieu, gare) */}
+          {!reprise && <Bouton plein className="py-3 text-sm" disabled={!!ev} onClick={() => vers('stade', jourAuProgramme(a) ?? DIMANCHE)}>{dans(['ALLER AU STADE', 'GO TO THE STADIUM'])}</Bouton>}
         </> : a.niveau >= 1 && (() => {
           const refus = meetingPossible(a, false);
           return (
             <div className="rounded-xl bg-white/[0.05] p-2.5 flex flex-col gap-1.5">
               <span className="text-xs font-black">{dans(meetingDe(a))} · {dans(['meeting de club', 'club meet'])}</span>
-              <span className="text-[10px] text-white/55">{dans(['Le dimanche, au départ de la gare. Ne qualifie pour rien, compte pour ton record.', 'On Sundays, from the station. Qualifies for nothing, counts for your record.'])}</span>
+              <span className="text-[10px] text-white/55">{dans(['Le dimanche, au départ du stade ou de la gare. Ne qualifie pour rien, compte pour ton record.', 'On Sundays, from the stadium. Qualifies for nothing, counts for your record.'])}</span>
               {refus && <span className="text-[10px] text-amber-300/80">{dans(refus)}</span>}
-              <Bouton plein disabled={!!refus || !!ev} onClick={() => vers('gare')}>{dans(['ALLER À LA GARE', 'GO TO THE STATION'])}</Bouton>
+              <Bouton plein disabled={!!refus || !!ev} onClick={() => vers('stade', jourAuProgramme(a) ?? DIMANCHE)}>{dans(['ALLER AU STADE', 'GO TO THE STADIUM'])}</Bouton>
               {/* LA PISTE COUVERTE DE VAL-DE-REUIL : le 60 m sur la ligne droite, le 200 et le 400 sur l'anneau releve */}
               <span className="text-xs font-black mt-1">{dans(['En salle · stade couvert Jesse Owens', 'Indoor · Jesse Owens hall'])}</span>
               <span className="text-[10px] text-white/55">{dans(['L’anneau de 200 m aux virages relevés : le 400 m, c’est deux tours.', 'The 200 m banked ring: the 400 m is two laps.'])}</span>
@@ -1087,29 +1114,29 @@ function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffa
       </Carte>
 
       {/* la semaine : une seance par jour, chacune un mini-jeu */}
+      <Portefeuille a={a} changer={changer}/>
       <Carte titre={mot('semaine', { n: a.semaine })} icone={Flag}>
         {!a.coach && <p className="text-[11px] text-white/50">{mot('seul')}</p>}
         {JOURS.map(j => {
-          const raison = seancePossible(a, j), quand_ = seanceMaintenant(a, j), l = lieuDeLExercice(a, exerciceDuJour(a, j)) as Lieu;
+          const raison = seancePossible(a, j), l = lieuDeLExercice(a, exerciceDuJour(a, j)) as Lieu;
           return (
             <div key={j} className="flex items-center gap-2">
               <span className="w-1 self-stretch rounded-full" style={{ background: COULEUR[SEANCES[j].stat] }} />
               <span className="flex-1 min-w-0 flex flex-col">
                 <span className="text-[10px] font-black tracking-widest text-white/70">{mot(j)} · {dans(EXOS[exerciceDuJour(a, j)].nom).toUpperCase()}</span>
                 <span className="text-xs text-white/80 truncate">{seanceDuJour(a, j)} · {nomLieu(l, a)}</span>
-                {!raison && quand_ && <span className="text-[10px] text-amber-300/80">{dans(RAISONS[quand_])}</span>}
               </span>
               {raison
                 ? <span className="text-[10px] font-black tracking-widest text-white/40">{raison === 'faite' ? mot('faite') : raison === 'blesse' ? mot('blesse') : mot('pris')}</span>
-                : <Bouton plein={!quand_} disabled={!!ev} onClick={() => vers(l)}>{dans(['Y ALLER', 'GO'])}</Bouton>}
+                : <Bouton plein disabled={!!ev} onClick={() => vers(l, JOUR_DE[j])}>{dans(['Y ALLER', 'GO'])}</Bouton>}
             </div>
           );
         })}
         <div className="flex items-center gap-2 opacity-60">
           <span className="w-1 self-stretch rounded-full bg-white/20" />
-          <span className="flex-1 text-[10px] font-black tracking-widest text-white/70">{mot('dimanche')} · {leJour ? mot('competition') : mot('repos').toUpperCase()}</span>
+          <span className="flex-1 text-[10px] font-black tracking-widest text-white/70">{mot('dimanche')} · {jourAuProgramme(a) === DIMANCHE ? mot('competition') : mot('repos').toUpperCase()}</span>
         </div>
-        <p className="text-[10px] text-white/45">{dans(['La semaine tourne quand tu te couches le dimanche soir.', 'The week turns when you go to bed on Sunday night.'])}</p>
+        <p className="text-[10px] text-white/45">{dans(['Séances libres toute la semaine. Enchaîne depuis la carte.', 'Train any time this week. Keep going from the map.'])}</p>
       </Carte>
 
       {/* le corps : l'usure, les soins, le certificat (sante.ts) */}
@@ -1130,7 +1157,7 @@ function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffa
                       onClick={() => vers((Object.keys(BOULOT_DU_LIEU) as Lieu[]).find(l => BOULOT_DU_LIEU[l] === b.id)!)}
                       className="rounded-xl border border-white/15 bg-white/5 p-2 text-left disabled:opacity-35 hover:enabled:bg-white/10">
                 <span className="block text-xs font-black">{mot(b.id)}</span>
-                <span className="block text-[10px] text-white/60">+{paieDu(a, b)} € · {mot('fatigue').toLowerCase()} +{b.fatigue}</span>
+                <span className="block text-[10px] text-white/60">+{paieDu(a, b)} BC · {mot('fatigue').toLowerCase()} +{b.fatigue}</span>
                 {boulotFait(a, b.id) ? <span className="block text-[10px] text-white/60">{mot('boulot_pris')}</span>
                   : b.prend && <span className="block text-[10px] text-amber-300/80">{mot('prend_samedi')}</span>}
               </button>
@@ -1193,9 +1220,73 @@ function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffa
   );
 }
 
+function SuiteSemaine({ a, changer, vers }: { a: Athlete; changer: (f: () => void) => void; vers: (j: number, l: Lieu) => void }) {
+  const j = JOURS.find(j => !seancePossible(a, j));
+  const rdv = jourDeLAthlete(a);
+  const dimanche = jourDe(a) === DIMANCHE;
+  const reprise = a.tourAttendu;
+  if (reprise?.semaine === a.semaine) {
+    // Le trajet a déjà été validé au premier tour, y compris depuis la gare.
+    const nom = reprise.tour === 'demie' ? dans(['Demi-finale', 'Semi-final']) : dans(['Finale', 'Final']);
+    return <button disabled={!!a.activite || !!a.evenement || a.blessure > 0}
+      className="font-black rounded-lg bg-[#3DDC84] text-black px-2 py-2 disabled:opacity-50"
+      aria-label={dans([`Reprendre la compétition · ${nom} · ${reprise.epreuve} m`, `Resume competition · ${nom} · ${reprise.epreuve} m`])}
+      onClick={() => {
+        if (partirALaCompetition(a, reprise.epreuve, reprise.tour)) demanderReouverture();
+      }}>{nom} · {reprise.epreuve} m ›</button>;
+  }
+  if (rdv.jour)
+    return <button className="font-bold py-1 text-[#ffd267]" onClick={() => vers(jourDe(a), 'stade')}>{dans(['Compétition · Stade ›','Race · Stadium ›'])}</button>;
+  if (j) return <button className="font-bold py-1 truncate" onClick={() => vers(JOUR_DE[j], lieuDeLExercice(a, exerciceDuJour(a, j)) as Lieu)}>
+    {dans(['Séance libre','Train now'])} · {dans(EXOS[exerciceDuJour(a,j)].nom)} ›
+  </button>;
+  const course = !dimanche && (rdv.cetteSemaine || (a.niveau >= 1 && a.meeting !== a.semaine && !a.blessure));
+  return <button className="font-bold py-1 text-[#63e7a5]" onClick={() => changer(() => {
+    if (course) passerAuDimanche(a);
+    else passerLaSemaine(a);
+  })}>{course ? dans(['Passer au dimanche ›','Go to Sunday ›']) : dans(['Semaine suivante ›','Next week ›'])}</button>;
+}
+
 function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => void; onEffacer: () => void }) {
   const [, maj] = useReducer((x: number) => x + 1, 0);
   const [seance, setSeance] = useState<Jour | null>(null);
+  const [panorama,setPanorama] = useState<number|null>(null);
+  const [rencontre, setRencontre] = useState<Jour | null>(null);
+  const [compte, setCompte] = useState(0);
+  // Seul le temps au premier plan avec une interaction récente compte pour le plafond.
+  useEffect(() => {
+    const appareil = getDeviceId();
+    let geste = -Infinity;
+    const actif = () => { geste = performance.now(); };
+    const types = ['pointerdown', 'keydown', 'touchmove', 'wheel'];
+    types.forEach(type => window.addEventListener(type, actif, { passive: true }));
+    const id = setInterval(() => {
+      if (!document.hidden && !a.activite && performance.now() - geste < 45000) secondeActive(a, appareil);
+    }, 1000);
+    return () => { clearInterval(id); types.forEach(type => window.removeEventListener(type, actif)); };
+  }, [a]);
+  const terminer = (payer: boolean) => {
+    const avant = a.semaine, action = a.activite?.id;
+    if (finirActivite(a, payer)) {
+      siLaSemaineATourne(a, avant);
+      suivreFilieres(a);
+      if (action === 'dormir') messagesDuReveil(a);
+    }
+    sauver(a); maj();
+  };
+  useEffect(() => {
+    const attente = a.activite;
+    if (!attente) return;
+    const tick = () => {
+      if (a.activite !== attente) return;
+      const secondes = Math.ceil((attente.fin - Date.now()) / 1000);
+      if (secondes <= 0) terminer(false);
+      else setCompte(secondes);
+    };
+    tick();
+    const id = setInterval(tick, 500);
+    return () => clearInterval(id);
+  }, [a, a.activite]);
   const [lieu, setLieu] = useState<Lieu | null>(null);
   // le batiment ou l'on est entre (interieur.ts) : sa piece en 3D, sous le panneau du lieu
   const [dedans, setDedans] = useState<Lieu | null>(null);
@@ -1203,27 +1294,48 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   const [meuble, setMeuble] = useState<{ m: Meuble; ids: string[] } | null>(null);
   // le telephone : ferme (null), ou l'appli ouverte ; et le lieu a montrer sur la carte
   const [tel, setTel] = useState<App | null>(null);
-  const [personne, setPersonne] = useState<Personne | null>(null);
+  const [personne, setPersonne] = useState<Personne | VoisinId | null>(null);
   // la personne a portee de voix (ville.ts, aPortee) : le bouton « Parler »
-  const [proche, setProche] = useState<Personne | null>(null);
+  const [regard,setRegard]=useState<VoisinId|null>(null);
+  const [defi,setDefi]=useState<VoisinId|null>(null);
+  const [ignore,setIgnore]=useState<VoisinId|null>(null);
+  const [proche, setProche] = useState<Personne | VoisinId | null>(null);
   const [pret, setPret] = useState(false);
   // la vitesse du temps : minutes de jeu par seconde (0 : pause), comme les Sims
-  const [vitesse, setVitesse] = useState(1);
+  // Un retour entre deux tours ne doit pas faire passer minuit au chargement.
+  const [vitesse, setVitesse] = useState(() => a.tourAttendu?.semaine === a.semaine ? 0 : 1);
   // la ville couvre l'ecran : le moteur ne redessine pas son accueil derriere elle
   useEffect(() => { suspendreLeDessin(true); return () => suspendreLeDessin(false); }, []);
   // courir partout (« le personnage peut aussi courir pour aller plus vite », l'auteur, 25/10)
   const [course, setCourse] = useState(false);
   // la camera : de dessus (la ville entiere) ou derriere le joueur (« Eyes » de Lagos Life)
-  const [vue, setVue] = useState<'dessus' | 'derriere'>('dessus');
+  const [vue, setVue] = useState<'dessus' | 'derriere'>('derriere');
   const hote = useRef<HTMLDivElement>(null);
   const ville = useRef<VueVille | null>(null);
+  const instant=calendrier(a);
+  const phaseDuJour=lumiere(instant);
   const changer = (f: () => void) => { f(); sauver(a); maj(); };
   // LA VUE LEGERE (ville-legere.ts) : la meme vie sans 3D, sur la carte ; choisie, ou d'office sans WebGL
   const [leger, setLeger] = useState(vueLegere);
+  const [tableau, setTableau] = useState(false);
+  const [graphismes, setGraphismes] = useState(false);
+  const [mode, setMode] = useState(lireGraphismes);
+  const retrouverVue = useRef<ReturnType<Ville['memoriserVue']> | null>(null);
+  const ouvrirGraphismes = () => {
+    retrouverVue.current = ville.current instanceof Ville ? ville.current.memoriserVue() : null;
+    setGraphismes(true);
+  };
+  const objectif = useRef<HTMLButtonElement>(null);
+  const capGuide = useRef<SVGSVGElement>(null);
+  const metresGuide = useRef<HTMLSpanElement>(null);
   // le lieu touche sur la carte de la vue legere (ses trajets s'affichent)
   const [vise, setVise] = useState<Lieu | null>(null);
   // MA SEMAINE (Semaine) : l'ancien tableau, une fiche de la ville
   const [semaine, setSemaine] = useState(false);
+  const [jourChoisi, setJourChoisi] = useState<number | null>(null);
+  const [details, setDetails] = useState(false);
+  const [bloque, setBloque] = useState(false);
+  const adulte = etape(a) === 'adulte';
 
   // la ville : construite une fois, detruite en sortant ; reconstruite si son fichier n'a pas pu etre lu
   const [essai, setEssai] = useState(0);
@@ -1234,36 +1346,102 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
     const o: ConstructorParameters<typeof Ville>[1] = {
       look: lookDe(apparenceDe(a), true),
       depart: a.position || null,
+      ancienPlan: !a.versionPlan,
       nom: l => nomLieu(l, a),
       adulte: etape(a) === 'adulte',
       // (24/11, l'auteur : « on ne sait pas quoi faire ni comment ») en entrant, ce qu'on fait ici s'ouvre tout de suite,
       // comme sur le tableau de la semaine : plus besoin de trouver le bon meuble
       // la vue legere n'a pas de piece en 3D : le panneau du lieu porte tout ce qu'on y fait
-      surLieu: l => { if (AMENAGEMENT[l] && !leger) setDedans(l); setVise(null); setLieu(l); },
-      surPosition: p => { a.position = p; },
+      surLieu: l => { sauver(a); if (AMENAGEMENT[l] && !leger) setDedans(l); setVise(null); setLieu(l); },
+      surBlocage: l => { setVise(l); setJourChoisi(jourDe(a)); setBloque(true); },
+      surPosition: p => { a.position = p; a.versionPlan = 1; },
       surPret: () => setPret(true),
+      surCap: (angle, distance, x, y, largeur) => {
+        const bouton = objectif.current;
+        if (!bouton) return false;
+        const ancre = x !== undefined && y !== undefined && largeur !== undefined;
+        if (ancre) {
+          if (!bouton.dataset.ancre) {
+            bouton.dataset.ancre = 'oui';
+            bouton.style.position = 'absolute';
+            bouton.style.left = bouton.style.top = '0';
+          }
+          bouton.style.transform = `translate(clamp(12px, ${x.toFixed(1)}px - 50%, ${largeur-12}px - 100%), calc(${y.toFixed(1)}px - 100%))`;
+        } else if (bouton.dataset.ancre) {
+          delete bouton.dataset.ancre;
+          bouton.removeAttribute('style');
+        }
+        if (capGuide.current) capGuide.current.style.transform = `rotate(${angle}rad)`;
+        const texte = distance < 1000 ? `${Math.round(distance)} m` : `${(distance/1000).toFixed(1)} km`;
+        if (metresGuide.current && metresGuide.current.textContent !== texte) metresGuide.current.textContent = texte;
+        return ancre;
+      },
       surErreur: () => setErreurVille(true),
       surPersonne: id => { setLieu(null); setTel(null); setPersonne(id as Personne); },
-      surProche: id => setProche(id as Personne | null),
+      surProche: id => { setProche(id as Personne | null); if(!id)setIgnore(null); },
+      surRegard: setRegard,
     };
     let v: VueVille;
     try { v = leger ? new VilleLegere(o) : new Ville(hote.current, o); }
     catch { choisirVueLegere(true); setLeger(true); return; }   // la 3D refuse de demarrer : la vue legere
     ville.current = v;
-    return () => { sauver(a); v.detruire(); ville.current = null; };
-  }, [essai, leger]);
-  useEffect(() => { chargerCalendrier().then(maj); }, []);
+    // Une reprise du profil remplace l'objet. Ne pas réécrire l'ancien au démontage.
+    const enregistrer = () => { if (courant === a) sauver(a); };
+    const masquer = () => { if (document.hidden) enregistrer(); };
+    window.addEventListener('pagehide', enregistrer);
+    document.addEventListener('visibilitychange', masquer, true);
+    return () => {
+      window.removeEventListener('pagehide', enregistrer);
+      document.removeEventListener('visibilitychange', masquer, true);
+      enregistrer(); v.detruire(); ville.current = null;
+    };
+  }, [a, essai, leger, adulte]);
+  useEffect(() => { if (pret) ville.current?.courir(course); }, [pret, course]);
+  useEffect(() => { if (pret) ville.current?.changerDeVue(vue); }, [pret, vue]);
+  useEffect(() => {
+    if (!pret || graphismes) return;
+    if (retrouverVue.current && ville.current instanceof Ville) retrouverVue.current(ville.current);
+    retrouverVue.current = null;
+  }, [pret, graphismes]);
+  useEffect(() => {
+    let ouvert = true;
+    const relire = () => {
+      if (!document.hidden) void chargerCalendrier().then(() => { if (ouvert) maj(); });
+    };
+    relire();
+    document.addEventListener('visibilitychange', relire);
+    return () => { ouvert = false; document.removeEventListener('visibilitychange', relire); };
+  }, []);
 
   const ev = evenement(a.evenement);
   // la ville se fige tant qu'un lieu, une seance, un dialogue ou le menu est ouvert
-  useEffect(() => { ville.current?.pause(!!(lieu || seance || ev || tel || personne || dedans || semaine)); }, [lieu, seance, ev, tel, personne, dedans, semaine]);
+  const invitation=regard && regard===proche && regard!==ignore && !a.blessure && !a.retraite && !dejaCouru(a,regard) ? adversaire(a,regard) : null;
+  const exSon=seance && exerciceDuJour(a,seance);
+  useBandeSon(ville,pret,heureDe(a)<390 || heureDe(a)>=1200,dedans,lieu,!!defi,
+    !exSon?null:exSon==='cotes'?'foret':exSon==='muscu'||exSon==='gainage'?'salle':a.coach?'stade':'foret');
+  const fige = !!(defi || graphismes || rencontre || a.activite || lieu || seance || ev || tel || personne || dedans || semaine || jourChoisi !== null);
+  useEffect(() => { if (fige) setTableau(false); }, [fige]);
+  useEffect(() => { ville.current?.pause(fige); }, [fige, leger, essai, adulte]);
 
+  useEffect(() => {
+    if (panorama === null || !(ville.current instanceof Ville)) return;
+    const v=ville.current;
+    const raf=requestAnimationFrame(()=>v.panoramaParc(panorama));
+    const rafraichir=()=>v.panoramaParc(panorama);
+    // La ville est en pause mais les modèles peuvent finir de charger et les nuages passent.
+    const ciel=setInterval(()=>{if(!document.hidden) rafraichir()},200);
+    window.addEventListener('resize',rafraichir);
+    return ()=>{clearInterval(ciel);cancelAnimationFrame(raf);window.removeEventListener('resize',rafraichir)};
+  },[panorama]);
   // LE TEMPS QUI PASSE : une seconde, `vitesse` minutes ; rien ne bouge
   // pendant qu'un lieu, une seance, un dialogue ou le menu est ouvert.
-  const fige = !!(lieu || seance || ev || tel || personne || semaine);
+
+  useEffect(() => {
+    if (ville.current instanceof Ville) ville.current.accompagner(a.accompagnant);
+  },[a.accompagnant,pret,leger,adulte]);
   // l'heure, et qui est ou a cette heure-la (gens.ts)
   useEffect(() => {
-    ville.current?.heure(heureDe(a));
+    ville.current?.heure(heureDe(a),a.semaine,jourDe(a));
     ville.current?.gens(PERSONNES.flatMap(p => {
       const l = ouEst(a, p);
       return l ? [{ id: p, nom: dans(GENS[p].nom(a)), lieu: l as Lieu, look: lookDePersonne(a, p) }] : [];
@@ -1271,35 +1449,79 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
     // au quart d'heure (les horaires de gens.ts tombent sur des quarts) et non a chaque rendu, chaque seconde
   }, [pret, a.semaine, a.jour, Math.floor(heureDe(a) / 15), a.club, etape(a)]);
   useEffect(() => {
-    if (fige || !vitesse || !pret) return;
+    if (fige || !pret) return;
     let n = 0;
     const id = setInterval(() => {
-      // un trajet a pied ne mange pas la journee : l'horloge passe au quart pendant la marche ;
-      // courir coute : 100 m courus, un point d'energie et un d'hygiene
+      // Les activités utilisent leur propre échéance réelle. Le calendrier du jeu
+      // reste en pause quand le joueur verrouille son téléphone ou change d'onglet.
+      if (document.hidden) return;
+      // Même allure de référence que le trajet affiché sur la carte (75 m/min).
+      const metres = ville.current?.metresParcourus() || 0;
       const couru = ville.current?.metresCourus() || 0;
+      if(a.accompagnant && metres) a.pasEnsemble = (a.pasEnsemble ?? 0) + metres;
+      if (!vitesse) return;
+      const marche = Math.max(0, metres - couru);
       const s = a.semaine;
-      const quoi = avancer(a, ville.current?.enMarche() ? vitesse / 4 : vitesse, couru ? { energie: -couru / 100, hygiene: -couru / 100 } : {});
+      const quoi = avancer(a, metres ? marche / 75 + couru / 150 : vitesse, {
+        energie: -couru / 100 - marche / 600, hygiene: -couru / 100 - marche / 900,
+      });
       // minuit passe le dimanche : la semaine a tourne (regles.ts, jourSuivant)
       siLaSemaineATourne(a, s);
-      ville.current?.heure(heureDe(a));
+      ville.current?.heure(heureDe(a),a.semaine,jourDe(a));
       // plus d'energie : on rentre se coucher, comme un Sim qui s'effondre
       if (quoi.includes('epuise')) {
         noterEpuise(a);
         ville.current?.filerA('maison');
         // la nuit, on dort jusqu'au matin ; le jour, dormir est refuse (20 h – 6 h 30) : une sieste remet
         // sur pied. Sans elle, l'energie restait a 0 et la ville ramenait a la maison chaque seconde (29/11).
-        agir(a, actionPossible(a, 'dormir') === null ? 'dormir' : 'sieste');
+        commencerActivite(a, actionPossible(a, 'dormir') === null ? 'dormir' : 'sieste');
+        sauver(a);
       }
       if (++n % 10 === 0) sauver(a);
       maj();
     }, 1000);
     return () => clearInterval(id);
-  }, [fige, vitesse, pret]);
+  }, [a, fige, vitesse, pret]);
 
   const comp = COMPETITIONS[a.niveau];
-  const { jour: leJour, date: direct, cetteSemaine } = jourDeLAthlete(a);
+  const { jour: courseDuJour, date: direct, cetteSemaine } = jourDeLAthlete(a);
+  const leJour = courseDuJour || a.tourAttendu?.semaine === a.semaine;
+  useEffect(() => {
+    if (!direct || leJour) return;
+    const id = setInterval(() => { if (Date.now() >= direct) maj(); }, 1000);
+    return () => clearInterval(id);
+  }, [direct, leJour]);
   // le lieu du guide : son enseigne en or et la fleche au bord de l'ecran (ville.ts, guider)
   const leConseil = conseil(a, leJour);
+  const programme = agenda(a, jourAuProgramme(a));
+  const aujourdHui = jourDe(a);
+  const activites = (j: number) => programme[j].length ? programme[j] : [
+    { quoi: [mot('repos'), mot('repos')] as [string, string], ou: 'maison', quand: null, seance: undefined },
+  ];
+  const fait = (r: ReturnType<typeof activites>[number], j: number) => r.seance ? a.faites.includes(r.seance)
+    : j === aujourdHui && a.cours && ['college', 'lycee', 'travail'].includes(r.ou);
+  const montrer = (j: number, l?: Lieu) => {
+    const liste = activites(j);
+    const cible = (j !== aujourdHui && liste.find(r => r.seance && !fait(r,j))) || liste.find(r => !fait(r, j) && (j !== aujourdHui || !r.quand || heureDe(a) <= r.quand[1]));
+    const guide = j === aujourdHui ? leConseil.lieu : null;
+    setVise(l || (guide || (cible || liste[0]).ou) as Lieu);
+    setJourChoisi(j); setSemaine(false); setTel(null); setBloque(false);
+  };
+  const jours = (selection: number) => (
+    <div className="flex gap-1 my-1" role="group" aria-label={mot('semaine', { n: a.semaine })}>
+      {NOMS_JOURS.map((nom, j) => {
+        const rdv = programme[j].find(r => r.seance);
+        const coche = rdv && fait(rdv, j);
+        return <button key={j} onClick={() => montrer(j)} aria-label={dans(nom)} aria-current={j === aujourdHui ? 'date' : undefined}
+          aria-pressed={j === selection} disabled={!pret}
+          className={`flex-1 rounded-lg text-[11px] font-black py-1 uppercase flex items-center flex-col gap-0.5 ${j === selection ? 'bg-[#3DDC84] text-black' : 'bg-white/10 text-white/85'}`}>
+          {dans(nom).slice(0,3)}
+          {coche ? <Check size={9}/> : <span className="w-1.5 h-1.5 my-[1.5px] rounded-full"
+            style={{background: j === selection ? '#10251C' : rdv ? VERT : programme[j].some(r => r.competition) ? '#F5C542' : '#ffffff35'}}/>}
+        </button>;
+      })}
+    </div>
+  );
   useEffect(() => { ville.current?.guider((leConseil.lieu as Lieu) || null); }, [leConseil.lieu, pret]);
   // LA TENUE DU MOMENT : en ville, a l'entrainement, le jour J, la nuit (garde-robe.ts)
   const { moment, t: tenueVue } = tenueDuMoment(a, leJour);
@@ -1307,31 +1529,38 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   // partir vers un lieu : a pied on y marche dans la ville ; a velo ou en bus on y est,
   // le temps du trajet passe et le ticket se paie (telephone.ts, trajet)
   const aller = (l: Lieu, mode: Mode = 'pied') => {
-    setLieu(null); setTel(null); setDedans(null);
-    // a pied dans la vue legere : pas de rues a parcourir, la marche se paie en temps comme le bus
-    if (mode === 'pied' && !leger) { ville.current?.allerA(l); return; }
-    if (voyager(a, mode, Math.round((ville.current?.distance(l) || 0) * 1.3))) return;
-    sauver(a);
-    ville.current?.filerA(l);
-  };
-  // « Y ALLER » du guide : tout pres, on marche ; plus loin, le trajet le plus court en temps de jeu
-  // (velo, bus, ou a pied sans attendre), comme un Sim qu'on envoie de l'autre cote de la ville
-  const allerVite = (l: Lieu) => {
-    const m = Math.round((ville.current?.distance(l) || 0) * 1.3);
-    if (m < 120) { aller(l, 'pied'); return; }
-    const modes = (['velo', 'bus', 'pied'] as Mode[]).map(md => ({ md, t: trajet(a, md, m) })).filter(x => !x.t.refus);
-    const meilleur = modes.sort((x, y) => x.t.minutes - y.t.minutes)[0];
-    if (!meilleur) { aller(l, 'pied'); return; }
-    setLieu(null); setTel(null); setDedans(null);
-    voyager(a, meilleur.md, m); sauver(a); ville.current?.filerA(l); maj();
+    if (a.activite) return;
+    const v = ville.current;
+    if (!v?.porte(l)) return;
+    const distance = v.distance(l), avant = a.semaine;
+    const marche = mode === 'pied' && !leger;
+    if (!marche && (distance >= 4 || balade(l))) {
+      const route = v.itineraire(l);
+      if (balade(l) && !route.length) return;
+      const metres=v.metresTrajet(l, route);
+      if (voyager(a, mode, metres)) return;
+      if (mode==='pied' && a.accompagnant) a.pasEnsemble=(a.pasEnsemble??0)+metres;
+    }
+    setLieu(null); setTel(null); setDedans(null); setVise(null); setJourChoisi(null);
+    if (marche) { v.allerA(l); return; }
+    siLaSemaineATourne(a, avant);
+    v.filerA(l); sauver(a); maj();
   };
 
   return createPortal(
     <div className="fixed inset-0 z-[70] bg-[#A9D3F0] text-foreground select-none">
-      <div ref={hote} className="absolute inset-0 overflow-hidden" />
+      <div ref={hote} className={'absolute inset-0 overflow-hidden isolate '+(panorama!==null || defi ? '[&>*:nth-child(n+3)]:!hidden' : '')} />
+      {panorama!==null && <div className="absolute inset-0 z-30 flex flex-col items-center justify-between p-5 text-white">
+        <h3 className="bg-black/70 rounded-full px-5 py-2 font-bold">Parc des sports · Val-de-Reuil</h3>
+        <div className="flex items-center gap-3 bg-[#091c18]/95 p-2 rounded-xl">
+          <Bouton onClick={()=>setPanorama(panorama-.55)}>↶</Bouton>
+          <Bouton plein onClick={()=>{setPanorama(null);setLieu(null)}}>{dans(['Retour en ville','Back to town'])}</Bouton>
+          <Bouton onClick={()=>setPanorama(panorama+.55)}>↷</Bouton>
+        </div>
+      </div>}
       {/* la vue legere : la carte du telephone est la ville */}
-      {leger && pret && (
-        <div className="absolute inset-0 bg-[#1B2620]">
+      {leger && pret && jourChoisi === null && (
+        <div className="absolute inset-0 bg-[#1B2620] pt-[112px]">
           <CarteApp a={a} ville={ville.current} nom={l => nomLieu(l, a)} vise={vise} setVise={setVise} aller={(l, m) => { aller(l, m); maj(); }} />
         </div>
       )}
@@ -1350,7 +1579,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
           {meuble.m === 'miroir' ? <>
             <ChoixApparence ap={apparenceDe(a)} onChange={ap => changer(() => { a.apparence = ap; ville.current?.habiller(lookDe(ap, true, tenueVue)); })} />
             <GardeRobe a={a} changer={changer} />
-          </> : <Actions a={a} lieu={dedans} ids={meuble.ids} ev={!!ev} changer={changer} />}
+          </> : <Actions a={a} lieu={dedans} ids={adulte && meuble.m==='bureau' ? ['telephone'] : meuble.ids} ev={!!ev} changer={changer} />}
           <button onClick={() => { setMeuble(null); setLieu(dedans); }} className="text-[11px] font-black tracking-widest text-white/60 underline self-center">
             {dans(['TOUT CE QU’ON FAIT ICI', 'EVERYTHING HERE'])}</button>
         </Feuille>
@@ -1364,14 +1593,54 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
         {!leger && <button onClick={() => { choisirVueLegere(true); setErreurVille(false); setLeger(true); }} className="text-[11px] font-black tracking-widest text-white/60 underline">
           {dans(['VUE LÉGÈRE (SANS 3D)', 'LIGHT VIEW (NO 3D)'])}</button>}</div>}
 
-      {/* le bandeau du haut : qui, quand, combien */}
-      <div className="absolute top-0 inset-x-0 px-[max(env(safe-area-inset-left),0.5rem)] pr-[max(env(safe-area-inset-right),0.5rem)] pt-[max(env(safe-area-inset-top),0.5rem)] pointer-events-none">
-        <div className="flex items-start gap-2 pointer-events-auto">
-          <div className="flex-1 min-w-0 rounded-2xl bg-[rgba(8,18,14,0.86)] backdrop-blur px-3 py-2 shadow-xl">
+      {graphismes && <GraphismesCarriere actuel={mode} fermer={()=>setGraphismes(false)} appliquer={m=>{
+        if (m !== mode) {
+          choisirGraphismes(m);
+          setMode(m);
+          if (!leger) { setPret(false); setProche(null); setEssai(n=>n+1); }
+        }
+        setGraphismes(false);
+      }}/>}
+      {/* En déplacement, l'heure ouvre le tableau complet. Le cap est relatif à la caméra. */}
+      {!fige && !tableau && pret && <div className="absolute inset-x-0 top-0 pointer-events-none pt-[max(env(safe-area-inset-top),12px)] pl-[max(env(safe-area-inset-left),12px)] pr-[max(env(safe-area-inset-right),12px)] text-[#112345]">
+        <div className="flex items-center justify-between gap-2">
+          <button onClick={()=>setTableau(true)} aria-expanded={false} aria-label={dans(['Menu de carrière', 'Career menu'])}
+            className="pointer-events-auto flex items-center gap-2 bg-[#fff9e9] rounded-full h-8 px-3 shadow-md font-black italic text-[15px] tabular-nums relative before:absolute before:-inset-y-2 before:inset-x-0">
+            {vitesse===0 ? <Pause size={17} fill="currentColor"/> : phaseDuJour.moment===3 ? <Moon size={18}/> : <Sun size={21} color="#e99400" fill="#ffca27"/>}
+            {nomDuJour(aujourdHui).slice(0,3)}. {horloge(heureDe(a))}
+            <span className="text-[11px] border-l pl-2 border-[#112345]/25">{dans(nomsSaisons[instant.index])}</span>
+            {vitesse>1 && <span className="text-xs">×{vitesse}</span>}
+          </button>
+          <div className="flex gap-2">
+            <button onClick={()=>setTel('accueil')} aria-label={dans(['Téléphone','Phone'])}
+              className="relative pointer-events-auto size-9 grid place-items-center bg-[#fff9e9] rounded-full shadow-md before:absolute before:-inset-1">
+              <Smartphone size={21}/>
+              {nonLus(a)>0 && <span className="absolute right-0 top-0 rounded-full bg-red-500 size-3 border-2 border-[#fff9e9]"/>}
+            </button>
+          </div>
+        </div>
+        <button key={leConseil.lieu ?? 'libre'} ref={objectif} onClick={e => {
+          if (e.currentTarget.dataset.ancre && leConseil.lieu) ville.current?.allerA(leConseil.lieu as Lieu);
+          else montrer(aujourdHui);
+        }} className="group pointer-events-auto flex items-center gap-1 mt-2 max-w-[calc(100%-24px)] px-2.5 py-1 rounded-full bg-[#102345] border border-[#fff4c2] shadow-md text-white font-bold italic text-[11px] relative before:absolute before:-inset-y-2 before:inset-x-0">
+          {!leger && leConseil.lieu ? <>
+            <ArrowUp ref={capGuide} size={19} strokeWidth={3} className={`group-data-[ancre=oui]:hidden ${leConseil.urgent ? 'text-red-300' : 'text-[#ffce3d]'}`}/>
+            <Flag size={16} color="#ffce3d" fill="#ffce3d" className="hidden group-data-[ancre=oui]:block"/>
+            <span className="absolute left-1/2 -bottom-2 -translate-x-1/2 border-x-[9px] border-x-transparent border-t-[9px] border-t-[#ffce3d] hidden group-data-[ancre=oui]:block"/>
+          </> : <Flag size={16} color="#ffce3d"/>}
+          <span className="truncate">{leConseil.titre[0]==='Va à l’entraînement' ? dans(['Entraînement','Training']) : dans(leConseil.titre)}</span>
+          {!leger && leConseil.lieu && <><span>·</span><span ref={metresGuide} className="tabular-nums whitespace-nowrap"/></>}
+          <ChevronRight size={14} className="shrink-0 group-data-[ancre=oui]:hidden"/>
+        </button>
+      </div>}
+      {!fige && tableau && pret && <div className="absolute top-0 inset-x-0 px-[max(env(safe-area-inset-left),0.5rem)] pr-[max(env(safe-area-inset-right),0.5rem)] pt-[max(env(safe-area-inset-top),0.5rem)] pointer-events-none">
+        <div className="flex justify-between items-start gap-2">
+          <div className="pointer-events-auto flex-1 max-w-[360px] [@media(max-height:520px)]:max-w-[42vw] max-h-[58dvh] overflow-y-auto min-w-0 rounded-2xl bg-[#091c18]/95 px-3 py-2 shadow-xl text-white border border-white/15">
             <div className="flex items-baseline justify-between gap-2">
               <span className="font-black font-display text-base truncate" style={{ color: VERT }}>{a.nom}</span>
               <span className="text-[10px] font-bold tracking-widest text-white/60 shrink-0">{mot('semaine', { n: a.semaine })}</span>
             </div>
+            <div className="text-xs text-[#ffdb75]">{dans(nomsSaisons[instant.index])} · {dans(moments[phaseDuJour.moment])}</div>
             <div className="flex items-center justify-between gap-2 mt-0.5">
               <span className="font-black tabular-nums text-sm text-white">{nomDuJour(jourDe(a))} {horloge(heureDe(a))}</span>
               <span className="flex gap-1">
@@ -1384,6 +1653,19 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
                 ))}
               </span>
             </div>
+            <div>{jours(aujourdHui)}</div>
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <button onClick={()=>setTel('banque')} className="font-bold text-[#ffd267] py-1">{soldeCarriere(a)} B$ ＋</button>
+              <SuiteSemaine a={a} changer={changer} vers={montrer} />
+            </div>
+            <div className="flex gap-2 items-center">
+              <button disabled={!pret} onClick={() => montrer(aujourdHui)} className="flex-1 flex items-center gap-1.5 py-1.5 text-xs font-bold min-w-0 text-left">
+                <Navigation size={14} color={leConseil.urgent ? '#FF8A8D' : VERT} className="shrink-0"/>
+                <span className="truncate">{dans(leConseil.titre)}</span><ChevronRight size={14} className="shrink-0"/>
+              </button>
+              <button onClick={() => setDetails(!details)} aria-expanded={details} className="text-[10px] font-bold text-white/80 py-1">{details ? dans(['Réduire','Less']) : dans(['Détails','Details'])}</button>
+            </div>
+            {details && <>
             <div className="grid grid-cols-3 gap-2 mt-1 text-[10px] text-white/70">
               <span className="flex items-center gap-1 tabular-nums"><Wallet size={11} /> {mot('argent', { n: a.argent })}</span>
               <span className="flex flex-col gap-0.5"><span className="flex items-center gap-1"><BatteryMedium size={11} /> {Math.round(a.fatigue)}</span>
@@ -1397,7 +1679,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
                 {etatDeSante(a)!.grave ? '✚ ' : '⚠ '}{dans(etatDeSante(a)!.titre)}
               </button>
             )}
-            <button onClick={() => aller('gare')} className="mt-1.5 w-full flex items-center justify-between gap-2 text-[10px] font-bold text-left">
+            <button onClick={() => aller('stade')} className="mt-1.5 w-full flex items-center justify-between gap-2 text-[10px] font-bold text-left">
               <span className="truncate text-white/80"><Trophy size={10} className="inline -mt-0.5" /> {mot(comp.cle)}</span>
               <span className="shrink-0 tracking-widest" style={{ color: leJour ? VERT : undefined }}>
                 {leJour ? dans(['AUJOURD’HUI', 'TODAY']) : cetteSemaine && !direct ? mot('ce_dimanche') : direct ? quand(direct) : mot('dans', { n: a.prochaine - a.semaine })}
@@ -1409,10 +1691,12 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
                 ? <><span className="truncate text-white/80"><ListOrdered size={10} className="inline -mt-0.5" /> {dans(['Ton rang', 'Your rank'])} · {r.e} m · {dans(nomDeLEchelle(a, 'dep'))}</span><span className="shrink-0 tabular-nums" style={{ color: r.rang <= 3 ? '#F5C542' : VERT }}>#{r.rang} / {r.total}</span></>
                 : <span className="truncate text-white/55"><ListOrdered size={10} className="inline -mt-0.5" /> {dans(['Pas encore classé·e : cours une compétition', 'Not ranked yet: race a meet'])}</span>; })()}
             </button>
-            {!lieu && !tel && <Guide a={a} competition={leJour} aller={allerVite} />}
+            {!lieu && !tel && <Guide a={a} competition={leJour} aller={l => montrer(aujourdHui, l)} />}
+            </>}
           </div>
-          <div className="flex flex-col gap-1.5">
-            <button onClick={onFermer} aria-label={mot('fermer')} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><X size={18} /></button>
+          <div className="pointer-events-auto flex flex-col gap-1.5 max-h-[calc(100dvh-42px)] overflow-y-auto [&>button]:shrink-0">
+            <button onClick={()=>setTableau(false)} aria-label={dans(['Replier le menu','Collapse menu'])} className="size-11 rounded-full bg-[#fff9e9] text-[#102345] grid place-items-center"><X size={19}/></button>
+            <button onClick={ouvrirGraphismes} aria-label={dans(['Graphismes','Graphics'])} className="size-11 rounded-xl bg-[#102345] text-white grid place-items-center"><SlidersHorizontal size={19}/></button>
             <button onClick={() => { setLieu(null); setTel('accueil'); }} aria-label={dans(['Téléphone', 'Phone'])} className="relative w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center">
               <Smartphone size={18} />
               {nonLus(a) > 0 && <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center">{nonLus(a)}</span>}
@@ -1421,18 +1705,18 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
                     className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex flex-col items-center justify-center">
               <Flag size={16} /><span className="text-[7px] font-black leading-none mt-0.5">{dans(['SEMAINE', 'WEEK'])}</span>
             </button>
-            {!leger && <button onClick={() => { setLieu(null); setTel('carte'); }} aria-label={dans(['Carte', 'Map'])} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><MapPin size={18} /></button>}
+            {!leger && <button onClick={() => montrer(aujourdHui)} aria-label={dans(['Carte', 'Map'])} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><MapPin size={18} /></button>}
             {/* 3D ou vue legere : le meme jeu, deux facons de le voir */}
-            <button onClick={() => { const v = !leger; choisirVueLegere(v); setLieu(null); setTel(null); setDedans(null); setVise(null); setLeger(v); }}
+            <button onClick={() => { const v = !leger; setTableau(false); choisirVueLegere(v); setLieu(null); setTel(null); setDedans(null); setVise(null); setProche(null); setLeger(v); }}
                     aria-label={leger ? dans(['Ville en 3D', '3D town']) : dans(['Vue légère', 'Light view'])}
                     className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center text-[10px] font-black">{leger ? '3D' : '2D'}</button>
-            {!leger && <><motion.button whileTap={{ scale: 0.9 }} onClick={() => { const v = !course; setCourse(v); ville.current?.courir(v); }}
+            {!leger && <><motion.button whileTap={{ scale: 0.9 }} onClick={() => { const v = !course; setCourse(v); }}
                            aria-label={dans(['Courir', 'Run'])} aria-pressed={course}
                            className={`w-11 h-11 rounded-xl flex flex-col items-center justify-center ${course ? 'text-black' : 'bg-[rgba(8,18,14,0.86)] text-white/80'}`}
                            style={course ? { background: VERT } : undefined}>
               <Footprints size={16} /><span className="text-[7px] font-black leading-none mt-0.5">{dans(['COURIR', 'RUN'])}</span>
             </motion.button>
-            <motion.button whileTap={{ scale: 0.9 }} onClick={() => { const v = vue === 'dessus' ? 'derriere' : 'dessus'; setVue(v); ville.current?.changerDeVue(v); }}
+            <motion.button whileTap={{ scale: 0.9 }} onClick={() => { const v = vue === 'dessus' ? 'derriere' : 'dessus'; setVue(v); }}
                            aria-label={dans(['Changer de vue', 'Switch view'])}
                            className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex flex-col items-center justify-center">
               {vue === 'dessus' ? <Video size={16} /> : <Plan size={16} />}
@@ -1441,24 +1725,36 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
             <button onClick={() => ville.current?.tourner(-1)} aria-label={dans(['Tourner à gauche', 'Rotate left'])} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><RotateCcw size={16} /></button>
             <button onClick={() => ville.current?.tourner(1)} aria-label={dans(['Tourner à droite', 'Rotate right'])} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><RotateCw size={16} /></button>
             </>}
+            <button onClick={onFermer} aria-label={mot('fermer')} className="w-11 min-h-11 rounded-xl bg-[#102345] text-white text-[10px] font-bold">{dans(['Sortir','Exit'])}</button>
           </div>
         </div>
-      </div>
+      </div>}
 
       {MESURE && pret && !leger && !lieu && !tel && <Mesure ville={ville as React.MutableRefObject<Ville | null>} />}
       {/* le joystick : glisser pour marcher, pousser a fond pour courir */}
-      {!leger && !lieu && !tel && !personne && !seance && pret && <Joystick surDirection={(x, y) => ville.current?.joystick(x, y)} />}
+      {!leger && !fige && !tableau && pret && <Joystick surDirection={(x, y) => ville.current?.joystick(x, y)} />}
+      {a.accompagnant && !fige && <button className="absolute left-1/2 -translate-x-1/2 bottom-[max(24px,env(safe-area-inset-bottom))] bg-[#10251c] px-4 py-3 text-white text-xs font-bold rounded-full" onClick={()=>setPersonne(a.accompagnant!)}>
+        {VOISINS[a.accompagnant].nom} · {Math.floor(a.pasEnsemble??0)} m · {dans(['Parler','Talk'])}
+      </button>}
+      {defi && ville.current instanceof Ville && <DefiRue ville={ville.current} a={a} id={defi} quitter={()=>{setIgnore(defi);setDefi(null)}}
+        enregistrer={()=>{suivreNiveau(a);sauver(a);maj()}}/>}
+      {invitation && !leger && !tableau && !fige && pret && (
+        <button className="absolute right-3 bottom-[calc(max(env(safe-area-inset-bottom),0.75rem)+12rem)] rounded-2xl bg-[#10264a] text-white text-xs font-bold py-3 px-4 shadow-xl border border-amber-300"
+          onClick={()=>setDefi(invitation.id)}>
+          <span className="text-amber-300">{dans(['Défi','Challenge'])} · {dans(nomsEpreuves[invitation.discipline])}</span> · {dans(['Niv.','Lv.'])} {invitation.niveau}
+        </button>
+      )}
       {/* a portee de voix (moins de 4 m) : parler sans viser la personne du doigt */}
-      <AnimatePresence>{proche && !leger && !lieu && !tel && !personne && !seance && !dedans && pret && (
+      <AnimatePresence>{proche && !leger && !tableau && !fige && pret && (
         <motion.button key="parler" initial={{ opacity: 0, y: 12, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: 0.9 }} transition={RESSORT.trophee}
                        onClick={() => { setLieu(null); setTel(null); setPersonne(proche); }}
                        className="absolute right-[max(env(safe-area-inset-right),0.75rem)] bottom-[calc(max(env(safe-area-inset-bottom),0.75rem)+8.75rem)] rounded-full bg-white text-[#0F2A1E] pl-3 pr-4 py-2 text-xs font-black shadow-xl flex items-center gap-1.5">
-          <MessageCircle size={15} /> {dans(['PARLER', 'TALK'])} · {dans(GENS[proche].nom(a))}
+          <MessageCircle size={15} /> {dans(['PARLER', 'TALK'])} · {estVoisin(proche)?VOISINS[proche].nom:dans(GENS[proche].nom(a))}
         </motion.button>
       )}</AnimatePresence>
 
       {/* les besoins, comme les jauges d'un Sim (la vue legere les cache le temps de choisir un trajet) */}
-      {!lieu && !tel && !(leger && vise) && (
+      {tableau && !fige && !(leger && vise) && (
         <div className="absolute left-[max(env(safe-area-inset-left),0.5rem)] bottom-[max(env(safe-area-inset-bottom),0.5rem)] w-44 rounded-2xl bg-[rgba(8,18,14,0.86)] backdrop-blur p-2 flex flex-col gap-1 shadow-xl">
           {BESOINS.map(k => {
             const v = besoinsDe(a)[k], I = ICONES_BESOINS[k];
@@ -1475,12 +1771,12 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
 
       {/* le telephone : messages, agenda, carriere, classement, banque, contacts, carte */}
       {tel && (
-        <Telephone a={a} ville={ville.current} depart={tel} nom={l => nomLieu(l, a)} changer={changer}
+        <Telephone a={a} attente={a.activite ? `${titreActivite(a.activite.id,a)} · ${compte} s` : undefined} ouvrirVoisin={id=>{setTel(null);setPersonne(id)}} ville={ville.current} depart={tel} nom={l => nomLieu(l, a)} changer={changer}
                    onFermer={() => { sauver(a); setTel(null); }} aller={aller} />
       )}
 
       {/* le lieu ou l'on vient d'entrer */}
-      {lieu && (
+      {lieu && panorama===null && (
         <Feuille titre={nomLieu(lieu, a).toUpperCase()} sous={LIEUX[lieu].vrai} onFermer={() => { sauver(a); setLieu(null); }}>
           {leConseil.lieu === lieu && (
             <div className="rounded-xl px-3 py-2 flex items-center gap-2 text-black" style={{ background: '#F5C542' }}>
@@ -1491,26 +1787,84 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
               </span>
             </div>
           )}
+          {!leger && ['stade','football','stabilise','owens','skate','gymparc','gymnique'].includes(lieu) && <Bouton onClick={()=>setPanorama(.19)}>{dans(['Vue d’ensemble du Parc des sports','Sports park panorama'])}</Bouton>}
+          {(lieu === 'gare' || lieu === 'stade') &&
+            <DepartCompetition key={lieu} lieu={lieu} a={a} ev={!!ev} leJour={leJour} changer={changer}
+              distanceStade={ville.current?.distance('stade') ?? Infinity} />}
+          {leger && (()=>{const id=QUARTIER[(Object.keys(LIEUX).indexOf(lieu)+jourDe(a))%QUARTIER.length];return <Bouton onClick={()=>{setLieu(null);setPersonne(id)}}>{dans(['Parler','Talk'])} · {VOISINS[id].nom}</Bouton>})()}
           <Ici a={a} lieu={lieu} parler={p => { setLieu(null); setPersonne(p); }} />
           <LieuVivant a={a} lieu={lieu} ev={!!ev} changer={changer} />
           <DansLeLieu lieu={lieu} a={a} ev={!!ev} leJour={leJour} changer={changer} aller={aller}
-                      surSeance={j => setSeance(j)} onEffacer={onEffacer}
+                      surSeance={j => intervenant(a).bonus === 20 && a.presentationCoach !== a.semaine ? setRencontre(j) : setSeance(j)} onEffacer={onEffacer}
                       surApparence={ap => changer(() => { a.apparence = ap; ville.current?.habiller(lookDe(ap, true, tenueDuMoment(a, leJour).t)); })} />
         </Feuille>
       )}
 
+      {jourChoisi !== null && (
+        <div className="absolute inset-0 z-20 flex flex-col md:flex-row [@media(max-height:520px)]:flex-row bg-[#091c18] text-white">
+          <div className="flex flex-col p-3 md:w-[348px] [@media(max-height:520px)]:w-[42%] overflow-y-auto md:pt-6 gap-1 pt-[max(12px,env(safe-area-inset-top))]">
+            <div className="flex items-center justify-between">
+              <button className="flex gap-2 items-center font-black text-xs tracking-widest" onClick={() => {setJourChoisi(null); setVise(null); setSemaine(true);}}>
+                <Flag size={14} color={VERT}/>{mot('semaine',{n:a.semaine})}<ChevronRight size={14}/>
+              </button>
+              <span className="text-[11px] text-white/65">{nomDuJour(aujourdHui)} · {horloge(heureDe(a))}</span>
+              <button aria-label={dans(['Retour en ville','Back to town'])} onClick={() => {setVise(null); setJourChoisi(null);}} className="rounded-full bg-white/10 p-2"><X size={18}/></button>
+            </div>
+            {jours(jourChoisi)}
+            <div className="flex items-center justify-between my-1">
+              <h3 className="font-display font-black text-lg">{nomDuJour(jourChoisi)}</h3>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-[#63e7a5]">
+                {jourChoisi === aujourdHui ? dans(['Aujourd’hui','Today']) : jourChoisi < aujourdHui ? dans(['Jour passé','Past day']) : dans(['À venir','Upcoming'])}
+              </span>
+            </div>
+            {activites(jourChoisi).map((r,i) => <button key={i} onClick={() => { setVise(r.ou as Lieu); setBloque(false); }}
+              className={`flex items-center p-2 gap-3 text-left rounded-xl border ${vise === r.ou ? 'bg-[#173e32] border-[#3ddc84]' : 'bg-white/5 border-white/10'}`}>
+              <span className="text-xs tabular-nums text-white/75">{r.seance ? dans(['Libre','Open']) : r.quand ? horloge(r.quand[0]) + '–' + horloge(r.quand[1]) : '—'}</span>
+              <span className="flex-1 text-xs font-bold">{dans(r.quoi)}<span className="block text-white/65 font-medium">{nomLieu(r.ou as Lieu,a)}</span></span>
+              {fait(r, jourChoisi) ? <Check size={18} color={VERT}/> : <MapPin size={16}/>}
+            </button>)}
+            {bloque && <p className="text-xs text-amber-300">{dans(['Passage bloqué. Choisis un autre trajet.', 'Path blocked. Choose another route.'])}</p>}
+            {jourChoisi !== aujourdHui && <p className="text-[11px] text-amber-200">{dans(['Les séances de cette semaine sont jouables dès maintenant.', 'This week’s sessions are playable now.'])}</p>}
+          </div>
+          <div className="flex-1 min-h-0 min-w-0 relative">
+            <CarteApp a={a} ville={ville.current} nom={l => nomLieu(l,a)} vise={vise} setVise={setVise} aller={aller}/>
+          </div>
+        </div>
+      )}
       {semaine && (
         <Feuille titre={dans(['MA SEMAINE', 'MY WEEK'])} sous={a.nom} onFermer={() => { sauver(a); setSemaine(false); }}>
-          <Semaine a={a} onEffacer={onEffacer} onFermer={onFermer} changer={changer} vers={l => { setSemaine(false); allerVite(l); }} />
+          <Semaine a={a} onEffacer={onEffacer} onFermer={onFermer} changer={changer} vers={(l, j) => montrer(j ?? aujourdHui, l)} />
         </Feuille>
       )}
 
-      {personne && (
+      {personne && estVoisin(personne) && <Feuille titre={VOISINS[personne].nom} sous={dans(VOISINS[personne].metier)+' · '+VOISINS[personne].age+dans([' ans',' years old'])} onFermer={()=>setPersonne(null)}>
+        <RencontreVoisin a={a} id={personne} changer={changer} partir={()=>{setPersonne(null);setDedans(null);setLieu(null)}}/>
+      </Feuille>}
+      {personne && !estVoisin(personne) && (
         <Feuille titre={dans(GENS[personne].nom(a)).toUpperCase()} sous={dans(roleDe(a, personne))} onFermer={() => { sauver(a); setPersonne(null); }}>
           <FicheDePersonne a={a} p={personne} ev={!!ev} changer={changer} />
         </Feuille>
       )}
 
+      {rencontre && <RencontreCoach suite={() => {
+        a.presentationCoach = a.semaine; sauver(a); setSeance(rencontre); setRencontre(null);
+      }}/>}
+      {a.activite && !tel && <div className="absolute inset-0 z-[90] bg-black/60 flex items-center justify-center p-3">
+        <div className="rounded-2xl bg-[#10251c] border border-white/15 text-white text-center w-full max-w-sm max-h-full overflow-auto p-4 flex flex-col gap-3 shadow-xl" role="dialog" aria-labelledby="titre-attente">
+          <div className="flex items-center justify-between gap-2">
+            <h3 id="titre-attente" className="font-bold text-left">{titreActivite(a.activite.id,a)}</h3>
+            <strong className="text-2xl tabular-nums text-emerald-200 whitespace-nowrap">{compte} s</strong>
+          </div>
+          <progress aria-label={dans(['Temps écoulé', 'Elapsed time'])} className="w-full h-1.5 shrink-0 accent-emerald-400" max={secondesActivite(a.activite.id)} value={Math.max(0, secondesActivite(a.activite.id) - compte)}/>
+          <p className="text-xs text-white/80">{dans(['Le temps passe aussi sur ton téléphone et quand tu quittes le jeu.', 'Time keeps running on your phone and while away.'])}</p>
+          <Bouton plein className="min-h-11" onClick={() => setTel('accueil')}>{dans(['Ouvrir mon téléphone', 'Open my phone'])}</Bouton>
+          <Bouton className="min-h-11" disabled={soldeCarriere(a)<1} onClick={() => terminer(true)}>{dans(['Terminer maintenant','Finish now'])} · 1 B$</Bouton>
+          <div className="flex items-center justify-between gap-3 text-xs text-white/80">
+            <button className="min-h-10" onClick={() => changer(() => { delete a.activite; })}>{dans(['Annuler sans frais','Cancel for free'])}</button>
+            <button className="min-h-10" onClick={onFermer}>{dans(['Fermer la carrière','Leave career'])}</button>
+          </div>
+        </div>
+      </div>}
       {ev && <Dialogue a={a} onRepondu={() => { sauver(a); maj(); }} />}
       {seance && <SeanceJeu jour={seance} a={a} onFin={() => { setSeance(null); suivreNiveau(a); suivreFilieres(a); sauver(a); maj(); }} />}
     </div>,
@@ -1539,7 +1893,7 @@ function Corps({ a }: { a: Athlete }) {
 
 /** L'Espace sante : le medecin du sport, l'imagerie a Louviers, le kine, l'osteopathe (sante.ts). */
 function EspaceSante({ a, ev, changer }: { a: Athlete; ev: boolean; changer: (f: () => void) => void }) {
-  const [bulle, setBulle] = useState<[string, string] | null>(null);
+  const bulle = a.avisSoin;
   const etat = etatDeSante(a);
   const ex = a.diagnostic && a.blessureType ? EXAMEN[a.blessureType] : null;
   const soin = (s: Soin, titre: [string, string], quoi: [string, string], duree: string) => {
@@ -1548,10 +1902,10 @@ function EspaceSante({ a, ev, changer }: { a: Athlete; ev: boolean; changer: (f:
       <div className="flex items-center gap-2">
         <span className="flex-1 min-w-0 flex flex-col">
           <span className="text-xs font-black">{dans(titre)}</span>
-          <span className="text-[10px] text-white/55">{dans(quoi)} · {duree} · {prix ? `${prix} €` : dans(['pris en charge', 'covered'])}</span>
+          <span className="text-[10px] text-white/55">{dans(quoi)} · {duree} · {secondesActivite(s)} s · {prix ? `${prix} BC` : dans(['pris en charge', 'covered'])}</span>
           {refus && <span className="text-[10px] text-amber-300/80">{dans(refus)}</span>}
         </span>
-        <Bouton plein disabled={!!refus || ev} onClick={() => changer(() => { const r = soigner(a, s); setBulle('texte' in r ? r.texte : r.refus); })}>{dans(['OK', 'GO'])}</Bouton>
+        <Bouton plein disabled={!!refus || ev} onClick={() => changer(() => { commencerActivite(a,s); })}>{dans(['OK', 'GO'])}</Bouton>
       </div>
     );
   };
@@ -1571,10 +1925,10 @@ function EspaceSante({ a, ev, changer }: { a: Athlete; ev: boolean; changer: (f:
         <div className="flex items-center gap-2">
           <span className="flex-1 min-w-0 flex flex-col">
             <span className="text-xs font-black">{dans(['Kiné', 'Physio'])}</span>
-            <span className="text-[10px] text-white/55">{dans(['Massage, rééducation : fatigue −25, une semaine d’arrêt de moins', 'Massage, rehab: fatigue −25, one week less out'])} · 45 min · {prixDuKine(a)} €{prixDuKine(a) < KINE ? dans([` (catégorie ${statutDe(a)} : le reste est payé)`, ` (category ${statutDe(a)}: the rest is covered)`]) : ''}</span>
+            <span className="text-[10px] text-white/55">{dans(['Massage, rééducation : fatigue −25, une semaine d’arrêt de moins', 'Massage, rehab: fatigue −25, one week less out'])} · 45 min · {secondesActivite('kine')} s · {prixDuKine(a)} BC {prixDuKine(a) < KINE ? dans([` (catégorie ${statutDe(a)} : le reste est payé)`, ` (category ${statutDe(a)}: the rest is covered)`]) : ''}</span>
             {kineRefus && <span className="text-[10px] text-amber-300/80">{kineRefus === 'fait' ? dans(['Déjà vu cette semaine', 'Already seen this week']) : dans(['Pas assez d’argent', 'Not enough money'])}</span>}
           </span>
-          <Bouton plein disabled={!!kineRefus || ev} onClick={() => changer(() => { if (!chezLeKine(a)) avancer(a, 45, { plaisir: 4 }); setBulle(['« On relâche tout ça. Étire-toi ce soir. »', '“Let’s loosen all that. Stretch tonight.”']); })}>{dans(['OK', 'GO'])}</Bouton>
+          <Bouton plein disabled={!!kineRefus || ev} onClick={() => changer(() => { commencerActivite(a,'kine'); })}>{dans(['OK', 'GO'])}</Bouton>
         </div>
         {soin('osteo', ['Ostéopathe', 'Osteopath'], ['Soulage une gêne et la fatigue, non remboursé', 'Eases a niggle and fatigue, not reimbursed'], '50 min')}
       </Carte>
@@ -1618,7 +1972,7 @@ function Piece({ figee, lieu, titre, look, nuit, gens, ouvrir, parler, sortir }:
   useEffect(() => { piece.current?.habiller(look); }, [habit]);
   return (
     <div className="absolute inset-0 z-[5] bg-[#0A1410]">
-      <div ref={hote} className="absolute inset-0 overflow-hidden" />
+      <div ref={hote} className="absolute inset-0 overflow-hidden isolate" />
       <div className="absolute inset-x-0 top-0 flex items-center justify-between gap-2 p-3 pt-[max(env(safe-area-inset-top),0.75rem)] pointer-events-none">
         <span className="rounded-xl bg-[rgba(8,18,14,0.86)] px-3 py-1.5 font-black font-display tracking-wide" style={{ color: VERT }}>{titre.toUpperCase()}</span>
         <span className="flex gap-1.5 pointer-events-auto">
@@ -1751,6 +2105,83 @@ function Feuille({ titre, sous, onFermer, children }: { titre: string; sous?: st
   );
 }
 
+function DepartCompetition({ a, lieu, distanceStade, leJour, ev, changer }: {
+  a: Athlete; lieu: 'stade' | 'gare'; distanceStade: number; leJour: boolean; ev: boolean; changer: (f: () => void) => void;
+}) {
+  const [epreuve, setEpreuve] = useState<Epreuve>(a.specialite || '100');
+  const [voyage, setVoyage] = useState<'bus' | 'voiture' | null>(null);
+  const [erreur, setErreur] = useState(false);
+  const parti = useRef(false);
+  const reprise = a.tourAttendu?.semaine === a.semaine ? a.tourAttendu : null;
+  const ep = reprise?.epreuve || a.specialite || epreuve;
+  const transports = transportsCompetition(a.club, lieu, distanceStade);
+  const titre = leJour || reprise ? mot(COMPETITIONS[a.niveau].cle) : dans(meetingDe(a));
+  const cout = leJour ? coutDuDeplacement(a, a.niveau) : coutDuMeeting(a);
+  const refus = leJour ? null : meetingPossible(a, false);
+  const certificat = leJour && certificatRequis(a);
+  const {solidaire} = billetCourse(a, cout);
+  const bloque = ev || !!refus || a.blessure > 0 || certificat;
+
+  // Le jeu débite et démarre la course une seule fois, à la fin du trajet ou sur « Passer ».
+  function courir() {
+    if (parti.current) return;
+    parti.current = true;
+    if (leJour || reprise ? partirALaCompetition(a, ep) : partirAuMeeting(a, ep)) {
+      demanderReouverture();
+    } else {
+      parti.current = false;
+      setVoyage(null);
+      setErreur(true);
+    }
+  }
+
+  if (reprise) return <Bouton plein disabled={ev || a.blessure > 0} onClick={courir}>
+    {dans(['Reprendre la compétition', 'Resume competition'])} · {reprise.tour === 'demie' ? dans(['Demi-finale','Semi-final']) : dans(['Finale','Final'])} · {ep} m
+  </Bouton>;
+  if (!leJour && (jourDe(a) !== DIMANCHE || a.niveau < 1)) return (
+    <p className="text-xs text-white/70">{dans([
+      'Le jour de la compétition, rejoins le stade pour partir en voiture ou avec le bus de ton club. Le train part de la gare.',
+      'On race day, head to the stadium for a car or your team bus. Trains leave from the station.',
+    ])}</p>
+  );
+  return (
+    <Carte titre={mot('competition')} icone={Trophy}>
+      <span className="font-black text-sm">{titre} · {ep} m</span>
+      {!leJour && <span className="text-xs text-white/70">{dans(['Meeting facultatif · Compte pour ton record, sans qualification.', 'Optional meet · Counts for your PB, no qualification.'])}</span>}
+      {certificat && <p className="text-xs text-amber-300">{dans(['Passe d’abord à l’Espace santé pour ton certificat médical.', 'Get a medical certificate at the health centre first.'])}</p>}
+      {leJour && a.blessure > 0 && <p className="text-xs text-amber-300">{dans(['Blessure en cours', 'Injured'])}</p>}
+      {refus && <p className="text-xs text-amber-300">{dans(refus)}</p>}
+      {!bloque && <>
+        {!a.specialite && <div className="flex gap-2">{EPREUVES.map(e => <Bouton key={e} plein={epreuve === e} onClick={() => setEpreuve(e)} className="flex-1">{e} m</Bouton>)}</div>}
+        <Actions a={a} lieu={lieu} ids={['echauffement']} ev={ev} changer={changer} />
+        <p className="text-[11px] text-white/65">{a.echauffe ? dans(['Échauffé·e, prêt·e à courir.', 'Warmed up and ready.']) : dans(['Sans échauffement, le risque de claquage monte.', 'Without a warm-up, the risk of a strain goes up.'])}</p>
+      </>}
+      {solidaire ? <div className="rounded-xl border border-emerald-300/30 bg-emerald-300/10 px-3 py-2 text-xs">
+        <strong className="text-emerald-200">{dans(['Trajet solidaire · Gratuit', 'Travel assistance · Free'])}</strong>
+        <p className="mt-1 text-white/85">{dans([
+          `Le trajet de ${cout} B$ est pris en charge. Choisis ton transport, tu gardes tes ${soldeCarriere(a)} B$.`,
+          `Your ${cout} B$ fare is covered. Choose a ride and keep your ${soldeCarriere(a)} B$.`,
+        ])}</p>
+      </div> : <p className="text-xs text-white/75">{cout === 0 ? mot('paye') : mot('deplacement', { n: cout })}</p>}
+      <div className="flex flex-wrap gap-2">
+        {transports.map((mode, i) => {
+          const Icone = mode === 'bus' ? BusFront : mode === 'train' ? TrainFront : Car;
+          return <Bouton key={mode} plein={i === 0} className="flex-1 min-h-11" disabled={bloque}
+            onClick={() => mode === 'train' ? courir() : setVoyage(mode)}>
+            <span className="inline-flex items-center gap-2"><Icone size={16}/>
+              {mode === 'bus' ? dans(['Bus du club', 'Team bus']) : mode === 'train' ? dans(['Prendre le train', 'Take the train']) : dans(['Voiture', 'Car'])}
+            </span>
+          </Bouton>;
+        })}
+        {leJour && <Bouton disabled={ev} onClick={() => changer(() => forfait(a))}>{mot('forfait')}</Bouton>}
+      </div>
+      {erreur && <p role="alert">{dans(['Départ indisponible. Vérifie le calendrier.', 'Departure unavailable. Check your schedule.'])}</p>}
+      {voyage && <TrajetCompetition date={a} mode={voyage} club={a.club ? nomDuClub(a.club, mot(a.club)) : ''}
+        course={titre + ' · ' + ep + ' m'} onFin={courir} />}
+    </Carte>
+  );
+}
+
 /** Ce qu'on fait dans chaque lieu. */
 function DansLeLieu({ lieu, a, ev, leJour, changer, aller, surSeance, onEffacer, surApparence }: {
   lieu: Lieu; a: Athlete; ev: boolean; leJour: boolean;
@@ -1758,8 +2189,8 @@ function DansLeLieu({ lieu, a, ev, leJour, changer, aller, surSeance, onEffacer,
   onEffacer: () => void; surApparence: (ap: Apparence) => void;
 }) {
   const [efface, setEfface] = useState(false);
+
   const [miroir, setMiroir] = useState(false);
-  const [epreuve, setEpreuve] = useState<Epreuve>(a.specialite || '100');
   const club = lieuDuClub(a);
   // les seances de la semaine qui se font ICI
   const seancesIci = JOURS.filter(j => {
@@ -1770,22 +2201,22 @@ function DansLeLieu({ lieu, a, ev, leJour, changer, aller, surSeance, onEffacer,
 
   const Seances = () => (
     <Carte titre={dans(['S’ENTRAÎNER ICI', 'TRAIN HERE'])} icone={Flag}>
+      <CoachSemaine a={a}/>
       {a.gene && a.blessure === 0 && (
         <p className="text-[11px] text-amber-300/90">⚠ {dans(BLESSURES[a.gene].gene)} {dans(NOMS_ZONES[a.gene as Zone])} : {Math.round(usureDe(a)[a.gene as Zone])} / {SEUIL_BLESSURE}. {dans(['Une séance qui les sollicite peut casser. Le kiné, l’ostéo et le sommeil font redescendre.', 'A session that loads them may break them. Physio, osteo and sleep bring it down.'])}</p>
       )}
       {seancesIci.map(j => {
-        const raison = seancePossible(a, j), quand_ = seanceMaintenant(a, j);
+        const raison = seancePossible(a, j);
         return (
           <div key={j} className="flex items-center gap-2">
             <span className="w-1 self-stretch rounded-full" style={{ background: COULEUR[SEANCES[j].stat] }} />
             <span className="flex-1 min-w-0 flex flex-col">
               <span className="text-[10px] font-black tracking-widest text-white/70">{mot(j)} · {dans(EXOS[exerciceDuJour(a, j)].nom).toUpperCase()}</span>
               <span className="text-xs text-white/80 truncate">{seanceDuJour(a, j)}</span>
-              {!raison && quand_ && <span className="text-[10px] text-amber-300/80">{dans(RAISONS[quand_])}</span>}
             </span>
             {raison
               ? <span className="text-[10px] font-black tracking-widest text-white/40">{raison === 'faite' ? mot('faite') : raison === 'blesse' ? mot('blesse') : mot('pris')}</span>
-              : <Bouton plein disabled={ev || !!quand_} onClick={() => surSeance(j)}>{mot('sentrainer')}</Bouton>}
+              : <Bouton plein disabled={ev} onClick={() => surSeance(j)}>{mot('sentrainer')}</Bouton>}
           </div>
         );
       })}
@@ -1809,13 +2240,30 @@ function DansLeLieu({ lieu, a, ev, leJour, changer, aller, surSeance, onEffacer,
     </Carte>
   );
 
+  const activite = sortie(lieu);
+  if (activite && balade(lieu)) return <>
+    <p className="text-sm text-white/80">{dans(['Fin de la balade. Tu es de retour au point de départ.', 'Walk complete. You’re back at the starting point.'])}</p>
+    <Bouton disabled={ev} onClick={() => aller(lieu)}>{dans(['Refaire la balade', 'Walk again'])}</Bouton>
+    {lieu === 'deuxRives' && <Bouton onClick={() => aller('gare')}>{nomLieu('gare')}</Bouton>}
+  </>;
+  if (activite) {
+    const culture = activite.famille === 'culture';
+    const repos = a.blessure > 0 && ['city','stabilise','tennis','gymnique','gymparc','jardin','allais','lagrange','plaine','fitness','paintball'].includes(lieu);
+    return <>
+      <p className="text-xs text-white/75">{culture ? dans(['Sortie culturelle','Culture']) : dans(['Sortie sportive','Sport'])} · {activite.minutes} min · {secondesActivite('sortie:'+lieu)} s</p>
+      {a.accompagnant && <p className="text-xs font-bold text-emerald-300">{dans(['Avec','With'])} {VOISINS[a.accompagnant].nom}</p>}
+      <Bouton plein disabled={ev} onClick={() => changer(() => {
+        commencerActivite(a,'sortie:'+lieu);
+       })}>{repos ? dans(['Regarder les autres pendant ta convalescence','Watch while recovering']) : dans(activite.action)}</Bouton>
+    </>;
+  }
   switch (lieu) {
     case 'maison': return (
       <>
         <p className="text-xs text-white/70">{etape(a) === 'adulte'
-          ? dans([`Ton appartement. Le loyer (${LOYER} €) tombe le dimanche soir, quand la semaine tourne.`, `Your flat. Rent (€${LOYER}) is due on Sunday night, when the week turns.`])
+          ? dans([`Ton appartement. Le loyer (${LOYER} BC) tombe le dimanche soir, quand la semaine tourne.`, `Your flat. Rent (${LOYER} BC) is due on Sunday night, when the week turns.`])
           : dans(['Ta chambre, ton lit, le frigo des parents. Dormir le dimanche soir fait tourner la semaine.', 'Your room, your bed, your parents’ fridge. Sleeping on Sunday night turns the week.'])}</p>
-        {leJour && <p className="text-[11px] text-amber-300/80">{dans(['Aujourd’hui, c’est la compétition : passe à la gare avant de te coucher.', 'Today is race day: go to the station before bed.'])}</p>}
+        {leJour && <p className="text-[11px] text-amber-300/80">{dans(['Aujourd’hui, c’est la compétition : passe au stade ou à la gare avant de te coucher.', 'Today is race day: go to the stadium or station before bed.'])}</p>}
         <Actions a={a} lieu="maison" ev={ev} changer={changer} />
         <Programme />
         <Proches a={a} />
@@ -1850,48 +2298,9 @@ function DansLeLieu({ lieu, a, ev, leJour, changer, aller, surSeance, onEffacer,
       </>
     );
 
-    case 'gare': {
-      const comp = COMPETITIONS[a.niveau];
-      const cout = coutDuDeplacement(a, a.niveau), payable = a.argent >= cout;
-      return (
-        <Carte titre={mot('competition')} icone={Trophy}>
-          <span className="font-black text-sm">{mot(comp.cle)}</span>
-          {leJour && certificatRequis(a) && <p className="text-[11px] text-amber-300/90">{dans(['Pas de certificat médical pour cette saison : passe d’abord par le médecin du sport (Espace santé).', 'No medical certificate this season: see the sports doctor first (Health centre).'])}</p>}
-          {leJour && <Actions a={a} lieu="gare" ev={ev} changer={changer} />}
-          {leJour && <p className="text-[11px] text-white/50">{a.echauffe ? dans(['Échauffé·e : les ischios sont prêts.', 'Warmed up: your hamstrings are ready.']) : dans(['Sans échauffement, le risque de claquage monte.', 'Without a warm-up, the risk of a strain goes up.'])}</p>}
-          {!leJour ? <>
-            <p className="text-xs text-white/60">{jourDe(a) !== DIMANCHE && jourDeLAthlete(a).cetteSemaine
-              ? dans(['C’est ce dimanche. Reviens le jour J, le train part le matin.', 'It’s this Sunday. Come back on the day, the train leaves in the morning.'])
-              : dans(['Le train attendra : ta prochaine compétition n’est pas pour ce dimanche.', 'The train can wait: your next meet isn’t this Sunday.'])}</p>
-            {a.niveau >= 1 && (() => {
-              const refus = meetingPossible(a, false), nom = meetingDe(a), ep = a.specialite || epreuve;
-              return (
-                <div className="rounded-xl bg-white/[0.05] p-2.5 flex flex-col gap-1.5">
-                  <span className="text-xs font-black">{dans(nom)} · {dans(['meeting de club', 'club meet'])}</span>
-                  <span className="text-[10px] text-white/55">{dans(['Le dimanche, au plateau de ton niveau : ne qualifie pour rien, compte pour ton record.', 'On Sundays, at your level: no qualification, counts for your PB.'])} · {coutDuMeeting(a)} €</span>
-                  {refus && <span className="text-[10px] text-amber-300/80">{dans(refus)}</span>}
-                  {!refus && !a.specialite && <div className="flex gap-2">{EPREUVES.map(e => <Bouton key={e} plein={epreuve === e} onClick={() => setEpreuve(e)} className="flex-1">{e} m</Bouton>)}</div>}
-                  <Bouton plein disabled={!!refus || ev} onClick={() => { if (partirAuMeeting(a, ep)) demanderReouverture(); }}>{dans(['COURIR LE MEETING', 'RUN THE MEET'])} · {ep} m</Bouton>
-                </div>
-              );
-            })()}
-          </> : <>
-            <p className="text-[11px] text-white/60">
-              {cout === 0 ? mot('paye') : mot('deplacement', { n: cout })}
-              {!payable && <span className="text-red-400"> · {mot('pas_moyens')}</span>}
-            </p>
-            {!a.specialite && <div className="flex gap-2">{EPREUVES.map(e => <Bouton key={e} plein={epreuve === e} onClick={() => setEpreuve(e)} className="flex-1">{e} m</Bouton>)}</div>}
-            <div className="flex gap-2">
-              <Bouton plein className="flex-1 py-3 text-sm" disabled={!payable || a.blessure > 0 || ev || certificatRequis(a)}
-                      onClick={() => { if (partirALaCompetition(a, a.specialite || epreuve)) demanderReouverture(); }}>
-                {mot('courir')} · {a.specialite || epreuve} m
-              </Bouton>
-              <Bouton disabled={ev} onClick={() => changer(() => forfait(a))}>{mot('forfait')}</Bouton>
-            </div>
-          </>}
-        </Carte>
-      );
-    }
+    case 'gare': return leJour ? null : (
+      <Bouton disabled={ev} onClick={() => aller('deuxRives')}>{dans(['Balade à pied · Les deux rives de l’Eure', 'Walk · Both banks of the Eure'])}</Bouton>
+    );
 
     case 'kine': return <EspaceSante a={a} ev={ev} changer={changer} />;
 
@@ -1902,8 +2311,8 @@ function DansLeLieu({ lieu, a, ev, leJour, changer, aller, surSeance, onEffacer,
         <p className="text-xs text-white/70">{lieu === 'parc'
           ? dans(['Un footing léger autour du lac : le corps récupère, la tête aussi.', 'An easy jog round the lake: the body recovers, and the mind.'])
           : dans(['Quelques longueurs souples à la piscine Alice Milliat : la récupération active des sprinteurs.', 'A few easy lengths at the Alice Milliat pool: the sprinter’s active recovery.'])}</p>
-        <Bouton plein className="py-3" disabled={!!a.footing || a.blessure > 0 || ev} onClick={() => changer(() => { if (footingAuParc(a)) avancer(a, 45, { hygiene: -25, energie: -4, plaisir: 8 }); })}>
-          {a.footing ? dans(['DÉJÀ FAIT CETTE SEMAINE', 'ALREADY DONE THIS WEEK']) : lieu === 'parc' ? dans(['FOOTING DE RÉCUPÉRATION', 'RECOVERY JOG']) : dans(['NAGER POUR RÉCUPÉRER', 'SWIM TO RECOVER'])}
+        <Bouton plein className="py-3" disabled={!!a.footing || a.blessure > 0 || ev} onClick={() => changer(() => { commencerActivite(a, lieu==='parc'?'footing':'natation'); })}>
+          {a.footing ? dans(['DÉJÀ FAIT CETTE SEMAINE', 'ALREADY DONE THIS WEEK']) : lieu === 'parc' ? dans(['FOOTING DE RÉCUPÉRATION', 'RECOVERY JOG']) : dans(['NAGER POUR RÉCUPÉRER', 'SWIM TO RECOVER'])}{!a.footing && ' · '+secondesActivite('footing')+' s'}
         </Bouton>
       </>
     );
@@ -1918,7 +2327,7 @@ function DansLeLieu({ lieu, a, ev, leJour, changer, aller, surSeance, onEffacer,
               <span className="text-xs font-black">{dans(t.nom)}</span>
               <span className="text-[10px] text-white/55">{dans(MOMENTS.find(x => x[0] === t.moment)![1])}</span>
             </span>
-            <Bouton disabled={a.argent < t.prix} onClick={() => changer(() => { payer(a, -t.prix, t.nom[0], t.nom[1]); gardeDe(a).possede.push(t.id); })}>{t.prix} €</Bouton>
+            <Bouton disabled={a.argent < t.prix} onClick={() => changer(() => { payer(a, -t.prix, t.nom[0], t.nom[1]); gardeDe(a).possede.push(t.id); })}>{t.prix} BC</Bouton>
           </div>
         ))}
         {/* le velo : traverser Val-de-Reuil en quelques minutes, sans ticket (telephone.ts, trajet) */}
@@ -1929,7 +2338,7 @@ function DansLeLieu({ lieu, a, ev, leJour, changer, aller, surSeance, onEffacer,
           </span>
           {a.velo
             ? <span className="text-[10px] font-black tracking-widest" style={{ color: VERT }}>{mot('possede')}</span>
-            : <Bouton disabled={a.argent < PRIX_VELO} onClick={() => changer(() => { payer(a, -PRIX_VELO, 'Vélo', 'Bike'); a.velo = true; })}>{PRIX_VELO} €</Bouton>}
+            : <Bouton disabled={a.argent < PRIX_VELO} onClick={() => changer(() => { payer(a, -PRIX_VELO, 'Vélo', 'Bike'); a.velo = true; })}>{PRIX_VELO} BC</Bouton>}
         </div>
         <ListeMateriel a={a} changer={changer} />
       </Carte>
@@ -1943,8 +2352,8 @@ function DansLeLieu({ lieu, a, ev, leJour, changer, aller, surSeance, onEffacer,
         <Actions a={a} lieu={lieu} ev={ev} changer={changer} />
         <Carte titre={mot('boulots')} icone={Briefcase}>
           <span className="text-sm font-black">{mot(b.id)}</span>
-          <span className="text-[11px] text-white/60">{Math.round(DUREE_BOULOT[b.id] / 60)} h · +{paieDu(a, b)} € · {mot('fatigue').toLowerCase()} +{b.fatigue}{b.prend ? ` · ${mot('prend_samedi')}` : ''}</span>
-          <Bouton plein disabled={pris || ev || (!!b.prend && a.faites.includes(b.prend))} onClick={() => changer(() => { if (prendreUnBoulot(a, b.id)) avancer(a, DUREE_BOULOT[b.id] || 120, { energie: -8 }); })}>
+          <span className="text-[11px] text-white/60">{Math.round(DUREE_BOULOT[b.id] / 60)} h · {secondesActivite('boulot:'+b.id)} s · +{paieDu(a, b)} BC · {mot('fatigue').toLowerCase()} +{b.fatigue}{b.prend ? ` · ${mot('prend_samedi')}` : ''}</span>
+          <Bouton plein disabled={pris || ev || (!!b.prend && a.faites.includes(b.prend))} onClick={() => changer(() => { commencerActivite(a,'boulot:'+b.id); })}>
             {boulotFait(a, b.id) ? mot('boulot_pris') : pris ? dans(['Deux boulots cette semaine', 'Two jobs this week']) : dans(['TRAVAILLER', 'WORK'])}
           </Bouton>
         </Carte>
@@ -1990,8 +2399,8 @@ function DansLeLieu({ lieu, a, ev, leJour, changer, aller, surSeance, onEffacer,
       <>
         <p className="text-xs text-white/70">{lieu === 'stade'
           ? dans(['La piste rouge de huit couloirs, la halle couverte pour l’hiver. C’est ici qu’on devient sprinteur.', 'The red eight-lane track, the indoor hall for winter. This is where you become a sprinter.'])
-          : dans(['Une rue qui monte dur. Les côtes, c’est la force des jambes — et du mental.', 'A street that climbs hard. Hills build leg power — and mind.'])}</p>
-        {seancesIci.length ? <Seances /> : <p className="text-[11px] text-white/50">{dans(['Rien de prévu ici cette semaine.', 'Nothing planned here this week.'])}</p>}
+          : dans(['Depuis la route de la Lisière, rejoins la grande montée de la forêt de Bord, aux Damps.', 'Head from Route de la Lisière to the long climb in Bord Forest, Les Damps.'])}</p>
+        {seancesIci.length ? <Seances /> : <p className="text-[11px] text-white/50">{dans(['Aucun entraînement ici cette semaine.', 'No training here this week.'])}</p>}
         {ailleurs.length > 0 && <Programme />}
       </>
     );
@@ -2114,6 +2523,11 @@ export function FinDeCourseAthlete() {
                 : mot('place', { o: ordPlace(r.place) })}
             </span>
             {r.chrono !== null && <span className="font-black tabular-nums text-xl">{r.chrono.toFixed(2)} s{r.suivant ? ` · ${ord(r.place)}` : ''}</span>}
+            {r.barrage && <div className="rounded-xl bg-white/10 px-4 py-2 text-sm text-white/90 tabular-nums">
+              <strong>{dans(['Repêchage au temps', 'Time qualifiers'])} · {r.barrage.rang} / {r.barrage.places} {dans(['places', 'spots'])}</strong>
+              <p>{dans(['Ton temps', 'Your time'])} {r.chrono?.toFixed(3)} s · {dans(['Dernier qualifié', 'Cutoff'])} {r.barrage.limite.toFixed(3)} s</p>
+              <p className="text-xs text-white/65">{dans(['Les deux premiers passent directement. Autres courses simulées.', 'Top two qualify directly. Other races simulated.'])}</p>
+            </div>}
             {r.vent != null && (
               <span className="text-xs" style={{ color: r.homologue ? undefined : '#F5A623' }}>
                 {dans(['Vent', 'Wind'])} {r.vent > 0 ? '+' : ''}{r.vent.toFixed(1)} m/s{!r.homologue && dans([' · trop de vent : record non homologué', ' · wind too strong: not a legal record'])}
@@ -2141,7 +2555,7 @@ export function FinDeCourseAthlete() {
           </>
         )}
         {r?.suivant && <Bouton plein className="px-8 py-3 mt-2" onClick={tourSuivant}>{dans(['COURIR', 'RUN'])} {dans(vers)}</Bouton>}
-        <Bouton plein={!r?.suivant} className="px-8 py-3 mt-2" onClick={retour}>{r?.suivant ? dans(['Renoncer', 'Withdraw']) : mot('retour_carriere')}</Bouton>
+        <Bouton plein={!r?.suivant} className="px-8 py-3 mt-2" onClick={retour}>{r?.suivant ? dans(['Reprendre plus tard cette semaine', 'Resume later this week']) : mot('retour_carriere')}</Bouton>
       </motion.div>
     </TenirDansLEcran>
   );
@@ -2173,7 +2587,7 @@ function ListeMateriel({ a, changer }: { a: Athlete; changer: (f: () => void) =>
         </span>
         {r === 'possede'
           ? <span className="text-[10px] font-black tracking-widest" style={{ color: VERT }}>{mot('possede')}</span>
-          : <Bouton disabled={!!r} onClick={() => changer(() => { acheter(a, p.id); })}>{u !== null ? `${mot('racheter')} ` : ''}{prixDuMateriel(a, p.prix)} €</Bouton>}
+          : <Bouton disabled={!!r} onClick={() => changer(() => { acheter(a, p.id); })}>{u !== null ? `${mot('racheter')} ` : ''}{prixDuMateriel(a, p.prix)} BC</Bouton>}
       </div>
     );
   })}</>;

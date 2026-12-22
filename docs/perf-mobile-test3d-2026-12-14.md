@@ -250,3 +250,5 @@ de la toile dans sa mémoire de tuile sans allouer ce que le compteur compte.
 
 Total : 2573 fichiers, 577.02 Mo
 ```
+
+Remesuré le 22/12/2026 après fusion de la version de test (Mac, Pixel 5 émulé, palier 2) : 239,1 Mo en course, 120,6 Mo au menu, 248,5 Mo au réveil ; 0 erreur, 0 octet d'image différent.

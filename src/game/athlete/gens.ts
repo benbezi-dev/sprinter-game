@@ -194,7 +194,7 @@ export const INTERACTIONS: Interaction[] = [
     faire: (a, p, alea) => {
       a.argentParents = true;
       const aisee = a.origine === 'aisee', v = lienDe(a, p);
-      if (aisee && v > 0) { payer(a, 25, 'Les parents', 'Parents'); return ['« Tiens, 25 €. Pour tes pointes, pas pour les bonbons. »', '“Here, €25. For your spikes, not for sweets.”']; }
+      if (aisee && v > 0) { payer(a, 25, 'Les parents', 'Parents'); return ['« Tiens, 25 BC. Pour tes pointes, pas pour les bonbons. »', '“Here, 25 BC. For your spikes, not for sweets.”']; }
       if (!aisee && v > 30 && alea() < 0.6) { payer(a, 8, 'Les parents', 'Parents'); return ['« C’est tout ce que j’ai ce mois-ci, mon cœur. »', '“That’s all I have this month, love.”']; }
       changerLien(a, p, -3);
       return ['« L’argent ne pousse pas sur les arbres. »', '“Money doesn’t grow on trees.”'];
@@ -205,7 +205,7 @@ export const INTERACTIONS: Interaction[] = [
     faire: (a, p) => { changerLien(a, p, 5); moral(a, 2); return ['« Ça fait plaisir. Continue comme ça. »', '“That means a lot. Keep it up.”']; },
   },
   {
-    id: 'pizza', avec: ['amie'], duree: 60, texte: ['Inviter à manger une pizza (24 €)', 'Invite for a pizza (€24)'],
+    id: 'pizza', avec: ['amie'], duree: 60, texte: ['Inviter à manger une pizza (24 BC)', 'Invite for a pizza (24 BC)'],
     possible: a => (a.argent < 24 ? ['Pas assez d’argent', 'Not enough money'] : null),
     faire: (a, p, alea) => {
       payer(a, -24, 'Pizza avec Inès', 'Pizza with Inès'); changerLien(a, p, 12); besoin(a, 'faim', 60); besoin(a, 'social', 30); besoin(a, 'plaisir', 20);

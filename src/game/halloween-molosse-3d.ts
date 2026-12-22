@@ -20,6 +20,7 @@
 
 import * as THREE from 'three';
 import { chargeurGLTF, brancherKTX2 } from './chargeur-gltf';
+import { compilerEnFond } from './compiler-en-fond';
 
 type Bete = {
   racine: THREE.Group;
@@ -197,7 +198,7 @@ async function prechauffer(b: Bete) {
   const R = rendu;
   if (!R) return;
   try {
-    await Promise.race([R.compileAsync(b.racine, camera, scene), new Promise((ok) => setTimeout(ok, 4000))]);
+    await Promise.race([compilerEnFond(R, b.racine, camera, scene), new Promise((ok) => setTimeout(ok, 4000))]);   // (voir compiler-en-fond.ts)
     nePasJuger();
     b.racine.visible = true;
     R.setSize(64, 64, false);

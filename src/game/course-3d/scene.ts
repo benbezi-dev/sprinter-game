@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { texturePeinte } from '../texture-stable';
 import { brancherKTX2 } from '../chargeur-gltf';
 import { Q, OMBRES, MAX_TRONCS } from './reglages';
-import { palier, RATIO } from './paliers';
+import { palier, plafondRatio, tailleOmbres } from './paliers';
 import { appliquerLeTon } from './rendu-final';
 import { surveillerLeContexte } from './cartes-lumiere';
 
@@ -53,7 +53,7 @@ export function initialiser(nCouloirs: number, toileDuJeu: HTMLCanvasElement | n
   // L'ULTRA (l'auteur, 23/10 : « mets le jeu en ultra ») : la definition pleine de l'ecran,
   // jusqu'a trois pixels par point, et des ombres deux fois plus fines. Comme l'ULTRA du
   // 2D (rendu-premium.js), il cede s'il fait perdre la cadence (voir tenirLaCadence).
-  renderer.setPixelRatio(Math.min(RATIO[palier], window.devicePixelRatio || 1));
+  renderer.setPixelRatio(plafondRatio());
   renderer.shadowMap.enabled = OMBRES;
   // les ombres adoucies coutent quatre lectures de plus par pixel : l'ULTRA seulement
   // adoucies a tous les paliers (24/10) : un bord d'ombre en escalier est un crenelage aussi
@@ -83,7 +83,7 @@ export function initialiser(nCouloirs: number, toileDuJeu: HTMLCanvasElement | n
   scene.add(hemi);
   soleil = new THREE.DirectionalLight(0xfff4e0, 2.2);
   soleil.castShadow = OMBRES && palier > 0;
-  soleil.shadow.mapSize.set(palier >= 3 ? 2048 : palier === 2 ? 1024 : 512, palier >= 3 ? 2048 : palier === 2 ? 1024 : 512);
+  soleil.shadow.mapSize.setScalar(tailleOmbres());
   const sc = soleil.shadow.camera as THREE.OrthographicCamera;
   sc.left = -14; sc.right = 14; sc.top = 14; sc.bottom = -14; sc.near = 1; sc.far = 80;
   soleil.shadow.bias = -0.0005;

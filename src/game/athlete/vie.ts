@@ -145,11 +145,11 @@ export function ranger(a: Athlete) {
 export const GELS_MAX = 2;
 type Cadeau = { argent?: number; tenue?: string; materiel?: string; texte: Texte };
 export const CADEAUX_SERIE: Record<number, Cadeau> = {
-  3: { argent: 20, texte: ['3 jours d’affilée : 20 € de côté.', '3 days in a row: €20 saved.'] },
+  3: { argent: 20, texte: ['3 jours d’affilée : 20 BC de côté.', '3 days in a row: 20 BC saved.'] },
   7: { tenue: 'survetement', texte: ['Une semaine sans lâcher : un survêtement offert.', 'A week without quitting: a free tracksuit.'] },
   30: { materiel: 'pointes1', texte: ['30 jours : des pointes offertes (ou leur prix si tu en as).', '30 days: free spikes (or their price if you have some).'] },
-  100: { tenue: 'veste-jean', argent: 100, texte: ['100 jours : une veste et 100 €.', '100 days: a jacket and €100.'] },
-  365: { argent: 365, texte: ['Un an, chaque jour. 365 € et le respect de tout le stade.', 'A year, every day. €365 and the whole stadium’s respect.'] },
+  100: { tenue: 'veste-jean', argent: 100, texte: ['100 jours : une veste et 100 BC.', '100 days: a jacket and 100 BC.'] },
+  365: { argent: 365, texte: ['Un an, chaque jour. 365 BC et le respect de tout le stade.', 'A year, every day. 365 BC and the whole stadium’s respect.'] },
 };
 /** Le prochain palier de cadeau apres `n` jours (null au-dela de 365). */
 export const prochainCadeau = (n: number) => Object.keys(CADEAUX_SERIE).map(Number).find(k => k > n) ?? null;
@@ -200,7 +200,7 @@ export function pointerLeJour(a: Athlete, j = aujourdhui()): null | { n: number;
  */
 export const XP = { seance: 10, course: 20, podium: 15, victoire: 30, jour: 5, palier: 50 };
 export function xpDe(a: Athlete): number {
-  let x = (a.seances ?? 0) * XP.seance + (a.serie?.total ?? a.serie?.n ?? 0) * XP.jour + (a.paliers ?? 0) * XP.palier;
+  let x = (a.xpDefis ?? 0) + (a.seances ?? 0) * XP.seance + (a.serie?.total ?? a.serie?.n ?? 0) * XP.jour + (a.paliers ?? 0) * XP.palier;
   for (const p of a.palmares) x += XP.course + (p.place === 1 ? XP.victoire : p.place <= 3 ? XP.podium : 0);
   return x;
 }
@@ -224,7 +224,7 @@ export function deblocage(i: number): Texte | null {
   const v = NIVEAUX_XP[i];
   const t = v.tenue ? tenue(v.tenue) : null;
   if (t) return [`Tenue offerte : ${t.nom[0]}`, `Free outfit: ${t.nom[1]}`];
-  if (v.argent) return [`${v.argent} € de prime`, `€${v.argent} bonus`];
+  if (v.argent) return [`${v.argent} BC de prime`, `${v.argent} BC bonus`];
   return null;
 }
 
@@ -265,9 +265,9 @@ export type EchelonClub = { nom: Texte; seances: number; lien: number; age?: num
 export const ECHELONS_CLUB: EchelonClub[] = [
   { nom: ['Nouvelle recrue', 'New recruit'], seances: 0, lien: -100, dit: ['La licence est signée. Tout reste à prouver.', 'Licence signed. Everything still to prove.'] },
   { nom: ['Membre du groupe', 'Squad member'], seances: 15, lien: 10, dit: ['On te garde une place à l’échauffement.', 'They save you a spot in the warm-up.'] },
-  { nom: ['Pilier du groupe', 'Squad stalwart'], seances: 45, lien: 25, argent: 50, dit: ['Le groupe compte sur toi. Prime du club : 50 €.', 'The squad counts on you. Club bonus: €50.'] },
-  { nom: ['Mentor des jeunes', 'Youth mentor'], seances: 90, lien: 40, age: 16, argent: 80, dit: ['Les benjamins t’écoutent. Prime du club : 80 €.', 'The young ones listen to you. Club bonus: €80.'] },
-  { nom: ['Capitaine', 'Captain'], seances: 150, lien: 55, podium: true, argent: 150, dit: ['Le brassard est à toi. Prime du club : 150 €.', 'The armband is yours. Club bonus: €150.'] },
+  { nom: ['Pilier du groupe', 'Squad stalwart'], seances: 45, lien: 25, argent: 50, dit: ['Le groupe compte sur toi. Prime du club : 50 BC.', 'The squad counts on you. Club bonus: 50 BC.'] },
+  { nom: ['Mentor des jeunes', 'Youth mentor'], seances: 90, lien: 40, age: 16, argent: 80, dit: ['Les benjamins t’écoutent. Prime du club : 80 BC.', 'The young ones listen to you. Club bonus: 80 BC.'] },
+  { nom: ['Capitaine', 'Captain'], seances: 150, lien: 55, podium: true, argent: 150, dit: ['Le brassard est à toi. Prime du club : 150 BC.', 'The armband is yours. Club bonus: 150 BC.'] },
 ];
 
 /** Ce qu'il faut pour l'echelon `i` du club : chaque condition, ou l'on en est, ce qu'il faut. */
@@ -295,8 +295,8 @@ export function suivreFilieres(a: Athlete): Texte[] {
   while (e.metier < metierDe(a)) {
     const m = METIERS[++e.metier];
     a.moral = borne(a.moral + 8, 0, 100);
-    noter(a, `Au travail : ${m.nom[0]}. La journée paie ${m.salaire} €.`, `At work: ${m.nom[1]}. A day now pays €${m.salaire}.`);
-    envoyer(a, 'banque', [`Nouveau poste : ${m.nom[0]}. Ton salaire passe à ${m.salaire} € par jour.`, `New position: ${m.nom[1]}. Your pay rises to €${m.salaire} a day.`]);
+    noter(a, `Au travail : ${m.nom[0]}. La journée paie ${m.salaire} BC.`, `At work: ${m.nom[1]}. A day now pays ${m.salaire} BC.`);
+    envoyer(a, 'banque', [`Nouveau poste : ${m.nom[0]}. Ton salaire passe à ${m.salaire} BC par jour.`, `New position: ${m.nom[1]}. Your pay rises to ${m.salaire} BC a day.`]);
     dits.push(m.nom);
   }
   return dits;

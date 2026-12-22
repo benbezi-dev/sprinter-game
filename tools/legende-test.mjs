@@ -268,7 +268,8 @@ ok('ce banc court en 3D', L.RENDU_3D === true);
 ok(`en 3D, chaque etape annonce son chrono x ${CONVERSION_100} (celui de buildLevel)`,
    L.DIFFICULTE.every((d, i) => pres(L.chronoDuBoss(i), d.boss * CONVERSION_100)),
    L.DIFFICULTE.map((_, i) => L.chronoDuBoss(i).toFixed(2)).join(' '));
-ok('la plage annonce 10,79 s, plus 8,99', L.chronoDuBoss(0).toFixed(2) === '10.79', L.chronoDuBoss(0).toFixed(2));
+const plage3D = (8.99 * CONVERSION_100).toFixed(2);
+ok(`la plage annonce ${plage3D} s après conversion des 8,99 s`, L.chronoDuBoss(0).toFixed(2) === plage3D, L.chronoDuBoss(0).toFixed(2));
 ok('un rang hors echelle reste dans l echelle',
    pres(L.chronoDuBoss(-3), L.chronoDuBoss(0)) && pres(L.chronoDuBoss(99), L.chronoDuBoss(5)));
 globalThis.location = { search: '?rendu=2d' };

@@ -21,6 +21,25 @@ import { useEffect, useRef } from 'react';
  * Un plancher : sous la moitie, le texte ne se lirait plus. On s'y arrete, et le peu qui
  * deborderait encore defile : c'est le filet de securite du conteneur, pas le cas courant.
  */
+/**
+ * SUR ORDINATEUR, LE MENU GRANDIT AVEC L'ECRAN (l'auteur, 21/12/2026, sur un Mac 16 pouces :
+ * « le menu est trop petit sur les ordinateurs »). Jusque-la le menu gardait sa taille de
+ * telephone (448 px de large) sur n'importe quel ecran.
+ *
+ * Seulement a la souris (`hover` + pointeur fin) : un telephone ou une tablette tactile ne
+ * change pas. Le facteur suit la plus petite des deux dimensions de la fenetre, rapportee a
+ * un ecran de 1250 x 760, sans descendre sous 1 ni depasser 1,5. Il elargit la colonne du
+ * menu (`--menu-grand`, lu par TitleScreen) et donne au zoom le droit de monter jusqu'a lui,
+ * tant que le menu tient en hauteur : la largeur de mise en page du menu reste donc celle du
+ * telephone, rien ne passe a la ligne de plus.
+ */
+export function facteurGrandEcran(): number {
+  if (typeof window === 'undefined' || !window.matchMedia) return 1;
+  if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return 1;
+  const f = Math.min(window.innerWidth / 1250, window.innerHeight / 760);
+  return Math.round(Math.min(1.5, Math.max(1, f)) * 100) / 100;
+}
+
 export function useMenuSansDefiler(plancher = 0.5) {
   /** Le conteneur du menu (celui qui defilerait). */
   const cadre = useRef<HTMLDivElement | null>(null);
@@ -75,6 +94,12 @@ export function useMenuSansDefiler(plancher = 0.5) {
       // on tape dans un champ : le clavier rogne la hauteur, on ne touche a rien
       if (document.activeElement instanceof HTMLInputElement && d.contains(document.activeElement)) return;
 
+      const grand = facteurGrandEcran();
+      if (document.documentElement.style.getPropertyValue('--menu-grand') !== String(grand)) {
+        // la colonne s'elargit d'abord : on remesurera a l'image suivante
+        document.documentElement.style.setProperty('--menu-grand', String(grand));
+        vu = null; planifier(); return;
+      }
       const dispo = place(c) - 2;   // deux pixels de marge : un arrondi ne doit pas faire defiler
       const largeur = c.clientWidth;
       // La hauteur du menu non reduit. Retirer puis remettre le zoom dans la meme tache ne se voit
@@ -92,7 +117,19 @@ export function useMenuSansDefiler(plancher = 0.5) {
       vu = { dispo, besoin, largeur };
 
       let e = 1;
-      if (dispo > 0 && besoin > dispo) {
+      if (grand > 1 && dispo > 0 && besoin < dispo) {
+        // Grand ecran : le plus grand zoom, jusqu'a `grand`, qui tient encore en hauteur.
+        const tient = (z: number) => {
+          d.style.zoom = String(z / 100);
+          return d.getBoundingClientRect().height <= dispo;
+        };
+        let lo = 100, hi = Math.round(grand * 100);
+        while (lo < hi) {
+          const m = Math.ceil((lo + hi) / 2);
+          if (tient(m)) lo = m; else hi = m - 1;
+        }
+        e = lo / 100;
+      } else if (dispo > 0 && besoin > dispo) {
         // Reduit, le texte occupe moins de lignes (la colonne garde sa largeur, son contenu
         // rapetisse) : la hauteur vue n'est pas proportionnelle au zoom. On cherche donc, par
         // dichotomie et au centieme, le plus grand zoom qui tient. Plus le zoom est petit, plus le
@@ -110,7 +147,7 @@ export function useMenuSansDefiler(plancher = 0.5) {
         }
         e = lo / 100;
       }
-      const ecrit = e < 1 ? String(e) : '';
+      const ecrit = e !== 1 ? String(e) : '';
       d.style.zoom = ecrit;
     };
 

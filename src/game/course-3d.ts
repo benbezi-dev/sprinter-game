@@ -48,7 +48,7 @@
 import * as THREE from 'three';
 import { uVent } from './drapeau-3d';
 import { STADE_FORCE, tourDuChamp, MAX_TRONCS, R_CORDE, Q } from './course-3d/reglages';
-import { oublierLaMesure, IPS, compterLesImages, tenirLaCadence, laisserCompiler } from './course-3d/paliers';
+import { profilCourseCarriere, oublierLaMesure, IPS, compterLesImages, tenirLaCadence, laisserCompiler } from './course-3d/paliers';
 import { camera, toile, renderer, vignetteDe, initialiser, monde, _a, _b, _d, _c, _q, AXE_Y, _m, _s, troncs, aR, joints, scene, soleil, dimensionner } from './course-3d/scene';
 import { ouCourt, caler, capIci, virageApres, ici } from './course-3d/repere';
 import { chargerLePublic, uFoule } from './course-3d/public';
@@ -114,6 +114,7 @@ function endormirLaCourse() {
 
 /** Montrer ou cacher la scene 3D (le dessin 2D reprend la main hors course). */
 export function afficher(oui: boolean) {
+  if (!oui) profilCourseCarriere();
   if (oui === visible || !renderer) { visible = oui && !!renderer; if (renderer) toile.style.display = visible ? 'block' : 'none'; return; }
   visible = oui;
   if (oui && endormi) { endormi = false; dimensionner(); }
@@ -127,6 +128,7 @@ export function afficher(oui: boolean) {
 export function rendre(App: any, dt: number) {
   if (IPS) compterLesImages();
   const { G, C } = App;
+  profilCourseCarriere(G.reglagesJoueur?.renduCarriere);
   // La qualite suit le temps reel du rendu, jamais le pas plafonne de la
   // simulation ni le ralenti d'un tutoriel.
   const maintenantImage = performance.now();
@@ -227,10 +229,14 @@ export function rendre(App: any, dt: number) {
     // la danse apres la course, a la demande du joueur, et les spectateurs qui le regardent (course-3d/danse-victoire.ts)
     else if (!(G.obstacles && (G.obstacles.saut3D || G.obstacles.haies3D))) poserDanse(G, r, T);
     if (r === G.player && G.obstacles && G.obstacles.haies3D) G.danseOuverte = false;   // (pas de danse aux haies)
-    let caps = App.personCapsules(r, cap, lean, false, false, r === G.player ? 0 : 1);
+    // LA POSE A CHAQUE IMAGE, LES TRONCS SEULEMENT S'ILS SERVENT (15/12, fluidite) : un corps en maillage
+    // n'en dessine aucun, sauf le temoin. pose() remplit le squelette (r.squelette) ; capsulesDesOs en tire
+    // les troncs exactement comme personCapsules (sprinter-app.js) — mais on ne les fabrique plus pour rien.
+    const os = App.poseDuCoureur(r, r === G.player ? 0 : 1);
     // SUR LE TAPIS DE LA HAUTEUR, rien ne passe dessous (sautoir.ts) : le corps est remonte de ce qui depasse
     const plancher = r === G.player && r.posture && G.obstacles && G.obstacles.saut3D && G.obstacles.saut3D.plancher ? G.obstacles.saut3D.plancher() : null;
-    if (plancher != null) {
+    let caps: any[] | null = plancher != null || r.temoin != null ? App.capsulesDesOs(os, r, cap, lean, false, false) : null;
+    if (plancher != null && caps) {
       let bas = Infinity;
       for (const [, e0, e1] of caps) bas = Math.min(bas, (e0[2] - e0[3]) * k, (e1[2] - e1[3]) * k);
       if (bas < plancher) { r.posture.leve += (plancher - bas) / k; caps = App.personCapsules(r, cap, lean, false, false, 0); }
@@ -240,7 +246,7 @@ export function rendre(App: any, dt: number) {
     // on garde ce seul tronc-la, jaune, et on le pose par-dessus (l'auteur, 14/11 : le relais en 3D).
     if (poserLeCorps(App, r, p, cap, lean, k)) {
       if (r === G.player) poserDoublure(r);   // (essai Meshy, ?doublure=meshy : course-3d/doublure-meshy.ts)
-      if (r.temoin != null) for (const cp of caps) if (cp[0][0] === 250 && cp[0][1] === 206 && cp[0][2] === 62) {
+      if (r.temoin != null && caps) for (const cp of caps) if (cp[0][0] === 250 && cp[0][1] === 206 && cp[0][2] === 62) {
         if (n >= MAX_TRONCS) break;
         const [col, e0, e1] = cp;
         _a.set(p[0] + e0[0] * k, p[1] + e0[1] * k, e0[2] * k);
@@ -255,6 +261,8 @@ export function rendre(App: any, dt: number) {
       }
       continue;
     }
+    // (pas de corps en maillage : les troncs, calcules sur la pose de cette image)
+    if (!caps) caps = App.capsulesDesOs(os, r, cap, lean, false, false) as any[];
     for (const [col, e0, e1] of caps) {
       if (n >= MAX_TRONCS || nj >= MAX_TRONCS - 1) break;
       _a.set(p[0] + e0[0] * k, p[1] + e0[1] * k, e0[2] * k);

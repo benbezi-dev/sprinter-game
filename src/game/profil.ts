@@ -122,7 +122,9 @@ export function envoyerProfil(keepalive = false): Promise<void> {
       if (!r || r.non_relie) return;
       if (r.ok) { poserRev(r.rev); noterSauvegarde(); return; }
       if (!r.conflit) return;
-      appliquer(donnees, fusionnerProfils(donnees, r.donnees || {}));
+      // Ne pas effacer une action effectuée pendant l’aller-retour réseau.
+      const courant = instantane();
+      appliquer(courant, fusionnerProfils(courant, r.donnees || {}));
       poserRev(r.rev);
     }
   })().finally(() => { enCours = null; });

@@ -1,3 +1,4 @@
+import { profilGraphique, ratioRendu } from './graphismes';
 // LA MAISON, EN VRAI (26/10/2026).
 //
 // L'auteur : « est-ce que j'ai ca lorsque je rentre dans un batiment ? » (un interieur de
@@ -12,6 +13,7 @@
 import * as THREE from 'three';
 import { Personne, SOL, lookDePassant, type Habitant, type Lieu } from './ville';
 import { POSTURES } from './postures';
+import { cadence60 } from '../cadence-ecran';
 
 // TOUS LES BATIMENTS (29/10, l'auteur : « on ne peut toujours pas entrer dans les batiments comme dans les Sims »,
 // avec un bureau de Lagos Life ou les collegues travaillent). La meme piece en vue coupee, amenagee selon le lieu :
@@ -105,6 +107,7 @@ const ASSISES: Partial<Record<Amenagement, Partial<Record<Meuble, Assise>>>> = {
 };
 
 export class Interieur {
+  private profil = profilGraphique();
   private rendu: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(32, 1, 0.1, 80);
@@ -127,8 +130,8 @@ export class Interieur {
     const cv = document.createElement('canvas');
     cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block';
     hote.appendChild(cv);
-    this.rendu = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
-    this.rendu.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.rendu = new THREE.WebGLRenderer({ canvas: cv, antialias: this.profil.lissage, powerPreference: this.profil.lissage ? 'high-performance' : 'default' });
+    this.rendu.setPixelRatio(ratioRendu(this.profil, innerWidth, innerHeight, window.devicePixelRatio));
     this.rendu.outputColorSpace = THREE.SRGBColorSpace;
     this.rendu.toneMapping = THREE.ACESFilmicToneMapping;
     this.rendu.shadowMap.enabled = true;
@@ -136,7 +139,7 @@ export class Interieur {
     this.scene.background = new THREE.Color(nuit ? '#0E1620' : '#1B2A24');
     this.am = o.amenagement || 'maison';
     this.construire(nuit, this.am);
-    this.moi = new Personne(look, 0.6, P - 0.9, this.scene, 320);
+    this.moi = new Personne(look, 0.6, P - 0.9, this.scene, 320, this.am !== 'bassin' && this.am !== 'maison');
     this.majGens(o.gens || []);
     for (let i = 0; i < (FIGURANTS[this.am] || 0); i++) {
       const [x, z] = this.pointLibre();
@@ -246,7 +249,7 @@ export class Interieur {
     const soleil = new THREE.DirectionalLight(nuit ? '#FFC98A' : '#FFF4E0', nuit ? 1.4 : 2.4);
     soleil.position.set(nuit ? 1 : -2.5, 6, nuit ? 2 : -1);
     soleil.castShadow = true;
-    soleil.shadow.mapSize.set(1024, 1024);
+    soleil.shadow.mapSize.setScalar(this.profil.interieur);
     const c = soleil.shadow.camera as THREE.OrthographicCamera;
     c.left = -L - 1; c.right = L + 1; c.top = P + 1; c.bottom = -P - 1; c.near = 0.5; c.far = 20;
     soleil.shadow.bias = -0.0005;
@@ -571,8 +574,10 @@ export class Interieur {
     this.camera.updateProjectionMatrix();
   }
 
+  private cadence = cadence60();   // (60 images par seconde sur un ecran a 120 Hz : game/cadence-ecran.ts)
   private boucle = (ms: number) => {
     if (this.fini) return;
+    if (!this.cadence(ms)) { this.id = this.enPause ? 0 : requestAnimationFrame(this.boucle); return; }
     const dt = Math.min(0.05, this.avant ? (ms - this.avant) / 1000 : 0); this.avant = ms;
     const arrive = this.moi.avancer(dt, 2.2);
     if (!this.moi.route.length) this.moi.marche = false;

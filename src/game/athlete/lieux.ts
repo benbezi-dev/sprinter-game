@@ -40,7 +40,7 @@ const PHRASES: Partial<Record<Lieu, { matin?: Texte[]; aprem?: Texte[]; soir?: T
     soir: [['Les lampadaires s’allument le long de l’allée.', 'The lamps come on along the path.']],
   },
   cote: {
-    tous: [['La côte n’a pas bougé : toujours aussi raide.', 'The hill hasn’t moved: as steep as ever.'], ['Un cycliste te double en danseuse.', 'A cyclist passes you, standing on the pedals.']],
+    tous: [['La côte commence sous les arbres de la forêt de Bord.', 'The climb starts beneath the trees in Bord Forest.'], ['Un cycliste te double en danseuse.', 'A cyclist passes you, standing on the pedals.']],
   },
   piscine: {
     tous: [['Le chlore pique les yeux dès l’entrée.', 'The chlorine stings your eyes at the door.'], ['Le bassin de 25 m est presque vide.', 'The 25 m pool is almost empty.']],

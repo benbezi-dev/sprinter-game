@@ -1,3 +1,6 @@
+import { SAISON, SALLE_DEBUT, SALLE_FIN } from './calendrier-visuel';
+import { TAUX_CHANGE, CHANGE_MAX } from './change.js';
+import type { Relation, VoisinId } from './quartier';
 // LA CARRIERE D'ATHLETE — les regles, sans rien dessiner ni rien courir.
 //
 // Une vie d'athlete en semaines. Chaque semaine a ses seances fixes — le
@@ -51,6 +54,20 @@ export type Athlete = {
   v: 2;
   /** L'heure de creation (ms) : distingue une carriere recommencee de l'ancienne (profil-fusion.js). */
   nee?: number;
+  secondesActives?: number;
+  pratique?: Record<string, number>;
+  revisionJeu?: number;
+  // Échanges par jour réel et par installation, hors monnaie en ligne.
+  conversions?: Record<string, Record<string, number>>;
+  voisinage?: Partial<Record<VoisinId,Relation>>;
+  accompagnant?: VoisinId;
+  pasEnsemble?: number;
+  couple?: VoisinId;
+  benbedollars?: number;
+  change?: { jour: number; total: number };
+  presentationCoach?: number;
+  avisSoin?: [string,string];
+  activite?: { id: string; fin: number };
   nom: string;
   origine: Origine;
   voie: Voie;
@@ -142,6 +159,9 @@ export type Athlete = {
   apparence?: Apparence;
   /** Ou l'athlete se tient dans la ville (ville.ts), entre deux visites. */
   position?: [number, number];
+  versionPlan?: number;
+  /** Empêche une ancienne qualification de remplacer un résultat ou un forfait synchronisé. */
+  finChampionnat?: number;
   /** Le dernier vrai championnat (id d'edition) couru ou declare forfait : on ne le court qu'une fois. */
   rendezVous?: string | null;
   /** Qualifie pour la demie ou la finale de ce dimanche : on la reprend sans repayer (carriere.ts). */
@@ -155,6 +175,8 @@ export type Athlete = {
   seances?: number;
   /** L'XP (vie.ts) : le niveau deja fete, l'XP au debut de la semaine. */
   niveauXp?: number;
+  xpDefis?: number;
+  defisRue?: {jour:number; adversaires:string[]};
   xpDebut?: number;
   /** LES FILIERES (vie.ts) : les seances faites en club, les jours de travail (la competence du metier), les echelons deja fetes. */
   seancesClub?: number;
@@ -173,6 +195,77 @@ export type Athlete = {
   paliers?: number;
   retraite?: { s: number; age: number } | null;
 };
+
+/** Portefeuille de la sauvegarde de test. Aucune écriture dans le solde en ligne. */
+export const soldeCarriere = (a: Athlete) => a.benbedollars ?? 12;
+export const LOTS_CARRIERE = [1, 5, 10] as const;
+export { TAUX_CHANGE, CHANGE_MAX };
+const jourReel = (ms: number) => Math.floor(ms / 86400000);
+export function changeRestant(a: Athlete, ms = Date.now()) {
+  return CHANGE_MAX - (a.change && a.change.jour >= jourReel(ms) ? a.change.total : 0);
+}
+export function acheterBenbedollars(a: Athlete, n: number, ms = Date.now(), appareil = 'local'): boolean {
+  const prix = n * TAUX_CHANGE;
+  const disponible = changeRestant(a, ms);
+  if (!LOTS_CARRIERE.some(l => l === n) || a.argent < prix || n > disponible) return false;
+  payer(a, -prix, 'Benbedollars de carrière', 'Career Benbedollars');
+  a.change = {jour: Math.max(a.change?.jour ?? 0, jourReel(ms)), total: CHANGE_MAX - disponible + n};
+  const historique = a.conversions ??= {};
+  const jour = historique[a.change.jour] ??= {};
+  jour[appareil] = (jour[appareil] ?? 0) + n;
+  a.benbedollars = soldeCarriere(a) + n;
+  return true;
+}
+export function debiterBenbedollars(a: Athlete, prix: number): boolean {
+  if (!Number.isSafeInteger(prix) || prix < 0 || soldeCarriere(a) < prix) return false;
+  a.benbedollars = soldeCarriere(a) - prix;
+  return true;
+}
+
+// Un compteur par installation. La base unique conserve les heures des anciennes sauvegardes.
+export function secondeActive(a: Athlete, appareil: string) {
+  const pratique = a.pratique ??= { initial: a.secondesActives ?? 0 };
+  pratique[appareil] = (pratique[appareil] ?? 0) + 1;
+  a.secondesActives = (a.secondesActives ?? 0) + 1;
+}
+
+// Deux conditions indépendantes. Les jours de jeu simulés et les accélérations ne comptent pas.
+export const HEURES_SOMMET = 100;
+export function finDeuxCycles(debut: number) {
+  const d = new Date(debut);
+  const jour = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + 6);
+  const fin = new Date(d);
+  fin.setUTCMonth(fin.getUTCMonth() + 1, 0);
+  d.setUTCDate(Math.min(jour, fin.getUTCDate()));
+  return d.getTime();
+}
+export function plafondCarriere(a: Athlete, maintenant = Date.now()) {
+  const debut = a.nee ?? maintenant;
+  const age = Math.max(0, maintenant - debut) / (finDeuxCycles(debut) - debut);
+  const pratique = (a.secondesActives ?? 0) / (3600 * HEURES_SOMMET);
+  // 30 au départ, environ 67 à mi-parcours. Jamais d'arrondi à 100 avant le dernier palier.
+  const avance = Math.min(1, age, pratique);
+  return Math.floor((30 + 70 * Math.pow(avance, .92)) * 10) / 10;
+}
+export const plafondEffectif = (a: Athlete) => Math.min(COMPETITIONS[a.niveau].plafond, plafondCarriere(a));
+
+/** Un intervenant par semaine, indépendant du coach permanent et de sa relation. */
+export const INTERVENANTS = [
+  { rang: ['Départemental', 'County'], nom: 'Nina', bonus: 3 },
+  { rang: ['Régional', 'Regional'], nom: 'Karim', bonus: 6 },
+  { rang: ['National', 'National'], nom: 'Lou', bonus: 10 },
+  { rang: ['Élite', 'Elite'], nom: 'Sacha', bonus: 15 },
+  { rang: ['Légende', 'Legend'], nom: 'Pierre Grondin', bonus: 20 },
+] satisfies { rang: [string, string]; nom: string; bonus: number }[];
+export function intervenant(a: Athlete) {
+  // Tirage stable pour ne pas pouvoir relancer le dé en rouvrant la carte.
+  let n = Math.imul((a.nee ?? 0) ^ a.semaine, 0x45d9f3b);
+  n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+  const x = ((n ^ (n >>> 16)) >>> 0) % 100;
+  return INTERVENANTS[x < 5 ? 4 : x < 15 ? 3 : x < 35 ? 2 : x < 65 ? 1 : 0];
+}
 
 /* ------------------------------------------------------------ les seances */
 
@@ -373,16 +466,16 @@ export const COMPETITIONS: Competition[] = [
   { cle: 'scolaire', plateau: 0, deplacement: 0, prime: 0, reputation: 5, ecart: 2, plafond: 30 },
   // Entre le scolaire (12,50-15,00) et les regionaux (11,20-12,50) : aucun
   // plateau du moteur n'y tombe, la marche se donne ses chronos.
-  { cle: 'departementaux', plateau: 0, deplacement: 15, prime: 0, reputation: 8, ecart: 2, plafond: 45,
+  { cle: 'departementaux', plateau: 0, deplacement: 2, prime: 0, reputation: 8, ecart: 2, plafond: 45,
     chronos: { '100': [11.80, 13.40], '200': [23.60, 27.00], '400': [51.00, 57.00] } },
-  { cle: 'regionaux', plateau: 1, deplacement: 40, prime: 0, reputation: 12, ecart: 2, plafond: 60 },
+  { cle: 'regionaux', plateau: 1, deplacement: 4, prime: 0, reputation: 12, ecart: 2, plafond: 60 },
   // ALLONGER LA CARRIERE (l'auteur, 15/11 : « en moins d'une semaine c'est boucle […] minimum 1 mois ») : les grands
   // championnats s'espacent (4 semaines partout jusque-la) : on s'y prepare.
-  { cle: 'france', plateau: 2, deplacement: 150, prime: 400, reputation: 30, ecart: 6, plafond: 75 },
-  { cle: 'europe', plateau: 3, deplacement: 600, prime: 1500, reputation: 70, ecart: 8, plafond: 90 },
-  { cle: 'monde', plateau: 4, deplacement: 1500, prime: 5000, reputation: 160, ecart: 12, plafond: 100 },
+  { cle: 'france', plateau: 2, deplacement: 8, prime: 400, reputation: 30, ecart: 6, plafond: 75 },
+  { cle: 'europe', plateau: 3, deplacement: 12, prime: 1500, reputation: 70, ecart: 8, plafond: 90 },
+  { cle: 'monde', plateau: 4, deplacement: 16, prime: 5000, reputation: 160, ecart: 12, plafond: 100 },
   // Les Grands Jeux, tous les quatre saisons (voir JEUX) : `ecart` n'y sert pas, la date est fixe.
-  { cle: 'jeux', plateau: 4, deplacement: 2500, prime: 12000, reputation: 320, ecart: 12, plafond: 100 },
+  { cle: 'jeux', plateau: 4, deplacement: 20, prime: 12000, reputation: 320, ecart: 12, plafond: 100 },
 ];
 
 /**
@@ -476,7 +569,7 @@ export function payer(a: Athlete, m: number, fr: string, en: string) {
 }
 
 /** L'age fait la categorie d'age de l'athletisme (une par saison). Jamais presentee comme celle d'une federation : l'auteur n'a pas de contrat avec la FFA (25/10). */
-export const SAISON = 36;
+export { SAISON, SALLE_DEBUT, SALLE_FIN };
 export type Etape = 'college' | 'lycee' | 'adulte';
 /** L'etape de vie : le college jusqu'a 14 ans, le lycee jusqu'a 17, la vie active ensuite. */
 export const etape = (a: Athlete): Etape => ((a.age ?? 14) <= 14 ? 'college' : (a.age ?? 14) <= 17 ? 'lycee' : 'adulte');
@@ -515,7 +608,7 @@ export function ageQuiOuvre(niveau: number): number | null {
  * saison part en septembre, comme la saison d'athletisme). Hors de la, pas de meeting en salle.
  */
 export const semaineDeSaison = (a: Athlete) => (((a.semaine - 1) % SAISON) + SAISON) % SAISON;
-export const SALLE_DEBUT = 12, SALLE_FIN = 24;
+
 export const saisonEnSalle = (a: Athlete) => semaineDeSaison(a) >= SALLE_DEBUT && semaineDeSaison(a) < SALLE_FIN;
 /** Semaines avant la prochaine saison en salle (0 pendant). */
 export const semainesAvantLaSalle = (a: Athlete) => (saisonEnSalle(a) ? 0 : (SALLE_DEBUT - semaineDeSaison(a) + SAISON) % SAISON);
@@ -545,6 +638,7 @@ export function nouvelAthlete(nom: string, origine: Origine, voie: Voie, special
   const a: Athlete = {
     v: 2,
     nee: Date.now(),
+    secondesActives: 0, benbedollars: 12,
     nom: nom || 'TOI',
     origine,
     voie,
@@ -661,20 +755,21 @@ export function gainDeSeance(a: Athlete, j: Jour, score: number, bonus = 0): Par
   const forme = 1 - Math.max(0, a.fatigue - 50) / 100;
   const outil = outilDuJour(a, j);
   const moral = 0.85 + 0.3 * (a.moral / 100);
-  // 2,5 (7 jusqu'au 15/11 : champion du monde en moins d'une saison) : avec le plafond par age
+  // 2,25 (7 jusqu'au 15/11 : champion du monde en moins d'une saison) : avec le plafond par age
   // (niveauMaxDe), une carriere de 14 ans au sommet dure environ six saisons
-  const base = 2.5 * q * encadrement * forme * outil * moral * HUMEURS[humeurDe(a)].seance * formeDuJour(a) * (1 + bonus);
+  const base = 2.25 * q * (1 + intervenant(a).bonus / 100) * encadrement * forme * outil * moral * HUMEURS[humeurDe(a)].seance * formeDuJour(a) * (1 + bonus);
   const cles = a.specialite ? CLES_EPREUVE[a.specialite] : [];
   const spe = (st: Stat) => (a.voie === 'specialiste' && cles.includes(st) ? 1.2 : 1);
   // Le polyvalent gagne moins vite sur l'essentiel mais plus sur le reste.
   const part2 = a.voie === 'polyvalent' ? 0.5 : 0.3;
   return {
-    [s.stat]: rond(base * spe(s.stat) * reste(a.stats[s.stat])),
+    // À haut niveau, une bonne séance doit pouvoir faire gagner le dernier dixième.
+    [s.stat]: Math.max(sc >= .7 ? .1 : 0, rond(base * spe(s.stat) * reste(a.stats[s.stat]))),
     [s.secondaire]: rond(base * part2 * spe(s.secondaire) * reste(a.stats[s.secondaire])),
   };
 }
 
-export type Seance = { gains: Partial<Record<Stat, number>>; blessure: boolean; type?: TypeBlessure; gene?: TypeBlessure };
+export type Seance = { maitrise?: boolean; gains: Partial<Record<Stat, number>>; blessure: boolean; type?: TypeBlessure; gene?: TypeBlessure };
 
 /**
  * Faire la seance du jour `j` avec ce score. S'entrainer epuise expose a la
@@ -693,15 +788,19 @@ export function faireLaSeance(a: Athlete, j: Jour, score: number, alea: () => nu
   const gains = gainDeSeance(a, j, score, bonus);
   user(a, p => p.seance === j || !!p.toutes);
   // Au plafond du niveau, la seance entretient sans faire monter : c'est la competition qui ouvre la suite.
-  const plafond = COMPETITIONS[a.niveau].plafond;
+  const plafond = plafondEffectif(a);
   for (const k of Object.keys(gains) as Stat[]) {
     const v = Math.max(a.stats[k], borne(rond(a.stats[k] + (gains[k] || 0)), 0, plafond));
     gains[k] = rond(v - a.stats[k]);
     a.stats[k] = v;
   }
   a.fatigue = borne(a.fatigue + SEANCES[j].fatigue, 0, 100);
-  if (a.besoins) avancer(a, DUREE_SEANCE, { energie: -18, faim: -12, hygiene: -40 });
-  return { gains, blessure: false, gene: corps.gene };
+  if (a.besoins) avancer(a, Math.max(0, Math.min(DUREE_SEANCE, 1439 - heureDe(a))), { energie: -18, faim: -12, hygiene: -40 });
+  // Un seul bonus par séance, y compris le samedi. Ne modifie ni le chrono ni le plafond.
+  const maitrise = score >= .8 && Object.keys(gains).every(k => a.stats[k as Stat] >= plafond)
+    && Object.values(gains).every(v => v === 0);
+  if (maitrise) a.reputation += 1;
+  return { gains, blessure: false, gene: corps.gene, maitrise };
 }
 
 /* ------------------------------------------------------------ l'argent */
@@ -923,6 +1022,7 @@ export type Resultat = {
   tour?: Tour;
   suivant?: Tour;
   auTemps?: boolean;
+  barrage?: { limite: number; rang: number; places: number };
   /** Sur le podium, mais les stats n'ont pas encore la moyenne du niveau suivant (pretPourLaSuite). */
   pasPret?: boolean;
   /** Sur le podium au plafond de sa categorie d'age (niveauMaxDe) : l'age qui ouvre la suite. */
@@ -941,13 +1041,38 @@ export type Resultat = {
  */
 export type Tour = 'serie' | 'demie' | 'finale';
 export const HEURE_DU_TOUR: Record<Tour, number> = { serie: 10 * 60 + 30, demie: 13 * 60 + 30, finale: 19 * 60 };
-export function apresLeTour(tour: Tour, place: number): { suivant: Tour | null; auTemps: boolean; placeFinale: number } {
+// Les autres courses sont simulées dans les mêmes bornes que les adversaires du joueur.
+// Graine stable par compétition et par tour, indépendante des tirages de la course jouée.
+export function autresSeries(tour: Tour, graine: number, bornes: [number, number]): number[][] {
+  const [min, max] = bornes;
+  let x = graine >>> 0;
+  const chrono = () => {
+    x = (Math.imul(x, 1664525) + 1013904223) >>> 0;
+    return min + (max - min) * x / 4294967296;
+  };
+  return Array.from({ length: tour === 'serie' ? 3 : tour === 'demie' ? 1 : 0 }, () =>
+    Array.from({length: 8}, chrono).sort((a,b) => a-b));
+}
+
+export function apresLeTour(tour: Tour, place: number, course: number[], autres: number[][]): {
+  suivant: Tour | null; auTemps: boolean; placeFinale: number; barrage?: Resultat['barrage'];
+} {
   if (tour === 'finale') return { suivant: null, auTemps: false, placeFinale: place };
-  // shortcut: seule la course du joueur est courue ; le repechage au temps vaut deux places
-  // par course (3e et 4e), ce qu'il donne en moyenne en direct. Simuler les autres courses si l'on veut l'exact.
-  if (place <= 4) return { suivant: tour === 'serie' ? 'demie' : 'finale', auTemps: place > 2, placeFinale: place };
-  // elimine : 17e a 32e en serie, 9e a 16e en demie
-  return { suivant: null, auTemps: false, placeFinale: place + (tour === 'serie' ? 16 : 8) };
+  const suivant = tour === 'serie' ? 'demie' : 'finale';
+  if (place <= 2) return { suivant, auTemps: false, placeFinale: place };
+  const places = tour === 'serie' ? 8 : 4;
+  // Deux qualifications directes par course. Départage au millième, puis à la place
+  // et enfin au numéro de série. La série du joueur porte le numéro 1.
+  const candidats = [course, ...autres].flatMap((temps, serie) =>
+    temps.slice(2).map((t, i) => ({ms: Math.round(t * 1000), serie, position: i + 3})))
+    .filter(x => Number.isFinite(x.ms))
+    .sort((a,b) => a.ms - b.ms || a.position - b.position || a.serie - b.serie);
+  const rang = candidats.findIndex(x => x.serie === 0 && x.position === place) + 1;
+  if (!rang) return { suivant: null, auTemps: false, placeFinale: places * 4 };
+  const barrage = {rang, places, limite: (candidats[places - 1] ?? candidats[candidats.length - 1]).ms / 1000};
+  return rang <= places
+    ? { suivant, auTemps: true, placeFinale: place, barrage }
+    : { suivant: null, auTemps: false, placeFinale: places + rang, barrage };
 }
 
 /**
@@ -965,6 +1090,8 @@ export function conclureLaCompetition(a: Athlete, epreuve: Epreuve, place: numbe
   a.reputation += rep;
   a.abonnes += rep * (a.niveau >= NATIONAL ? 40 : 10);
   a.moral = borne(a.moral + (place === 1 ? 15 : podium ? 8 : -10), 0, 100);
+  a.finChampionnat = a.semaine;
+  delete a.tourAttendu;
   a.palmares.unshift({ s: a.semaine, niveau, epreuve, place, chrono });
   // le record personnel : le meilleur chrono de l'epreuve
   const rec = a.records ||= {};
@@ -1010,10 +1137,25 @@ export const MEETINGS: [string, string][] = [
   ['Meeting de la Seine', 'Seine meet'], ['Meeting des Coteaux', 'Hillside meet'],
   ['Meeting des Falaises', 'Cliffs meet'], ['Meeting d’automne du club', 'Club autumn meet'],
 ];
-export const DEPLACEMENT_MEETING = 10;
+export type TransportCompetition = 'bus' | 'voiture' | 'train';
+/** Même seuil que l'entrée à pied dans Ville. Une destination sélectionnée ne suffit pas. */
+export function transportsCompetition(club: string | null, lieu: string, distanceStade: number): TransportCompetition[] {
+  if (lieu === 'gare') return ['train'];
+  if (lieu !== 'stade' || !(distanceStade >= 0 && distanceStade < 4)) return [];
+  return club ? ['bus', 'voiture'] : ['voiture'];
+}
+
+/** Une place solidaire couvre le trajet entier sans créditer le portefeuille. */
+export function billetCourse(a: Athlete, tarif: number) {
+  const solidaire = soldeCarriere(a) < tarif;
+  return { solidaire, prix: solidaire ? 0 : tarif };
+}
+
+export const DEPLACEMENT_MEETING = 2;
 /** Le meeting, selon la categorie (et les parents d'un mineur aise). */
 export const coutDuMeeting = (a: Athlete) => deTaPoche(a, DEPLACEMENT_MEETING);
-export const meetingDe = (a: Athlete) => MEETINGS[a.semaine % MEETINGS.length];
+export const meetingDe = (a: Athlete, epreuve?: Course): [string, string] =>
+  epreuve && enSalle(epreuve) ? ['Meeting en salle · Jesse Owens', 'Indoor meet · Jesse Owens'] : MEETINGS[a.semaine % MEETINGS.length];
 /** Un meeting est-il possible ce jour-ci ? Rend la raison sinon. */
 export function meetingPossible(a: Athlete, championnatAujourdhui: boolean): [string, string] | null {
   if (a.niveau < 1) return ['Les meetings s’ouvrent après la compétition scolaire', 'Meets open after the school meet'];
@@ -1021,12 +1163,12 @@ export function meetingPossible(a: Athlete, championnatAujourdhui: boolean): [st
   if (championnatAujourdhui) return ['Aujourd’hui, c’est le championnat', 'Today is the championship'];
   if (a.meeting === a.semaine) return ['Déjà couru ce dimanche', 'Already raced this Sunday'];
   if (a.blessure > 0) return ['Blessé·e', 'Injured'];
-  if (a.argent < coutDuMeeting(a)) return ['Pas assez d’argent', 'Not enough money'];
+  if (a.tourAttendu?.semaine === a.semaine) return ['Termine d’abord ton championnat', 'Finish your championship first'];
   return null;
 }
 export function conclureLeMeeting(a: Athlete, epreuve: Course, place: number, chrono: number | null, vent: number | null): Resultat {
   // en salle : le stade couvert de Val-de-Reuil (un lieu public, son vrai nom)
-  const niveau = a.niveau, c = COMPETITIONS[niveau], nom: [string, string] = enSalle(epreuve) ? ['Meeting en salle · Jesse Owens', 'Indoor meet · Jesse Owens'] : meetingDe(a);
+  const niveau = a.niveau, c = COMPETITIONS[niveau], nom = meetingDe(a, epreuve);
   const podium = chrono !== null && place <= QUALIFIES;
   const prime = podium ? [0, 30, 20, 10][place] * Math.max(1, niveau) : 0;
   const rep = Math.round(c.reputation * (podium ? 0.4 : 0.1));
@@ -1042,6 +1184,8 @@ export function conclureLeMeeting(a: Athlete, epreuve: Course, place: number, ch
 
 /** Ne pas aller a la competition (pas les moyens, blesse, ou choix). */
 export function declarerForfait(a: Athlete) {
+  a.finChampionnat = a.semaine;
+  delete a.tourAttendu;
   // forfait aux Jeux : ils sont passes, retour aux Mondes (sans changement de discipline : on ne les a pas courus)
   if (a.niveau === JEUX) a.niveau = MONDE;
   a.prochaine = a.semaine + ecart(a.niveau);
@@ -1049,9 +1193,18 @@ export function declarerForfait(a: Athlete) {
   noter(a, 'Forfait : la compétition se fera sans toi.', 'Withdrawn: the meet goes on without you.');
 }
 
-/** Est-ce le dimanche d'une competition ? */
+// Calendrier de la session, jamais sérialisé. Hors ligne, la carrière suit ses semaines.
+const datesReelles = new Map<number, RendezVousReel>();
+export function datesDesChampionnats(dates: [number, RendezVousReel][]) {
+  datesReelles.clear();
+  for (const [niveau, rdv] of dates) datesReelles.set(niveau, rdv);
+}
+export function rendezVousActuel(a: Athlete) {
+  const rdv = datesReelles.get(a.niveau);
+  return rdv && rdv.id !== a.rendezVous ? rdv : null;
+}
 export function jourDeCompetition(a: Athlete): boolean {
-  return a.semaine >= a.prochaine;
+  return jourCale(a, rendezVousActuel(a), Date.now()).jour;
 }
 
 /** Un vrai championnat en direct, annonce ou en cours (worker, /champ/monde). */
@@ -1067,7 +1220,7 @@ export type RendezVousReel = { id: string; debut: number };
  */
 export function jourCale(a: Athlete, rdv: RendezVousReel | null, maintenant: number): { jour: boolean; date: number | null } {
   if (a.niveau >= 1 && rdv && rdv.id !== a.rendezVous) return { jour: maintenant >= rdv.debut, date: rdv.debut };
-  return { jour: jourDeCompetition(a), date: null };
+  return { jour: a.semaine >= a.prochaine, date: null };
 }
 
 /**
@@ -1103,7 +1256,8 @@ export function finirLaSemaine(a: Athlete) {
   if (a.statut && a.statut !== st) noter(a, `Tu passes en catégorie ${st} : ${STATUTS[st].nom[0]}. ${STATUTS[st].phrase[0]}`, `You move to category ${st}: ${STATUTS[st].nom[1]}. ${STATUTS[st].phrase[1]}`);
   a.statut = st;
   // une nouvelle saison : un an de plus, peut-etre une nouvelle categorie
-  if (a.semaine % SAISON === 0) a.age = (a.age ?? 14) + 1;
+  // Les saisons enchaînées ne doivent pas épuiser la carrière avant les deux cycles réels.
+  if (a.semaine % SAISON === 0 && (a.age !== 29 || plafondCarriere(a) === 100)) a.age = (a.age ?? 14) + 1;
   // Trois seances proposees par semaine (le samedi reste un bonus).
   if (a.blessure === 0) a.assiduite.proposees += 3;
   const faitesSemaine = a.faites.filter(j => j !== 'samedi').length;
@@ -1112,6 +1266,7 @@ export function finirLaSemaine(a: Athlete) {
   if (a.blessure > 0 && !a.diagnostic && !a.retard) { a.blessure += 1; a.retard = true; }
   if (a.blessure > 0) a.blessure -= 1;
   if (a.blessure === 0) { a.blessureType = null; a.diagnostic = null; a.retard = false; }
+  delete a.avisSoin;
   a.osteo = false;
   a.semaine += 1;
   a.faites = [];
@@ -1136,6 +1291,7 @@ export const BESOINS_PLEINS: Record<Besoin, number> = { energie: 90, faim: 80, h
 const BAISSE: Record<Besoin, number> = { energie: 3, faim: 6.5, hygiene: 3, social: 2.5, plaisir: 3 };
 export const JOUR_DE: Record<Jour, number> = { lundi: 0, mercredi: 2, vendredi: 4, samedi: 5 };
 export const DIMANCHE = 6;
+export const heureSeance = (j: Jour): [number, number] => (j === 'samedi' ? [9 * 60, 19 * 60] : [16 * 60 + 30, 21 * 60]);
 export const DUREE_SEANCE = 90;
 export const REVEIL = 7 * 60;
 
@@ -1186,21 +1342,15 @@ export function avancer(a: Athlete, minutes: number, effets: Partial<Record<Beso
  */
 function jourSuivant(a: Athlete) {
   if (jourDe(a) === DIMANCHE) {
-    if (jourDeCompetition(a)) declarerForfait(a);
+    // Un dimanche simulé ne clôt pas une édition réelle en attente ou encore ouverte.
+    if (a.tourAttendu?.semaine === a.semaine || (!rendezVousActuel(a) && jourDeCompetition(a))) declarerForfait(a);
     finirLaSemaine(a);
   }
   a.jour = (jourDe(a) + 1) % 7;
   a.cours = false;
 }
 
-/** La fenetre d'entrainement : apres les cours en semaine, en journee le samedi. */
-export function seanceMaintenant(a: Athlete, j: Jour): null | 'pas_ce_jour' | 'pas_l_heure' {
-  if (jourDe(a) !== JOUR_DE[j]) return 'pas_ce_jour';
-  const h = heureDe(a);
-  if (j === 'samedi' ? h < 9 * 60 || h > 19 * 60 : h < 16 * 60 + 30 || h > 21 * 60) return 'pas_l_heure';
-  return null;
-}
-
+// Le calendrier conseille un créneau. Seuls seancePossible et le lieu conditionnent le départ.
 export type Action = {
   id: string;
   /** Le lieu de la ville (ville.ts) ou l'action se fait. */
@@ -1263,6 +1413,7 @@ export function actionPossible(a: Athlete, id: string): null | 'heure' | 'argent
   const x = action(id); if (!x) return 'heure';
   // l'ecole et le travail suivent l'age
   const e = etape(a);
+  if (id === 'devoirs' && e === 'adulte') return 'etape';
   if ((id === 'cours' && e !== 'college') || (id === 'cours_lycee' && e !== 'lycee') || (id === 'travail' && e !== 'adulte')) return 'etape';
   if (x.semaine && !enSemaine(a)) return 'week-end';
   if (x.duree === 'cours' && a.cours) return 'fait';

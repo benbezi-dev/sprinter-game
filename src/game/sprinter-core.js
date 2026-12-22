@@ -1926,6 +1926,12 @@
     return PRENOMS_F.has(p) ? 'f' : PRENOMS_M.has(p) ? 'm' : null;
   }
 
+  // LES JOUEURS DONT LE PSEUDO NE DIT PAS LE GENRE (21/12/2026, l'auteur : « Jodyteacher, c'est un gars, pas une
+  // fille »). Un pseudo absent des listes de prenoms tire son genre au hasard (34 % 'f', plus bas) : on fixe ici ce
+  // que l'on sait du joueur. Les autres tirages (peau, maillot, taille, chaussures) ne bougent pas. Cle : le nom en
+  // minuscules. (Le film de cloture du 20/12 le montre ainsi : homme, coupe 'fade'.)
+  const RETOUCHES_JOUEURS = { jodyteacher: { build: 'm', hair: 'fade' } };
+
   function lookFor(name, pool) {
     if (ZEZE[name]) return ZEZE[name];
     if (VEDETTES[name]) return VEDETTES[name];
@@ -1938,15 +1944,17 @@
     const hairs = pale ? ['noir', 'brun', 'chatain', 'blond', 'roux']
                        : ['noir', 'noir', 'brun'];
     const tire = nx() < 0.34 ? 'f' : 'm';   // (tire quand meme : les tirages suivants, peau, maillot..., ne bougent pas)
+    const retouche = RETOUCHES_JOUEURS[String(name || '').toLowerCase()] || null;
     return look({
-      build: genreDuPrenom(name) || tire,
+      build: (retouche && retouche.build) || genreDuPrenom(name) || tire,
       skin: skin,
       jersey: (POOL_TENUE[pool] || JERSEYS)[
         Math.floor(nx() * (POOL_TENUE[pool] || JERSEYS).length)],
       shorts: [26 + Math.floor(nx() * 14), 26 + Math.floor(nx() * 10),
                36 + Math.floor(nx() * 16)],
       shoe: SHOES[Math.floor(nx() * SHOES.length)],
-      hair: crane(pool, HAIRS[Math.floor(nx() * HAIRS.length)]),
+      // (la coiffure se tire quand meme : les tirages suivants ne bougent pas)
+      hair: crane(pool, ((h) => (retouche && retouche.hair) || h)(HAIRS[Math.floor(nx() * HAIRS.length)])),
       hairCol: HAIR_COLS[hairs[Math.floor(nx() * hairs.length)]],
       h: C.MIN_H + nx() * (C.MAX_H - C.MIN_H)
     });

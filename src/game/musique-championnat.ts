@@ -46,6 +46,7 @@
 import table from './musique-championnat.json';
 import tableSalle from './musique-championnat-salle.json';
 import { EST_TEST } from './canal';
+import { ENTREE_DU_STARTER } from './depart-starter';
 
 const app = (): any => (globalThis as any).SprinterApp;
 
@@ -121,6 +122,8 @@ type Plan = {
   appel: number | null;
   ligne: boolean;
   fin: boolean;
+  /** Un faux depart a deja eu lieu : le starter est en haut, il n'y a plus d'installation a couvrir. */
+  rappele: boolean;
 };
 let plan: Plan | null = null;
 let sortie: GainNode | null = null;
@@ -305,6 +308,47 @@ function programmerLesOrdres(p: number, de: number, o: Ordres) {
   coup(3, o.tenue, 0);
 }
 
+/**
+ * LA MUSIQUE TIENT PENDANT QUE LE STARTER S'INSTALLE (14/12, l'auteur : « pendant que le starter s'installe, il faut
+ * que la musique continue […] ça fait un blanc, ça casse avec le rythme de la musique qui reprend ensuite »). La salle
+ * recule le pistolet de treize secondes pour lui, et le morceau de presentation finit avec le dernier athlete : il
+ * restait neuf secondes de silence avant « a vos marques ». Les deux derniers blocs d'athletes (quatre mesures a 160)
+ * tournent en boucle, sur leur grille. Aucun coup, rien qui annonce le depart.
+ * ELLE SE TAIT QUAND IL EST SUR L'ESTRADE (14/12 au soir, l'auteur : « on coupe le son lorsque le juge monte sur
+ * l'estrade », apres « cette musique risque de lui voler la vedette »).
+ * PUIS DES SON PREMIER PAS (15/12, l'auteur, a qui l'on demandait « en haut ou des qu'il monte ? » en le prevenant que
+ * cela rendait le blanc : « oui pour augmenter le niveau de pression »). Il commence a monter 0,35 a 0,75 s apres le
+ * dernier nom, moins que le seuil d'une seconde de `tenirLaMusique` : la presentation finit sur le dernier athlete et
+ * rien n'est tenu. Il monte, degaine, fait tourner son pistolet et leve le bras dans le silence (8,85 s), et
+ * « a vos marques » tombe dedans. La tenue reste pour une entree qui commencerait plus tard.
+ */
+const BLOCS_TENUS = 2;
+const FONDU_DE_TENUE = 0.6;
+function tenirLaMusique(jusquaMs: number) {
+  const A = moteur();
+  const b = plan && tampons[plan.tour];
+  const s = segment('presentation');
+  if (!A || !b || !s || !sortie || muet || !A.on || plan!.appel == null || plan!.rappele) return;
+  const debutMs = plan!.appel + (APPEL + 8 * BLOC_ATHLETE) * 1000;
+  if (jusquaMs - debutMs < 1000) return;                // rien a combler (un seul present : le morceau dure deja)
+  const t0 = versAudio(A, debutMs), t1 = versAudio(A, jusquaMs), t = Math.max(t0, A.ctx.currentTime);
+  if (t1 - t < 0.1) return;
+  const long = BLOCS_TENUS * BLOC_ATHLETE;
+  const base = s.debut + (decalages[plan!.tour] || 0) + APPEL + (8 - BLOCS_TENUS) * BLOC_ATHLETE;
+  const src = A.ctx.createBufferSource();
+  src.buffer = b;
+  src.loop = true; src.loopStart = base; src.loopEnd = base + long;
+  const g = A.ctx.createGain(); g.gain.value = 1;
+  src.connect(g); g.connect(sortie);
+  src.start(t, base + ((t - t0) % long));               // arrive en retard : la ou la boucle en serait
+  g.gain.setValueAtTime(1, Math.max(t, t1 - FONDU_DE_TENUE));
+  g.gain.linearRampToValueAtTime(0, t1);
+  src.stop(t1 + 0.02);
+  const son: (typeof sons)[number] = { src, gain: g, cat: 'course' };
+  sons.push(son);
+  src.onended = () => { sons = sons.filter(x => x !== son); };
+}
+
 /** Les ordres ou le 3-2-1, puis la course au pistolet. */
 function programmerLeDepart() {
   if (!plan || plan.pistolet == null) return;
@@ -312,8 +356,11 @@ function programmerLeDepart() {
   const p = plan.pistolet;
   // Le silence et le 3-2-1 : la fin du bloc de presentation.
   const de = APPEL + 8 * BLOC_ATHLETE;
-  if (plan.ordres) programmerLesOrdres(p, de, plan.ordres);
-  else poser('presentation', p - AVANT_PISTOLET * 1000, 'course', { de, duree: AVANT_PISTOLET });
+  if (plan.ordres) {
+    const { montee, ouverture } = ENTREE_DU_STARTER;
+    tenirLaMusique(p - (plan.ordres.duree + ouverture + montee) * 1000);   // jusqu'a son premier pas sur l'estrade
+    programmerLesOrdres(p, de, plan.ordres);
+  } else poser('presentation', p - AVANT_PISTOLET * 1000, 'course', { de, duree: AVANT_PISTOLET });
   poser('depart', p, 'course');
   const montee = segment('boucleMontee');
   if (montee) {
@@ -387,7 +434,7 @@ export function entrerDansLeTour(phase: string, salle = false) {
   const A = moteur();
   if (!A) return;
   const tour: Cle = salle && EST_TEST ? `salle-${tourDeLaPhase(phase)}` : tourDeLaPhase(phase);
-  plan = { tour, presentation: null, pistolet: null, ordres: null, appel: null, ligne: false, fin: false };
+  plan = { tour, presentation: null, pistolet: null, ordres: null, appel: null, ligne: false, fin: false, rappele: false };
   // UN SEUL TOUR EN MEMOIRE (14/12/2026, perf mobile). Un morceau decode tient ~30 Mo de PCM (80 s, stereo,
   // 48 kHz, float32) — il faut l'AudioBuffer : les blocs se calent a l'echantillon sur l'horloge de la salle, ce
   // qu'un <audio> lu en flux ne sait pas faire. Mais les tours deja courus restaient decodes : series, demies et
@@ -431,6 +478,7 @@ export function pistoletAnnonce(dansMs: number, ordres: Ordres | null = null) {
 /** Faux depart : la musique se tait pendant la scene du rappel. */
 export function rappelSiffle() {
   if (!plan) return;
+  plan.rappele = true;
   plan.pistolet = null;
   plan.presentation = null;
   eteindre(undefined, 0.12);

@@ -1,3 +1,4 @@
+import { trajetVers } from './balades';
 // LA VILLE SANS 3D (29/11, l'auteur : « la ville et le tableau doivent etre le meme jeu », avec une « vue legere
 // de secours »). Les memes lieux aux memes endroits, les memes distances, la meme horloge et les memes jauges
 // (CarriereAthlete, VieEnVille) — seulement rien a dessiner : la carte du telephone tient lieu de ville. Pour le
@@ -6,34 +7,37 @@
 // Pas de marche dans les rues : un trajet a pied se paie en temps comme le velo ou le bus (telephone.ts,
 // voyager), puis on y est.
 
-import { chargerVille, LIEUX, APPARTEMENT, type Lieu, type OptionsVille, type Habitant, type VueVille } from './ville';
+import { longueur } from './plan-ville';
+import { chargerVille, planVille, type Lieu, type OptionsVille, type Habitant, type VueVille } from './ville';
 
 type P2 = [number, number];
 
 export class VilleLegere implements VueVille {
   private portes = {} as Record<Lieu, P2>;
+  private terrain?: ReturnType<typeof planVille>['terrain'];
   private ici: P2 | null = null;
   private arrete = false;
 
   constructor(private o: OptionsVille) {
     chargerVille().then(d => {
       if (this.arrete) return;
-      // la meme projection que la ville 3D (ville.ts, construire)
-      const [lat0, lon0] = d.origine;
-      const KX = Math.cos(lat0 * Math.PI / 180) * 111320, KZ = 110540;
-      const xz = (ll: P2): P2 => [(ll[1] - lon0) * KX, -(ll[0] - lat0) * KZ];
-      for (const l of Object.keys(LIEUX) as Lieu[]) {
-        if (l === 'parents' && !o.adulte) continue;
-        const L = l === 'maison' && o.adulte ? { ll: APPARTEMENT } : LIEUX[l];
-        this.portes[l] = L.xz || xz(L.ll!);
-      }
-      this.ici = o.depart || this.portes.maison;
+      const plan = planVille(d, !!o.adulte);
+      this.terrain = plan.terrain;
+      this.portes = plan.portes;
+      this.ici = plan.positionInitiale(o.depart, o.ancienPlan);
+      o.surPosition?.(this.ici);
       o.surPret?.();
     }).catch(() => { if (!this.arrete) o.surErreur?.(); });
   }
 
   position(): P2 | null { return this.ici; }
   porte(l: Lieu): P2 | null { return this.portes[l] || null; }
+  metresTrajet(l: Lieu, route = this.itineraire(l)) {
+    return longueur(this.position(), route, this.distance(l));
+  }
+
+
+  itineraire(l: Lieu): P2[] { return this.terrain && this.ici && this.portes[l] ? trajetVers(this.terrain, this.ici, l, this.portes[l]) : []; }
   distance(l: Lieu): number {
     if (!this.ici || !this.portes[l]) return 0;
     return Math.hypot(this.portes[l][0] - this.ici[0], this.portes[l][1] - this.ici[1]);
@@ -44,10 +48,11 @@ export class VilleLegere implements VueVille {
     if (!p) return;
     this.ici = p;
     this.o.surPosition?.(p);
-    setTimeout(() => { if (!this.arrete) this.o.surLieu(l); }, 0);
+    if (!this.arrete) this.o.surLieu(l);
   }
   allerA(l: Lieu) { this.filerA(l); }
   enMarche() { return false; }
+  metresParcourus() { return 0; }
   metresCourus() { return 0; }
   // rien a dessiner
   heure(_h: number) {}
