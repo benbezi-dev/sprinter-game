@@ -1,0 +1,14 @@
+SPRINTERGAME   /   FINALE DU 60 M    •    VAL-DE-REUIL 2026
+Grand dos sur coton noir
+
+FICHIERS À IMPRIMER
+Choisir le PNG commun dans Impression ou le PNG au pseudo du joueur dans Personnalises. Les neuf fichiers sont à l’endroit, en RVB transparent, 3 543 × 5 293 pixels à 300 ppp. Format du document 30 × 44,8 cm, marges transparentes comprises. Vérifier la taille de la presse et du vêtement avant tirage. Le SVG commun intègre le dessin matriciel en palette réduite et les tracés du lettrage. Préférer les PNG pleine couleur pour l’impression.
+
+TRAME ET BLANC
+Des points de trame ajourent les ombres et les contours. Conserver ces transparences. La trame graphique est déjà dans le motif. Le tramage propre à l’imprimante reste géré par son RIP.
+Les fichiers Blanc sont des masques de référence en niveaux de gris à la même taille que chaque PNG. Le blanc représente la couverture maximale, le noir la transparence. Ces masques reproduisent la couche alpha sans retrait. Ils ne constituent pas une séparation calibrée. Ne pas les imprimer comme une seconde image ni les additionner à la génération automatique du blanc.
+
+CONTRÔLE AVANT SÉRIE
+Le profil de la machine, la densité du blanc, son retrait et le miroir restent à régler dans le logiciel de production. Vérifier dans l’aperçu du RIP que le motif sera inversé une seule fois sur le film et que le blanc respecte les ouvertures de la trame. Utiliser Essai-10x7cm.png à taille réelle sur une chute du même tissu. Contrôler les détails, les points et les contours après transfert. Aucun test physique effectué.
+
+Les fichiers Apercu, Collection et Simulation servent à la présentation. Le placement et les proportions de la simulation sont indicatifs.
