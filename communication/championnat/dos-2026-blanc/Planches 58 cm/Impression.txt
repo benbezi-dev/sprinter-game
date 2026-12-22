@@ -1,0 +1,14 @@
+SPRINTERGAME   /   DOS SUR T-SHIRT BLANC
+Un exemplaire de chacun des huit pseudos
+
+CHOISIR UNE SEULE PLANCHE
+Transmettre seulement le PNG Dos-Blanc du format choisi. Les deux planches contiennent les mêmes huit dos, sans écussons ni logos de poitrine.
+
+58 × 240 cm   /   300 ppp   /   6 850 × 28 346 pixels
+Taille d’origine. 8 dos tournés de 90° vers la droite. Laisser le fichier dans ce sens sur le film. Chaque portion de 30 cm de long contient un motif. Le cadre source de chaque dos mesure 30 × 44,8 cm, marges transparentes comprises. L’espace minimal entre motifs est de 11,3 mm.
+
+58 × 180 cm   /   310 ppp   /   7 079 × 21 969 pixels
+Option compacte. 2 colonnes de 4 dos, réduction de 3,23 % à l’impression. Définir la largeur à 580 mm en conservant les proportions. Vérifier la longueur de 1 800 mm. Chaque rangée de 45 cm contient deux motifs séparés de 10 mm. Découpe centrale à 29 cm.
+
+CONTRÔLE RIP
+Conserver le format entier sans recadrage des marges transparentes. PNG RVB avec transparence, trame intégrée, fichier fourni non inversé. Vérifier le miroir une seule fois à la sortie sur film. Contrôler le profil, le blanc et le retrait dans le RIP de production. Les masques sont des références de couverture sans retrait. Ne pas les imprimer séparément. Les JPEG sont des aperçus sur blanc.

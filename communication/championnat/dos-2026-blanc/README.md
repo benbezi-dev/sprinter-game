@@ -14,3 +14,13 @@ node export.cjs
 cd ..
 python3 Creation/verifier.py
 ```
+
+Les deux planches sont des alternatives. Après avoir généré les PNG nominatifs, lancer les commandes suivantes depuis ce dossier.
+
+```sh
+python3 Creation/planches.py 240
+python3 Creation/planches.py 180
+python3 Creation/verifier_planches.py
+```
+
+Le contrôle relit les PNG, les masques et les métadonnées et compare chaque rangée aux pixels des huit images sources.
