@@ -8,6 +8,7 @@ import { palier, RATIO, tailleDOmbre } from './paliers';
 import { ANISOTROPIE } from './telephone';
 import { appliquerLeTon } from './rendu-final';
 import { surveillerLeContexte } from './cartes-lumiere';
+import { COINS } from './couleurs-stade';
 
 export let renderer: THREE.WebGLRenderer | null = null;
 export let hemi: THREE.HemisphereLight;
@@ -83,10 +84,10 @@ export function initialiser(nCouloirs: number, toileDuJeu: HTMLCanvasElement | n
   renderer.toneMappingExposure = 1.12;
   appliquerLeTon(renderer);
   const vignette = document.createElement('div');
-  vignette.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:0;'
-    + 'background:radial-gradient(ellipse at 50% 55%,rgba(0,0,0,0) 55%,rgba(0,0,0,0.38) 100%)';
+  vignette.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:0';
   toile.after(vignette);
   vignetteDe = vignette;
+  assombrirLesCoins(COINS);
   scene = new THREE.Scene();
   // LE MONDE EN MIROIR. Le repere du jeu met le couloir 1 a droite de qui
   // regarde la ligne droite ; un vrai stade le met a gauche. Tout ce qui est
@@ -120,6 +121,11 @@ export function initialiser(nCouloirs: number, toileDuJeu: HTMLCanvasElement | n
   }
   window.addEventListener('resize', dimensionner);
   dimensionner();
+}
+
+/** Le vignettage des coins : sa force, choisie par le stade (couleurs-stade.js). */
+export function assombrirLesCoins(force: number) {
+  if (vignetteDe) vignetteDe.style.background = `radial-gradient(ellipse at 50% 55%,rgba(0,0,0,0) 55%,rgba(0,0,0,${force}) 100%)`;
 }
 
 export function dimensionner() {

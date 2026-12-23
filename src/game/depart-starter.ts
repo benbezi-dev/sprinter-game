@@ -43,8 +43,8 @@ const AU_PLUS_TOT = 4;
  * n'est pas assez marque » : 1,35 s enchainait les deux ordres, chacun a maintenant son moment.)
  */
 const AVANT_PRETS = 1.6;
-/** La tenue de « prets » jusqu'au coup. */
-const TENUE_MIN = 0.9, TENUE_MAX = 2.4;
+/** La tenue de « prets » jusqu'au coup. Le 1 du 3, 2, 1 la reprend (decompte-aleatoire.ts). */
+export const TENUE_MIN = 0.9, TENUE_MAX = 2.4;
 /**
  * Cale sur la musique, l'ordre le plus tot garde 0,2 s d'avance sur ce que laisse la salle : l'annonce met un instant a
  * arriver, et un ordre deja du au moment ou le telephone l'apprend tomberait a cote du temps, sa frappe amputee.
