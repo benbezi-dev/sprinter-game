@@ -3,6 +3,7 @@ import { SprinterApp, SprinterCore } from '@/game/engine';
 import { motion } from 'motion/react';
 import { MONTEE, SURGISSEMENT, TRANSITION } from '@/lib/mouvement';
 import { Check, X, RotateCcw } from 'lucide-react';
+import { BandeauPhases } from './BandeauPhases';
 import { demarrerSequence, pasDuTuto, rangerLeTuto, figerLaPiste } from '@/game/sprint-tuto.js';
 
 const { C } = SprinterCore;
@@ -61,9 +62,9 @@ const DEMO = 0.45;
  * reaction juste peut etre un coup de chance, deux le sont moins.
  */
 const ETAPES = [
-  { t: 'tuto_1_t', s: 'tuto_1_s', geste: 'alterner', vitesses: [0.45, 0.7, 1] },
-  { t: 'tuto_2_t', s: 'tuto_2_s', geste: 'depart', vitesses: [1, 1] },
-  { t: 'tuto_3_t', s: 'tuto_3_s', geste: 'cadence', vitesses: [1, 1] },
+  { t: 'tuto_1_t', s: 'tuto_1_s', phase: 'tout', geste: 'alterner', vitesses: [0.45, 0.7, 1] },
+  { t: 'tuto_2_t', s: 'tuto_2_s', phase: 0, geste: 'depart', vitesses: [1, 1] },
+  { t: 'tuto_3_t', s: 'tuto_3_s', phase: 1, geste: 'cadence', vitesses: [1, 1] },
 ] as const;
 
 const MOT_VITESSE = (v: number) =>
@@ -204,7 +205,7 @@ export function Tutorial({ onClose }: { onClose: (lancer: boolean) => void }) {
           aussi, et le bas de l'ecran appartient aux touches. */}
       <div className="absolute inset-x-0 top-0 h-44 bg-gradient-to-b from-black/75 to-transparent" />
 
-      <div className="relative w-full max-w-lg mx-auto flex items-center gap-3 shrink-0">
+      <div className="relative w-full max-w-lg mx-auto flex items-center landscape:items-start gap-3 shrink-0">
         <div className="flex-1 flex gap-1.5">
           {ETAPES.map((_, i) => (
             <div key={i} className="flex-1 h-1 rounded-full bg-white/15 overflow-hidden">
@@ -219,6 +220,8 @@ export function Tutorial({ onClose }: { onClose: (lancer: boolean) => void }) {
           <X className="w-4 h-4 opacity-70" />
         </button>
       </div>
+
+      {!fini && <BandeauPhases discipline="sprint" ici={courante.phase} demo={demo} />}
 
       {!fini && (
         <motion.div key={`t${etape}`} {...MONTEE}

@@ -3,10 +3,11 @@ import { motion } from 'motion/react';
 import { Check, ChevronLeft, ChevronRight, Hand, RotateCcw, Star, X } from 'lucide-react';
 import { SprinterApp, SprinterCore, buzz } from '@/game/engine';
 import '@/game/tuto-echelle-mots';
+import { BandeauPhases } from './BandeauPhases';
 import { MONTEE, SURGISSEMENT, TRANSITION } from '@/lib/mouvement';
 import { useRetour } from '@/hooks/use-retour';
 import {
-  LECONS, MODELE, appuyer, avancer, noterTransition, nouvelEtat, relacher, jugerJauge,
+  LECONS, phaseDuSprint, MODELE, appuyer, avancer, noterTransition, nouvelEtat, relacher, jugerJauge,
   CADENCE_MACHINE, ETOILES, FINALE, PAS, TENIR, TOTAL, VERT, V_MAX, coureur, coureurLance, etoilesDe, zoneCasse,
   type Bilan, type Jauge as JaugeDef, type Cote, type Etat, type Fil, type Lecon, type Temps,
 } from '@/game/tuto-echelle';
@@ -58,6 +59,7 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
   const [pleins, setPleins] = useState<number[]>([]);       // les barres de la suite, 0 a 1
   const [curseurs, setCurseurs] = useState<number[]>([]);   // le poids : ou en est chaque jauge, 0 a 1
   const [stade, setStade] = useState(0);                    // le poids : la jauge qui balaye
+  const [geste, setGeste] = useState(0);                    // la suite : le temps en cours
 
   const [vue, setVue] = useState<Vue | null>(null);         // la piste
   const [ecarte, setEcarte] = useState(false);              // les deux pouces sont partis
@@ -86,7 +88,9 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
     son('beep', 0.25, f === 'left' ? 0.8 : f === 'right' ? 1 : 1.3);
   };
 
-  const relancer = (montrer: boolean) => { oublier(); setDemo(montrer); setTour(n => n + 1); };
+  // Le bandeau des phases et la piste repartent AVEC l'etape : remis a zero dans l'effet, ils montraient une image de
+  // l'etape d'avant.
+  const relancer = (montrer: boolean) => { oublier(); setDemo(montrer); setTour(n => n + 1); setGeste(0); setStade(0); setVue(null); };
   // La course ne se montre pas : tout ce qu'elle demande vient d'etre appris.
   const seMontre = (e: number) => { const l = L[e]; return !(l?.genre === 'piste' && l.mode === 'course'); };
   const allerA = (e: number) => { setEtape(e); setRates(0); relancer(seMontre(e)); };
@@ -104,7 +108,7 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
     const j = jeu.current;
     j.etat = null; j.dernier = null; j.vert = 0; j.clos = demo; j.appuis = []; j.alt = 0; j.jauge = null; j.piste = null;
     setAllume({}); setVerdict(null); setAlt(0); setCompte(null); setAppuis([]); setPleins([]);
-    setCurseurs([]); setStade(0); setVue(null); setEcarte(false);
+    setCurseurs([]); setEcarte(false);
     let image = 0;
     const main = () => relancer(false);
 
@@ -156,9 +160,9 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
           if (j.clos && !demo) j.clos = false;
           const v = affichee = valeur(t);
           setCurseurs([...fige, v, ...G.slice(s + 1).map(() => 0)]);
-          // La demonstration appuie au milieu de la cible, en montant.
+          // La demonstration appuie au milieu de la cible, en montant — au milieu juste, meme si l'image a saute.
           const milieu = (G[s].cible[0] + G[s].cible[1]) / 2;
-          if (demo && vu === s && avant < milieu && v >= milieu) { vu = s + 1; taper('left', 160); presser(t * 1000); }
+          if (demo && vu === s && avant < milieu && v >= milieu) { vu = s + 1; affichee = milieu; taper('left', 160); presser(t * 1000); }
           avant = v;
         }
         image = requestAnimationFrame(boucle);
@@ -272,6 +276,7 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
             if (e.k !== k) dernierGeste = t;
           }
           avancer(e, t);
+          setGeste(Math.min(e.k, e.temps.length - 1));
           setPleins(e.temps.map((x, i) => (i < e.k ? 1 : i > e.k || x.type === 'touche' || e.debut === null ? 0
             : Math.min(1, (t - e.debut) / x.duree))));
           if (e.fin) { rendu = true; if (demo) attendre(800, main); else conclure(e.fin); }
@@ -396,6 +401,11 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
   const titre = lecon.genre !== 'piste' ? lecon.t : lecon.mode === 'casse' ? casseT
     : lecon.mode === 'vitesse' || !vue ? lecon.t
     : !vue.parti ? 'tuto_2_t' : vue.d < C.DRIVE_END ? 'tuto_3_t' : vue.d < TOTAL - SprinterCore.CASSE.consigne ? 'te_vitesse_t' : casseT;
+  /* LA PHASE : a quel moment de l'epreuve sert ce geste. Elle avance avec lui quand la lecon en traverse plusieurs. */
+  const ph = lecon.phase;
+  const phase = !Array.isArray(ph) ? ph
+    : ph[lecon.genre === 'suite' ? geste : lecon.genre === 'jauge' ? stade
+      : vue ? phaseDuSprint(vue.parti, vue.d) : 0];
   const resteAvant = vue ? TOTAL - vue.d : Infinity;
   const aCasser = lecon.genre === 'piste' && lecon.mode !== 'vitesse' && !ecarte
     && resteAvant >= zoneCasse()[0] && resteAvant <= zoneCasse()[1];
@@ -414,7 +424,7 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
            ? (ev: React.PointerEvent) => { if (!(ev.target as Element).closest('button:not([data-pave])')) enfoncer('left', ev.timeStamp); }
            : undefined}>
 
-      <div className="w-full max-w-lg mx-auto flex items-center gap-3 shrink-0">
+      <div className="w-full max-w-lg mx-auto flex items-center landscape:items-start gap-3 shrink-0">
         <div className="flex-1 flex gap-1.5">
           {L.map((_, i) => (
             <div key={i} className="flex-1 h-1.5 rounded-full bg-white/10 overflow-hidden">
@@ -427,6 +437,8 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
           <X className="w-4 h-4 opacity-70" />
         </button>
       </div>
+
+      {!fini && <BandeauPhases discipline={discipline} ici={phase} demo={demo} />}
 
       {fini ? (
         <motion.div {...MONTEE} className="flex-1 w-full max-w-sm mx-auto flex flex-col items-center justify-center gap-3">
@@ -466,7 +478,7 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
           <button onClick={() => allerA(0)} className="py-2 text-[11px] tracking-widest text-muted-foreground">{N.t('tuto_replay')}</button>
         </motion.div>
       ) : (<>
-        <div className="flex-1 min-h-0 w-full max-w-lg mx-auto flex flex-col items-center justify-center gap-8 portrait:[@media(max-height:620px)]:gap-3 landscape:gap-2">
+        <div className="flex-1 min-h-0 w-full max-w-lg mx-auto pt-2 flex flex-col items-center justify-center gap-8 portrait:[@media(max-height:620px)]:gap-3 landscape:gap-2">
           <motion.div key={etape} {...MONTEE} className="flex flex-col items-center gap-2 landscape:gap-0 text-center">
             <span className={`text-sm landscape:text-xs font-black tracking-[0.35em] ${demo ? 'text-cyan-300' : 'text-primary'}`}>
               {N.t(demo ? 'tuto_watch' : 'tuto_your_turn')}
@@ -551,7 +563,7 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
               const Fleche = c === 'left' ? ChevronLeft : ChevronRight;
               return (
                 <button key={c} {...doigt(c)} data-pave={c} aria-label={c === 'left' ? 'gauche' : 'droite'}
-                  className={`h-32 portrait:[@media(max-height:620px)]:h-28 landscape:h-20 rounded-2xl border-2 flex items-center justify-center
+                  className={`h-32 ${avecTemoin ? 'portrait:[@media(max-height:620px)]:h-24 landscape:h-16' : 'portrait:[@media(max-height:620px)]:h-28 landscape:h-20'} rounded-2xl border-2 flex items-center justify-center
                     ${aCasser ? 'border-emerald-300 bg-emerald-400/60 text-white' : !allume[c] ? 'border-white/15 bg-white/[0.06] text-white/60'
                       : demo ? 'border-cyan-300 bg-cyan-300/50 text-white' : 'border-primary bg-primary/50 text-white'}`}>
                   <Fleche className={`w-12 h-12 transition-transform duration-150 ${ecarte ? (c === 'left' ? '-translate-x-10' : 'translate-x-10') : ''}`} />
