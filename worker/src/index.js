@@ -112,6 +112,7 @@ import {
 } from './identite.js';
 import { alerterRecuperation } from './courriel.js';
 import { versionsDesStores } from './app-version.js';
+import { lireInterrupteurs, poserInterrupteur } from './interrupteurs.js';
 import { empreinteIp, sousLimite, quotaAtteint, noterCodeRate, purgerLimites } from './limites.js';
 import {
   MESSAGE_PLANCHER, sousLePlancher, sousLePlancherTotal, traceIncoherente,
@@ -1479,6 +1480,24 @@ async function servir(request, env, ctx, porteur) {
 
     if (request.method === 'OPTIONS') {
       return cors(new Response(null, { status: 204 }));
+    }
+
+    // Les interrupteurs du jeu : une seule position pour les deux canaux, donc avant l'aiguillage (interrupteurs.js).
+    if (url.pathname === '/interrupteurs' && (request.method === 'GET' || request.method === 'POST')) {
+      let r;
+      try {
+        if (request.method === 'POST') {
+          if (!estAdmin(request, env)) return json({ error: 'refuse' }, 403);
+          let b; try { b = await request.json(); } catch { b = null; }
+          if (!await poserInterrupteur(env.DB, b?.nom, b?.position, Date.now())) return json({ error: 'interrupteur ou position inconnus' }, 400);
+        }
+        r = json(await lireInterrupteurs(env.DB));
+      } catch (e) {
+        console.error('interrupteurs', e);
+        r = json({ error: 'interrupteurs illisibles' }, 503);
+      }
+      r.headers.set('Cache-Control', 'no-store');
+      return r;
     }
 
     // ------------------------------------------------------------- le canal

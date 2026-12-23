@@ -5,16 +5,16 @@
 // circuler (`look.visage`) n'est qu'un numero de version. La cle ci-dessous n'est pas dans CLES_PROFIL
 // (game/profil-fusion.js) : la sauvegarde du profil ne la prend pas, et un autre telephone ne la recoit pas. Les autres
 // joueurs voient donc le corps d'origine.
-import { VISAGE_PHOTO } from '../canal';
+import { visageOuvert } from '../interrupteurs';
 
 const CLE = 'benbezi_visage_appareil', RESTE = 'benbezi_visage_reste', BASE = 'benbezi-visage', TABLE = 'photo';
 /** La photo gardee : recadree sur le visage, avec ses 468 reperes (x, y, z en pixels de cette image). */
 export type Fiche = { version: number; photo: Blob; pts: Float32Array };
 
 let version: number | undefined, secours: Fiche | null = null;   // (secours : navigation privee, sans base — le temps de la visite)
-/** Le numero du visage pose, 0 s'il n'y en a pas. */
+/** Le numero du visage pose, 0 s'il n'y en a pas ou si MON VISAGE est coupe (la photo, elle, reste sur l'appareil). */
 export function visageActif(): number {
-  if (!VISAGE_PHOTO) return 0;
+  if (!visageOuvert()) return 0;
   return (version ??= Number(lire(CLE)) || 0);
 }
 const ouvrir = () => new Promise<IDBDatabase>((ok, ko) => {
@@ -64,6 +64,8 @@ export async function garderVisage(photo: Blob, pts: Float32Array): Promise<bool
 // (une photo est dans la base sans visage pose : pas pu etre effacee, ou rangee a moitie. L'ecran garde son bouton)
 let reste: boolean | undefined;
 export function resteAEffacer(): boolean { return (reste ??= lire(RESTE) === '1'); }
+/** Une photo est sur l'appareil, que MON VISAGE soit ouvert ou coupe : le joueur doit toujours pouvoir l'effacer. */
+export const photoSurLAppareil = (): boolean => !!version || !!lire(CLE) || resteAEffacer();
 /** Effacer la photo de l'appareil, pour de bon. false : elle y est encore. */
 export async function retirerVisage(): Promise<boolean> {
   const rangee = resteAEffacer() || !!lire(CLE);   // (jamais rangee, en navigation privee : rien a effacer)
