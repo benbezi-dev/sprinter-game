@@ -30,7 +30,9 @@ export function Cartouche({ texte, couleur, grand = false }: { texte: string; co
          }}>
       <span className={`font-display font-black tracking-tight uppercase whitespace-nowrap leading-none
                         ${grand ? 'text-[26px]' : 'text-xl'}`}
-            style={{ transform: 'skewX(12deg)', color: couleur }}>
+            // (un long verdict, « RAMENÉ À LA FRANÇAISE +10 CM », sortait des deux cotes d'un telephone)
+            style={{ transform: 'skewX(12deg)', color: couleur,
+              ...(texte.length > 18 ? { fontSize: `min(${grand ? 26 : 20}px, calc((100vw - 72px) / ${(texte.length * 0.66).toFixed(1)}))` } : {}) }}>
         {texte}
       </span>
     </div>

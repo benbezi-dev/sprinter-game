@@ -3,6 +3,7 @@ import { TenirDansLEcran } from '@/components/TenirDansLEcran';
 import { motion, AnimatePresence } from 'motion/react';
 import { MascotteFin } from '@/components/MascotteFin';
 import { SprinterApp } from '@/game/engine';
+import { VITRE } from './sauts-habillage';
 import '@/game/sauts-mots.js'; // les mots des sauts, hors de la table commune
 import { EST_TEST } from '@/game/canal';
 import { recitDe } from '@/game/sauts-recits.js';
@@ -358,12 +359,13 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
       <AnimatePresence>
         {temps === 'autres' && enSaut && (
           <motion.div key="vedette" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="absolute inset-0 flex flex-col items-center justify-start pt-[14%] pointer-events-auto"
+            className="absolute inset-x-0 top-[22%] bottom-0 flex flex-col items-center justify-end gap-1.5 pb-[max(env(safe-area-inset-bottom),1.5rem)] pointer-events-auto"
             onPointerDown={() => finVedette(true)}>
-            <span className="text-[11px] font-bold tracking-widest text-white/80 bg-black/45 rounded-full px-3 py-1">
+            {/* (sous l'en-tete : QUITTER doit rester touchable ; en bas : en haut, l'en-tete et le classement le couvraient) */}
+            <span className={`max-w-[88vw] truncate rounded-xl px-4 py-1.5 text-sm font-bold text-white ${VITRE}`}>
               {file[vus] ? N.t('haut_saute', { n: file[vus].nom, h: hauteur(file[vus].h) }) : ''}
             </span>
-            <span className="mt-auto mb-6 text-[8px] tracking-widest uppercase text-white/40">{N.t('saut_passer')}</span>
+            <span className="text-[10px] tracking-widest uppercase text-white/60">{N.t('saut_passer')}</span>
           </motion.div>
         )}
         {temps === 'autres' && !enSaut && file.length > 0 && (

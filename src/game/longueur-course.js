@@ -1241,7 +1241,7 @@ function contact() {
   e.phase = 'reception'; e.t = 0;
   e.trainee = [];
   arreterLeMonde(S.arret.impact);
-  SprinterApp.Audio_.sfx && SprinterApp.Audio_.sfx('trip');
+  SprinterApp.Audio_.sfx && (dansLeSable ? SprinterApp.Audio_.sfx('sable', { gain: 0.7 }) : SprinterApp.Audio_.sfx('trip'));
   annoncer({ type: 'contact', resultat: r });
 }
 

@@ -69,7 +69,8 @@ export function creerVue({ rot, pivotLocal, pivotMonde, laneW }) {
       if (!j || !garde || garde.j !== j) return fn();
       j.d = garde.d; j.demi = garde.demi; j.cap = garde.cap;
       garde = null;
-      try { return fn(); } finally { poser(j); }
+      // (`fn` a pu poser un coureur NEUF — l'elan avorte de la hauteur : c'est lui qu'on garde, plus l'ancien)
+      try { return fn(); } finally { if (!garde) poser(j); }
     },
     /** Un coureur neuf : l'ancien n'a plus rien a garder. */
     oublier() { garde = null; },
