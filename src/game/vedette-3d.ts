@@ -33,8 +33,13 @@ type Squelette = {
   hip: number[]; angB: number; lean: number; yawHip: number; yawTop: number; tete: number;
   /** `ouv` : le roulis de la cuisse et de la jambe, qui les ecarte (look.ouverture). */
   jambes: { side: number; th: number; sk: number; ft: number; yT: number; yS: number; yF: number; ouv?: number }[];
-  bras: { side: number; a: number; f: number; rB: number; rAv: number }[];
-  mains: 'poing' | 'plat' | 'sol';
+  /** `lB`, `lAv` : le lacet du bras et de l'avant-bras ; `epaule` : de combien l'epaule monte ; `main` : l'angle de la main sur l'avant-bras (attitudes des sauts). */
+  bras: { side: number; a: number; f: number; rB: number; rAv: number; lB?: number; lAv?: number; epaule?: number; main?: number }[];
+  /** LE DOS SE COURBE (course-3d/attitude-saut.ts) : l'angle de chaque vertebre, du bas vers le haut ; sans lui, le buste est d'un bloc (`lean`). */
+  dos?: number[];
+  /** Les doigts, du poing (0) a la main ouverte (1), quand `mains` ne suffit pas : ils s'ouvrent sans a-coup. */
+  doigts?: number;
+  mains: 'poing' | 'plat' | 'sol' | 'souple';
 };
 
 type Modele = {
@@ -409,6 +414,7 @@ const PHALANGES = ['index', 'middle', 'ring', 'pinky'];
 //  a la taille du geant de l'ouverture, 7 m, l'auteur les voit : « l'asset geant a des doigts deformes »)
 const COURBE = { souple: [0.28, 0.36, 0.24], poing: [1.25, 1.45, 1.05], plat: [0.08, 0.06, 0.04], sol: [0.12, 0.10, 0.08] };
 const POUCE = { souple: [0.1, 0.12, 0.1], poing: [0.35, 0.55, 0.45], plat: [0.05, 0.05, 0.05], sol: [0.15, 0.2, 0.2] };
+const _courbe = [0, 0, 0], _pouce = [0, 0, 0];
 /**
  * LA CHARNIERE DES DOIGTS (6/12/2026, l'auteur : « fais attention aux rigs des doigts, je ne veux pas qu'ils soient
  * deformes »). Chaque phalange se pliait autour de SON axe X local : juste sur les corps faits pour le jeu, mais les
@@ -495,13 +501,15 @@ function gabaritDe(m: Modele): Gabarit {
 function poser(m: Modele, sq: Squelette) {
   _gen++;
   viser('pelvis', sq.angB, 0, sq.yawHip);
-  viser('spine_01', sq.lean, 0, sq.yawTop);
-  viser('spine_02', sq.lean, 0, sq.yawTop);
-  viser('spine_03', sq.lean, 0, sq.yawTop);
-  viser('clavicle_l', sq.lean, 0, sq.yawTop);
-  viser('clavicle_r', sq.lean, 0, sq.yawTop);
-  viser('neck_01', sq.lean + sq.tete * 0.4, 0, sq.yawTop * 0.5);
-  viser('head', sq.lean + sq.tete, 0, sq.yawTop * 0.2);
+  // (la torsion du dos se partage entre les vertebres quand il se courbe)
+  const dos = sq.dos, haut = dos ? dos[2] : sq.lean, tors = (k: number) => sq.yawHip + (sq.yawTop - sq.yawHip) * k;
+  viser('spine_01', dos ? dos[0] : sq.lean, 0, dos ? tors(0.4) : sq.yawTop);
+  viser('spine_02', dos ? dos[1] : sq.lean, 0, dos ? tors(0.75) : sq.yawTop);
+  viser('spine_03', haut, 0, sq.yawTop);
+  viser('clavicle_l', haut, 0, sq.yawTop);
+  viser('clavicle_r', haut, 0, sq.yawTop);
+  viser('neck_01', haut + sq.tete * 0.4, 0, sq.yawTop * 0.5);
+  viser('head', haut + sq.tete, 0, sq.yawTop * 0.2);
   for (let i = 0; i < sq.jambes.length; i++) {
     const j = sq.jambes[i], noms = j.side > 0 ? JAMBE._l : JAMBE._r;
     // la cuisse et la jambe s'ecartent vers l'exterieur ; le pied reste a plat
@@ -511,11 +519,17 @@ function poser(m: Modele, sq: Squelette) {
   }
   for (let i = 0; i < sq.bras.length; i++) {
     const b = sq.bras[i], noms = b.side > 0 ? BRAS._l : BRAS._r;
-    viser(noms[0], b.a, b.rB, sq.yawTop);
-    viser(noms[1], b.f, b.rAv, sq.yawTop);
-    viser(noms[2], b.f, b.rAv, sq.yawTop);
+    if (b.epaule) viser(b.side > 0 ? 'clavicle_l' : 'clavicle_r', haut, b.side * b.epaule, sq.yawTop);
+    viser(noms[0], b.a, b.rB, sq.yawTop + (b.lB || 0));
+    viser(noms[1], b.f, b.rAv, sq.yawTop + (b.lAv || 0));
+    viser(noms[2], b.f + (b.main || 0), b.rAv, sq.yawTop + (b.lAv || 0));
   }
-  const courbe = COURBE[sq.mains] || COURBE.poing, pouce = POUCE[sq.mains] || POUCE.poing;
+  let courbe = COURBE[sq.mains] || COURBE.poing, pouce = POUCE[sq.mains] || POUCE.poing;
+  if (sq.doigts != null) {
+    const k = sq.doigts;
+    for (let i = 0; i < 3; i++) { _courbe[i] = COURBE.poing[i] + (COURBE.plat[i] - COURBE.poing[i]) * k; _pouce[i] = POUCE.poing[i] + (POUCE.plat[i] - POUCE.poing[i]) * k; }
+    courbe = _courbe; pouce = _pouce;
+  }
   const charnieres = charnieresDuModele(m);
   const G = gabaritDe(m), ordre = m.ordre;
   for (let i = 0; i < G.n; i++) {

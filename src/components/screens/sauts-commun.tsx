@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { SprinterApp } from '@/game/engine';
 import '@/game/sauts-mots.js'; // les mots des sauts, hors de la table commune
-import { EST_TEST, JUMPER_BENBEDOLLARS, SAUTS_RECORDS_DU_MONDE } from '@/game/canal';
+import { EST_TEST, JUMPER_BENBEDOLLARS, RENDU_3D, SAUTS_RECORDS_DU_MONDE, SCENE_3D } from '@/game/canal';
 import { crediterEtape, usePieces } from '@/game/pieces';
 import { PUBS_PAR_CARRIERE } from '@/game/pub';
 import { crediterParcours, type ParcoursSaut } from '@/game/sauts-partie';
@@ -205,7 +205,8 @@ export function CarteEtape({ etape, rival, annonce, lignes, onFin }: {
  * entrer le sien (GameCanvas, pointDuPersonnage et dessinerCinematique) : au
  * quart gauche en paysage, au-dessus de la carte en portrait, les pieds aux
  * trois quarts de la hauteur. Il glisse depuis la gauche pendant une
- * demi-seconde, puis court sur place.
+ * demi-seconde, puis court sur place. En 3D, le stade porte la presentation et
+ * les adversaires y sont en personne : pas de figure dessinee, comme a Sprinter.
  */
 function dessinerFavori(cv: HTMLCanvasElement | null, homme: any, s: number, dt: number) {
   if (!cv || !homme) return;
@@ -218,6 +219,7 @@ function dessinerFavori(cv: HTMLCanvasElement | null, homme: any, s: number, dt:
   if (!ctx) return;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, cv.width, cv.height);
+  if (RENDU_3D && SCENE_3D) return;
   homme.stride += Math.min(dt, 0.1) * 11;
   const portrait = h > w;
   const gx = (portrait ? 0.5 : 0.24) * w * dpr;

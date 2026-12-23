@@ -124,13 +124,14 @@ test('le lanceur qui gagne : son mot arrive au releveur, sa voix s efface a la l
   assert.equal((await repondre('Max', (await lancer('Lucie', [1500], { epreuve: 'triple' })).code, [1501], { epreuve: 'triple' })).duel.epreuve, 'triple');
 });
 
-test('canal public : la reponse se note, aucun duel ne se regle', async () => {
+// (ouvert a tous le 23/12/2026 : DUEL_SAUT_PUBLIC)
+test('canal public : le duel se regle aussi, une seule fois', async () => {
   publicCanal = true;
   const { code } = await lancer('Lucie', [700]);
-  const r = await fantome('Max', { operation: 'repondre', code, essais: [710] });
-  assert.equal(r.duel, undefined);
+  const r = await repondre('Max', code, [710]);
   assert.equal(r.resultats[0].cm, 710);
-  assert.deepEqual(await annonces('Lucie'), []);
-  const tables = DB.sqlite.prepare(`SELECT name FROM sqlite_master WHERE name = 'duel_results'`).all();
-  assert.equal(tables.length ? DB.sqlite.prepare('SELECT COUNT(*) AS n FROM duel_results').get().n : 0, 0);
+  assert.equal(r.duel.issue, 'opponent');
+  assert.equal((await annonces('Lucie')).filter(x => x.id === r.duel.id).length, 1);
+  assert.equal((await repondre('Max', code, [710])).duel.deja, true);
+  assert.equal(DB.sqlite.prepare('SELECT COUNT(*) AS n FROM duel_results').get().n, 1);
 });

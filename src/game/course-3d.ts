@@ -50,14 +50,19 @@ import { uVent } from './drapeau-3d';
 import { STADE_FORCE, tourDuChamp, MAX_TRONCS, R_CORDE, Q } from './course-3d/reglages';
 import { oublierLaMesure, IPS, compterLesImages, tenirLaCadence, laisserCompiler } from './course-3d/paliers';
 import { camera, toile, renderer, vignetteDe, initialiser, monde, _a, _b, _d, _c, _q, AXE_Y, _m, _s, troncs, aR, joints, scene, uPisteNoire } from './course-3d/scene';
-import { ouCourt, caler, capIci, virageApres, ici } from './course-3d/repere';
+import { ouCourt, ouMontre, caler, capIci, virageApres, ici } from './course-3d/repere';
 import { chargerLePublic, uFoule } from './course-3d/public';
 import { voute, pluie, filante } from './course-3d/decors';
 import { videoPub, stade, themeVu, formeVue, stadeVu, construireLeStade, ruelle, pubAnim, hologrammes } from './course-3d/stade';
+import { poserAttitude, placeMontree, placeAuSable } from './course-3d/attitude-saut';
 import { chargerLeCorps, chargerLeBloc, corps, poserLeCorps, sourcesEnCache, envDesCorps, eclairerLesCorps } from './course-3d/corps';
 import { ressources, ressourcesDe, liberer } from './course-3d/memoire';
+import { gestesDuSaut } from './course-3d/gestes-saut';
 import { refaireLesCartes, aJour } from './course-3d/cartes-lumiere';
 import { poserLesHaies } from './course-3d/haies';
+import { poserLeSautoir } from './course-3d/sautoir';
+import { calerLePied, repereDuSautoir } from './course-3d/planche-3d';
+import { poserLAppui } from './course-3d/appui-appel';
 import { poserLeRelais } from './course-3d/relais';
 import { chargerLaBete, poserLaBete } from './course-3d/bete';
 import { initialiserLesEffets, dessinerLesEffets } from './course-3d/effets';
@@ -99,7 +104,7 @@ export function ecranDe(App: any, r: any, haut = 1.28): { x: number; y: number }
   if (!camera || !r || !T || !toile || toile.style.display === 'none') return null;
   // (la vue du coureur : il n'est pas dessine, et l'oeil recule pour montrer les voisins — « TOI » flottait sur la piste vide)
   if (r === G.player && vuePOV(G)) return null;
-  const p = ouCourt(T, r);
+  const p = ouMontre(T, r);
   const v = _ecran.set(p[0], -p[1], (r.look && r.look.h ? r.look.h : 1.75) * haut).project(camera);
   if (v.z > 1 || v.z < -1) return null;
   return { x: (v.x + 1) / 2 * G.VW, y: (1 - v.y) / 2 * G.VH };
@@ -147,7 +152,9 @@ export function rendre(App: any, dt: number) {
   // ... et l'etape : les pieces du stade des quatre premieres en sortent de plus en plus
   const forme = (T.curved ? (T.fullLap ? 'tour' : 'demi') + T.straight : 'droite') + T.total + '/' + (G.levelIdx | 0)
     + '/' + ((App.theme && App.theme() && App.theme().moment) || 'jour')   // le moment de la journee aussi
-    + '/' + (tourDuChamp() || '');   // echauffement > course, ou reponse du serveur apres le premier stade : on rebatit
+    + '/' + (tourDuChamp() || '')   // echauffement > course, ou reponse du serveur apres le premier stade : on rebatit
+    // ... et la zone qu'un saut s'est reservee dans la pelouse (le decor ne s'y pose pas : poserLesPieces)
+    + '/' + (G.zoneReservee ? [G.zoneReservee.x0, G.zoneReservee.x1, G.zoneReservee.y0, G.zoneReservee.y1].map((v: number) => Math.round(v)).join(',') : '');
   caler(T);
   if (!stade || brut !== themeVu || forme !== formeVue) {
     stadeVu(brut, forme);
@@ -191,6 +198,7 @@ export function rendre(App: any, dt: number) {
   }
   if (refaireLesCartes(scene)) { const e = envDesCorps(); eclairerLesCorps(aJour(e.env), e.force); }
   poserLesHaies(G, T, C);
+  poserLeSautoir(G, T);
   poserLeRelais(G, T, C);
   let n = 0, nj = 0;
   // la vue du coureur (camera.ts, vuePOV) : son propre corps n'est pas dessine, la camera est dans sa tete
@@ -199,22 +207,46 @@ export function rendre(App: any, dt: number) {
     if (!r || !r.look) continue;
     if (pov && r === G.player && !cameraTenue && presente < 0) continue;   // (au spectacle et a l'appel des noms, on le regarde de l'exterieur)
     if (CDF_OUVERT && pasEncoreNe(r)) continue;   // (il sort de la lumiere a son tour)
-    const p = ouCourt(T, r);
-    const cap = capIci(T.heading(r.d, r.lane)) - virageApres(T, r.lane, r.d) + (r.retour ? Math.PI : 0) + (r.cap || 0);
+    let p = ouCourt(T, r);
+    let cap = capIci(T.heading(r.d, r.lane)) - virageApres(T, r.lane, r.d) + (r.retour ? Math.PI : 0) + (r.cap || 0);
     const k = (r.look.h || C.MODEL_H) / C.MODEL_H;
-    const lean = T.lean(r.d, r.lane, r.v) + (r.roulis || 0);
+    let lean = T.lean(r.d, r.lane, r.v) + (r.roulis || 0);
     r.squelette3D = true;
     // le saut d'une haie : c'est l'obstacle qui pose la posture, a chaque image (drawRunner, sprinter-app.js)
-    if (G.obstacles && G.obstacles.haies3D) G.obstacles.preparer(r, G, C);
+    if (G.obstacles && (G.obstacles.haies3D || G.obstacles.saut3D)) G.obstacles.preparer(r, G, C);
+    const S3 = r === G.player && G.obstacles && G.obstacles.saut3D ? G.obstacles.saut3D : null;
+    // les gestes animes du sauteur (course-3d/gestes-saut.ts) : sortie de fosse, celebration, deception
+    // (`gesteForce` : un geste a l'essai, depuis la console)
+    if (S3) r.geste3D = r.gesteForce || gestesDuSaut(S3.etat(), r, S3.celebration ? S3.celebration() : null);
     // LA POSE A CHAQUE IMAGE, LES TRONCS SEULEMENT S'ILS SERVENT (15/12, fluidite) : un corps en maillage
     // n'en dessine aucun, sauf le temoin. pose() remplit le squelette (r.squelette) ; capsulesDesOs en tire
     // les troncs exactement comme personCapsules (sprinter-app.js) — mais on ne les fabrique plus pour rien.
     const os = App.poseDuCoureur(r, r === G.player ? 0 : 1);
-    let caps: any[] | null = r.temoin != null ? App.capsulesDesOs(os, r, cap, lean, false, false) : null;
+    // LES ATTITUDES DU SAUTEUR (course-3d/attitude-saut.ts) : le corps du saut, a la place de la posture de la 2D
+    const attitude = !!S3 && poserAttitude(S3, r, 1 / k);
+    if (attitude) lean = T.lean(r.d, r.lane, r.v) + (r.roulis || 0);
+    const montree = attitude && S3.hauteur ? placeMontree(r) : null;
+    const auSable = attitude && !montree ? placeAuSable(r) : null;   // (il pivote sur la hanche, il sort de cote : sauts-receptions.js)
+    if (auSable) cap += auSable.cap;
+    const ou3D = montree || (auSable && auSable.p);
+    // (pour la camera et « TOI » ; pas pendant le gros plan sur la planche : c'est son appel qui repasse, ailleurs)
+    r.montre3D = auSable && !(S3.etat().verdict && !S3.etat().verdict.fini) ? auSable.p : null;
+    if (ou3D) { const d0 = r.d, m0 = r.demi; r.d = ou3D[0]; r.demi = ou3D[1]; p = ouCourt(T, r); r.d = d0; r.demi = m0; }
+    // SUR LE TAPIS DE LA HAUTEUR, rien ne passe dessous (sautoir.ts) : le corps est remonte de ce qui depasse
+    // (l'attitude du saut ne passe deja sous rien : sousLeTapis, sauts-attitudes.js)
+    const plancher = S3 && !attitude && r.posture && S3.plancher ? S3.plancher() : null;
+    let caps: any[] | null = plancher != null || r.temoin != null ? App.capsulesDesOs(os, r, cap, lean, false, false) : null;
+    if (plancher != null && caps) {
+      let bas = Infinity;
+      for (const [, e0, e1] of caps) bas = Math.min(bas, (e0[2] - e0[3]) * k, (e1[2] - e1[3]) * k);
+      if (bas < plancher) { r.posture.leve += (plancher - bas) / k; caps = App.personCapsules(r, cap, lean, false, false, 0); }
+    }
     // LE TEMOIN, MEME DANS LA MAIN D'UN VRAI CORPS. La pose du jeu le range parmi les troncs, dans la
     // main qui le tient (`r.temoin`, sprinter-core.js) ; le corps en maillage, lui, n'a pas de temoin :
     // on garde ce seul tronc-la, jaune, et on le pose par-dessus (l'auteur, 14/11 : le relais en 3D).
     if (poserLeCorps(App, r, p, cap, lean, k)) {
+      if (attitude && r.appuiMontre) poserLAppui(r, repereDuSautoir());   // (le pied d'appel : sa pointe ou le juge l'a vue)
+      if (attitude && S3.etat().verdict) calerLePied(S3.etat(), r);   // (le gros plan sur la planche)
       if (r.temoin != null && caps) for (const cp of caps) if (cp[0][0] === 250 && cp[0][1] === 206 && cp[0][2] === 62) {
         if (n >= MAX_TRONCS) break;
         const [col, e0, e1] = cp;

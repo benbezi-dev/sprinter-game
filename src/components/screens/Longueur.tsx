@@ -13,7 +13,8 @@ import { EST_TEST, SAUTS_RECORDS_DU_MONDE, JUMPER_CORRECTIFS, DUEL_SAUT_ALTERNE 
 import { MascotteFin } from '@/components/MascotteFin';
 import { RECORDS, ESSAIS, lireVent, homologable } from '@/game/longueur.js';
 import { RECORDS as RECORDS_TRIPLE } from '@/game/triple.js';
-import { PLATEAU_TRIPLE, PLATEAU_TRIPLE_RECORDS } from '@/game/triple-jeu.js';
+import { STYLES_LONGUEUR, STYLES_TRIPLE } from '@/game/sauts-profils.js';
+import { PLATEAU_TRIPLE, PLATEAU_TRIPLE_RECORDS, essaiTripleAdversaire } from '@/game/triple-jeu.js';
 import { recitDe } from '@/game/sauts-recits.js';
 import { cleDuStadeSaut } from '@/game/sauts-stades.js';
 import {
@@ -23,13 +24,15 @@ import {
 } from './sauts-commun';
 import type { ParcoursSaut } from '@/game/sauts-partie';
 import { Cartouche, Insigne, VITRE } from './sauts-habillage';
+import { ImpactSaut, type CoupSaut } from './ImpactSaut';
+import { VerdictPlanche } from './VerdictPlanche';
 import {
   PLATEAU, PLATEAU_RECORDS, nouveauConcours, avancerJusquAuJoueur, inscrire, classement, aQui, tirerVent,
   joueurEnLice, placeDuJoueur, meilleur, tours, ouvrirEssaiBonus, aBattrePodium,
 } from '@/game/longueur-jeu.js';
 import {
   armerConcoursSaut, appelerSauteur, mettreAuRepos, rangerConcoursSaut, ecouterSaut, etatSaut, celebrer,
-  presenterStade, finirPresentation, jouerFantome,
+  presenterStade, finirPresentation, jouerFantome, faireSauterAdversaire,
 } from '@/game/longueur-course.js';
 
 /**
@@ -111,6 +114,18 @@ type EssaiDirect = {
   tableau: React.ReactNode; noter: (cm: number) => void;
 };
 
+/**
+ * LE SAUT QU'ON MONTRE parmi ceux des autres, a chaque passage (27/11) : le
+ * plus long, comme la television ; tous mordus, le dernier. Un seul : douze
+ * sauts entiers entre deux essais du joueur, c'est un concours qu'on regarde
+ * au lieu de le jouer.
+ */
+function sautAMontrer(faits: Fait[]): number {
+  let k = -1;
+  faits.forEach((f, i) => { if (!f.essai.mordu && (k < 0 || f.essai.metres > faits[k].essai.metres)) k = i; });
+  return k >= 0 ? k : faits.length - 1;
+}
+
 type Proprietes = {
   duel?: DuelSaut; direct?: EssaiDirect; fantome?: Fantome;
   epreuve?: Epreuve; etape: number; carriere: boolean;
@@ -152,7 +167,10 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
     etape, noms: duel || direct || fantome ? [] : nomsDe(etape), joueur: N.t('you'), plateau: cfg.plateau as any,
     // la regle des records (canal.ts) : aucun adversaire ne passe le record du monde
     plafond: SAUTS_RECORDS_DU_MONDE ? cfg.record.m : null,
+    // les styles des adversaires (sauts-profils.js) : ceux de l'epreuve
+    styles: epreuve === 'triple' ? STYLES_TRIPLE : STYLES_LONGUEUR,
   }));
+  if (epreuve === 'triple') c.current.essai = essaiTripleAdversaire;   // (ses adversaires sautent en trois bonds)
   // LA CARTE D'ABORD : l'etape se presente, le favori s'annonce, puis le
   // concours commence.
   const [temps, setTemps] = useState<Temps>('carte');
@@ -166,9 +184,15 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
   }
   const [file, setFile] = useState<Fait[]>([]);
   const [vus, setVus] = useState(0);
+  // le saut d'un adversaire montre en entier (longueur-course.js, faireSauterAdversaire)
+  const [vedette, setVedette] = useState(-1);
+  const [enSaut, setEnSaut] = useState(false);
+  const vedetteVue = useRef(false);
   const [, rafraichir] = useState(0);
   const [annonce, setAnnonce] = useState<null | { sorte: string; texte: string; sous?: string; couleur: string; m?: number }>(null);
+  const [coup, setCoup] = useState<CoupSaut | null>(null);   // MONSTER KICK, BEAST MODE (ImpactSaut.tsx)
   const [live, setLive] = useState<{ phase: string; v: number; angle: number | null; horloge: number } | null>(null);
+  const [planche, setPlanche] = useState(false);   // le gros plan sur la planche (VerdictPlanche.tsx)
   const [record, setRecord] = useState<null | { m: number; vent: number; ok: boolean; avant: number | null }>(null);
   const coupeVue = useRef(false);
   const quitte = useRef(false);
@@ -197,7 +221,7 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
   const reduit = useAnimationsReduites();
   useEffect(() => {
     quitte.current = false;
-    armerConcoursSaut(etape, epreuve);
+    armerConcoursSaut(etape, epreuve, c.current.athletes.filter((a: any) => !a.joueur).map((a: any) => a.nom));
     // LE TOUR DU STADE, le temps de la carte (sauts-presentation.js) : le stade
     // apparait, la camera remonte jusqu'au sautoir et passe devant les
     // adversaires qui s'echauffent. Seulement quand la carte se montre.
@@ -234,7 +258,7 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
     setAnnonce(null);
     rivalDepuis.current = performance.now();
     setTemps('rival');
-    if (trace) { direRival(false); jouerFantome({ trace, cm: rivalMarques![i], lignes }); }
+    if (trace) { direRival(false); jouerFantome({ trace, cm: rivalMarques![i], lignes, nom: fantome!.rival }); }
     else { mettreAuRepos(); direRival(true); }
   };
   /** L'essai `i` du rival est fini, ou passe : une seule fois, et si l'on est encore la. */
@@ -261,6 +285,8 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
       mettreAuRepos();
       setFile(faits);
       setVus(0);
+      setVedette(sautAMontrer(faits));
+      vedetteVue.current = false;
       setTemps('autres');
       return;
     }
@@ -285,7 +311,7 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
     // fantome chez ses adversaires, comme une course de Sprinter. Le direct a
     // sa propre feuille, il n'enregistre rien.
     appelerSauteur({ vent: duel || direct || fantome ? 0 : tirerVent(Math.random), lignes: lignes as any,
-      fantome: fantome ? traceSaut(rivalMarques ? null : fantome.trace) : direct ? null : traceSaut(null) });
+      fantome: fantome ? traceSaut(rivalMarques ? null : fantome.trace, fantome.rival) : direct ? null : traceSaut(null) });
     if (rivalMarques) filmerEssai({ epreuve, numero: C.athletes[joueur].essais.length + 1, total: rivalMarques.length,
       rival: fantome!.rival!, cible: Math.round(teteRival() * 100) });
     setAnnonce(null);
@@ -319,9 +345,25 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
       const id = setTimeout(() => avancer(), file.length ? 700 : 0);
       return () => clearTimeout(id);
     }
+    if (enSaut) return;
+    // SON SAUT, EN ENTIER : on attend qu'il sorte du sable (la fin, dans l'ecoute plus bas)
+    if (vus === vedette && !vedetteVue.current) {
+      vedetteVue.current = true;
+      if (faireSauterAdversaire(file[vus])) { setEnSaut(true); return; }
+    }
     const id = setTimeout(() => setVus(v => v + 1), 850);
     return () => clearTimeout(id);
-  }, [temps, vus, file.length, avancer]);
+  }, [temps, vus, file, avancer, enSaut, vedette]);
+
+  /** Fin du saut montre (ou passe d'un toucher) : il retourne attendre, la liste reprend. */
+  const finVedette = useCallback((passer = false) => {
+    setEnSaut(false);
+    setAnnonce(null);
+    mettreAuRepos();
+    setVus(v => (passer ? file.length : v + 1));
+  }, [file.length]);
+  const finVedetteRef = useRef(finVedette);
+  finVedetteRef.current = finVedette;
 
   // Un essai du rival sans saut enregistre : sa marque reste le temps de la lire.
   useEffect(() => {
@@ -339,6 +381,18 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
     if (evt.type === 'fantomeMarque') { direRival(true); return; }
     // hors du pas de simulation : appeler le joueur change le coureur du moteur
     if (evt.type === 'fantomeFin') { const i = rivalFait.current; setTimeout(() => rivalFini(i), 0); return; }
+    // LE SAUT D'UN ADVERSAIRE : sa marque en grand, puis la liste reprend. Rien ne s'inscrit,
+    // son essai l'est deja (avancerJusquAuJoueur).
+    if (evt.adversaire) {
+      const r = evt.resultat as Essai;
+      if (evt.type === 'marque') {
+        setAnnonce({ sorte: 'marque', texte: r.mordu ? N.t('saut_mordu') : `${virgule(r.marque!)} m`, m: r.mordu ? undefined : r.marque!,
+          sous: etatSaut()?.pilote ? (SprinterApp.G.player?.name || '') : undefined,
+          couleur: r.mordu ? '#f87171' : accent });
+      }
+      if (evt.type === 'fin') setTimeout(() => finVedetteRef.current(), 400);
+      return;
+    }
     if (evt.type === 'appel') {
       // UN APPEL MORDU NE SE DIT PAS TOUT DE SUITE. Le joueur le decouvre comme
       // au stade : au drapeau rouge, une fois dans le sable. L'annoncer sur la
@@ -362,6 +416,7 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
         couleur: evt.bonPied ? c2 : '#f87171' });
     }
     if (evt.type === 'envol') {
+      if (evt.parfaite) setCoup({ type: 'depart', cle: performance.now() });   // MONSTER KICK
       const sous = `${N.t('saut_angle')} ${Math.round(evt.angle)}° · ${N.t('saut_elan')} ${evt.vElan.toFixed(1)} m/s`;
       setAnnonce(a => a ? { ...a, sous: a.sorte === 'appel' && a.sous ? `${a.sous} · ${sous}` : sous }
         : { sorte: 'envol', texte: '', sous, couleur: '#fff' });
@@ -424,6 +479,8 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
         }
       }
     }
+    if (evt.type === 'verdict') setPlanche(true);
+    if (evt.type === 'verdict_fin') setPlanche(false);
     if (evt.type === 'fin') {
       const r = evt.resultat as Essai;
       if (direct) {
@@ -456,7 +513,7 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
 
   /* --- les chiffres de l'essai en cours, a quinze images par seconde --- */
   useEffect(() => {
-    if (temps !== 'toi') { setLive(null); return; }
+    if (temps !== 'toi') { setLive(null); setCoup(null); return; }
     let id = 0, dernier = 0, transVue: unknown = null;
     const boucle = (t: number) => {
       if (t - dernier > 66) {
@@ -470,6 +527,7 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
         if (e && j && e.phase === 'elan' && j.transGrade != null && transVue !== j) {
           transVue = j;
           const g = j.transGrade as number;
+          if (g === 2) setCoup({ type: 'transition', cle: t });   // BEAST MODE, comme au 100 m
           setAnnonce({ sorte: 'transition', texte: SprinterApp.N.t(`trans_${g}`),
             couleur: g === 2 ? 'rgb(var(--primaire-rgb))' : g === 1 ? 'rgb(52,211,153)' : 'rgba(255,255,255,0.6)' });
         }
@@ -556,9 +614,9 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
               haut a droite, sous l'essai, sur un verre transparent a 80 % :
               a gauche, il couvrait le bac a sable — la ou le saut retombe. */}
           {temps !== 'fin' && (
-            // il s'efface pendant le gros plan du record, qu'il cacherait
-            <div className={`mt-1 transition-opacity duration-500
-                             ${temps === 'toi' && annonce?.sorte === 'marque' && record?.ok ? 'opacity-0' : ''}`}>
+            // il s'efface pendant le gros plan du record, qu'il cacherait, celui de la planche, et le temps d'un MONSTER KICK
+            <div className={`mt-1 transition-opacity duration-300
+                             ${temps === 'toi' && ((annonce?.sorte === 'marque' && record?.ok) || planche || coup) ? 'opacity-0' : ''}`}>
               {rivalMarques ? <EssaisRival nom={fantome!.rival!} marques={rivalMarques} faits={rivalVus + (rivalDit ? 1 : 0)}
                 encours={temps === 'rival' ? rivalVus : -1} /> : fantome ? <div className="rounded-lg py-2 px-3 text-xs bg-black/80 border border-cyan-300/30 text-cyan-300">
                 {fantome.rival ? <><strong className="inline-block max-w-[25vw] align-bottom truncate">{fantome.rival}</strong> · {virgule(fantome.cible / 100)} m</> : N.t('sf_enregistre')}
@@ -570,7 +628,18 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
 
       {/* CE QUE FONT LES AUTRES, un par un, pendant que tu attends. */}
       <AnimatePresence>
-        {temps === 'autres' && file.length > 0 && (
+        {temps === 'autres' && enSaut && (
+          <motion.div key="vedette" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="absolute inset-0 flex flex-col items-center justify-end gap-1.5 pb-[max(env(safe-area-inset-bottom),1.5rem)] pointer-events-auto"
+            onPointerDown={() => finVedette(true)}>
+            {/* (en bas, comme le rival d'un defi : en haut, l'en-tete et le classement le couvraient) */}
+            <span className={`max-w-[88vw] truncate rounded-xl px-4 py-1.5 text-sm font-bold text-white ${VITRE}`}>
+              {N.t('saut_saute', { n: file[vus]?.nom || '' })}
+            </span>
+            <span className="text-[10px] tracking-widest uppercase text-white/60">{N.t('saut_passer')}</span>
+          </motion.div>
+        )}
+        {temps === 'autres' && !enSaut && file.length > 0 && (
           <motion.div key="autres" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
             className="absolute inset-x-0 top-[38%] flex justify-center pointer-events-auto"
             onPointerDown={() => setVus(file.length)}>
@@ -654,7 +723,7 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
       )}
 
       <AnimatePresence>
-        {temps === 'toi' && annonce && (
+        {temps === 'toi' && annonce && !planche && (
           <motion.div key={annonce.sorte + annonce.texte} initial={{ opacity: 0, scale: 0.94 }}
             animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}
             className={`absolute inset-x-0 ${annonce.sorte === 'marque' ? 'top-[13%]' : 'top-[30%]'} flex flex-col items-center gap-1`}>
@@ -720,6 +789,11 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
           </motion.div>
         )}
       </AnimatePresence>
+
+      {temps === 'toi' && <ImpactSaut coup={coup} onFin={() => setCoup(null)} />}
+
+      {/* LE GROS PLAN SUR LA PLANCHE : de combien c'est mordu, ou ce que l'appel loin a coute. */}
+      {temps === 'toi' && planche && <VerdictPlanche />}
 
       {/* LA COUPE, apres le troisieme essai. */}
       <AnimatePresence>

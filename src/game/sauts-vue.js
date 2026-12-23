@@ -71,6 +71,12 @@ export function creerVue({ rot, pivotLocal, pivotMonde, laneW }) {
       garde = null;
       try { return fn(); } finally { poser(j); }
     },
+    /** Le coureur revient pour de bon dans ses coordonnees de sautoir : on va changer de vue (la 3D qui repasse en 2D). */
+    rendre(j) {
+      if (!garde || garde.j !== j) return;
+      j.d = garde.d; j.demi = garde.demi; j.cap = garde.cap;
+      garde = null;
+    },
     /** Un coureur neuf : l'ancien n'a plus rien a garder. */
     oublier() { garde = null; },
     /** L'api du rendu, tournee : le sautoir se dessine dans ses coordonnees. */

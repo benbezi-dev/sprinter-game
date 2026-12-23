@@ -30,7 +30,7 @@ await appel('record', { cm: 1700, vent: 0 }, 400);
 await appel('record', { cm: 896, vent: 0 }, 400);                  // au-dessus du record du monde
 await appel('record', { cm: 700, vent: 0, regle: undefined }, 426); // une ancienne appli, sans la règle
 await appel('record', { cm: 740, vent: 0, epreuve: '100' }, 400);
-await appel('record', { cm: 220, epreuve: 'hauteur' }, 400);
+await appel('record', { cm: 246, epreuve: 'hauteur' }, 400);         // la hauteur, ouverte à tous le 23/12, sous son record
 await appel('record', { cm: 720, vent: 2 });
 await appel('record', { cm: 680, vent: 0 });
 await appel('record', { cm: 1700, vent: 0, epreuve: 'triple' });
@@ -72,7 +72,7 @@ const final = await appel(top);
 assert.equal(final.lignes.length, 500);
 assert.equal(final.lignes[499].place, 1);
 assert.equal(final.moi.place, 502);
-// La hauteur reste sur le canal de test. La barre du duel est un centimètre plus haut.
+// La hauteur : la barre du duel est un centimètre plus haut.
 // Le canal de test vit sous la règle des records du monde (sauts.js) : chaque marque la porte.
 const REGLE = { regle: 'records-du-monde' };
 const haut = (action, nom, body) => sauts(DB, action, 'hauteur', nom, { ...REGLE, ...body }, true);
