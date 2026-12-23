@@ -5,7 +5,7 @@ import { OCCULTANTS } from '../amsalem-3d';
 import { creuserTapis, zSol, auBordDeLaPiste, SURVOL_SALLE, OEIL_COURSIVE } from '../salle-3d';
 import { Q, DOS, RECUL, COTE, HAUT, P_DEBUT, P_FIN, P_ARRIERE, P_LOIN, LANE_W, P_HAUT, SURVOL, R_CORDE } from './reglages';
 import { camera, _a, _b, renderer, champBase, soleil } from './scene';
-import { ouCourt, capIci, virageApres, ici, sx, salleActive } from './repere';
+import { ouCourt, ouMontre, capIci, virageApres, ici, sx, salleActive } from './repere';
 import { NOM_DEBUT, nomLong } from './couloir-nom';
 import { presente, presenteDepuis, finCam, presenteOu, finVise, salleSEteint } from './salle-noire';
 import { profilBas, finaleVue, toitsStade, cameraSalle, blocsSalle, amsalemActif } from './stade';
@@ -159,7 +159,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
   const plan2D = !DOS && planCam === '2d', rail = !DOS && planCam === 'rail' && !nuitDuMolosse;
   const fixe = !DOS && salleActive && !T.curved && PLANS_SALLE.includes(planCam) ? planCam : null;
   if (pl) {
-    const p = ouCourt(T, pl);
+    const p = ouMontre(T, pl);
     // Centree sur le couloir du joueur, decalee vers la corde (couloir 1), la tribune en face :
     // il est au milieu de l'image, ses voisins des deux cotes. Dans un virage, elle tourne
     // avec lui. Y retourne : voir `monde`.
@@ -469,7 +469,11 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       // (le gros plan de la celebration : la 2D le pose devant lui, en bas de l'image ; de trois quarts arriere, la
       //  camera le vise lui, sinon il sort du cadre par le bord)
       const fete = ph === 'reception' && saut3D.celebre && saut3D.reception && saut3D.reception.t > 1.2;
-      const c = w(fete ? K.x + 0.4 : K.vise[0], Y);
+      const c = w(K.vise[0], Y);
+      // UNE FOIS SORTI DU SABLE, ELLE LE SUIT LUI (23/12) : elle visait la ligne du milieu, a la place du coureur du
+      // moteur ; sorti de cote, il glissait vers le bord de l'image a mesure qu'il marchait
+      const tR = ph === 'reception' && saut3D.reception ? saut3D.reception.t : 0, uS = fete ? 1 : Math.min(1, Math.max(0, (tR - 1.6) / 1.4)), mS = uS * uS * (3 - 2 * uS);
+      if (mS) { c[0] += (p[0] + 0.4 * fx - c[0]) * mS; c[1] += (p[1] + 0.4 * fy - c[1]) * mS; }
       const k = Math.max(0.45, Math.min(1.8, ZOOM_REF / Math.max(0.5, K.zoom)));
       const arriere = (portrait ? 6.4 : 5.2) * k, cote = (portrait ? 4.2 : 3.4) * k, haut = (portrait ? 3.6 : 2.9) * k;
       voulu.set(c[0] - arriere * fx + cote * lx, -(c[1] - arriere * fy + cote * ly), haut);
@@ -716,7 +720,9 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
         _d3.set(p[0] + sens * x * ix, -(p[1] + sens * x * iy), (plan.haut + plan.pente * plan.dist) * h + sol);
       }
       // (le premier plan aussi se prend en coupe franche : glisser une seconde depuis l'arrivee mangeait le debut de la danse)
-      camPos.lerp(_c3, plan ? 1 : m); camVise.lerp(_d3, plan ? 1 : m);
+      // (au sautoir aussi, 23/12 : elle est dans son dos ; glisser jusque devant lui, c'etait lui passer au travers, et le perdre)
+      const coupe = plan || (saut3D && saut3D.epreuve !== 'hauteur');
+      camPos.lerp(_c3, coupe ? 1 : m); camVise.lerp(_d3, coupe ? 1 : m);
     }
     // LE PLAN D'OUVERTURE D'UNE ETAPE DE LA LEGENDE (06/12/2026) : tant que le boss attend son
     // entree (`attente`, legende.ts), la camera part de la ligne d'arrivee, cote pelouse, et monte
@@ -786,7 +792,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     else if (spectacle && specCoupe) { camera.fov = fov; specCoupe = false; }   // une coupe franche : le champ aussi
     else if (fete) {
       const plan = planDeDanse(pl.danseFete, instantsDeDanse(pl).t), e = Math.min(1, pl.danseT), m = e * e * (3 - 2 * e);
-      camera.fov = plan ? champDuPlan(plan, camera.aspect) : camera.fov + (32 - camera.fov) * Math.max(m, Math.min(1, (dt || 0.016) * 3));
+      camera.fov = plan ? champDuPlan(plan, camera.aspect) : saut3D && saut3D.epreuve !== 'hauteur' ? 32 : camera.fov + (32 - camera.fov) * Math.max(m, Math.min(1, (dt || 0.016) * 3));
     }
     else if (Math.abs(camera.fov - fov) > 0.05) camera.fov += (fov - camera.fov) * Math.min(1, (dt || 0.016) * 3);
     // LE PIXEL DU 2D N'EST PAS CARRE (vue.py) : un metre en largeur y vaut cos.racine2/racine(2 sin2+1)

@@ -144,7 +144,8 @@ export function poserAttitude(S3: any, r: any, ech: number): boolean {
       cible = moteur; cible[X] += S.reste * k * k * (3 - 2 * k);
       // IL EST SORTI DE COTE, et il garde sa place en travers : il se remet dans l'axe en marchant, sur un metre
       if (S.cle === 'sable' && S.dernier) { S.capSort = S.dernier[CAP]; S.ySort = S.dernier[Y]; S.dSort = S.dMarche = e.dLocal; }
-      const u = Math.min(1, Math.max(0, e.dLocal - S.dSort) / 1.1), c = S.capSort * (1 - u * u * (3 - 2 * u));
+      // (s'il danse, il n'avance plus : il finit de se tourner sur place, face a la camera)
+      const u = Math.min(1, Math.max(0, e.dLocal - S.dSort) / 1.1), c = S.capSort * (1 - u * u * (3 - 2 * u)) * (r.danseFete ? 1 - doux((r.danseT || 0) / 0.5) : 1);
       S.ySort += Math.max(0, e.dLocal - S.dMarche) * Math.tan(c); S.dMarche = e.dLocal;
       cible[CAP] = c; cible[Y] = S.ySort;
     } else { S.reste = 0; S.ySort = S.capSort = 0; }
@@ -153,9 +154,9 @@ export function poserAttitude(S3: any, r: any, ech: number): boolean {
   if (!haut && APPUI) r.appuiMontre = appuiDe(S, e);
   const V = avancer(S, cible, cle, A ? A.fondu : 0.32, dt, A ? A.appuis : null, m, (A && A.prise) || 0.05, (A && A.sol) || null);
   if (!haut) filmer(S, V, e.yLocal, e, dt);
+  S.sol = null;
   if (cle === 'moteur' && !S.attente && S.t >= S.duree && !S.reste && !S.ySort) return false;   // (la foulee du moteur, telle quelle)
   // DANS LE SABLE, le corps se tourne et s'ecarte : sa place et son cap sont ceux de l'attitude, plus ceux du coureur
-  S.sol = null;
   if (!haut && S.sable && e.phase === 'reception') { S.sol = { p: S3.monde(V[X], e.yLocal + V[Y]), cap: V[CAP] }; ecrire(r.squelette, r, V, V[X], m); return true; }
   ecrire(r.squelette, r, V, d, m);
   return true;

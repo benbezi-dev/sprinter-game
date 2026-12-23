@@ -13,7 +13,11 @@
     ?epreuve=longueur|triple   &ecart=-0.04  ou poser le pied d'appel, en metres de la ligne (negatif : mordu)
     &note=parfait|decale|tard|tot|sans   &v=10.4 la vitesse d'elan   &rendu=2d  la version du public
     &gel=3.2  arrete le gros plan sur la planche a cet instant   &gelsable=0.5  arrete la reception a cet instant
-    &arret=beast:0.4|kick:0.4|appel:0.05  arrete tout, tant de secondes apres BEAST MODE, MONSTER KICK ou l'appel
+    &arret=beast:0.4|kick:0.4|appel:0.05|danse:1  arrete tout, tant de secondes apres BEAST MODE, MONSTER KICK, l'appel, la danse
+    &danse=Hit_ts&attente=3  ouvre la roue des danses et choisit celle-ci, tant de secondes apres
+    &mesure=1  __saut.mesures : ou sont sa tete et ses pieds a l'image, jusqu'a la fin de la danse
+    &appel=right  l'autre pied d'appel : il pivote, et sort du sable, de l'autre cote
+    &facon=0..2  la facon de sortir du sable (sauts-receptions.js)
     &langue=en   &dpr=1  une toile plus petite, plus rapide
   Rien ne part au serveur : tout appel hors de cette machine est refuse.
 -->
@@ -71,6 +75,17 @@
   let tMot = 0, touche = 0, tAppel = 0, place = false, dernier = 0, vPrec = null;
   const S = window.__saut = { etat: () => G.obstacles && G.obstacles.saut3D ? G.obstacles.saut3D.etat() : null, G };
   const figer = (o, k, max) => { let x = o[k]; Object.defineProperty(o, k, { configurable: true, get: () => Math.min(x, max), set: (n) => { x = n; } }); };
+  // &mesure=1 : ou est le corps a l'image, de la reception a la fin de la danse (__saut.mesures : tete et pieds, de 0 a 1)
+  const Corps = q.get('mesure') ? (await import('/src/game/course-3d/corps.ts')).corps : null;
+  let vuA = -1;
+  function mesurer(e, j) {
+    if (!e.reception || !window.__cam || (e.verdict && !e.verdict.fini)) return;
+    const t = j.danseFete ? 100 + (j.danseT || 0) : e.reception.t, k = Math.floor(t * 4), c = Corps.get(j);
+    if (k === vuA || !c) return;
+    vuA = k;
+    const ou = (n) => { const o = c.m.os.get(n); if (!o) return null; o.updateWorldMatrix(true, false); const p = __cam.position.clone().setFromMatrixPosition(o.matrixWorld).project(__cam); return [+((p.x + 1) / 2).toFixed(2), +((1 - p.y) / 2).toFixed(2)]; };
+    (S.mesures = S.mesures || []).push({ quand: j.danseFete ? 'danse' : e.reception.t < 1.75 ? 'sable' : 'marche', t: +t.toFixed(2), variante: e.reception.variante + '/' + e.reception.facon, tete: ou('head'), pieds: [ou('foot_l'), ou('foot_r')], cap: j.cap || 0 });
+  }
   function image() {
     requestAnimationFrame(image);
     const e = S.etat(), j = G.player, ici = performance.now();
@@ -86,16 +101,23 @@
       const b = piedMontre(j); if (b) (S.pied = S.pied || []).push([e.phase, Math.round(e.t * 1000), +((b.x1 - e.ligne) * 100).toFixed(1), +((b.x0 - e.ligne) * 100).toFixed(1), +(b.z * 100).toFixed(1), +((e.dLocal - e.ligne) * 100).toFixed(0)]);
     }
     if (e.verdict && q.get('gel') && !e.verdict.gele) { e.verdict.gele = S.gele = true; figer(e.verdict, 't', +q.get('gel')); }
+    if (e.reception && q.get('facon') && e.reception.t < 0.05) e.reception.facon = +q.get('facon');
+    if (q.get('danse') && G.danseOuverte && !j.danseFete && !G.danseDemandee) {
+      G.danseChoix = true; if (e.tRoue == null) e.tRoue = e.reception.t;
+      if (e.reception.t - e.tRoue >= +(q.get('attente') || 0)) G.danseDemandee = q.get('danse');
+    }
     if (e.reception && q.get('gelsable') && !e.reception.gele) { e.reception.gele = S.gele = true; figer(e.reception, 't', +q.get('gelsable')); }
     // (l'horloge s'arrete pour de bon, tant de secondes apres le mot demande)
     if (e.phase === 'elan' && ARRET[0] === 'beast' && e.dLocal > 14 && j.transGrade == null) j.transGrade = 2;
+    if (Corps) mesurer(e, j);
+    if (ARRET[0] === 'danse' && j.danseT >= +ARRET[1]) S.stop = true;
     if (ARRET[0] === 'appel' && e.phase === 'appel') { tMot = tMot || ici; if (ici - tMot >= +ARRET[1] * 1000) S.stop = true; }
     if (ARRET[0] === 'beast' ? j.transGrade === 2 : ARRET[0] === 'kick' && e.poussee) { tMot = tMot || ici; if (ici - tMot >= +ARRET[1] * 1000) S.stop = true; }
     if (e.phase === 'attente') { if (ici - dernier > 900) { dernier = ici; poser('left'); lever('left'); } return; }
     if (e.phase === 'elan') {
       const cible = e.ligne - 0.35 - ECART, reste = cible - e.dLocal;
       j.v = V * (1 - Math.exp(-e.t / 0.9));
-      if (place) { delete j.stepPlayer; poser('left'); tAppel = ici; }
+      if (place) { delete j.stepPlayer; poser(q.get('appel') || 'left'); tAppel = ici; }
       else if (reste < 2.2 * j.v / 60) { const v = j.v; j.stepPlayer = function () { this.stride += (cible - this.d) * Math.PI / this.strideLength(); this.d = cible; this.v = v; }; place = true; }
       return;
     }

@@ -49,7 +49,7 @@ export function gestesDuSaut(e: any, r: any, cel: string | null = null): Geste[]
       marche = tcel - repart;
     }
     const dm = dureeDuGeste(SOURCE, 'demarche') || 1;
-    out.push({ source: SOURCE, nom: 'demarche', t: (marche * CADENCE_MARCHE) % dm, w: lisse((marche - retard) / 0.5) });
+    out.push({ source: SOURCE, nom: 'demarche', t: (marche * CADENCE_MARCHE) % dm, w: lisse((marche - retard) / 0.5) * (1 - lisse(r.debout || 0)) });   // (`debout` : arrete, la roue des danses ouverte)
     // par-dessus la marche, le haut du corps : le poing de la prise de tete, ou la deception d'un essai nul
     if (cel === 'poing') {
       if (tcel > 0) {

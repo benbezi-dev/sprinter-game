@@ -411,9 +411,10 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
     <div className={`fixed inset-0 z-[46] pointer-events-none select-none
                     px-[max(env(safe-area-inset-left),0.75rem)] pr-[max(env(safe-area-inset-right),0.75rem)]
                     ${EST_TEST ? 'pt-[calc(max(env(safe-area-inset-top),0.6rem)+2.2rem)]' : 'pt-[max(env(safe-area-inset-top),0.6rem)]'}`}>
-      {/* L'EN-TETE : l'epreuve, l'etape, l'essai, et les six cases du joueur. */}
+      {/* L'EN-TETE : l'epreuve, l'etape, l'essai, et les six cases du joueur. Il danse : de pres, sa tete monte jusque-la,
+          il ne reste que « Quitter » (23/12). */}
       <div className="max-w-lg mx-auto flex items-start gap-2">
-        <div className="flex-1 min-w-0">
+        <div className={`flex-1 min-w-0 transition-opacity duration-300 ${danse ? 'opacity-0' : ''}`}>
           <div className={`inline-flex max-w-full items-baseline gap-2 rounded-lg px-2.5 pt-1 pb-1.5 ${VITRE}`}>
             <span className="font-display font-black tracking-tight text-[15px] leading-none" style={{ color: accent }}>
               {N.t(cfg.titre)}
@@ -446,7 +447,7 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
                              text-white/80 text-[11px] font-bold tracking-widest hover:text-white`}>
             {N.t('saut_quitter')}
           </button>
-          <span className={`px-3 py-1 rounded-full ${VITRE} text-[11px] font-bold tracking-widest text-white/80`}>
+          <span className={`px-3 py-1 rounded-full ${VITRE} text-[11px] font-bold tracking-widest text-white/80 transition-opacity duration-300 ${danse ? 'opacity-0' : ''}`}>
             {N.t('saut_tour', { n: String(tour), t: String(tours()) })}
           </span>
           {/* LA MINUTE. Jaune aux quinze dernieres secondes, comme le drapeau

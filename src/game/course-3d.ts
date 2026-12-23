@@ -50,7 +50,7 @@ import { uVent } from './drapeau-3d';
 import { STADE_FORCE, tourDuChamp, MAX_TRONCS, R_CORDE, Q } from './course-3d/reglages';
 import { profilCourseCarriere, oublierLaMesure, IPS, compterLesImages, tenirLaCadence, laisserCompiler } from './course-3d/paliers';
 import { camera, toile, renderer, vignetteDe, initialiser, monde, _a, _b, _d, _c, _q, AXE_Y, _m, _s, troncs, aR, joints, scene, soleil, dimensionner } from './course-3d/scene';
-import { ouCourt, caler, capIci, virageApres, ici } from './course-3d/repere';
+import { ouCourt, ouMontre, caler, capIci, virageApres, ici } from './course-3d/repere';
 import { chargerLePublic, uFoule } from './course-3d/public';
 import { voute, pluie, filante } from './course-3d/decors';
 import { videoPub, stade, themeVu, formeVue, stadeVu, construireLeStade, ruelle, pubAnim, hologrammes } from './course-3d/stade';
@@ -90,7 +90,7 @@ export function ecranDe(App: any, r: any, haut = 1.28): { x: number; y: number }
   if (!camera || !r || !T || !toile || toile.style.display === 'none') return null;
   // (la vue du coureur : il n'est pas dessine, et l'oeil recule pour montrer les voisins — « TOI » flottait sur la piste vide)
   if (r === G.player && vuePOV(G)) return null;
-  const p = ouCourt(T, r);
+  const p = ouMontre(T, r);
   // (`danseSol` : il danse debout sur le tapis de la hauteur, 70 cm au-dessus de la piste — hauteur-course.js ;
   //  sans lui, « TOI » tombait sur son visage)
   const sol = r.danseFete && r.danseSol ? r.danseSol : 0;
@@ -243,6 +243,8 @@ export function rendre(App: any, dt: number) {
     const auSable = attitude && !montree ? placeAuSable(r) : null;   // (il pivote sur la hanche, il sort de cote : sauts-receptions.js)
     if (auSable) cap += auSable.cap;
     const ou3D = montree || (auSable && auSable.p);
+    // (pour la camera et « TOI » ; pas pendant le gros plan sur la planche : c'est son appel qui repasse, ailleurs)
+    r.montre3D = auSable && !(G.obstacles.saut3D.etat().verdict && !G.obstacles.saut3D.etat().verdict.fini) ? auSable.p : null;
     if (ou3D) { const d0 = r.d, m0 = r.demi; r.d = ou3D[0]; r.demi = ou3D[1]; p = ouCourt(T, r); r.d = d0; r.demi = m0; }
     // SUR LE TAPIS DE LA HAUTEUR, rien ne passe dessous (sautoir.ts) : le corps est remonte de ce qui depasse
     // (l'attitude du saut ne passe deja sous rien : sousLeTapis, sauts-attitudes.js)

@@ -303,9 +303,9 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
     <div className={`fixed inset-0 z-[46] pointer-events-none select-none
                     px-[max(env(safe-area-inset-left),0.75rem)] pr-[max(env(safe-area-inset-right),0.75rem)]
                     ${EST_TEST ? 'pt-[calc(max(env(safe-area-inset-top),0.6rem)+2.2rem)]' : 'pt-[max(env(safe-area-inset-top),0.6rem)]'}`}>
-      {/* L'EN-TETE : l'epreuve, l'etape, la barre, et la feuille du joueur. */}
+      {/* L'EN-TETE : l'epreuve, l'etape, la barre, et la feuille du joueur (il s'efface pendant la danse, comme a la longueur). */}
       <div className="max-w-lg mx-auto flex items-start gap-2">
-        <div className="flex-1 min-w-0">
+        <div className={`flex-1 min-w-0 transition-opacity duration-300 ${danse ? 'opacity-0' : ''}`}>
           <div className="flex items-baseline gap-2">
             <span className="font-display font-black tracking-tight text-base leading-none" style={{ color: accent }}>
               {N.t('disc_hauteur')}
@@ -331,7 +331,7 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
             {N.t('saut_quitter')}
           </button>
           {/* Les echecs de suite : trois, et c'est fini. */}
-          <span className="flex gap-1" aria-label={N.t('haut_suite', { n: String(moi.suite) })}>
+          <span className={`flex gap-1 transition-opacity duration-300 ${danse ? 'opacity-0' : ''}`} aria-label={N.t('haut_suite', { n: String(moi.suite) })}>
             {[0, 1, 2].map(i => (
               <span key={i} className="w-2 h-2 rounded-full"
                     style={{ background: i < moi.suite ? '#f87171' : 'rgba(255,255,255,0.18)' }} />
