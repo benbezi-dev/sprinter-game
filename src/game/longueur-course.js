@@ -197,8 +197,10 @@ export function ecouterSaut(f) {
 /** L'etat du saut en cours, pour l'ecran. Nul hors d'un concours. */
 export function etatSaut() { return e; }
 
-/** Ce que l'elan regle de cet essai a montre : le dernier appui, la vitesse, la planche (sauts-elan.js), ou null. */
-export const lireLElan = () => (e && e.elan ? bilanElan(e.elan, e.resultat) : null);
+/** Ce que l'elan regle de cet essai a montre : le dernier appui, la vitesse, la planche (sauts-elan.js), ou null. `avant` :
+ *  ce que les essais passes disaient de la marque.
+ *  @param {any} [avant] */
+export const lireLElan = (avant = null) => (e && e.elan ? bilanElan(e.elan, e.resultat, avant) : null);
 
 /**
  * Le joueur a de quoi celebrer — l'ecran le sait, lui qui tient le

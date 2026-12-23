@@ -13,6 +13,7 @@
     ?niveau=30   les qualites de l'athlete (0 a 100)   &corps=f|m   &lancement=arrete|marche|trottine   &appuis=14
     &cadence=8.5  les appuis des pouces par seconde    &pouce=0.08  ou il pose le pied, avant la ligne (negatif : mordu)
     &arret=reglage|course:3|essai:1|fin   s'arrete la : au reglage, a 3 appuis de la planche, apres le 1er essai, au bilan
+    &main=apres  a cet arret, la page lache les pouces au lieu de se figer : on continue soi-meme
     &choix=1   l'ecran du vendredi (les deux seances)   &main=1  on joue soi-meme   &langue=en   &dpr=1   &rendu=2d
 -->
 <div id="root"></div>
@@ -74,11 +75,11 @@
   function image() {
     requestAnimationFrame(image);
     const e = G.obstacles && G.obstacles.saut3D ? G.obstacles.saut3D.etat() : null, j = G.player, ici = performance.now();
-    if (!e || !j || q.get('main') || S.stop) return;
+    if (!e || !j || q.get('main') === '1' || S.stop || S.lache) return;
     if (e.phase === 'repos') {
       const b = bouton(); if (!b) return;
       const fin = !!document.querySelector('.grid-cols-2') && essais > 0 && !document.querySelector('[aria-pressed]');
-      if ((quand === 'reglage' && !essais) || (quand === 'essai' && essais === +combien) || (quand === 'fin' && fin)) { attend = attend || ici; if (ici - attend > 2600) S.stop = true; return; }
+      if ((quand === 'reglage' && !essais) || (quand === 'essai' && essais === +combien) || (quand === 'fin' && fin)) { attend = attend || ici; if (ici - attend > 2600) S[q.get('main') ? 'lache' : 'stop'] = true; return; }
       attend = attend || ici; if (ici - attend > 1500) { attend = 0; b.click(); }
       return;
     }

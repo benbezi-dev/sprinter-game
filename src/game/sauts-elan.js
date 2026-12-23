@@ -50,7 +50,7 @@ export const APPUIS = [10, 12, 14, 16, 18, 20, 22];
 export const LANCEMENTS = {
   arrete:   { approche: 0, v0: 0,   avance: 1.0, mise: 0.46, jeu: 0.6 },
   marche:   { approche: 3, v0: 1.8, avance: 3.2, mise: 0.36, jeu: 1.0 },
-  trottine: { approche: 6, v0: 3.8, avance: 6.8, mise: 0.29, jeu: 1.7 },
+  trottine: { approche: 6, v0: 3.8, avance: 6.8, mise: 0.29, jeu: 1.4 },
 };
 
 const borne = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -181,19 +181,35 @@ export function conduireElan(L, j, avant, dt, depuis = 0) {
 
 /* ------------------------------------------------------------ le conseil */
 
+/** Combien d'essais passes pesent dans la marque : assez pour oublier le hasard d'un pied, pas les progres d'un mois. */
+const MEMOIRE = 3;
+
+/**
+ * LA BONNE MARQUE, ESSAI APRES ESSAI. Le pied ne tombe jamais deux fois au meme endroit : corrigee sur un seul essai, la
+ * marque courait apres le hasard — recule, avance, recule. Chaque essai dit ou elle aurait du etre ; on garde la moyenne.
+ * `avant` : { m, n }, ce qu'on savait deja pour ce lancement et ce nombre d'appuis, ou null.
+ */
+export function affinerLaMarque(R, delta, avant = null) {
+  const n = Math.min(MEMOIRE, avant ? avant.n : 0), ici = R.marque + delta;
+  return { m: n ? (avant.m * n + ici) / (n + 1) : ici, n: n + 1 };
+}
+
 /**
  * CE QUE L'ESSAI A MONTRE. `saut` : { ecart, mordu, vElan, metres, raison } ; ecart : de la pointe a la ligne, en m.
  *   calage    'cale' | 'loin' (reculer la marque) | 'court' (l'avancer) ; `cm` : de combien ; `marque` : la nouvelle
  *   conseil   une seule autre chose a changer, la plus utile, ou null :
  *             'rythme' il n'a pas tape assez ; 'planche' la marque est bonne, pas le pouce ;
  *             'plus' / 'moins' d'appuis (`appuis` : combien)
+ *   mesure    ce qu'on sait maintenant de la bonne marque (affinerLaMarque) ; `avant` : ce qu'on en savait
  *   note      de 0 a 1 : 40 % le calage, 30 % la vitesse, 30 % la planche
  */
-export function bilanElan(L, saut) {
+export function bilanElan(L, saut, avant = null) {
   const { R } = L, delta = L.delta == null ? 0 : L.delta, loin = Math.abs(delta);
   const calage = loin <= CALE ? 'cale' : delta > 0 ? 'loin' : 'court';
-  const corrigee = arrondir(borne(R.marque + delta, 8, PISTE - LANCEMENTS[R.lancement].approche));
-  const marque = calage === 'cale' ? R.marque : corrigee;
+  const mesure = affinerLaMarque(R, delta, avant);
+  const corrigee = arrondir(borne(mesure.m, 8, PISTE - LANCEMENTS[R.lancement].approche));
+  // (marque deplacee a la main : jamais un conseil a l'envers de l'ecart qu'on vient de montrer)
+  const marque = calage === 'cale' || (corrigee - R.marque) * delta < 0 ? R.marque : corrigee;
   const rythme = L.partN ? L.part / L.partN : 1;
   const mieux = meilleursAppuis(R.profil, R.lancement), ici = auxAppuis(R.profil, R.lancement, R.appuis).v;
   const appel = !!saut && saut.ecart != null && saut.raison !== 'traverse';
@@ -207,7 +223,7 @@ export function bilanElan(L, saut) {
     planche: !appel || saut.mordu ? 0 : borne(1 - (saut.ecart - 0.20) / 0.6, 0, 1),
   };
   return {
-    delta, cm: Math.round(loin * 100), calage, marque, rythme, conseil, appuis, notes,
+    delta, cm: Math.round(loin * 100), calage, marque, mesure, rythme, conseil, appuis, notes,
     note: 0.4 * notes.calage + 0.3 * notes.vitesse + 0.3 * notes.planche,
   };
 }

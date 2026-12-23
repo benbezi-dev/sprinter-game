@@ -23,7 +23,7 @@ const athlete = (s, plus = {}) => {
 };
 
 /** Un essai entier : `cadence` appuis par seconde, `tremble` son irregularite, `pouce` l'ecart vise a la planche. */
-function essai(R, { cadence = 8.5, tremble = 0.06, pouce = 0.08, hasard = Math.random, boost = 1, drag = 1 } = {}) {
+function essai(R, { cadence = 8.5, tremble = 0.06, pouce = 0.08, hasard = Math.random, boost = 1, drag = 1, avant: su = null } = {}) {
   const j = coureur(R.profil.vmax);
   j.d = departDe(R, LIGNE); j.legStart = j.d; j.stride = 0; j.coefBoost = 1.22 * boost; j.coefDrag = 0.86 * drag;
   const L = nouvelElan(R, LIGNE, hasard), dt = 1 / 60;
@@ -39,7 +39,7 @@ function essai(R, { cadence = 8.5, tremble = 0.06, pouce = 0.08, hasard = Math.r
     vPrec = j.v;
   }
   const saut = { ecart: LIGNE - (j.d + AVANCE_PIED), mordu: j.d + AVANCE_PIED > LIGNE, vElan: vPrec };
-  return { L, saut, t, saccade, bilan: bilanElan(L, saut) };
+  return { L, saut, t, saccade, bilan: bilanElan(L, saut, su) };
 }
 
 console.log('── les athletes');
@@ -81,7 +81,8 @@ for (const [nom, p, n] of [['debutant', deb, 12], ['club', club, 14], ['elite', 
     // la seance : quatre essais, on suit le conseil
     let R = { profil: p, lancement, appuis: n, marque: marqueEstimee(p, lancement, n, i) };
     const L = [];
-    for (let k = 0; k < 4; k++) { const x = essai(R, { hasard: h }); L.push(x.bilan); R = { ...R, marque: x.bilan.marque }; }
+    let su = null;
+    for (let k = 0; k < 4; k++) { const x = essai(R, { hasard: h, avant: su }); L.push(x.bilan); su = x.bilan.mesure; R = { ...R, marque: x.bilan.marque }; }
     conv.push(L);
   }
   D.sort((a, b) => a - b);
@@ -91,6 +92,8 @@ for (const [nom, p, n] of [['debutant', deb, 12], ['club', club, 14], ['elite', 
   ok('avec la bonne marque, le pied tombe pres', D[100] < 0.30, `${nom} ${lancement} ${D[100].toFixed(2)}`);
   ok('le dernier appui est bien le n-ieme, a un pres', C.every(x => Math.abs(x - n) <= 1), `${Math.min(...C)}..${Math.max(...C)} pour ${n}`);
   ok('se corriger rapproche', m(1, b => Math.abs(b.delta)) < 0.6 * m(0, b => Math.abs(b.delta)), `${nom} ${lancement}`);
+  ok('la marque ne court pas apres le hasard : au 4e essai, presque aussi bien qu\'a la marque juste', m(3, b => Math.abs(b.delta)) < 1.3 * D.reduce((x, y) => x + y, 0) / D.length + 0.02,
+    `${nom} ${lancement} ${cm(m(3, b => Math.abs(b.delta)))} contre ${cm(D.reduce((x, y) => x + y, 0) / D.length)} cm`);
   ok('et la note monte', m(2, b => b.note) > m(0, b => b.note) + 0.05);
 }
 
@@ -101,6 +104,10 @@ for (const d of [-0.9, -0.35, 0.35, 0.9]) {
   ok('marque trop loin : le pied tombe trop court, on avance', d > 0 ? b.calage === 'court' && b.marque < R.marque : b.calage === 'loin' && b.marque > R.marque, `${d} → ${b.calage} ${b.cm}`);
   ok('de la bonne distance', Math.abs(Math.abs(b.delta) - Math.abs(d)) < 0.2, `${d} → ${b.delta.toFixed(2)}`);
   ok('un elan mal cale coute de la vitesse', b.notes.calage < 1);
+  for (const m of [-1.5, 1.5]) for (const n of [1, 3]) {   // le joueur a bouge sa marque a la main, loin de ce qu'on savait
+    const c = essai(R, { hasard: () => 0.5, tremble: 0, avant: { m: R.marque + m, n } }).bilan;
+    ok('jamais un conseil a l\'envers de l\'ecart', (c.marque - R.marque) * c.delta >= 0, `${d} ${m} ${n}`);
+  }
 }
 {
   const R = (n, p = club) => ({ profil: p, lancement: 'arrete', appuis: n, marque: marqueJuste(p, 'arrete', n) }), S = { hasard: () => 0.5, tremble: 0 };

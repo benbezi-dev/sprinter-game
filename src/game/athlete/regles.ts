@@ -184,7 +184,8 @@ export type Athlete = {
   echelons?: { club: number; metier: number };
   /** LA COURSE D'ELAN du saut en longueur (sauts-elan.js) : le reglage garde, la marque trouvee pour chacun, le plus long
    *  saut de l'entrainement (m), la semaine de la derniere seance. Absent tant qu'on n'est pas alle au sautoir. */
-  elan?: { lancement: 'arrete' | 'marche' | 'trottine'; appuis: number; marques: Record<string, number>; saut?: number; semaine?: number };
+  elan?: { lancement: 'arrete' | 'marche' | 'trottine'; appuis: number; marques: Record<string, number>;
+    /** ce que les essais ont mesure de la bonne marque : moyenne, nombre d'essais */ mesures?: Record<string, { m: number; n: number }>; saut?: number; semaine?: number };
   /** L'assiduite du cycle : seances proposees, seances faites. */
   assiduite: { proposees: number; faites: number };
   /** Les Grands Jeux courus (la semaine, l'epreuve, la place). */

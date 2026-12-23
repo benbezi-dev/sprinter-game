@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useIsPresent } from 'motion/react';
 import { Footprints, Minus, PersonStanding, Plus, X, Zap } from 'lucide-react';
 import { SprinterApp, SprinterCore } from '@/game/engine';
 import '@/game/sauts-mots.js';
@@ -32,7 +32,7 @@ import { useAnimationsReduites } from '@/lib/mouvement';
  */
 type Lancement = 'arrete' | 'marche' | 'trottine';
 type Reglage = { lancement: Lancement; appuis: number; marque: number };
-type Bilan = { delta: number; cm: number; calage: 'cale' | 'loin' | 'court'; marque: number; rythme: number; conseil: string | null; appuis: number;
+type Bilan = { delta: number; cm: number; calage: 'cale' | 'loin' | 'court'; marque: number; mesure: { m: number; n: number }; rythme: number; conseil: string | null; appuis: number;
   notes: { calage: number; vitesse: number; planche: number }; note: number };
 type Vu = { b: Bilan; R: Reglage; metres: number | null; raison: string | null; vElan: number; perte: number };
 
@@ -79,8 +79,10 @@ export function ElanAthlete({ a, jour, onFin, apercu = false }: { a: Athlete; jo
   const [res, setRes] = useState<{ score: number; r: Seance | null } | null>(null);
   const Rref = useRef(R), notes = useRef<number[]>([]), compte = useRef(false), quitte = useRef(false), fini = useRef(onFin);
   Rref.current = R; fini.current = onFin;
+  /** Ce que les essais disent de la bonne marque, reglage par reglage. D'une seance a l'autre l'athlete progresse : le passe ne compte plus que pour un essai. */
+  const connu = useRef<Record<string, { m: number; n: number }>>(Object.fromEntries(Object.entries(a.elan?.mesures ?? {}).map(([k, v]) => [k, { m: v.m, n: 1 }])));
 
-  /** La seance se compte une fois : au bilan, ou en quittant avec les essais manquants a zero. */
+  /** La seance se compte une fois : au dernier essai, ou en quittant avec les essais manquants a zero. */
   const compter = () => {
     if (compte.current || !notes.current.length) return null;
     compte.current = true;
@@ -128,17 +130,20 @@ export function ElanAthlete({ a, jour, onFin, apercu = false }: { a: Athlete; jo
     if (evt.type === 'verdict') setPlanche(true);
     if (evt.type === 'verdict_fin') setPlanche(false);
     if (evt.type === 'fin') {
-      const b = lireLElan() as Bilan | null, L = etatSaut()?.elan as any, s = evt.resultat;
+      const x = Rref.current, b = lireLElan(connu.current[cleDe(x)] ?? null) as Bilan | null, L = etatSaut()?.elan as any, s = evt.resultat;
       setAnnonce(null); setCoup(null); setPlanche(false);
       // (la minute est passee sans qu'il s'elance, ou il s'est arrete en route : rien a en dire, l'essai se retente)
       if (!b || !L || L.delta == null) { setTemps('reglage'); mettreAuRepos(); return; }
       notes.current.push(b.note);
-      const x = Rref.current;
+      connu.current[cleDe(x)] = b.mesure;
       // le carnet : la marque trouvee pour ce reglage, le plus long saut
       a.elan = { ...(a.elan ?? { marques: {} }), lancement: x.lancement, appuis: x.appuis } as NonNullable<Athlete['elan']>;
       a.elan.marques = { ...a.elan.marques, [cleDe(x)]: b.marque };
+      a.elan.mesures = { ...a.elan.mesures, ...connu.current };
       if (!s.mordu && s.marque > (a.elan.saut ?? 0)) a.elan.saut = s.marque;
       setVus(v => [...v, { b, R: x, metres: s.mordu ? null : s.marque, raison: s.raison ?? null, vElan: s.vElan ?? 0, perte: L.perte * profil.vmax }]);
+      // tout de suite, sans attendre un bouton : une application fermee ici ne doit rien faire perdre
+      if (notes.current.length >= ESSAIS) setRes(compter()); else if (!apercu) sauverAthlete(a);
       setTemps('essai');
       mettreAuRepos();
     }
@@ -151,7 +156,7 @@ export function ElanAthlete({ a, jour, onFin, apercu = false }: { a: Athlete; jo
     reposerLaMarque();
     appelerSauteur({ vent: 0 });
   };
-  const suite = (x: Reglage) => { if (vus.length >= ESSAIS) { setR(x); setRes(compter()); setTemps('fin'); } else partir(x); };
+  const suite = (x: Reglage) => { if (vus.length >= ESSAIS) { setR(x); setTemps('fin'); } else partir(x); };
   const quitter = () => { compter(); quitte.current = true; demanderReouverture(); onFin(); };
   const terminer = () => { quitte.current = true; if (!apercu) demanderReouverture(); onFin(); };
 
@@ -173,7 +178,7 @@ export function ElanAthlete({ a, jour, onFin, apercu = false }: { a: Athlete; jo
               return (
                 <motion.span key={i} animate={ici ? { scale: [1, 1.09, 1] } : { scale: 1 }} transition={ici ? { duration: 1.4, repeat: Infinity } : {}}
                   className="h-6 min-w-[2.6rem] px-1.5 rounded-full flex items-center justify-center text-[12px] font-extrabold tabular-nums"
-                  style={{ background: v ? CREME : ici ? '#fff' : '#ffffff59', color: v ? (v.metres ? ENCRE : ROUGE) : ici ? BLEU : '#fff', boxShadow: '0 2px 8px #0b225040' }}>
+                  style={{ background: v ? CREME : ici ? '#fff' : '#0B225099', color: v ? (v.metres ? ENCRE : ROUGE) : ici ? BLEU : '#fff', boxShadow: '0 2px 8px #0b225040' }}>
                   {v ? (v.metres ? metres(v.metres) : dans(['nul', 'foul'])) : i + 1}
                 </motion.span>
               );
@@ -218,7 +223,8 @@ export function ElanAthlete({ a, jour, onFin, apercu = false }: { a: Athlete; jo
 
 function Panneau({ children }: { children: React.ReactNode }) {
   // TOUT A VUE, JAMAIS DE DEFILEMENT : sur un ecran court (petit telephone, paysage), le panneau se reduit d'un bloc.
-  const boite = useRef<HTMLDivElement | null>(null), [taille, setTaille] = useState(1);
+  // Un panneau qui s'en va n'ecoute plus : un double toucher relancerait l'essai qu'on vient de quitter.
+  const boite = useRef<HTMLDivElement | null>(null), [taille, setTaille] = useState(1), la = useIsPresent();
   useLayoutEffect(() => {
     const ajuster = () => {
       const h = boite.current?.offsetHeight || 0, paysage = window.innerWidth > window.innerHeight;
@@ -232,7 +238,7 @@ function Panneau({ children }: { children: React.ReactNode }) {
   return (
     <div className="absolute inset-x-0 bottom-0 flex justify-center landscape:justify-end landscape:pr-3" style={{ transform: `scale(${taille})`, transformOrigin: 'bottom center' }}>
     <motion.div ref={boite} initial={{ y: '105%' }} animate={{ y: 0 }} exit={{ y: '105%' }} transition={{ type: 'spring', stiffness: 260, damping: 28 }}
-      className="pointer-events-auto w-full max-w-lg landscape:max-w-[420px] px-3.5 pt-3.5 pb-[max(env(safe-area-inset-bottom),0.9rem)] flex flex-col gap-2.5"
+      className={`${la ? 'pointer-events-auto' : ''} w-full max-w-lg landscape:max-w-[420px] px-3.5 pt-3.5 pb-[max(env(safe-area-inset-bottom),0.9rem)] flex flex-col gap-2.5`}
       style={{ background: 'linear-gradient(#EAF4FF, #CFE6FF)', borderRadius: '30px 30px 0 0', boxShadow: '0 -10px 34px #0b225059, inset 0 2px 0 #fff' }}>
       {children}
     </motion.div>
@@ -370,11 +376,12 @@ function Rebours({ reste }: { reste: number | null }) {
 function Retour({ vu, dernier, onSuite, onRegler, marqueDe, profil }: {
   vu: Vu; dernier: boolean; onSuite: (x: Reglage) => void; onRegler: (x: Reglage) => void; marqueDe: (l: Lancement, n: number) => number; profil: any;
 }) {
-  const { b, R } = vu, cale = b.calage === 'cale', corrige = Math.round(Math.abs(b.marque - R.marque) * 100);
+  const { b, R } = vu, cale = b.calage === 'cale', bouge = Math.round((b.marque - R.marque) * 100);   // (cm ; plus grand : on recule)
   const couleur = cale ? VERT : b.cm > 40 ? ROUGE : ORANGE, suivant = { ...R, marque: b.marque };
   const perdu = vu.perte >= 0.05 ? dixieme(Math.max(0.1, vu.perte)) : null;
   const pourquoi = cale ? dans(['Ton dernier appui tombe juste. C’est ça, un élan réglé.', 'Your last step lands right. That’s a tuned run-up.'])
     : vu.raison === 'traverse' ? dans(['Tu as traversé sans sauter : pose et garde un pouce à la planche.', 'You ran through without jumping: press and hold a thumb at the board.'])
+    : !bouge ? dans(['Garde ta marque : elle est bonne. Ton pied varie un peu d’une course à l’autre.', 'Keep your mark: it’s a good one. Your foot varies a little from run to run.'])
     : vu.raison === 'planche' ? (b.calage === 'loin' ? dans(['Avec cette marque, ton pied passe la ligne : tu as mordu.', 'From this mark, your foot goes past the line: foul.'])
       : dans(['Tu as dû t’étirer pour toucher la planche, et tu as mordu.', 'You had to stretch to reach the board, and you fouled.']))
     : b.calage === 'loin'
@@ -404,8 +411,8 @@ function Retour({ vu, dernier, onSuite, onRegler, marqueDe, profil }: {
       </div>
       <p className="min-h-[2.6em] text-[13.5px] leading-[1.3] font-semibold text-center px-1">{pourquoi}{aussi && <span className="font-medium" style={{ color: SECOND }}> {aussi}</span>}</p>
       <Suite onClick={() => onSuite(suivant)}>
-        {dernier ? dans(['Voir le bilan', 'See the results']) : cale ? dans(['Essai suivant', 'Next attempt'])
-          : b.calage === 'loin' ? dans([`Reculer ma marque de ${corrige} cm`, `Move my mark back ${corrige} cm`]) : dans([`Avancer ma marque de ${corrige} cm`, `Move my mark up ${corrige} cm`])}
+        {dernier ? dans(['Voir le bilan', 'See the results']) : cale || !bouge ? dans(['Essai suivant', 'Next attempt'])
+          : bouge > 0 ? dans([`Reculer ma marque de ${bouge} cm`, `Move my mark back ${bouge} cm`]) : dans([`Avancer ma marque de ${-bouge} cm`, `Move my mark up ${-bouge} cm`])}
       </Suite>
       {!dernier && <button onClick={() => onRegler(autre && (appuisPossibles(profil, R.lancement) as number[]).includes(b.appuis)
         ? { lancement: R.lancement, appuis: b.appuis, marque: marqueDe(R.lancement, b.appuis) } : suivant)}
@@ -497,7 +504,7 @@ function Fin({ a, vus, R, res, onFin }: { a: Athlete; vus: Vu[]; R: Reglage; res
           : S?.maitrise ? <span className="text-[13.5px] font-semibold"><b className="block font-display font-black text-[17px]" style={{ color: VERT }}>{dans(['Maîtrise · +1 en réputation', 'Mastery · +1 reputation'])}</b>
               {dans(['Tes qualités sont au plafond de ta catégorie.', 'Your stats are at your category’s cap.'])}</span>
           : S && Object.values(S.gains).some(v => (v || 0) > 0)
-            ? Object.entries(S.gains).map(([k, v]) => <b key={k} className="font-display font-black text-[17px]" style={{ color: COULEURS[k] }}>{mot(k)} +{v}</b>)
+            ? Object.entries(S.gains).map(([k, v]) => <b key={k} className="font-display font-black text-[17px]" style={{ color: COULEURS[k] }}>{mot(k)} +{lang() === 'fr' ? String(v).replace('.', ',') : v}</b>)
             : <span className="text-[13.5px] font-semibold">{dans(['Tes qualités sont au maximum de ta catégorie : c’est la compétition qui ouvre la suite.', 'Your stats are at your category’s cap: competing opens the next step.'])}</span>}
         {S && !S.blessure && !S.maitrise && <span className="w-full text-[12px] font-medium" style={{ color: SECOND }}>{intervenant(a).nom} · +{intervenant(a).bonus} %{S.gene ? ` · ${dans(BLESSURES[S.gene].gene)}` : ''}</span>}
       </div>
