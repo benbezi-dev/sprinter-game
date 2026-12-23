@@ -10,7 +10,10 @@ export type Tete = { cadre: [number, number, number, number]; q: Float32Array; p
   /** Sa couleur nue vue de face ; l'alpha dit ou la photo a le droit d'aller. */ nue: Image4 };
 export type Fondu = { image: Uint8ClampedArray; cote: number;
   /** Par combien multiplier la peau du corps (lineaire), pour aller vers celle de la photo. */ teinte: [number, number, number];
-  /** De combien deplacer la tete du corps (formeDe). */ forme: Uint8Array; /** 0 rase, 1 barbu. */ barbu: number };
+  /** De combien deplacer la tete du corps (formeDe) ; et, pour une barbe, ou elle pousse et sa longueur (poils). */ forme: Uint8Array; /** 0 rase, 1 barbu. */ barbu: number; poils: Poils | null };
+/** Les couleurs d'une barbe (lineaire) : ses poils a l'ombre, ses poils au jour. */
+export type Poils = { sombre: [number, number, number]; clair: [number, number, number]; /** Le plus long (metres). */ long: number;
+  /** Le contour de la barbe vue de face, d'une oreille a l'autre : (vers la droite, vers le bas), 0..1 dans le cadre. */ contour: [number, number][] };
 
 /** Les reperes poses sur de la peau nue : joues, pommettes, front, arete du nez, menton. */
 const PEAU = [50, 280, 101, 330, 205, 425, 187, 411, 108, 337, 151, 9, 6, 195, 199];
@@ -32,8 +35,45 @@ export function peauDe(im: Image4, pts: Float32Array): [number, number, number] 
     if (x < 0 || y < 0 || x >= im.width || y >= im.height) continue;
     for (let k = 0; k < 3; k++) c[k].push(im.data[(y * im.width + x) * 4 + k]);
   }
-  return [claire(c[0]) ?? 150, claire(c[1]) ?? 110, claire(c[2]) ?? 80];
+  const vue = [claire(c[0].slice()) ?? 150, claire(c[1].slice()) ?? 110, claire(c[2].slice()) ?? 80] as [number, number, number];
+  // LES REFLETS NE SONT PAS LA PEAU (23/12, une peau foncee sous un plafonnier sortait claire et rosee) : la peau rend sa
+  // couleur, plus un voile blanc la ou elle brille. La moitie sombre des releves donne sa vraie teinte ; ce qui est plus
+  // blanc qu'elle est du voile. Une peau claire n'est pas touchee (mateDe) : son voile et sa teinte se ressemblent.
+  const P = c[0].map((v, i) => [lin[v], lin[c[1][i]], lin[c[2][i]]]), Y = (v: number[]) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  if (P.length < 30) return vue;
+  P.sort((a, b) => Y(a) - Y(b));
+  const part = mateDe(im, pts), rho = teinteMate(P);
+  if (!part) return vue;
+  const D = P.map((v) => mat(v, rho, 1)).sort((a, b) => Y(a) - Y(b)), l = D.slice((D.length * 0.4) | 0, (D.length * 0.62) | 0);
+  return vue.map((v, k) => Math.round(v * (1 - part) + part * srgb(l.reduce((s, d) => s + d[k], 0) / l.length))) as [number, number, number];
 }
+/** Le tour des deux yeux, et la peau juste dessous. */
+const YEUX = [[33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7], [263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249]], CERNES = [230, 231, 229, 450, 451, 449, 101, 330, 118, 347];
+/** LA PEAU EST-ELLE FONCEE ? 1 oui, 0 non. Une photo seule ne dit pas si une peau est claire dans l'ombre ou foncee au jour ;
+ *  le blanc de l'oeil, sous la meme lumiere, si : la peau d'a cote en fait 0,5 a 0,85 fois la clarte quand elle est mate ou
+ *  foncee, plus de 1,1 fois quand elle est claire (releve sur les photos d'essai). */
+function mateDe(im: Image4, pts: Float32Array): number {
+  const Y = (x: number, y: number) => { const o = (Math.max(0, Math.min(im.height - 1, y)) * im.width + Math.max(0, Math.min(im.width - 1, x))) * 4; return 0.2126 * lin[im.data[o]] + 0.7152 * lin[im.data[o + 1]] + 0.0722 * lin[im.data[o + 2]]; };
+  const B: number[] = [], C: number[] = [], r = Math.max(1, Math.round(Math.hypot(pts[30] - pts[456], pts[31] - pts[457]) * 0.015));
+  for (const o of YEUX) {
+    const X = o.map((i) => pts[i * 3]), H = o.map((i) => pts[i * 3 + 1]);
+    for (let y = Math.floor(Math.min(...H)); y <= Math.max(...H); y++) for (let x = Math.floor(Math.min(...X)); x <= Math.max(...X); x++) {
+      let d = false; for (let a = 0, b = o.length - 1; a < o.length; b = a++) if ((H[a] > y) !== (H[b] > y) && x < (X[b] - X[a]) * (y - H[a]) / (H[b] - H[a]) + X[a]) d = !d;
+      if (d) B.push(Y(x, y));
+    }
+  }
+  if (B.length < 40) return 0;
+  for (const i of CERNES) for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) C.push(Y(Math.round(pts[i * 3]) + a, Math.round(pts[i * 3 + 1]) + b));
+  B.sort((a, b) => a - b); C.sort((a, b) => a - b);
+  return pente01(1.1, 0.85, C[C.length >> 1] / Math.max(1e-4, B[(B.length * 0.93) | 0]));
+}
+/** Le bleu sur le rouge de la peau la ou elle ne brille pas ; `P` trie du sombre au clair (lineaire). */
+function teinteMate(P: number[][]): number {
+  const l = P.slice((P.length * 0.08) | 0, Math.max(1, (P.length * 0.45) | 0)).map((v) => (v[2] + 0.002) / (v[0] + 0.002)).sort((a, b) => a - b);
+  return Math.min(0.75, l[l.length >> 1]);
+}
+/** Cette couleur sans son voile blanc (une part). */
+const mat = (v: ArrayLike<number>, rho: number, part: number) => { const s = part * Math.max(0, Math.min(0.8 * v[2], (v[2] - rho * v[0]) / (1 - rho))); return [v[0] - s, v[1] - s, v[2] - s]; };
 
 /** LA BALANCE DES BLANCS, PAR LA PEAU. Une peau humaine a toujours a peu pres les memes rapports rouge/vert et bleu/vert
  *  pour une clarte donnee (droites relevees sur les 16 corps) : une lampe jaune ou un ecran bleu s'en ecarte. Rend le gain
@@ -142,6 +182,23 @@ async function lumiere(c: Float32Array, pente: Float32Array, dedans: Uint8Array,
     L[cases[i] * 3 + q] = v * (v < 0 ? PART_OMBRE : PART_CLARTE); } }
   return L;
 }
+/** Les reflets du front, du nez et des pommettes rejoignent la lumiere retiree : le jeu a les siens. Ni les yeux, ni la bouche. */
+function matifier(c: Float32Array, lum: Float32Array, dedans: Uint8Array, q: Float32Array, n: number, bas: number, barbu: number, log: number[], mate: number) {
+  const ton = log.map((v) => Math.exp(v) - 0.004), clarte = 0.2126 * ton[0] + 0.7152 * ton[1] + 0.0722 * ton[2], part = 0.75 * mate;
+  if (part <= 0) return;
+  const rho = Math.min(0.75, (ton[2] + 0.002) / (ton[0] + 0.002)) * 1.04, R = new Float32Array(n * n * 3), k = new Float32Array(n * n);
+  const loinDe = (x: number, y: number, a: number, b: number, h: number) => { const u = (q[a * 2] + q[b * 2]) / 2, v = (q[a * 2 + 1] + q[b * 2 + 1]) / 2, l = Math.abs(q[a * 2] - q[b * 2]) * 0.62; return ((x - u) / l) ** 2 + ((y - v) / (l * h)) ** 2 > 1; };
+  for (let o = 0; o < n * n; o++) {
+    const x = (o % n + 0.5) / n, y = (((o / n) | 0) + 0.5) / n; if (!dedans[o]) continue; k[o] = 1;
+    if (!loinDe(x, y, 33, 133, 0.55) || !loinDe(x, y, 362, 263, 0.55) || !loinDe(x, y, 61, 291, 0.5) || (y * n > bas && barbu > 0.3)) continue;
+    const v = [c[o * 3], c[o * 3 + 1], c[o * 3 + 2]], m = mat(v, rho, part); if (0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2] < clarte * 0.8) continue;
+    for (let j = 0; j < 3; j++) R[o * 3 + j] = Math.max(0, Math.log((v[j] + 0.004) / (m[j] + 0.004)));
+  }
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    let w = 0; const s = [0, 0, 0]; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const a = x + i, b = y + j; if (a < 0 || b < 0 || a >= n || b >= n || !k[b * n + a]) continue; w++; for (let e = 0; e < 3; e++) s[e] += R[(b * n + a) * 3 + e]; }
+    if (w) for (let e = 0; e < 3; e++) lum[(y * n + x) * 3 + e] += s[e] / w;
+  }
+}
 function resoudre(A0: Float64Array, S0: Float64Array, D: number): Float64Array {
   const A = A0.slice(), S = S0.slice();
   for (let i = 0; i < D; i++) {
@@ -207,10 +264,16 @@ export async function fondre(im: Image4, pts: Float32Array, T: Tete, cote = 512,
   } }
   if (!await pause()) return null;
   const log = ton.map((v) => Math.log(v + 0.004)), cheveux = frange(c, dedans, T.q, n, log);
+  // (une meche du joueur laisse voir le front du corps, jamais son sourcil a lui)
+  const clair = 0.2126 * lin[T.peau[0]] + 0.7152 * lin[T.peau[1]] + 0.0722 * lin[T.peau[2]];
+  for (let o = 0; o < n * n; o++) if (cheveux[o] > 0 && alpha[o] > 0.05) { let m = 1; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const b = o + j * n + i; if (b >= 0 && b < n * n) m = Math.min(m, (0.2126 * nus[b * 3] + 0.7152 * nus[b * 3 + 1] + 0.0722 * nus[b * 3 + 2]) / clair); } cheveux[o] *= pente01(0.35, 0.7, m); }
   for (let o = 0; o < n * n; o++) alpha[o] *= 1 - cheveux[o];
   // (la lumiere, elle, se calcule sur tout le front : une ombre prise pour une meche y laisserait une tache)
   const bas = Math.round((T.q[2 * 2 + 1] * 0.6 + T.q[4 * 2 + 1] * 0.4) * n), barbu = barbe(A, vu, N, T.q, blanc, log), lum = await lumiere(c, pente, dedans, n, log, bas, barbu, pause);
   if (!lum) return null;
+  matifier(c, lum, dedans, T.q, n, bas, barbu, log, mateDe(im, pts));
+  const forme = formeDe(pts, T), touffe = barbu > 0.5 ? poils(im, pts, T, c, lum, log, blanc, dedans, forme) : null;
+  if (!await pause()) return null;
   // 4. HORS DU VISAGE : la joue jusqu'a l'oreille, le dessous de la machoire. La photo ne les voit pas de face ; ce qu'elle
   // montre au bord (de la peau, ou une barbe) s'y prolonge. Les cases du bord meme n'y comptent pas : le fond y passe.
   const general = [0, 1, 2].map((q) => Math.log((lin[T.peau[q]] * teinte[q] + 0.004) / (ton[q] + 0.004)));
@@ -242,7 +305,86 @@ export async function fondre(im: Image4, pts: Float32Array, T: Tete, cote = 512,
     }
     S[s + 3] = nu[3] * (1 - Math.min(1, entre(cheveux) * 1.3));
   } }
-  return { image: S, cote: N, teinte, forme: formeDe(pts, T), barbu };
+  return { image: S, cote: N, teinte, forme, barbu, poils: touffe };
+}
+
+/** La machoire, d'une oreille a l'autre. */
+const MACHOIRE = [234, 93, 132, 58, 172, 136, 150, 149, 176, 148, 152, 377, 400, 378, 379, 365, 397, 288, 361, 323, 454];
+const LEVRES = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185];
+/** La longueur que vaut 255 dans la grille (metres). */
+export const COURSE_POIL = 0.045;
+const pente01 = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** OU POUSSE LA BARBE, ET SA LONGUEUR. Sur le visage, les cases sombres et grises sous le nez. Autour, ce qui depasse de la
+ *  machoire sur la photo : les reperes tombent sur le vrai menton, sous les poils. Ecrit dans les deux voies libres de la
+ *  grille de forme (bleu : la pilosite ; alpha : la longueur) ; null si rien ne depasse assez pour avoir du volume. */
+function poils(im: Image4, pts: Float32Array, T: Tete, c: Float32Array, lum: Float32Array, ton: number[], blanc: number[], dedans: Uint8Array, forme: Uint8Array): Poils | null {
+  const n = 64, q = T.q, M = new Float32Array(n * n), H = T.cadre[3] - T.cadre[2], W = T.cadre[1] - T.cadre[0];
+  const ecart = (o: number) => { let m = 0; for (let k = 0; k < 3; k++) m += (Math.log(c[o * 3 + k] + 0.004) - ton[k] - lum[o * 3 + k]) / 3; return m; };
+  const dansLevres = (x: number, y: number) => { let d = false; for (let i = 0, j = LEVRES.length - 1; i < LEVRES.length; j = i++) { const a = LEVRES[i] * 2, b = LEVRES[j] * 2; if ((q[a + 1] > y) !== (q[b + 1] > y) && x < (q[b] - q[a]) * (y - q[a + 1]) / (q[b + 1] - q[a + 1]) + q[a]) d = !d; } return d; };
+  const narines = q[2 * 2 + 1] + 0.012, ailes = [q[129 * 2], q[358 * 2]].sort((a, b) => a - b), tempe = Math.min(q[234 * 2 + 1], q[454 * 2 + 1]);
+  // 1. les cases du visage
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const o = y * n + x, u = (x + 0.5) / n, v = (y + 0.5) / n; if (!dedans[o]) continue;
+    const m = ecart(o), levre = dansLevres(u, v), pres = Math.min(Math.abs(u - q[234 * 2]), Math.abs(u - q[454 * 2]));
+    const place = v > narines ? 1 : u > ailes[0] - 0.02 && u < ailes[1] + 0.02 ? 0 : pente01(narines - 0.16, narines, v) + pente01(0.16, 0.05, pres) * pente01(tempe, tempe + 0.08, v);
+    M[o] = Math.min(1, place) * (levre ? pente01(-0.75, -1.3, m) : pente01(-0.35, -0.95, m));
+  }
+  const flou = (G: Float32Array) => G.map((_, o) => { const x = o % n, y = (o / n) | 0; let s = 0, k = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const a = x + i, b = y + j; if (a < 0 || b < 0 || a >= n || b >= n || !dedans[b * n + a]) continue; s += G[b * n + a]; k++; } return k ? s / k : 0; });
+  const F = flou(M);
+  // 2. sa couleur : les cases les plus velues, dans l'ombre et au jour
+  const P: number[][] = [], e = Math.hypot(pts[30] - pts[456], pts[31] - pts[457]);
+  for (const i of [...MACHOIRE.slice(4, -4), ...MENTON]) {
+    const g = Math.min(n - 1, (q[i * 2 + 1] * n) | 0) * n + Math.min(n - 1, (q[i * 2] * n) | 0); if (F[g] < 0.5 && dedans[g]) continue;
+    const r = Math.max(1, Math.round(e * 0.012)); for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { const x = Math.round(pts[i * 3]) + a, y = Math.round(pts[i * 3 + 1]) + b; if (x >= 0 && y >= 0 && x < im.width && y < im.height) P.push([0, 1, 2].map((k) => lin[im.data[(y * im.width + x) * 4 + k]] * blanc[k])); }
+  }
+  if (P.length < 60) return null;
+  P.sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]);
+  const tranche = (a: number, b: number) => { const l = P.slice((P.length * a) | 0, Math.max(1, (P.length * b) | 0)); return [0, 1, 2].map((k) => l.reduce((s, v) => s + v[k], 0) / l.length) as [number, number, number]; };
+  const sombre = tranche(0.05, 0.4), clair = tranche(0.9, 0.99), milieu = tranche(0.2, 0.8);
+  // 3. ce qui depasse de la machoire, tout autour : on s'eloigne de la bouche tant que ce sont des poils
+  const metre = Math.hypot((q[10 * 2] - q[152 * 2]) * W, (q[10 * 2 + 1] - q[152 * 2 + 1]) * H) / e, clarte = (v: number[]) => Math.log(0.3 * v[0] + 0.5 * v[1] + 0.2 * v[2] + 0.004), teinte = (v: number[]) => Math.log((v[0] + 0.004) / (v[2] + 0.004));
+  const peau = ton.map((v) => Math.exp(v)), noir = clarte(milieu), limite = noir + 0.55 * (clarte(peau) - noir), gris = teinte(milieu), rose = teinte(peau);
+  const pas = 0.0015, R = Math.max(1, Math.round(0.0022 / metre)), saut = Math.max(1, Math.round(R / 3));
+  const L = MACHOIRE.map((i) => {
+    const dx = pts[i * 3] - pts[39], dy = pts[i * 3 + 1] - pts[40], l = Math.hypot(dx, dy) || 1; let somme = 0, haut = 0, long = 0;
+    for (let s = pas; s < COURSE_POIL; s += pas) {
+      const X = Math.round(pts[i * 3] + dx / l * s / metre), Y = Math.round(pts[i * 3 + 1] + dy / l * s / metre), v = [0, 0, 0]; let k = 0, a1 = 0, a2 = 0;
+      if (X < R || Y < R || X >= im.width - R || Y >= im.height - R) return long > s - 0.006 ? NaN : long;   // (coupee par le bord de la photo)
+      for (let b = -R; b <= R; b += saut) for (let a = -R; a <= R; a += saut) { const p = [0, 1, 2].map((j) => lin[im.data[((Y + b) * im.width + X + a) * 4 + j]] * blanc[j]), t = clarte(p); for (let j = 0; j < 3; j++) v[j] += p[j]; a1 += t; a2 += t * t; k++; }
+      for (let j = 0; j < 3; j++) v[j] /= k;
+      // (sombre, et avec du grain ou plus gris que la peau : une ombre au cou garde la teinte de la peau, un manteau est lisse)
+      const grain = Math.sqrt(Math.max(0, a2 / k - (a1 / k) ** 2)), ecart = Math.abs(teinte(v) - gris) / Math.max(0.2, Math.abs(rose - gris));
+      somme += pente01(limite + 0.4, limite - 0.1, clarte(v)) * Math.max(pente01(0.16, 0.3, grain), pente01(0.75, 0.4, ecart)) - 0.5;
+      if (somme > haut) { haut = somme; long = s; }   // (la ou l'on quitte les poils dans l'ensemble : une boucle claire n'arrete rien)
+    }
+    return long > COURSE_POIL - 0.004 ? NaN : long;   // (un fond aussi sombre que la barbe : on ne sait pas)
+  });
+  const connus = L.filter((v) => !Number.isNaN(v)).sort((a, b) => a - b), median = connus.length > 5 ? connus[connus.length >> 1] : 0.006;
+  const lisse = L.map((_, i) => { const v = L.slice(Math.max(0, i - 2), i + 3).filter((x) => !Number.isNaN(x)).sort((a, b) => a - b); return v.length ? (v[(v.length - 1) >> 1] + v[v.length >> 1]) / 2 : median; });
+  // (une barbe courte se lit sur la photo elle-meme : du volume l'epaissirait. Au-dela d'un centimetre et demi, il en faut)
+  const long = lisse.slice(7, 14).sort((a, b) => a - b)[3], force = pente01(0.013, 0.024, long); if (force < 0.05) return null;
+  // 4. sur la grille, plus large que le visage : la pilosite du bord se prolonge vers l'oreille et sous le menton
+  const bordees: [number, number, number][] = []; const loin = profondeur(dedans, n);
+  for (let o = 0; o < n * n; o++) if (loin[o] >= 2.5 && loin[o] <= 4.5) bordees.push([(o % n + 0.5) / n, (((o / n) | 0) + 0.5) / n, F[o]]);
+  const bouche = q[13 * 2 + 1], coins = [q[61 * 2], q[291 * 2]].sort((a, b) => a - b);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const o = y * n + x, u = ((x + 0.5) / n - 0.5) * CADRE_FORME + 0.5, v = ((y + 0.5) / n - 0.5) * CADRE_FORME + 0.5, gx = u * n - 0.5, gy = v * n - 0.5, i = Math.round(gx), j = Math.round(gy);
+    let f = 0;
+    if (i >= 0 && j >= 0 && i < n && j < n && dedans[j * n + i] && loin[j * n + i] >= 2.5) f = F[j * n + i];
+    else { let w = 0; for (const [a, b, g] of bordees) { const d = ((a - u) * W) ** 2 + ((b - v) * H) ** 2 + 4e-6, k = 1 / (d * d); w += k; f += k * g; } f = w ? f / w : 0;
+      // (elle suit la machoire : ni le cou, ni la nuque)
+      let d = 1; for (let k = 1; k < MACHOIRE.length; k++) { const a = MACHOIRE[k - 1] * 2, b = MACHOIRE[k] * 2, ax = (u - q[a]) * W, ay = (v - q[a + 1]) * H, bx = (q[b] - q[a]) * W, by = (q[b + 1] - q[a + 1]) * H, t = Math.max(0, Math.min(1, (ax * bx + ay * by) / (bx * bx + by * by || 1))); d = Math.min(d, Math.hypot(ax - t * bx, ay - t * by)); }
+      if (v > narines && !(i >= 0 && j >= 0 && i < n && j < n && dedans[j * n + i])) f *= pente01(0.015, 0.005, d); }
+    // (les favoris tiennent dans les deux cases du bord, que le reste evite a cause du fond de la photo)
+    if (v < narines && v > tempe) { let g = 0; const jj = Math.max(0, Math.min(n - 1, j)); for (let k = -3; k <= 3; k++) { const a = Math.max(0, Math.min(n - 1, i)) + k, b = jj * n + a; if (a >= 0 && a < n && dedans[b] && loin[b] >= 1 && loin[b] < 3) g = Math.max(g, F[b]); } const pres = Math.min(u - q[234 * 2], q[454 * 2] - u); f = Math.max(f, 0.9 * g * pente01(0.07, 0.01, pres) * pente01(tempe, tempe + 0.05, v)); }
+    let w = 0, s = 0; MACHOIRE.forEach((p, k) => { const d = ((q[p * 2] - u) * W) ** 2 + ((q[p * 2 + 1] - v) * H) ** 2 + 2e-5, z = 1 / (d * d); w += z; s += z * lisse[k]; });
+    // (la moustache et le tour de la bouche sont plus courts que ce qui pend de la machoire)
+    const face = pente01(0.0, 0.035, Math.min(...MACHOIRE.map((p) => Math.hypot((q[p * 2] - u) * W, (q[p * 2 + 1] - v) * H)))), moustache = v < bouche + 0.02 && u > coins[0] - 0.05 && u < coins[1] + 0.05 ? 0.4 : 1;
+    forme[o * 4 + 2] = Math.round(255 * Math.min(1, f) * (0.4 + 0.6 * force)); forme[o * 4 + 3] = Math.round(255 * Math.min(1, Math.max(0.003, s / w) * (1 - 0.35 * face) * moustache / COURSE_POIL));
+  }
+  // (le contour : chaque point de la machoire du corps, pousse de sa longueur en s'eloignant de la bouche)
+  const contour = MACHOIRE.map((p, k) => { const x = (q[p * 2] - q[13 * 2]) * W, y = (q[p * 2 + 1] - q[13 * 2 + 1]) * H, l = Math.hypot(x, y) || 1, s = 1 + lisse[k] / l; return [q[13 * 2] + x * s / W, q[13 * 2 + 1] + y * s / H] as [number, number]; });
+  return { sombre, clair, long, contour };
 }
 
 /** A combien de cases du bord est chaque case du visage (0 dehors), dans les huit directions. */

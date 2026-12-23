@@ -4,6 +4,7 @@ import { lireVisage, type Fiche } from './etat';
 import { fondre, CADRE_FORME, COURSE_FORME, type Tete } from './fondre';
 import type { Image4 } from './reperes';
 import type { Pose } from './poser';
+import { barbeDe } from './barbe';
 import urlCorps from '../../assets/visage/corps.bin?url';
 const nues = import.meta.glob('../../assets/visage/corps/*.webp', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 
@@ -38,16 +39,16 @@ export async function teteDe(corps: string): Promise<Tete | null> {
 
 const lineaire = (c: number) => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
 /** La photo d'une fiche sur ce corps. `encore` : false arrete le calcul (le joueur a deja choisi un autre corps). */
-export async function poseDe(f: Pick<Fiche, 'photo' | 'pts'>, corps: string, encore = () => true): Promise<Pose | null> {
+export async function poseDe(f: Pick<Fiche, 'photo' | 'pts'>, corps: string, encore = () => true, cote = 512): Promise<Pose | null> {
   const [t, i] = await Promise.all([teteDe(corps), imageDe(f.photo)]);
   if (!t || !encore()) return null;
-  const r = await fondre(pixelsDe(i, i.naturalWidth, i.naturalHeight), f.pts, t, 512, encore);
+  const r = await fondre(pixelsDe(i, i.naturalWidth, i.naturalHeight), f.pts, t, cote, encore);
   if (!r) return null;
   const tex = new THREE.DataTexture(new Uint8Array(r.image.buffer), r.cote, r.cote, THREE.RGBAFormat);
   tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
   tex.anisotropy = 4; tex.needsUpdate = true;
   const forme = new THREE.DataTexture(r.forme, 64, 64, THREE.RGBAFormat); forme.magFilter = forme.minFilter = THREE.LinearFilter; forme.needsUpdate = true;
-  return { tex, forme, cadre: t.cadre, teinte: r.teinte, ref: t.peau.map(lineaire) as [number, number, number], bord: t.bord, barbe: corps === 'pro-tariq', poil: r.barbu, ampleur: [1 / CADRE_FORME, COURSE_FORME] };
+  return { tex, forme, cadre: t.cadre, teinte: r.teinte, ref: t.peau.map(lineaire) as [number, number, number], bord: t.bord, barbe: corps === 'pro-tariq', poil: r.barbu, fond: r.poils ? r.poils.sombre.map((v) => v * 0.55) as [number, number, number] : [0, 0, 0], touffe: r.poils ? barbeDe(r.forme, forme, r.poils, t.cadre, t.bord) : null, ampleur: [1 / CADRE_FORME, COURSE_FORME] };
 }
 export async function preparer(corps: string): Promise<Pose | null> {
   const f = await lireVisage();

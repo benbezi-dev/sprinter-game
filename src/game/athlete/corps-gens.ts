@@ -15,7 +15,7 @@
 
 import * as THREE from 'three';
 import { VISAGE_PHOTO } from '../canal';
-import { PERMIS, poserLeVisage } from '../visage/poser';
+import { PERMIS, PORTEURS, poserLeVisage } from '../visage/poser';
 import { visageOuvert } from '../interrupteurs';
 import { ATHLETES_PRO } from './athletes-pro';
 
@@ -210,7 +210,7 @@ export function habiller(racine: THREE.Object3D, look: any): Teinte {
 // un meme corps se reteint a chaque dessin (vedette-3d.ts) par reglerTenueTripo.
 // LE VISAGE DU JOUEUR dans ce shader (game/visage) : il n'entre que dans la matiere du corps qui porte une photo. Tous les
 // autres, et tout le monde quand MON VISAGE est coupe, gardent le shader d'avant (une texture de moins par corps).
-const VISAGE_DECL = VISAGE_PHOTO ? '\nuniform sampler2D uVisage; uniform float uVisForce, uVisPermis; uniform vec4 uVisCadre, uVisCote; uniform vec3 uPeau, uPeauRef; float partVisage = 0.0;\nfloat alea(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }\nfloat grain(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(alea(i), alea(i + vec3(1, 0, 0)), f.x), mix(alea(i + vec3(0, 1, 0)), alea(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(alea(i + vec3(0, 0, 1)), alea(i + vec3(1, 0, 1)), f.x), mix(alea(i + vec3(0, 1, 1)), alea(i + vec3(1, 1, 1)), f.x), f.y), f.z); }' : '';
+const VISAGE_DECL = VISAGE_PHOTO ? '\nuniform sampler2D uVisage, uVisForme; uniform float uVisForce, uVisPermis; uniform vec4 uVisCadre, uVisCote, uVisPoil; uniform vec3 uPeau, uPeauRef; float partVisage = 0.0;\nfloat alea(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }\nfloat grain(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(alea(i), alea(i + vec3(1, 0, 0)), f.x), mix(alea(i + vec3(0, 1, 0)), alea(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(alea(i + vec3(0, 0, 1)), alea(i + vec3(1, 0, 1)), f.x), mix(alea(i + vec3(0, 1, 1)), alea(i + vec3(1, 1, 1)), f.x), f.y), f.z); }' : '';
 // LA TETE PREND LES PROPORTIONS DE LA PHOTO (23/12, l'auteur : « le visage se melange a celui de l'asset ») : le devant de la
 // tete, au repos, se deplace de quelques millimetres (visage/fondre.ts, formeDe). La photo se lit a la place d'avant.
 const VISAGE_FORME = VISAGE_PHOTO ? `
@@ -239,6 +239,11 @@ const VISAGE_GLSL = VISAGE_PHOTO ? `  if (uVisForce * uVisPermis > 0.5) {
     if (uVisForce > 1.05 && net > 0.0) photo.rgb *= exp((grain(g) - 0.5) * 1.5 * net * (uVisForce - 1.0) * (1.0 - face) * (1.0 - smoothstep(0.35, 0.75, dot(photo.rgb, vec3(0.333)) / max(dot(uPeau * uPeauRef, vec3(0.333)), 0.001))));
     partVisage = photo.a * smoothstep(uVisCote.x - 0.004, uVisCote.x + mix(0.026, 0.010, uVisCote.y), vRepos.x) * smoothstep(sol - 0.004, sol + 0.009, vRepos.y) * mix(max(peau, uVisCote.y), 1.0, face);
     c = mix(c, photo.rgb, partVisage);
+    // (sous une barbe en volume, visage/barbe.ts, le fond est celui des poils, pas la peau)
+    if (uVisPoil.w > 0.5) {
+      float touffu = smoothstep(0.12, 0.62, texture2D(uVisForme, clamp((q - 0.5) * uVisCote.z + 0.5, 0.0, 1.0)).b) * smoothstep(uVisCote.x - 0.004, uVisCote.x + 0.014, vRepos.x);
+      c = mix(c, uVisPoil.rgb, 0.88 * touffu); partVisage = max(partVisage, touffu);
+    }
   }
 ` : '';
 export type TenueTripo = Record<string, { value: any }>;
@@ -279,10 +284,11 @@ export function tenueTripo(copie: THREE.Object3D, m: THREE.MeshStandardMaterial)
     uTaille: { value: 0.96 }, uDecal: { value: 0 }, uVrac: { value: 0 },
     uDossard: { value: VIDE }, uVracFace: { value: VIDE }, uVracDos: { value: VIDE },
     // LE VISAGE DU JOUEUR (22/12, game/visage) : sa photo vue de face, son cadre sur la tete, et la teinte de sa peau
-    uVisage: { value: VIDE }, uVisForme: { value: VIDE }, uVisForce: { value: 0 }, uVisCote: { value: new THREE.Vector4() }, uVisPermis: PERMIS, uVisCadre: { value: new THREE.Vector4(0, 0, 1, 1) },
+    uVisage: { value: VIDE }, uVisForme: { value: VIDE }, uVisForce: { value: 0 }, uVisCote: { value: new THREE.Vector4() }, uVisPoil: { value: new THREE.Vector4() }, uVisPermis: PERMIS, uVisCadre: { value: new THREE.Vector4(0, 0, 1, 1) },
     uPeau: { value: new THREE.Vector3(1, 1, 1) }, uPeauRef: { value: new THREE.Vector3(1, 1, 1) }, uVisVoulu: { value: '' },
   };
   matieres.set(U, m);
+  const porteurs: any[] = []; copie.traverse((o: any) => { if (o.isSkinnedMesh && o.material === m) porteurs.push(o); }); PORTEURS.set(U, porteurs);
   const avant = m.onBeforeCompile;
   m.onBeforeCompile = (sh, r) => {
     avant.call(m, sh, r);
