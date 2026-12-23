@@ -62,12 +62,12 @@ export function Jumper() {
   if (partie.direct) return <Suspense fallback={null}><ConcoursDirect key={partie.n} onQuitter={finirSaut} /></Suspense>;
   const props = {
     key: partie.n, duel: partie.duel, etape: partie.etape, carriere: partie.carriere, parcours: partie.parcours, onQuitter: finirSaut,
-    onSuivant: () => lancerSaut(partie.etape + 1, partie.carriere, partie.epreuve, undefined, partie.parcours),
-    onRejouer: () => lancerSaut(partie.etape, partie.carriere, partie.epreuve),
+    onSuivant: () => lancerSaut(partie.etape + 1, partie.carriere, partie.epreuve, undefined, partie.parcours, partie.stade),
+    onRejouer: () => lancerSaut(partie.etape, partie.carriere, partie.epreuve, undefined, undefined, partie.stade),
     onCarriere: () => lancerSaut(0, true, partie.epreuve),
   };
   return partie.epreuve === 'hauteur'
     ? (Hauteur ? <Suspense fallback={null}><Hauteur {...props}
-        onReprendre={() => lancerSaut(partie.etape, partie.carriere, partie.epreuve, undefined, partie.parcours)} /></Suspense> : null)
+        onReprendre={() => lancerSaut(partie.etape, partie.carriere, partie.epreuve, undefined, partie.parcours, partie.stade)} /></Suspense> : null)
     : <Longueur epreuve={partie.epreuve as 'longueur' | 'triple'} {...props} />;
 }

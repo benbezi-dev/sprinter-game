@@ -2069,6 +2069,15 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     return r ? [r[0] * k, r[1] * k] : undefined;
   }
 
+  /** Les chronos des adversaires a ce niveau, [le plus vite, le moins vite] en secondes : ce que buildLevel tirera. */
+  function chronosDuNiveau(cle, idx) {
+    const R = RACES[cle], l = LEVELS[idx];
+    if (!R || !l) return null;
+    const p = (l.plateau && l.plateau[R.key]) || plateauDuNiveau(R, idx) || plateauDuNiveau(R, MONDIAUX);
+    const c = K.CONVERSION_ADVERSAIRES[R.key] || 1, record = K.RECORDS_DU_MONDE[R.key] || 0;
+    return p ? p.map(x => Math.max(record, x * c)) : null;
+  }
+
   function enDessousDuNiveau(R, idx) {
     const s = G.runSplits;
     if (!s || !s.length) return false;
@@ -9720,7 +9729,7 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
 
   globalThis.SprinterApp = { G, THEMES, fouleDe, eclaire, Audio_, load, save, levelScores,
     falseStartOut,
-    recordTime, recordRun, buildLevel, queueCuts, nextCut, startRun,
+    recordTime, recordRun, buildLevel, chronosDuNiveau, queueCuts, nextCut, startRun,
     startLevel, continuerCarriere, finishRace, ground, solid, depthOf, followCam, drawWorld, ui,
     majFerveur,
     theme, themeBrut, PEINTRE,

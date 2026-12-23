@@ -1014,7 +1014,7 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
         drag={reduit ? false : 'y'} dragListener={false} dragControls={tirer}
         dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.7 }}
         onDragEnd={(_, i) => { if (i.offset.y > 90 || i.velocity.y > 500) onDeplier(false); }}
-        className="fixed inset-x-0 bottom-0 z-[58] mx-auto w-full max-w-xl h-[72vh] flex flex-col rounded-t-3xl
+        className="fixed inset-x-0 bottom-0 z-[58] mx-auto w-full max-w-xl h-[72dvh] [@media(max-height:640px)]:h-[calc(100dvh-0.75rem)] flex flex-col rounded-t-3xl
                    border border-b-0 border-white/10 bg-card/95 backdrop-blur-xl shadow-[0_-12px_40px_rgba(0,0,0,0.45)]">
 
         {/* la poignee : on la tire vers le bas, ou on touche la fleche */}
@@ -1057,7 +1057,7 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
           ))}
         </div>
 
-        <CarteNotifications fr={fr} />
+        <div className="contents court:hidden"><CarteNotifications fr={fr} /></div>
 
         {onglet === 'tous' && t.epingle && (
           <BandeauEpingle e={t.epingle} fr={fr} peutDesepingler={cleJeu}
@@ -1081,7 +1081,7 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
         ) : (
           <>
             {onglet === 'prives' && (
-              <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
+              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
                 <button onClick={() => setChoix('prive')} disabled={!moi.inscrit}
                         className="shrink-0 px-3 py-1 rounded-full text-[11px] font-black bg-white text-black disabled:opacity-40">
                   + {fr ? 'NOUVEAU' : 'NEW'}
@@ -1099,7 +1099,7 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
               </div>
             )}
 
-            <div ref={filRef}
+            <div ref={filRef} data-tchat=""
                  onScroll={e => surDefilement(e.currentTarget)}
                  className="flex-1 min-h-0 overflow-y-auto rounded-2xl bg-card/40 border border-white/5 p-1.5">
               {!t.charge && <Loader2 className="w-4 h-4 animate-spin mx-auto my-8 text-muted-foreground" />}
@@ -1216,7 +1216,7 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
                     {envoi ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                   </button>
                 </div>
-                <p className="text-[9px] text-muted-foreground/60 text-center leading-snug">
+                <p className="text-[9px] text-muted-foreground/60 text-center leading-snug court:hidden">
                   {fr ? 'Liens HTTPS uniquement. Vérifie le site avant de l’ouvrir. Pas de coordonnées, d’insultes ou d’images sexuelles ou dégradantes. Touche un nom pour répondre, écrire en privé, signaler ou bloquer. Double tap pour aimer.'
                       : 'HTTPS links only. Check the site before opening. No contact details, insults, or sexual or degrading images. Tap a name to reply, write privately, report or block. Double-tap to like.'}
                 </p>

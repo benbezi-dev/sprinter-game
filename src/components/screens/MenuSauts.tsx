@@ -13,6 +13,9 @@ import { PLATEAU as PLATEAU_LONGUEUR, PLATEAU_RECORDS as PLATEAU_LONGUEUR_RECORD
 import { PLATEAU_TRIPLE, PLATEAU_TRIPLE_RECORDS } from '@/game/triple-jeu.js';
 import { PLATEAU as PLATEAU_HAUTEUR, PLATEAU_RECORDS as PLATEAU_HAUTEUR_RECORDS } from '@/game/hauteur-jeu.js';
 import { CartePage } from './Repliable';
+import { ChoixNiveau } from './ChoixNiveau';
+import { lieuxDesSauts, stadeDeLEtape } from '@/game/sauts-stades.js';
+import { nomDuStade } from '@/game/records-monde';
 import { DefisRecusSauts } from './FantomeConcours';
 import { DUELS_OUVERTS } from '@/game/duels';
 import { lireTableau, lireRecordsSauts, publierSaut, defierSauteur, renvoyerEnAttente, type ClassementSaut, type LigneSaut, type TableauSaut } from '@/game/sauts-classement';
@@ -173,9 +176,41 @@ export function CarriereSauts({ ouvrir }: { ouvrir: () => void }) {
 }
 
 /**
+ * LE NIVEAU ET LE STADE d'un concours, cote a cote (ChoixNiveau.tsx). Le niveau dit les adversaires, et une
+ * etape s'ouvre d'un podium a la precedente ; le stade, lui, se choisit librement, ou reste celui du niveau.
+ */
+function ChoixSaut({ e, etape, setEtape, stade, setStade, debloque }: {
+  e: EpreuveSaut; etape: number; setEtape: (i: number) => void; stade: string; setStade: (s: string) => void; debloque: number;
+}) {
+  const { N, LEVELS } = SprinterApp;
+  const theme = (i: number) => String(LEVELS[stadeDeLEtape(i)]?.theme || 'day');
+  const niveaux = plateauDe(e).map(([lo, hi], i) => ({
+    cle: i, nom: N.levelName(i), vue: `saut-${theme(i)}`, numero: i + 1, detail: `${marque(lo, e)} – ${marque(hi, e)} m`,
+    ferme: i > debloque ? N.t('saut_verrou') : undefined,
+  }));
+  const stades = [
+    { cle: '', nom: N.t('choix_saut_auto'), vue: `saut-${theme(etape)}`, detail: nomDuStade(theme(etape)) },
+    ...lieuxDesSauts().map(l => ({ cle: l.theme, nom: nomDuStade(l.theme), vue: `saut-${l.theme}` })),
+  ];
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <div className="min-w-0">
+        <h3 className="text-[10px] md:text-xs font-bold tracking-widest text-primary mb-2 serre:mb-1.5">{N.t('pick_level')}</h3>
+        <ChoixNiveau titre={N.t('choix_saut_niveau')} valeur={etape} onChoisir={setEtape}
+          rayons={[{ titre: N.t('choix_niveaux'), aide: N.t('choix_saut_marques'), lieux: niveaux }]} />
+      </div>
+      <div className="min-w-0">
+        <h3 className="text-[10px] md:text-xs font-bold tracking-widest text-primary mb-2 serre:mb-1.5">{N.t('choix_saut_ou')}</h3>
+        <ChoixNiveau titre={N.t('choix_saut_stade')} valeur={stade} onChoisir={setStade}
+          rayons={[{ titre: N.t('pick_venue'), lieux: stades }]} />
+      </div>
+    </div>
+  );
+}
+
+/**
  * L'onglet ONE SHOT, comme celui de Sprinter (ModePanels, OneShotPanel) : les
- * epreuves, le NIVEAU dans une liste, puis LANCER. Une etape se choisit parmi
- * celles qu'un podium a ouvertes ; les autres restent dans la liste, fermees.
+ * epreuves, le NIVEAU et le STADE en images, puis LANCER.
  */
 export function OneShotSauts() {
   const { N } = SprinterApp;
@@ -185,6 +220,7 @@ export function OneShotSauts() {
   const plateau = plateauDe(e);
   const [etape, setEtape] = useState(() => Math.min(memoire.debloque, plateau.length - 1));
   useEffect(() => { setEtape(x => Math.min(x, memoire.debloque)); }, [e, memoire.debloque]);
+  const [stade, setStade] = useState('');
   const possible = ouverte && etape <= memoire.debloque;
   return (
     <div className="flex flex-col gap-3 md:gap-4 serre:gap-2">
@@ -193,20 +229,9 @@ export function OneShotSauts() {
           <h3 className="text-[10px] md:text-xs font-bold tracking-widest text-primary mb-2">{N.t('pick_events')}</h3>
           <LigneSauts />
         </div>
-        <div>
-          <h3 className="text-[10px] md:text-xs font-bold tracking-widest text-primary mb-2">{N.t('pick_level')}</h3>
-          <select value={etape} onChange={ev => setEtape(Number(ev.target.value))} aria-label={N.t('jumper_oneshot_choix')}
-            className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary/50">
-            {plateau.map(([lo, hi], i) => (
-              <option key={i} value={i} disabled={i > memoire.debloque} className="bg-neutral-900">
-                {i > memoire.debloque ? '🔒 ' : ''}{i + 1}. {N.levelName(i)} · {marque(lo, e)} – {marque(hi, e)} m
-              </option>
-            ))}
-          </select>
-          <p className="mt-1.5 text-[9px] md:text-[10px] text-muted-foreground/70">{N.t('saut_verrou')}</p>
-        </div>
+        <ChoixSaut e={e} etape={etape} setEtape={setEtape} stade={stade} setStade={setStade} debloque={ouverte ? memoire.debloque : -1} />
       </div>
-      <button onClick={() => lancerSaut(etape, false)} disabled={!possible}
+      <button onClick={() => lancerSaut(etape, false, e, undefined, undefined, stade || undefined)} disabled={!possible}
         className="w-full py-3 md:py-5 serre:py-2.5 rounded-xl font-black font-display text-xl md:text-2xl tracking-widest text-background bg-primary hover:bg-primary/90 transition-all border-b-4 border-[var(--primaire-fonce)] active:border-b-0 active:translate-y-1 shadow-[0_0_30px_rgb(var(--primaire-rgb)/0.4)] disabled:opacity-40 disabled:pointer-events-none disabled:shadow-none">
         {N.t('launch_oneshot')}
       </button>
@@ -428,7 +453,7 @@ export function DefiSauts() {
   </div>;
 }
 
-const PUCE = 'shrink-0 min-w-[3.75rem] flex-1 px-3 py-2 rounded-xl font-bold tracking-wider whitespace-nowrap transition-all flex items-center justify-center gap-1 leading-tight text-xs md:text-sm';
+const PUCE = 'shrink-0 min-w-[3.5rem] flex-auto px-2 md:px-3 py-2 rounded-xl font-bold tracking-wider whitespace-nowrap transition-all flex items-center justify-center gap-1 leading-tight text-xs md:text-sm';
 const PUCE_ON = 'bg-primary text-background shadow-[0_0_15px_rgb(var(--primaire-rgb)/0.25)]';
 const PUCE_OFF = 'text-muted-foreground hover:text-foreground hover:bg-white/5';
 
@@ -437,7 +462,7 @@ function PucesSauts() {
   const { N } = SprinterApp;
   const e = useEpreuveSaut();
   return (
-    <div className="flex gap-1 p-1 w-full overflow-x-auto rounded-2xl bg-black/30 border border-white/10 [scrollbar-width:none]">
+    <div className="flex flex-wrap gap-1 p-1 w-full rounded-2xl bg-black/30 border border-white/10">
       {EPREUVES_SAUT.map(x => (
         <button key={x.cle} disabled={!x.ouverte} aria-pressed={e === x.cle}
           onClick={() => { if (e !== x.cle) choisirEpreuveSaut(x.cle); }}

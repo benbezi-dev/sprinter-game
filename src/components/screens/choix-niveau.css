@@ -1,0 +1,161 @@
+/* LA BORNE DU CHOIX (22/12/2026, l'auteur : « apporte un aspect plus arcade a la grille de selection »).
+   ChoixNiveau.tsx : chaque lieu est une plaque de borne — deux coins coupes, un lisere de neon, le nom sur
+   un bandeau incline comme celui de l'arene des duels, la difficulte en segments, un curseur a quatre coins
+   qui bat sur le lieu choisi. L'image n'est plus assombrie : c'est elle qu'on vient voir.
+
+   Une seule couleur, celle du jeu courant (--primaire-rgb, index.css) : jamais de vert du direct ici.
+   Pour les telephones faibles : seuls `opacity` et `transform` s'animent, aucun flou, aucun canvas ; pas de
+   color-mix() ni de :has(), que les vieilles vues web d'Android ne lisent pas. */
+
+.borne { --n: var(--primaire-rgb); --coupe: 9px; }
+
+/* ---- la page ---- */
+.borne-page { background: #070a11; }
+.borne-fond { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+  background: radial-gradient(120% 38% at 50% 0, rgb(var(--n) / 0.13), transparent 70%), linear-gradient(#0a0e17, #06080d); }
+/* les couloirs qui fuient, et le sol en perspective : dessines une fois, immobiles */
+.borne-fond::before { content: ''; position: absolute; inset: 34% -20% 0; opacity: 0.55;
+  background: repeating-conic-gradient(from 180deg at 50% -8%, rgb(var(--n) / 0.22) 0 0.5deg, transparent 0.5deg 5deg);
+  -webkit-mask-image: linear-gradient(transparent, #000 55%); mask-image: linear-gradient(transparent, #000 55%); }
+.borne-fond::after { content: ''; position: absolute; left: -50%; right: -50%; bottom: -6%; height: 46%; opacity: 0.5;
+  background: repeating-linear-gradient(0deg, rgb(var(--n) / 0.24) 0 1px, transparent 1px 26px);
+  transform: perspective(220px) rotateX(58deg); transform-origin: 50% 100%;
+  -webkit-mask-image: linear-gradient(0deg, #000, transparent 92%); mask-image: linear-gradient(0deg, #000, transparent 92%); }
+
+.borne-retour { position: relative; flex: none; width: 44px; height: 40px; display: grid; place-items: center;
+  color: rgb(var(--n)); background: rgb(var(--n) / 0.6);
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); }
+.borne-retour::before { content: ''; position: absolute; inset: 1.5px; background: #0d121b;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+.borne-retour:active::before { background: #232c3d; }
+.borne-retour svg { position: relative; }
+.borne-titre { color: rgb(var(--n)); text-shadow: 0 0 14px rgb(var(--n) / 0.5); }
+
+/* le titre d'un rayon : trois chevrons qui filent, puis le damier de l'arrivee */
+/* (il mord, sans qu'on le voie, sur sa premiere rangee : la lecture par pages ne le laisse donc jamais seul
+   au bas d'une page) */
+.borne-rayon { padding-bottom: 60px; margin-bottom: -60px; pointer-events: none; }
+.borne-chevrons { display: flex; color: rgb(var(--n)); font-size: 17px; line-height: 1; letter-spacing: -0.18em; margin-right: 0.18em; }
+.borne-chevrons i { font-style: normal; opacity: 0.25; animation: borne-course 1.2s steps(1, end) infinite; }
+.borne-chevrons i:nth-child(2) { animation-delay: 0.2s; }
+.borne-chevrons i:nth-child(3) { animation-delay: 0.4s; }
+@keyframes borne-course { 0% { opacity: 1; } 34%, 100% { opacity: 0.25; } }
+.borne-damier { flex: 1; min-width: 12px; height: 8px; opacity: 0.6;
+  background: repeating-conic-gradient(rgb(var(--n)) 0 25%, transparent 0 50%) 0 0 / 8px 8px;
+  -webkit-mask-image: linear-gradient(90deg, #000, rgb(0 0 0 / 0.25)); mask-image: linear-gradient(90deg, #000, rgb(0 0 0 / 0.25)); }
+
+/* ---- la plaque ---- */
+.borne-puce { position: relative; min-width: 0; height: 110px; }
+.ecran-serre .borne-puce { height: 104px; }
+/* DEBOUT, S'IL RESTE DE LA PLACE, les plaques grandissent (`--l` : le nombre de rangees de la page). 200 px
+   pour l'en-tete, les titres et les marges ; au-dela de 156 px, l'image serait trop etiree. */
+@supports (height: 1dvh) {
+  @media (max-width: 639px) {
+    .borne-page .borne-puce { height: clamp(110px, (100dvh - 200px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / var(--l) - 8px, 156px); }
+    .ecran-serre .borne-page .borne-puce { height: clamp(104px, (100dvh - 200px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / var(--l) - 8px, 156px); }
+    .ecran-bas .borne-page .borne-puce { height: clamp(96px, (100dvh - 200px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / var(--l) - 8px, 156px); }
+  }
+}
+@media (min-width: 640px) { html:not(.ecran-bas) .borne-page .borne-puce { height: 132px; } }
+.borne-carte { position: relative; display: block; width: 100%; height: 100%; text-align: left; outline: none;
+  background: linear-gradient(rgb(var(--n) / 0.4), rgb(var(--n) / 0.4)), #1b2230;
+  clip-path: polygon(var(--coupe) 0, 100% 0, 100% calc(100% - var(--coupe)), calc(100% - var(--coupe)) 100%, 0 100%, 0 var(--coupe)); }
+.borne-carte:not(:disabled):active { transform: scale(0.97); }
+.borne-cadre { position: absolute; inset: 1.5px; display: flex; flex-direction: column; overflow: hidden; background: #0d121b;
+  clip-path: polygon(calc(var(--coupe) - 1px) 0, 100% 0, 100% calc(100% - var(--coupe) + 1px), calc(100% - var(--coupe) + 1px) 100%, 0 100%, 0 calc(var(--coupe) - 1px)); }
+/* les deux eclats de neon, aux coins coupes */
+.borne-cadre::before, .borne-cadre::after { content: ''; position: absolute; z-index: 4; width: 34px; height: 2px;
+  background: rgb(var(--n)); box-shadow: 0 0 6px rgb(var(--n)); }
+.borne-cadre::before { top: 0; left: calc(var(--coupe) + 3px); }
+.borne-cadre::after { bottom: 0; right: calc(var(--coupe) + 3px); }
+
+.borne-vue { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #000; }
+.borne-vue img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; }
+.borne-vue::after { content: ''; position: absolute; inset: 0;
+  background: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.15) 0 1px, transparent 1px 3px); }
+
+.borne-numero { position: absolute; z-index: 3; left: 0; top: 0; min-width: 34px; padding: 1px 13px 1px 9px;
+  font: italic 900 24px/26px var(--font-display); color: rgb(var(--n)); text-shadow: 0 0 10px rgb(var(--n) / 0.6);
+  background: rgb(5 7 12 / 0.86); clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%); }
+.borne-jauge { position: absolute; z-index: 3; right: 5px; top: 5px; display: flex; gap: 2px; padding: 3px 5px;
+  background: rgb(5 7 12 / 0.78); clip-path: polygon(4px 0, 100% 0, 100% 100%, 0 100%); }
+.borne-jauge i { width: 5px; height: 9px; transform: skewX(-22deg); background: rgb(255 255 255 / 0.2); }
+.borne-jauge i.on { background: rgb(var(--n)); }
+
+/* le bandeau du nom monte vers la droite, souligne d'un filet de neon */
+.borne-nom { position: relative; z-index: 3; flex: none; margin-top: -8px; min-height: 46px; padding: 12px 10px 5px;
+  display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  background: linear-gradient(#141a26, #0a0d15); clip-path: polygon(0 8px, 100% 0, 100% 100%, 0 100%); }
+.borne-nom::before { content: ''; position: absolute; inset: 0 0 auto; height: 10px; background: rgb(var(--n));
+  clip-path: polygon(0 8px, 100% 0, 100% 2px, 0 10px); }
+.borne-nom b { font: italic 900 13.5px/15px var(--font-display); color: #f4f6fb; }
+.borne-nom small { font: 400 10.5px/13px var(--font-mono); color: rgb(var(--n)); }
+.borne-fleche { position: absolute; right: 7px; bottom: 6px; color: rgb(var(--n)); }
+.borne-coche { position: absolute; z-index: 5; right: 7px; bottom: 7px; width: 21px; height: 17px; display: grid; place-items: center;
+  color: #0a0d15; background: rgb(var(--n)); clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%); }
+
+/* choisi : le lisere s'allume, et le curseur bat (le halo est dessous, immobile) */
+.borne-choisi { box-shadow: 0 0 16px rgb(var(--n) / 0.45); }
+.borne-choisi .borne-carte { background: rgb(var(--n)); }
+.borne-choisi .borne-nom { background: linear-gradient(rgb(var(--n) / 0.2), transparent), linear-gradient(#141a26, #0a0d15); padding-right: 32px; }
+.borne-curseur { display: none; position: absolute; inset: -4px; z-index: 6; pointer-events: none;
+  --t: linear-gradient(rgb(var(--n)), rgb(var(--n)));
+  background: var(--t) 0 0 / 14px 3px, var(--t) 0 0 / 3px 14px, var(--t) 100% 0 / 14px 3px, var(--t) 100% 0 / 3px 14px,
+    var(--t) 0 100% / 14px 3px, var(--t) 0 100% / 3px 14px, var(--t) 100% 100% / 14px 3px, var(--t) 100% 100% / 3px 14px;
+  background-repeat: no-repeat; animation: borne-bat 0.8s ease-in-out infinite alternate; }
+.borne-choisi .borne-curseur, .borne-carte:focus-visible + .borne-curseur, html.manette .borne-carte:focus + .borne-curseur { display: block; }
+@keyframes borne-bat { from { transform: scale(1); opacity: 1; } to { transform: scale(1.03); opacity: 0.55; } }
+
+/* ferme : le lieu en gris, le cadenas, et dans le bandeau ce qu'il faut faire pour l'ouvrir */
+.borne-ferme .borne-carte { background: linear-gradient(rgb(var(--n) / 0.16), rgb(var(--n) / 0.16)), #1b2230; }
+.borne-ferme .borne-vue img { filter: grayscale(1) brightness(0.55); }
+.borne-ferme .borne-numero { color: rgb(255 255 255 / 0.6); text-shadow: none; }
+.borne-ferme .borne-cadre::before, .borne-ferme .borne-cadre::after { display: none; }
+.borne-ferme .borne-nom::before { background: rgb(255 255 255 / 0.22); }
+.borne-ferme .borne-nom b { color: #aab2c3; }
+.borne-ferme .borne-nom small { font-family: var(--font-sans); color: #d6dbe7; }
+.borne-cadenas { position: absolute; z-index: 3; inset: 0 0 8px; display: grid; place-items: center; color: rgb(var(--n)); }
+
+/* L'ALLUMAGE : les plaques s'allument l'une apres l'autre, sans bouger — la lecture par pages
+   (game/sans-defiler.ts) les mesure pendant ce temps. `--r` : le rang. */
+.borne-page .borne-carte { animation: borne-allume 0.2s steps(2, end) calc(var(--r) * 28ms) backwards; }
+@keyframes borne-allume { from { opacity: 0; } }
+
+/* ---- la plaque du panneau, qui ouvre la page ---- */
+.borne-ouvre { height: 88px; }
+.ecran-serre .borne-ouvre { height: 76px; }
+.borne-ouvre .borne-nom { padding-right: 24px; }
+.borne-ouvre .borne-vue img { object-position: 50% 72%; }
+
+/* ---- telephone couche : quatre colonnes ; le bandeau passe DEVANT l'image ---- */
+@media (min-width: 640px) {
+  .ecran-bas .borne-page { --coupe: 8px; }
+  .ecran-bas .borne-puce { height: 80px; }
+  .ecran-bas .borne-page .borne-vue { position: absolute; inset: 0; }
+  .ecran-bas .borne-page .borne-nom { margin-top: auto; min-height: 36px; padding: 9px 8px 3px; gap: 0;
+    background: linear-gradient(rgb(14 19 30 / 0.78), rgb(8 10 16 / 0.92)); }
+  .ecran-bas .borne-page .borne-cadenas { inset: 3px 0 auto; }
+  .ecran-bas .borne-cadenas svg { width: 18px; height: 18px; }
+  .ecran-bas .borne-numero { font-size: 19px; line-height: 20px; min-width: 28px; padding: 0 11px 0 7px; }
+  .ecran-bas .borne-nom b { font-size: 13px; line-height: 14px; }
+  .ecran-bas .borne-nom small { font-size: 10px; line-height: 12px; }
+  .ecran-bas .borne-retour { width: 38px; height: 32px; }
+  /* le panneau n'a que 52 px a lui donner : l'image a gauche, le nom a droite */
+  .ecran-bas .borne-ouvre { height: 52px; }
+  .ecran-bas .borne-ouvre .borne-cadre { flex-direction: row; }
+  .ecran-bas .borne-ouvre .borne-vue { flex: 0 0 38%; }
+  .ecran-bas .borne-ouvre .borne-jauge { display: none; }
+  .ecran-bas .borne-ouvre .borne-nom { flex: 1; min-width: 0; min-height: 0; margin: 0 0 0 -8px; padding: 2px 22px 2px 15px;
+    background: linear-gradient(90deg, #141a26, #0a0d15); clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); }
+  .ecran-bas .borne-ouvre .borne-nom::before { inset: 0 auto 0 0; width: 10px; height: auto; clip-path: polygon(8px 0, 10px 0, 2px 100%, 0 100%); }
+}
+
+/* (`--l4` : les rangees de quatre ; les six niveaux et deux stades tiennent sur une page de 330 px) */
+@supports (height: 1dvh) {
+  @media (min-width: 640px) { .ecran-bas .borne-page .borne-puce { height: clamp(68px, (100dvh - 126px) / var(--l4), 100px); } }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .borne-curseur, .borne-chevrons i, .borne-page .borne-carte { animation: none; }
+  .borne-chevrons i { opacity: 1; }
+}
