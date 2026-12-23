@@ -318,6 +318,12 @@ export function repliEn2D() {
   if (RENDU_3D) appliquerRendu(false, true);
 }
 
+/**
+ * MON VISAGE (22/12/2026) : la photo du joueur sur la tete de son coureur 3D (game/visage, MonVisage.tsx). Canal de
+ * test. Pour ouvrir a tout le monde : `true` ici, et oter 'assets/visage/' de HORS_PRODUCTION (vite.config.ts). Le
+ * bouton suit le choix 2D / 3D du joueur (VisageEntree.tsx) : en 2D, le visage ne se verrait nulle part.
+ */
+export const VISAGE_PHOTO = EST_TEST;
 export const LANCEMENT_DUEL_MARQUES: number =
   typeof __LANCEMENT_DUEL_MARQUES__ === 'number' ? __LANCEMENT_DUEL_MARQUES__ : Infinity;
 declare const __DUREE_DUEL_MARQUES_MS__: number;
@@ -597,10 +603,11 @@ export const TCHAT_RAPIDE_OUVERT = EST_TEST;
  * de tuto du jeu […] dans toutes les disciplines »). Les paves s'allument tout
  * seuls, puis on rend la main (game/tuto-echelle.ts, screens/TutoEchelle.tsx).
  *
- * Canal de test d'abord. Ailleurs, « COMMENT ON JOUE » ouvre les tutoriels sur
- * la piste et l'aide ecrite des sauts, comme avant.
+ * Canal de test le 22/12, ouvert a tous le 23 (l'auteur : « pousse sur main et
+ * remplace le tuto actuel »). Les tutoriels sur la piste restent au bout de
+ * l'ecran de fin (M'ENTRAINER SUR LA PISTE), et l'aide ecrite pour la perche.
  */
-export const TUTOS_ECHELLE = EST_TEST;
+export const TUTOS_ECHELLE = true;
 
 /**
  * LA REPONSE DU PERDANT au mot du vainqueur : une phrase choisie dans une

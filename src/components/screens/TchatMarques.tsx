@@ -22,7 +22,7 @@ import {
 import { usePresences, parNom, type Present } from '@/game/presence';
 import { PointPresence } from './PointPresence';
 import { preparerImageTchat, type ImagePrete } from '@/game/tchat-image';
-import { ouvrirLeTuto as ouvrirLeTutoSprint } from '@/game/sprint-tuto.js';
+import { ouvrirTutoCourse } from '@/game/tuto-ouvert';
 
 /* ---------------------------------------------------------------------------
    LE TCHAT DU DUEL DES MARQUES (13/10/2026) — voir game/tchat-marques.ts et
@@ -1062,7 +1062,7 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
         {onglet === 'tous' && t.epingle && (
           <BandeauEpingle e={t.epingle} fr={fr} peutDesepingler={cleJeu}
             onDesepingler={() => epingler(null)}
-            onTuto={() => { onDeplier(false); ouvrirLeTutoSprint(); }} />
+            onTuto={() => { onDeplier(false); ouvrirTutoCourse(false); }} />
         )}
 
         {duel && t.invitations.length > 0 && !moi.inscrit && (

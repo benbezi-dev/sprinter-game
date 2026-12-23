@@ -12,8 +12,8 @@ import { RELAIS_OUVERT, TROIS_D_OUVERTE, lieuParDefaut } from '@/game/canal';
 import { DUELS_OUVERTS } from '@/game/duels';
 import { OneShotTuto, oneShotTutoVu, marquerOneShotTutoVu } from './OneShotTuto';
 import { GraduationCap, Swords } from 'lucide-react';
-import { motion } from 'motion/react';
 import { InterrupteurLieu, LigneEpreuves, equivalente, type Lieu } from './ChoixEpreuves';
+import { ChoixNiveau, vueDuNiveau, type LieuAChoisir, type Rayon } from './ChoixNiveau';
 import { Repliable } from './Repliable';
 import { useJeu, epreuvesDuJeu, nomCourt, nomEnLigne, epreuvesDuLieu } from '@/game/jeux';
 import { stadeDebloque, VEDETTES, defiPossible } from '@/game/vedettes';
@@ -55,6 +55,47 @@ export function OneShotPanel() {
 
   const toggle = (k: RaceKey) => {
     setPicked(p => (p.includes(k) ? p.filter(x => x !== k) : [...p, k]));
+  };
+
+  // LA PAGE DES LIEUX : les six niveaux, numerotes comme dans la carriere — le chiffre dit la difficulte —,
+  // puis les stades hors serie, SANS numero : les numeroter les ferait passer pour une septieme etape.
+  // Les chronos annonces sont ceux de la premiere epreuve cochee.
+  const epreuve = equivalente(RACE_KEYS.find(k => picked.includes(k)) || RACE_KEYS[0], 'dehors');
+  const chronos = (k: string, i: number) => {
+    const c = SprinterApp.chronosDuNiveau(k, i) as number[] | null;
+    const s = (x: number) => x.toFixed(2).replace('.', N.getLang() === 'fr' ? ',' : '.');
+    // (rien n'y est secable, pas meme apres le tiret, d'ou \u2060 : une carte etroite passe a la ligne avant le chrono, jamais dedans)
+    return c ? `${s(c[0])}\u00a0–\u2060\u00a0${s(c[1])}\u00a0s` : undefined;
+  };
+  const lieuDe = (l: any, i: number): LieuAChoisir => ({
+    cle: i, nom: N.levelName(i), vue: vueDuNiveau(l, i), numero: l.horsSerie ? undefined : i + 1,
+    // (la salle ne court pas la meme distance que le titre de la page : sa carte dit laquelle)
+    detail: l.salle ? [`${parseInt(equivalente(epreuve, 'salle'), 10)}\u00a0m${jeu === 'hurdlers' ? '\u00a0H' : ''}`, chronos(equivalente(epreuve, 'salle'), i)].filter(Boolean).join(' · ') : chronos(epreuve, i),
+  });
+  const stades = LEVELS.map((l: any, i: number): LieuAChoisir | null => {
+    // Un lieu `reserve` n'est pas a choisir : c'est une competition qui l'ouvre (le Champ-de-Mars). Sur le canal
+    // de test, il se choisit comme les autres. Un stade d'`evenement` (le defi Aurel Manga) ne se choisit nulle
+    // part : on n'y entre que par sa banniere. Ceux de la carriere Legende (`legende`) non plus.
+    if (!l.horsSerie || l.evenement || l.legende || (l.reserve && import.meta.env.VITE_CANAL !== 'test')) return null;
+    // La salle (Jesse Owens) se court sur ses epreuves : la choisir ici fait basculer l'interrupteur.
+    if (l.salle ? !salleOuverte : l.avecLa3D && !TROIS_D_OUVERTE) return null;
+    if (stadeDebloque(l)) return lieuDe(l, i);
+    // Un lieu qui SE GAGNE (la Riviera, Jean-Delbert) se montre ferme, avec ce qu'il faut faire, tant que son
+    // defi est ouvert.
+    const v = VEDETTES[l.debloque];
+    return v && defiPossible(v)
+      ? { ...lieuDe(l, i), ferme: mot('vd_stade_verrou', { nom: '', qui: `${v.prenom} ${v.nom}` }, v.cle).replace(/^[\s·]+/, '') }
+      : null;
+  }).filter(Boolean) as LieuAChoisir[];
+  const rayons: Rayon[] = [
+    { titre: N.t('choix_niveaux'), aide: N.t('choix_chronos', { e: nomEnLigne(epreuve) }),
+      lieux: LEVELS.map(lieuDe).filter((_: any, i: number) => !LEVELS[i].horsSerie) },
+    { titre: N.t('pick_venue'), lieux: stades },
+  ];
+  const choisirLieu = (i: number) => {
+    if (i === idxSalle) { if (!enSalle) basculer('salle'); return; }
+    if (enSalle) basculer('dehors');
+    setLevel(i);
   };
 
   // Le mode est peu utilise, et le premier obstacle est de comprendre a quoi
@@ -115,70 +156,7 @@ export function OneShotPanel() {
           <h3 className="text-[10px] md:text-xs font-bold tracking-widest text-primary mb-2">
             {N.t('pick_level')}
           </h3>
-          {enSalle ? (
-            <motion.div
-              key="salle"
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-sm text-foreground"
-            >
-              {N.levelName(idxSalle)}
-            </motion.div>
-          ) : (
-          <select
-            value={level}
-            onChange={e => setLevel(Number(e.target.value))}
-            className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary/50"
-          >
-            {/* Les six etapes du championnat, numerotees comme dans la
-                carriere : le chiffre est ce qui dit la difficulte. */}
-            {LEVELS.map((l: any, i: number) => (l.horsSerie ? null : (
-              <option key={i} value={i} className="bg-neutral-900">
-                {i + 1}. {N.levelName(i)}
-              </option>
-            )))}
-            {/* Les stades hors serie, a part et SANS numero. Les numeroter
-                les ferait passer pour une septieme etape, alors qu'ils ne
-                sont pas sur l'echelle : ce sont des lieux ou courir, que le
-                championnat ignore. Un <optgroup> vide ne s'affiche pas, si
-                bien que le groupe disparait quand aucun stade n'est ouvert. */}
-            {LEVELS.some((l: any) => l.horsSerie) && (
-              <optgroup label={N.t('pick_venue')} className="bg-neutral-900">
-                {/* Un lieu `reserve` n'est pas a choisir : c'est une
-                    competition qui l'ouvre (le Champ-de-Mars, reserve au
-                    premier Championnat de France). Sur le canal de test,
-                    il se choisit comme les autres. Un stade d'`evenement`
-                    (le defi Aurel Manga) ne se choisit nulle part : on n'y
-                    entre que par sa banniere, pour l'epreuve qu'il met en jeu. */}
-                {/* Un lieu qui SE GAGNE (`debloque` : le Stade de la Riviera,
-                    contre Meba-Mickael Zeze battu au 100 m et au 200 m) ne se
-                    choisit qu'une fois gagne. Avant, il se montre grise, avec
-                    ce qu'il faut faire — tant que son defi est ouvert. */}
-                {/* Les lieux de la carriere Legende (`legende`, inscrits par
-                    game/legende/stades.ts sur le canal de test) ne se
-                    choisissent pas non plus : on y arrive etape par etape. */}
-                {LEVELS.map((l: any, i: number) => {
-                  if (!l.horsSerie || l.evenement || l.legende || (l.reserve && import.meta.env.VITE_CANAL !== 'test')) return null;
-                  // (le stade couvert Jesse Owens n'existe qu'en 3D : il attend sa sortie, canal.ts)
-                  if (l.avecLa3D && !TROIS_D_OUVERTE) return null;
-                  // la salle ne se choisit plus ici : on y va en prenant une de ses epreuves
-                  if (l.salle) return null;
-                  if (stadeDebloque(l)) return (
-                    <option key={i} value={i} className="bg-neutral-900">
-                      {N.levelName(i)}
-                    </option>
-                  );
-                  const v = VEDETTES[l.debloque];
-                  return v && defiPossible(v) ? (
-                    <option key={i} value={i} disabled className="bg-neutral-900">
-                      🔒 {mot('vd_stade_verrou', { nom: N.levelName(i), qui: `${v.prenom} ${v.nom}` }, v.cle)}
-                    </option>
-                  ) : null;
-                })}
-              </optgroup>
-            )}
-          </select>
-          )}
+          <ChoixNiveau titre={N.t('choix_ou')} valeur={niveau} rayons={rayons} onChoisir={choisirLieu} />
         </div>
       </div>
 

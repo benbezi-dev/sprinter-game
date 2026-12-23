@@ -1,6 +1,6 @@
 // LE 3, 2, 1 ALEATOIRE (16/12/2026). Fait tourner le vrai decompte-aleatoire.ts et verifie :
 //   - qui a le decompte aleatoire (carriere apres la premiere course, one shot seul) et qui garde le 3, 2, 1 regulier ;
-//   - que la duree du 1 reste dans ses bornes, couvre ses trois familles et ne se repete jamais ;
+//   - que la duree du 1 reste dans ses bornes, est celle du championnat (0,9 a 2,4 s) et ne se repete jamais ;
 //   - que le decompte s'affiche et bippe comme avant : 3 pendant une seconde, 2 pendant une seconde, deux bips aux
 //     memes instants, puis le 1 pendant le temps tire, et le GO au bout — jamais avant, jamais en retard d'une image.
 //   node tools/decompte-aleatoire-test.mjs             canal de test (DECOMPTE_ALEATOIRE vrai)
@@ -46,8 +46,9 @@ for (const [nom, G, attendu] of cas) verif(M.decompteAleatoire(G) === attendu, `
 // LA DUREE DU 1 (un tirage seme : le controle des parts ne doit pas dependre de la chance)
 let graine = 0x5eed;
 const alea = () => { graine = (graine + 0x6d2b79f5) | 0; let x = Math.imul(graine ^ (graine >>> 15), 1 | graine); x ^= x + Math.imul(x ^ (x >>> 7), 61 | x); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
-const D = M.DUREE_DU_UN, N = 20000, VISE = [0.2, 0.4, 0.4];
+const D = M.DUREE_DU_UN, N = 20000, VISE = [1];
 const min = Math.min(...D.familles.map(f => f.de)), max = Math.max(...D.familles.map(f => f.a));
+verif(min === 0.9 && max === 2.4, `bornes ${min}-${max} s au lieu de 0.9-2.4 (championnat)`);
 const uns = [], familles = D.familles.map(() => 0);
 let prec = null, repetes = 0;
 for (let i = 0; i < N; i++) {
@@ -85,7 +86,7 @@ function derouler(un, pas) {
 }
 const pasFixe = () => 1 / 60, pasHeurte = i => [1 / 60, 1 / 30, 1 / 120, 0.05][i % 4];
 for (const pas of [pasFixe, pasHeurte]) {
-  for (const un of [0.5, 0.73, 0.9, 1, 1.4, 2.2, 3.5]) {
+  for (const un of [0.9, 1, 1.4, 2.2, 2.4]) {
     const { vu, bips, go } = derouler(un, pas), image = 0.051;
     verif(vu.map(v => v.n).join(',') === '3,2,1', `un=${un} : chiffres ${vu.map(v => v.n).join(',')}`);
     verif(vu[1] && Math.abs(vu[1].t - 1) <= image, `un=${un} : le 2 a ${vu[1] && vu[1].t}`);

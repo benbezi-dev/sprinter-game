@@ -8,6 +8,7 @@ import { SprinterCore } from '../engine';
 import { type Athlete, type Apparence, APPARENCE, COULEURS } from './regles';
 import { type Tenue, tenue, tenueDeVilleDe } from './garde-robe';
 import { origineDe } from './corps-gens';
+import { visageActif } from '../visage/etat';
 
 const CHEVEUX: Record<string, [number, number, number]> = {
   noir: [28, 22, 22], brun: [56, 36, 24], chatain: [92, 62, 36],
@@ -25,6 +26,8 @@ export function lookDe(ap: Apparence, enVille: boolean, porte: Tenue | null = nu
   // la tenue du moment (garde-robe.ts), que le corps 3D de la ville peint par zones
   if (porte) look.tenue = porte;
   look.origine = ap.origine || origineDe('', look.skin);
+  // l'athlete de la carriere est le joueur : il a son visage (game/visage — un numero, la photo reste sur l'appareil)
+  const v = visageActif(); if (v) look.visage = v;
   return look;
 }
 

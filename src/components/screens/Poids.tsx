@@ -1,12 +1,15 @@
 import { prendreLaManette, BOUTON } from '@/game/manette';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { GraduationCap } from 'lucide-react';
 import { SprinterApp, buzz } from '@/game/engine';
 import { MONDES } from '@/game/mondes';
+import { TUTOS_ECHELLE } from '@/game/canal';
+import { ouvrirTutoEchelle } from '@/game/tuto-ouvert';
 import { ESSAIS, RECORDS, MASSE, CERCLE } from '@/game/poids.js';
 import {
   essai as lancer, meilleur, marque, portee, vitesseA,
-  ANGLE_MIN, ANGLE_MAX, SEUIL_MORSURE,
+  ANGLE_MIN, ANGLE_MAX, SEUIL_MORSURE, CADENCE, vaEtVient,
 } from '@/game/poids-jeu.js';
 
 /**
@@ -40,15 +43,7 @@ import {
  * difficile. L'angle pardonne davantage dans le modele, il pardonne donc
  * davantage a la main.
  */
-const CADENCE = { poussee: 0.62, angle: 0.42 };
-
 type Phase = 'poussee' | 'angle' | 'vol' | 'marque' | 'fini';
-
-/** Le va-et-vient d'une jauge : 0 -> 1 -> 0, sans a-coup aux extremites. */
-function vaEtVient(t: number, cadence: number) {
-  const x = (t * cadence) % 1;
-  return x < 0.5 ? x * 2 : 2 - x * 2;
-}
 
 /* ------------------------------------------------------------- le terrain */
 
@@ -278,7 +273,7 @@ export function Poids({ etape = 3, onQuitter }: { etape?: number; onQuitter: () 
       onPointerDown={phase === 'fini' ? undefined : presser}
     >
       {/* l'en-tete */}
-      <div className="w-full max-w-lg mx-auto flex items-center justify-between shrink-0">
+      <div className="w-full max-w-lg mx-auto flex items-center justify-between gap-3 shrink-0">
         <div className="flex flex-col">
           <h2 className="font-display font-black tracking-tight text-lg leading-none"
               style={{ color: accent }}>
@@ -288,11 +283,21 @@ export function Poids({ etape = 3, onQuitter }: { etape?: number; onQuitter: () 
             {N.levelName(etape)} · {String(MASSE.hommes).replace('.', ',')} kg
           </span>
         </div>
-        <button onPointerDown={e => { e.stopPropagation(); onQuitter(); }}
-                className="px-3 py-1.5 rounded-full border border-white/15 bg-black/30
-                           text-white/60 text-[10px] tracking-widest hover:text-white transition-colors">
-          {N.t('monde_retour')}
-        </button>
+        <div className="flex items-center gap-3 shrink-0">
+          {TUTOS_ECHELLE && (
+            <button onPointerDown={e => { e.stopPropagation(); ouvrirTutoEchelle('poids'); }}
+                    title={N.t('poids_comment')} aria-label={N.t('poids_comment')}
+                    className="p-2 rounded-full border border-white/15 bg-black/30
+                               text-white/60 hover:text-white transition-colors">
+              <GraduationCap className="w-4 h-4" aria-label={N.t('poids_comment')} />
+            </button>
+          )}
+          <button onPointerDown={e => { e.stopPropagation(); onQuitter(); }}
+                  className="px-3 py-1.5 rounded-full border border-white/15 bg-black/30
+                             text-white/60 text-[10px] tracking-widest hover:text-white transition-colors">
+            {N.t('monde_retour')}
+          </button>
+        </div>
       </div>
 
       {/* les six essais, en pastilles */}

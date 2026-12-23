@@ -1,5 +1,6 @@
 import type { DuelSaut } from './sauts-classement';
 import { HAUTEUR_OUVERTE } from './canal';
+import { choisirStadeSaut } from './sauts-stades.js';
 import { useSyncExternalStore } from 'react';
 
 /**
@@ -23,7 +24,8 @@ function nouveauParcours(): ParcoursSaut {
   try { id = crypto.randomUUID(); } catch { /* vieux navigateur, ou page sans https */ }
   return { id: id || `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`, achetes: 0, pubs: 0, pieces: 0 };
 }
-export type PartieSaut = { parcours: ParcoursSaut; epreuve: EpreuveSaut; etape: number; carriere: boolean; duel?: DuelSaut; direct?: boolean; fantome?: boolean; n: number };
+export type PartieSaut = { parcours: ParcoursSaut; epreuve: EpreuveSaut; etape: number; carriere: boolean; duel?: DuelSaut; direct?: boolean; fantome?: boolean;
+  /** Le stade choisi au one shot (sauts-stades.js) ; sinon celui de l'etape. */ stade?: string; n: number };
 export type AideSaut = null | 'jeu' | 'regle';
 
 const CLE_EPREUVE = 'sprinter.jumper.epreuve';
@@ -47,14 +49,17 @@ export function choisirEpreuveSaut(e: EpreuveSaut) {
 }
 export function lancerSaut(etape: number, carriere: boolean, e: EpreuveSaut = epreuve, duel?: DuelSaut,
   /** Le parcours a poursuivre (etape suivante, etape reprise) ; sinon il en commence un. */
-  parcours: ParcoursSaut = nouveauParcours()) {
-  partie = { parcours, epreuve: e, etape, carriere, duel, n: (partie ? partie.n : 0) + 1 };
+  parcours: ParcoursSaut = nouveauParcours(), stade?: string) {
+  if (carriere || duel) stade = undefined;
+  choisirStadeSaut(stade);
+  partie = { parcours, epreuve: e, etape, carriere, duel, stade, n: (partie ? partie.n : 0) + 1 };
   prevenir();
 }
 /** Le code d'une salle a rejoindre en ouvrant le direct (invitation acceptee). */
 let codeDirect = '';
 export function ouvrirConcoursDirect(code = '') {
   codeDirect = code;
+  choisirStadeSaut(null);
   partie = { parcours: nouveauParcours(), epreuve, etape: 5, carriere: false, direct: true, n: (partie ? partie.n : 0) + 1 };
   prevenir();
 }
@@ -66,6 +71,7 @@ let revancheContre: string | undefined;
 /** `contre` : prendre sa revanche sur ce sauteur, contre les sauts qui m'ont battu (DuelResultPopup). */
 export function ouvrirFantomeSaut(code = '', contre?: string) {
   codeFantome = code;
+  choisirStadeSaut(null);
   revancheContre = contre;
   partie = { parcours: nouveauParcours(), epreuve, etape: 5, carriere: false, fantome: true, n: 1 };
   prevenir();

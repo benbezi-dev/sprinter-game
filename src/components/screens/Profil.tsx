@@ -13,6 +13,8 @@ import { LiaisonQR } from './LiaisonQR';
 import { OUVRIR_PARAMETRES } from './Parametres';
 import { Succes, compteSucces } from './Succes';
 import { FaceAFace } from './FaceAFace';
+import { BoutonVisage } from './VisageEntree';
+import { VISAGE_PHOTO } from '@/game/canal';
 
 function coursesTerminees(): number {
   try {
@@ -77,6 +79,8 @@ export function Profil({ nom, onFermer, onModifier }: { nom: string; onFermer: (
             <Pencil className="w-3.5 h-3.5" />{N.t('prof_modifier')}
           </button>
         </div>
+
+        {VISAGE_PHOTO && <BoutonVisage avant={onFermer} />}
 
         {/* Records et nombre de courses */}
         <div className="flex flex-col gap-2">

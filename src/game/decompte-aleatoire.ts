@@ -5,12 +5,12 @@
 // La pub « 2e chance » ne se montre qu'apres un faux depart (Reprises.tsx), et au 3, 2, 1 regulier presque personne
 // ne partait avant : le GO tombait toujours une seconde apres le 1. Le decompte garde son allure — meme cercle, memes
 // chiffres, memes bips, rien de plus a l'ecran (le cadre orange et l'ecran vert restent au starter du championnat) —
-// mais le 1 tient un temps tire au sort a chaque depart : parfois le GO arrive tot, souvent il se fait attendre, et
-// le rythme pose par le 3 et le 2 pousse a partir trop tot.
+// mais le 1 tient un temps tire au sort a chaque depart (depuis le 23/12, la meme attente qu'au championnat).
 //
 // Le 3 et le 2 gardent leur seconde. Le cercle du 1 enfle comme avant pendant sa premiere seconde, puis reste plein
 // jusqu'au GO : rien a l'ecran ne dit quand il tombe.
 import { DECOMPTE_ALEATOIRE } from './canal';
+import { TENUE_MIN, TENUE_MAX } from './depart-starter';
 
 /**
  * Le decompte est-il aleatoire pour cette course ? La ou un faux depart elimine et se rachete (falseStartOut,
@@ -25,17 +25,15 @@ export function decompteAleatoire(G: any): boolean {
 }
 
 /**
- * LA DUREE DU 1, du moment ou il s'affiche jusqu'au GO (s). Trois familles, et deux departs de suite n'ont jamais la
- * meme a `ecart` pres. `part` est le poids du tirage : refuser la duree precedente repousse un peu vers les longues,
- * et ces poids donnent, au bout du compte, 20 % de GO presses, 40 % de GO attendus et 40 % de 1 qui durent
- * (tools/decompte-aleatoire-test.mjs).
+ * LA DUREE DU 1, du moment ou il s'affiche jusqu'au GO (s).
+ *
+ * LA MEME ATTENTE QU'AU CHAMPIONNAT (23/12/2026, l'auteur : « mets les memes temps de depart qu'en championnat, moins
+ * longs que ceux actuellement ») : de 0,9 a 2,4 s, comme la tenue de « prets » (TENUE_MIN et TENUE_MAX,
+ * depart-starter.ts), toutes les durees aussi probables. Les applis 1.0.38 et 1.0.39 tiraient de 0,5 a 3,5 s, en
+ * insistant sur les longues. Deux departs de suite n'ont jamais la meme, a `ecart` pres.
  */
 export const DUREE_DU_UN = {
-  familles: [
-    { part: 0.2, de: 0.5, a: 0.9 },   // le GO presse
-    { part: 0.5, de: 0.9, a: 1.6 },   // le GO attendu
-    { part: 0.3, de: 1.6, a: 3.5 },   // le 1 qui dure : c'est lui qui fait partir trop tot
-  ],
+  familles: [{ part: 1, de: TENUE_MIN, a: TENUE_MAX }],
   ecart: 0.4,
 } as const;
 

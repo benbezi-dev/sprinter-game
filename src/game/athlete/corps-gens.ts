@@ -14,6 +14,8 @@
 //    origine est un dosage (indien, maghrebin, metis...).
 
 import * as THREE from 'three';
+import { VISAGE_PHOTO } from '../canal';
+import { poserLeVisage } from '../visage/poser';
 import { ATHLETES_PRO } from './athletes-pro';
 
 export const ORIGINES = ['afrique', 'europe', 'asie', 'inde', 'maghreb', 'metis'] as const;
@@ -105,7 +107,10 @@ function teindreLeCoureur(zones: [string, THREE.MeshStandardMaterial][], L: any,
   const haut = rgb(t ? (sport && L.jersey ? L.jersey : t.haut) : L.jersey, [200, 40, 50]);
   const bas = rgb(t ? t.bas : L.shorts, [30, 30, 40]), pied = rgb(t ? t.chaussures : L.shoe, [240, 240, 240]);
   const clair = (pied.r + pied.g + pied.b) / 3 > 0.45;
-  if (tripo) reglerTenueTripo(tripo, haut, bas, L.build === 'f', sport && L.kit === 'vrac', null);
+  if (tripo) {
+    reglerTenueTripo(tripo, haut, bas, L.build === 'f', sport && L.kit === 'vrac', null);
+    poserLeVisageDu(tripo, L);
+  }
   for (const [z, m] of zones) {
     if (z === 'peau' || z === 'pointes') m.color.copy(peau);
     else if (z === 'maillot' || z === 'debardeur' || z === 'ventre') m.color.copy(haut);
@@ -197,7 +202,25 @@ export function habiller(racine: THREE.Object3D, look: any): Teinte {
 // garde ses ombres et prend la couleur du maillot au-dessus de la taille, celle du short en dessous. La hauteur est
 // lue au REPOS (avant le squelette), pour que la limite ne bouge pas avec la foulee. Les couleurs sont des uniformes :
 // un meme corps se reteint a chaque dessin (vedette-3d.ts) par reglerTenueTripo.
+// LE VISAGE DU JOUEUR dans ce shader (game/visage) : tant que la fonction est fermee, il n'y entre pas (une texture de plus
+// pour tous les corps, sur tous les telephones).
+const VISAGE_DECL = VISAGE_PHOTO ? '\nuniform sampler2D uVisage; uniform float uVisForce; uniform vec4 uVisCadre; uniform vec3 uPeau, uPeauRef; float partVisage = 0.0;' : '';
+const VISAGE_RELIEF = VISAGE_PHOTO ? 'vec3 sansRelief = normal;\n#include <normal_fragment_maps>\nnormal = normalize(mix(normal, sansRelief, 0.66 * partVisage));' : '#include <normal_fragment_maps>';
+const VISAGE_GLSL = VISAGE_PHOTO ? `  if (uVisForce > 0.5) {
+    // LE VISAGE DU JOUEUR : sa peau va vers celle de la photo (ce qui a la teinte de la peau du corps : ni tissu, ni
+    // cheveux noirs, ni chaussures), puis la photo, vue de face, sur le devant de la tete.
+    vec3 r = c / max(uPeauRef, vec3(0.004)); float l = (r.x + r.y + r.z) / 3.0;
+    float peau = (1.0 - masque) * smoothstep(0.10, 0.32, l) * (1.0 - smoothstep(2.4, 3.4, l)) * (1.0 - smoothstep(0.30, 0.62, length(r / max(l, 0.001) - 1.0)));
+    c *= mix(vec3(1.0), uPeau, peau);
+    vec2 q = vec2(uVisCadre.x - vRepos.z, uVisCadre.y - vRepos.y) * uVisCadre.zw;
+    vec4 photo = texture2D(uVisage, clamp(q, 0.0, 1.0));
+    partVisage = photo.a * step(0.0, vRepos.x) * smoothstep(0.10, 0.34, vReposN.x) * step(abs(q.x - 0.5), 0.5) * step(abs(q.y - 0.5), 0.5);
+    c = mix(c, photo.rgb, partVisage);
+  }
+` : '';
 export type TenueTripo = Record<string, { value: any }>;
+/** Le nom du corps que porte ce look (pro-nia, pro-lucas...). */
+export const corpsDuLook = (look: any) => cheminDe(look).slice('modeles/premium/'.length, -4);
 const textesVrac: Record<string, THREE.Texture> = {};
 const VIDE = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 VIDE.needsUpdate = true;
@@ -217,6 +240,9 @@ export function tenueTripo(copie: THREE.Object3D, m: THREE.MeshStandardMaterial)
     uMaillot: { value: new THREE.Color() }, uBas: { value: new THREE.Color() }, uBib: { value: new THREE.Vector3() },
     uTaille: { value: 0.96 }, uDecal: { value: 0 }, uVrac: { value: 0 },
     uDossard: { value: VIDE }, uVracFace: { value: VIDE }, uVracDos: { value: VIDE },
+    // LE VISAGE DU JOUEUR (22/12, game/visage) : sa photo vue de face, son cadre sur la tete, et la teinte de sa peau
+    uVisage: { value: VIDE }, uVisForce: { value: 0 }, uVisCadre: { value: new THREE.Vector4(0, 0, 1, 1) },
+    uPeau: { value: new THREE.Vector3(1, 1, 1) }, uPeauRef: { value: new THREE.Vector3(1, 1, 1) }, uVisVoulu: { value: '' },
   };
   const avant = m.onBeforeCompile;
   m.onBeforeCompile = (sh, r) => {
@@ -226,13 +252,13 @@ export function tenueTripo(copie: THREE.Object3D, m: THREE.MeshStandardMaterial)
       .replace('#include <common>', '#include <common>\nattribute float tronc; varying vec3 vRepos, vReposN; varying float vTronc;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRepos = position; vReposN = normal; vTronc = tronc;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRepos, vReposN; varying float vTronc; uniform vec3 uMaillot, uBas, uBib; uniform float uVrac, uTaille, uDecal; uniform sampler2D uDossard, uVracFace, uVracDos;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRepos, vReposN; varying float vTronc; uniform vec3 uMaillot, uBas, uBib; uniform float uVrac, uTaille, uDecal; uniform sampler2D uDossard, uVracFace, uVracDos;' + VISAGE_DECL)
       .replace('#include <map_fragment>', `#include <map_fragment>
 {
   // (le masque du tissu est dans l'alpha de la texture — tripo-vers-jeu.mjs ; sans alpha, rien n'est teint)
   float masque = 1.0 - smoothstep(0.15, 0.85, diffuseColor.a); diffuseColor.a = 1.0;
   vec3 c = diffuseColor.rgb; float hi = max(c.r, max(c.g, c.b));
-  float tissu = masque * smoothstep(0.50, 0.56, vRepos.y) * (1.0 - smoothstep(1.44, 1.50, vRepos.y)) * smoothstep(0.35, 0.6, vTronc);
+${VISAGE_GLSL}  float tissu = masque * smoothstep(0.50, 0.56, vRepos.y) * (1.0 - smoothstep(1.44, 1.50, vRepos.y)) * smoothstep(0.35, 0.6, vTronc);
   float haut = step(uTaille, vRepos.y), devant = step(0.0, vReposN.x);
   vec3 teinte = mix(uBas, uMaillot, haut);
   if (uVrac > 0.5 && haut > 0.5) {
@@ -251,7 +277,9 @@ export function tenueTripo(copie: THREE.Object3D, m: THREE.MeshStandardMaterial)
   vec2 d = vec2(vRepos.z / uBib.z + 0.5, (uBib.x + uBib.y - vRepos.y) / uBib.y);
   if (abs(vReposN.x) > 0.35 && all(greaterThan(d, vec2(0.0))) && all(lessThan(d, vec2(1.0))))
     diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uDossard, vec2(devant > 0.5 ? 1.0 - d.x : d.x, d.y)).rgb * clamp(hi / 0.16, 0.8, 1.1), smoothstep(0.35, 0.6, vTronc));
-}`);
+}`)
+      // (le relief du corps est celui de son visage a lui : sous la photo, il n'en reste que le tiers)
+      .replace('#include <normal_fragment_maps>', VISAGE_RELIEF);
   };
   // (les uniformes branches ici ne sont pas sur le materiau : la liberation de la memoire les y trouve, course-3d/memoire.ts)
   m.userData.uniforms = U;
@@ -281,3 +309,5 @@ export function reglerTenueTripo(U: TenueTripo, maillot: THREE.Color, bas: THREE
   U.uVrac.value = vrac ? 1 : 0;
   U.uVracFace.value = vrac ? textesVrac['vrac-face.jpg'] : VIDE; U.uVracDos.value = vrac ? textesVrac['vrac-dos.jpg'] : VIDE;
 }
+/** Le visage du joueur sur son corps (game/visage) ; rien sur les autres, dont le look n'en porte pas. */
+export const poserLeVisageDu = (U: TenueTripo, look: any) => { if (VISAGE_PHOTO) poserLeVisage(U, look, look?.visage ? corpsDuLook(look) : '', VIDE); };

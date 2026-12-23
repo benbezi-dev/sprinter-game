@@ -12,6 +12,9 @@
 //
 // Restent dans la table commune les noms des epreuves (disc_*) et leurs cotes
 // (saut_cotes, triple_cotes, haut_cotes) : l'accueil public les affiche.
+// Et jumper_reglement, jumper_comment : le pied de l'accueil les ecrit avant
+// que ce morceau arrive, et rien ne le redessine ensuite (vu sur un reseau
+// lent, 23/12/2026 : les cles restaient a l'ecran).
 //
 // Contrairement au molosse, on ne passe pas par une fonction a soi : les mots
 // rejoignent UI au chargement du module, et les ecrans gardent N.t(). Chaque
@@ -145,6 +148,11 @@ export const MOTS_SAUTS = {
   saut_gain_etape:    ['+{n} B$ dans cette carrière', '+{n} B$ in this career'],
   saut_champion:   ['SIX ÉTAPES : CHAMPION DES SAUTS', 'SIX STAGES: JUMPING CHAMPION'],
   jumper_oneshot_desc:  ['UN CONCOURS, L’ÉTAPE DE TON CHOIX', 'ONE COMPETITION, THE STAGE OF YOUR CHOICE'],
+  choix_saut_niveau: ['Ton niveau', 'Your level'],
+  choix_saut_stade:  ['Ton stade', 'Your stadium'],
+  choix_saut_ou:     ['STADE', 'STADIUM'],
+  choix_saut_auto:   ['Celui du niveau', 'The level’s own'],
+  choix_saut_marques: ['sauts des adversaires', 'rivals’ jumps'],
   jumper_oneshot_choix: ['CHOISIS TON CONCOURS', 'CHOOSE YOUR COMPETITION'],
   sf_titre: ['MODE FANTÔME', 'GHOST MODE'],
   sf_court: ['FANTÔME', 'GHOST'],
@@ -264,8 +272,6 @@ export const MOTS_SAUTS = {
   saut_nul_duel: ['ÉGALITÉ', 'DRAW'],
   saut_resultat_ok: ['Résultat enregistré', 'Result saved'],
   saut_envoi: ['Enregistrement…', 'Saving…'],
-  jumper_reglement: ['LE RÈGLEMENT', 'THE RULES'],
-  jumper_comment:   ['COMMENT ON SAUTE', 'HOW TO JUMP'],
   haut_c_partir:   ['ALTERNE POUR T’ÉLANCER', 'ALTERNATE TO RUN UP'],
   haut_c_elan:     ['VITESSE CONTRÔLÉE : PAS TROP VITE', 'CONTROLLED SPEED: NOT TOO FAST'],
   haut_c_appel:    ['PIED GAUCHE : APPUIE POUR L’APPEL', 'LEFT FOOT: PRESS TO TAKE OFF'],
