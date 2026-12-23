@@ -40,6 +40,7 @@ import { tutoOuvert as tutoSprintOuvert, abonnerAuTuto as abonnerAuTutoSprint,
          fermerLeTuto as fermerLeStoreSprint, ouvrirLeTuto as ouvrirLeTutoSprint } from '@/game/sprint-tuto.js';
 import { ouvrirLeTuto as ouvrirLeTutoHaies } from '@/game/haies-tuto.js';
 import { useTutoEchelle, fermerTutoEchelle } from '@/game/tuto-ouvert';
+import { estUneCourseDeHaies } from '@/game/jeux';
 import { lancerSaut } from '@/game/sauts-partie';
 import { CeremonieChampionnat } from '@/components/screens/Championnat';
 import { useCeremonieChampionnat } from '@/game/ceremonie-championnat';
@@ -367,6 +368,13 @@ function MainGame() {
   const tutoSprint = useSyncExternalStore(abonnerAuTutoSprint, tutoSprintOuvert, tutoSprintOuvert);
   // le tuto a echelle, par-dessus l'accueil : il ne met pas le jeu en course
   const tutoEchelle = useTutoEchelle();
+  const quitterTutoEchelle = () => {   // (ouvert, il a ete vu : la course ne le propose plus, comme l'ancien)
+    if (tutoEchelle === 'sprint') marquerTutoVu(); else if (tutoEchelle === 'haies') marquerTutoHaiesVu();
+    fermerTutoEchelle();
+  };
+  // Du tchat ou d'un defi, l'epreuve choisie peut etre d'un autre jeu : COMMENCER rend alors l'accueil.
+  const courirApresTuto = (tutoEchelle === 'sprint' || tutoEchelle === 'haies')
+    && estUneCourseDeHaies(SprinterApp.G.raceKey) === (tutoEchelle === 'haies');
   // les departs de la carriere : meme chemin, la sequence met le jeu au compte
   const departs = useSyncExternalStore(abonnerAuxDeparts, departsOuverts, departsOuverts);
   const fermerLeTutoSprint = (lancer: boolean) => {
@@ -500,14 +508,13 @@ function MainGame() {
       {tutoHaies && <TutorialHaies onClose={fermerLeTutoHaies} />}
       {tutoSprint && <Tutorial onClose={fermerLeTutoSprint} />}
       {TutoEchelle && tutoEchelle && state === 'title' && <Suspense fallback={null}>
-        <TutoEchelle key={tutoEchelle} discipline={tutoEchelle} onFermer={fermerTutoEchelle}
-          onJouer={tutoEchelle === 'relais' || tutoEchelle === 'poids' ? undefined : () => {
-            fermerTutoEchelle();
-            if (tutoEchelle === 'sprint' || tutoEchelle === 'haies') SprinterApp.startRun();
-            else lancerSaut(0, false, tutoEchelle);
-          }}
-          onPiste={tutoEchelle === 'sprint' ? () => { fermerTutoEchelle(); ouvrirLeTutoSprint(); }
-            : tutoEchelle === 'haies' ? () => { fermerTutoEchelle(); ouvrirLeTutoHaies(); } : undefined} />
+        <TutoEchelle key={tutoEchelle} discipline={tutoEchelle} onFermer={quitterTutoEchelle}
+          onJouer={tutoEchelle === 'sprint' || tutoEchelle === 'haies'
+            ? (courirApresTuto ? () => { quitterTutoEchelle(); SprinterApp.startRun(); } : undefined)
+            : tutoEchelle === 'relais' || tutoEchelle === 'poids' ? undefined
+            : () => { fermerTutoEchelle(); lancerSaut(0, false, tutoEchelle); }}
+          onPiste={tutoEchelle === 'sprint' ? () => { quitterTutoEchelle(); ouvrirLeTutoSprint(); }
+            : tutoEchelle === 'haies' ? () => { quitterTutoEchelle(); ouvrirLeTutoHaies(); } : undefined} />
       </Suspense>}
       {departs && DepartsEnPiste && <Suspense fallback={null}>
         <DepartsEnPiste a={departs.a} jour={departs.jour} ex={departs.ex} onFin={fermerLesDeparts} />
