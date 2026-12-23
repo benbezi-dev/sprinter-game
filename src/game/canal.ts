@@ -308,6 +308,12 @@ export function repliEn2D() {
   if (RENDU_3D) appliquerRendu(false, true);
 }
 
+/**
+ * MON VISAGE (22/12/2026) : la photo du joueur sur la tete de son coureur 3D (game/visage, MonVisage.tsx). Canal de
+ * test. Pour ouvrir a tout le monde : `true` ici, et oter 'assets/visage/' de HORS_PRODUCTION (vite.config.ts). Le
+ * bouton suit le choix 2D / 3D du joueur (VisageEntree.tsx) : en 2D, le visage ne se verrait nulle part.
+ */
+export const VISAGE_PHOTO = EST_TEST;
 export const LANCEMENT_DUEL_MARQUES: number =
   typeof __LANCEMENT_DUEL_MARQUES__ === 'number' ? __LANCEMENT_DUEL_MARQUES__ : Infinity;
 declare const __DUREE_DUEL_MARQUES_MS__: number;
