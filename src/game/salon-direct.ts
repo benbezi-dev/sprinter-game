@@ -178,3 +178,12 @@ export function ouvrirOngletDefi() {
 export function ongletDefiEnAttente(): boolean {
   const v = ongletDefi; ongletDefi = false; return v;
 }
+
+/*
+ * LA PAGE DES RESULTATS D'UN CHAMPIONNAT RESTE OUVERTE PENDANT QU'ON REVOIT UNE COURSE (22/12/2026). Un rejeu et le
+ * podium effacent l'accueil, donc le panneau et sa page : au retour, on retrouve la liste la ou on l'avait laissee, et
+ * l'accueil s'ouvre sur l'onglet DEFI.
+ */
+let pageChampionnat: string | null = null;
+export function poserPageChampionnat(edition: string | null) { pageChampionnat = edition; }
+export function pageChampionnatOuverte(): string | null { return pageChampionnat; }
