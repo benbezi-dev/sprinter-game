@@ -11,7 +11,6 @@ import {
   type Bilan, type Jauge as JaugeDef, type Cote, type Etat, type Fil, type Lecon, type Temps,
 } from '@/game/tuto-echelle';
 import { vaEtVient } from '@/game/poids-jeu.js';
-import { BOUTON, prendreLaManette } from '@/game/manette';
 import type { Discipline } from '@/game/tuto-ouvert';
 
 /**
@@ -351,18 +350,7 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
     return () => { window.removeEventListener('keydown', touche, true); window.removeEventListener('keyup', touche, true); };
   }, [enfoncer, lever, lecon, fini, onFermer]);
 
-  // La manette : prise tant que le tuto est la (l'ecran du poids la tient, dessous). A et X : l'appui du poids, le
-  // casse, le temoin. Tranches et gachettes arrivent en fleches (manette.ts), B en Echap.
-  useEffect(() => prendreLaManette(m => {
-    if (fini) return null;
-    const jauge = lecon.genre === 'jauge', piste = lecon.genre === 'piste' && lecon.mode !== 'vitesse';
-    if (!jauge && !piste && !avecTemoin) return null;
-    if (m.bas(BOUTON.A) || m.bas(BOUTON.X)) {
-      if (piste) { if (!jeu.current.clos) jeu.current.piste?.casser(); }
-      else { const f: Fil = jauge ? 'left' : 'temoin'; enfoncer(f, performance.now()); window.setTimeout(() => lever(f, performance.now()), 120); }
-    }
-    return { a: true };
-  }), [enfoncer, lever, lecon, fini, avecTemoin]);
+  // (main lit aussi la manette ici, par game/manette.ts, que la version 3D n'a pas : a reprendre a la fusion de main)
 
   /* LES DEUX POUCES VERS L'EXTERIEUR : lu comme en course (TouchControls.tsx). */
   const pouces = useRef<Partial<Record<Fil, { x: number; y: number; fait: boolean }>>>({});
