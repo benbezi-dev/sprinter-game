@@ -391,6 +391,7 @@ function Retour({ vu, dernier, onSuite, onRegler, marqueDe, profil }: {
   const autre = cale && (b.conseil === 'plus' || b.conseil === 'moins');
   const aussi = b.conseil === 'rythme' ? dans(['Tape plus vite, et sans trou : ton pied tombera toujours au même endroit.', 'Tap faster and evenly: your foot will land in the same place every time.'])
     : b.conseil === 'planche' ? (vu.metres == null ? dans(['Ta marque est bonne. Appuie un souffle plus tôt.', 'Your mark is good. Press a touch earlier.']) : dans(['Ta marque est bonne. Laisse venir la planche avant d’appuyer.', 'Your mark is good. Let the board come before you press.']))
+    : !cale && bouge && Math.abs(bouge) < b.cm * 0.7 ? dans(['Ton pied varie un peu à chaque course : corrige en douceur.', 'Your foot varies a little each run: adjust gently.'])
     : !autre ? null
     : b.conseil === 'plus' ? dans([`Tu accélères encore à la planche : essaie ${b.appuis} appuis.`, `You’re still speeding up at the board: try ${b.appuis} steps.`])
     : dans([`Tu ralentis avant la planche : essaie ${b.appuis} appuis.`, `You slow down before the board: try ${b.appuis} steps.`]);
