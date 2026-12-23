@@ -63,6 +63,29 @@ function pentes(pts: Float32Array): Float32Array {
   return V;
 }
 
+/** Le dessus des sourcils, de gauche a droite ; entre les deux, le haut du nez (168) : une frange y descend plus bas. */
+const SOURCILS = [70, 63, 105, 66, 107, 168, 336, 296, 334, 293, 300];
+/** LES CHEVEUX SUR LE FRONT (une frange, une meche), par case : 1 la ou la photo ne doit pas aller, bords adoucis. Une ombre
+ *  assombrit la peau sans la griser ; un cheveu fait les deux. Au-dessus des sourcils seulement : dessous, ce serait un oeil. */
+function frange(c: Float32Array, dedans: Uint8Array, q: Float32Array, n: number, ton: number[]): Float32Array {
+  const H = new Float32Array(n * n), P = SOURCILS.map((i) => [q[i * 2] * n, q[i * 2 + 1] * n]).sort((a, b) => a[0] - b[0]);
+  for (let x = 0; x < n; x++) {
+    let k = 0; while (k < P.length - 2 && P[k + 1][0] < x + 0.5) k++;
+    const u = Math.max(0, Math.min(1, (x + 0.5 - P[k][0]) / Math.max(1e-6, P[k + 1][0] - P[k][0]))), bas = P[k][1] + (P[k + 1][1] - P[k][1]) * u - 0.7;
+    for (let y = 0; y + 0.5 < bas; y++) {
+      const o = y * n + x; if (!dedans[o]) continue;
+      const e = [0, 1, 2].map((k) => Math.log(c[o * 3 + k] + 0.004) - ton[k]), m = (e[0] + e[1] + e[2]) / 3;
+      if (m < -1.5 || (m < -0.6 && e[2] - e[0] > 0.16)) H[o] = 1;
+    }
+  }
+  // (une case isolee est un grain de beaute ; un groupe s'elargit d'une case, puis s'adoucit)
+  const voisins = (G: Float32Array, f: (l: number[]) => number) => G.map((_, o) => { const x = o % n, y = (o / n) | 0, l: number[] = []; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) l.push(G[Math.max(0, Math.min(n - 1, y + j)) * n + Math.max(0, Math.min(n - 1, x + i))]); return f(l); });
+  const somme = (l: number[]) => l.reduce((a, b) => a + b, 0);
+  let G = voisins(H, (l) => (l[4] && somme(l) >= 4 ? 1 : 0)); if (!G.some((v) => v)) return G;
+  G = voisins(G, (l) => Math.max(...l)); G = voisins(G, (l) => somme(l) / 9);
+  return voisins(G, (l) => somme(l) / 9);   // (il mord un peu sur le haut des sourcils : coupe net, le bas de la frange leur ferait un bloc)
+}
+
 /** LA LUMIERE DE LA PHOTO, par case de la grille (log, un canal apres l'autre) : ce qui, sur la peau, varie avec la place et
  *  l'orientation. Un ajustement qui se mefie de ce qui n'est pas de la peau (barbe, cheveux, yeux, lunettes). */
 async function lumiere(c: Float32Array, pente: Float32Array, dedans: Uint8Array, n: number, ton: number[], pause: () => Promise<boolean>): Promise<Float32Array | null> {
@@ -154,7 +177,11 @@ export async function fondre(im: Image4, pts: Float32Array, T: Tete, cote = 512,
     if (k >= P * P / 2) { dedans[o] = 1; for (let q = 0; q < 3; q++) c[o * 3 + q] /= k; }
     lire(T.nue, (x + 0.5) * M - 0.5, (y + 0.5) * M - 0.5, nu); alpha[o] = nu[3] / 255; for (let q = 0; q < 3; q++) nus[o * 3 + q] = lin[nu[q] | 0];
   } }
-  const lum = await lumiere(c, pente, dedans, n, ton.map((v) => Math.log(v + 0.004)), pause);
+  if (!await pause()) return null;
+  const log = ton.map((v) => Math.log(v + 0.004)), cheveux = frange(c, dedans, T.q, n, log);
+  for (let o = 0; o < n * n; o++) alpha[o] *= 1 - cheveux[o];
+  // (la lumiere, elle, se calcule sur tout le front : une ombre prise pour une meche y laisserait une tache)
+  const lum = await lumiere(c, pente, dedans, n, log, pause);
   if (!lum) return null;
   // 4. LE FONDU : tout autour du visage, l'ecart entre la peau du corps et la photo est connu ; dedans, il se propage en
   // douceur (une membrane). La photo garde ses traits, et arrive au bord exactement a la couleur du corps.
@@ -187,7 +214,8 @@ export async function fondre(im: Image4, pts: Float32Array, T: Tete, cote = 512,
       e[q] = (ecart[i] * (1 - u) + ecart[i + 3] * u) * (1 - v) + (ecart[i + n * 3] * (1 - u) + ecart[i + n * 3 + 3] * u) * v;
       S[s + q] = srgb(Math.max(0, (lin[A[o * 3 + q] | 0] * blanc[q] + 0.004) * Math.exp(e[q]) - 0.004));
     }
-    S[s + 3] = nu[3];
+    const ch = (cheveux[y0 * n + x0] * (1 - u) + cheveux[y0 * n + x0 + 1] * u) * (1 - v) + (cheveux[(y0 + 1) * n + x0] * (1 - u) + cheveux[(y0 + 1) * n + x0 + 1] * u) * v;
+    S[s + 3] = nu[3] * (1 - Math.min(1, ch * 1.3));
   } }
   return { image: S, cote: N, teinte };
 }

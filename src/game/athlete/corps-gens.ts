@@ -207,6 +207,22 @@ export function habiller(racine: THREE.Object3D, look: any): Teinte {
 // garde ses ombres et prend la couleur du maillot au-dessus de la taille, celle du short en dessous. La hauteur est
 // lue au REPOS (avant le squelette), pour que la limite ne bouge pas avec la foulee. Les couleurs sont des uniformes :
 // un meme corps se reteint a chaque dessin (vedette-3d.ts) par reglerTenueTripo.
+// LE VISAGE DU JOUEUR dans ce shader (game/visage) : tant que la fonction est fermee, il n'y entre pas (une texture de plus
+// pour tous les corps, sur tous les telephones).
+const VISAGE_DECL = VISAGE_PHOTO ? '\nuniform sampler2D uVisage; uniform float uVisForce; uniform vec4 uVisCadre; uniform vec3 uPeau, uPeauRef; float partVisage = 0.0;' : '';
+const VISAGE_RELIEF = VISAGE_PHOTO ? 'vec3 sansRelief = normal;\n#include <normal_fragment_maps>\nnormal = normalize(mix(normal, sansRelief, 0.66 * partVisage));' : '#include <normal_fragment_maps>';
+const VISAGE_GLSL = VISAGE_PHOTO ? `  if (uVisForce > 0.5) {
+    // LE VISAGE DU JOUEUR : sa peau va vers celle de la photo (ce qui a la teinte de la peau du corps : ni tissu, ni
+    // cheveux noirs, ni chaussures), puis la photo, vue de face, sur le devant de la tete.
+    vec3 r = c / max(uPeauRef, vec3(0.004)); float l = (r.x + r.y + r.z) / 3.0;
+    float peau = (1.0 - masque) * smoothstep(0.10, 0.32, l) * (1.0 - smoothstep(2.4, 3.4, l)) * (1.0 - smoothstep(0.30, 0.62, length(r / max(l, 0.001) - 1.0)));
+    c *= mix(vec3(1.0), uPeau, peau);
+    vec2 q = vec2(uVisCadre.x - vRepos.z, uVisCadre.y - vRepos.y) * uVisCadre.zw;
+    vec4 photo = texture2D(uVisage, clamp(q, 0.0, 1.0));
+    partVisage = photo.a * step(0.0, vRepos.x) * smoothstep(0.10, 0.34, vReposN.x) * step(abs(q.x - 0.5), 0.5) * step(abs(q.y - 0.5), 0.5);
+    c = mix(c, photo.rgb, partVisage);
+  }
+` : '';
 export type TenueTripo = Record<string, { value: any }>;
 /** Le nom du corps que porte ce look (pro-nia, pro-lucas...). */
 export const corpsDuLook = (look: any) => cheminDe(look).slice('modeles/premium/'.length, -4);
@@ -250,24 +266,13 @@ export function tenueTripo(copie: THREE.Object3D, m: THREE.MeshStandardMaterial)
       .replace('#include <common>', '#include <common>\nattribute float tronc; attribute vec4 civil; varying vec4 vCivil; uniform float uCivil, uPantalon, uManche; varying vec3 vRepos, vReposN; varying float vTronc;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRepos = position; vReposN = normal; vTronc = tronc; vCivil=civil; transformed+=objectNormal*uCivil*(0.012*tronc+0.009*(civil.x+civil.y*uManche+civil.z*uPantalon));');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRepos, vReposN; varying float vTronc; varying vec4 vCivil; uniform vec3 uChaussure; uniform float uCivil, uPantalon, uManche; uniform vec3 uMaillot, uBas, uBib; uniform float uVrac, uTaille, uDecal; uniform sampler2D uDossard, uVracFace, uVracDos, uVisage; uniform float uVisForce; uniform vec4 uVisCadre; uniform vec3 uPeau, uPeauRef; float partVisage = 0.0;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRepos, vReposN; varying float vTronc; varying vec4 vCivil; uniform vec3 uChaussure; uniform float uCivil, uPantalon, uManche; uniform vec3 uMaillot, uBas, uBib; uniform float uVrac, uTaille, uDecal; uniform sampler2D uDossard, uVracFace, uVracDos;' + VISAGE_DECL)
       .replace('#include <map_fragment>', `#include <map_fragment>
 {
   // (le masque du tissu est dans l'alpha de la texture — tripo-vers-jeu.mjs ; sans alpha, rien n'est teint)
   float masque = 1.0 - smoothstep(0.15, 0.85, diffuseColor.a); diffuseColor.a = 1.0;
   vec3 c = diffuseColor.rgb; float hi = max(c.r, max(c.g, c.b));
-  if (uVisForce > 0.5) {
-    // LE VISAGE DU JOUEUR : sa peau va vers celle de la photo (ce qui a la teinte de la peau du corps : ni tissu, ni
-    // cheveux noirs, ni chaussures), puis la photo, vue de face, sur le devant de la tete.
-    vec3 r = c / max(uPeauRef, vec3(0.004)); float l = (r.x + r.y + r.z) / 3.0;
-    float peau = (1.0 - masque) * smoothstep(0.10, 0.32, l) * (1.0 - smoothstep(2.4, 3.4, l)) * (1.0 - smoothstep(0.30, 0.62, length(r / max(l, 0.001) - 1.0)));
-    c *= mix(vec3(1.0), uPeau, peau);
-    vec2 q = vec2(uVisCadre.x - vRepos.z, uVisCadre.y - vRepos.y) * uVisCadre.zw;
-    vec4 photo = texture2D(uVisage, clamp(q, 0.0, 1.0));
-    partVisage = photo.a * step(0.0, vRepos.x) * smoothstep(0.10, 0.34, vReposN.x) * step(abs(q.x - 0.5), 0.5) * step(abs(q.y - 0.5), 0.5);
-    c = mix(c, photo.rgb, partVisage);
-  }
-  float tissu = masque * smoothstep(0.50, 0.56, vRepos.y) * (1.0 - smoothstep(1.44, 1.50, vRepos.y)) * smoothstep(0.35, 0.6, vTronc);
+${VISAGE_GLSL}  float tissu = masque * smoothstep(0.50, 0.56, vRepos.y) * (1.0 - smoothstep(1.44, 1.50, vRepos.y)) * smoothstep(0.35, 0.6, vTronc);
   float haut = step(uTaille, vRepos.y), devant = step(0.0, vReposN.x);
   vec3 teinte = mix(uBas, uMaillot, haut);
   if (uCivil > .5) {
@@ -297,7 +302,7 @@ export function tenueTripo(copie: THREE.Object3D, m: THREE.MeshStandardMaterial)
     diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uDossard, vec2(devant > 0.5 ? 1.0 - d.x : d.x, d.y)).rgb * clamp(hi / 0.16, 0.8, 1.1), smoothstep(0.35, 0.6, vTronc));
 }`)
       // (le relief du corps est celui de son visage a lui : sous la photo, il n'en reste que le tiers)
-      .replace('#include <normal_fragment_maps>', 'vec3 sansRelief = normal;\n#include <normal_fragment_maps>\nnormal = normalize(mix(normal, sansRelief, 0.66 * partVisage));');
+      .replace('#include <normal_fragment_maps>', VISAGE_RELIEF);
   };
   // (les uniformes branches ici ne sont pas sur le materiau : la liberation de la memoire les y trouve, course-3d/memoire.ts)
   m.userData.uniforms = U;

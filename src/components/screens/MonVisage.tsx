@@ -279,7 +279,7 @@ export function MonVisage({ onFermer }: { onFermer: () => void }) {
               {(!!version || resteAEffacer()) && <Bouton danger inactif={occupe} onClick={() => void retirer()} icone={<Trash2 className="w-4 h-4" />}>{version ? dans(['RETIRER MON VISAGE', 'REMOVE MY FACE']) : dans(['EFFACER LA PHOTO', 'ERASE THE PHOTO'])}</Bouton>}
               <p className="flex items-start gap-1.5 text-[11px] leading-snug text-muted-foreground">
                 <Lock className="w-3.5 h-3.5 shrink-0 mt-px" />
-                {dans(['Ta photo reste sur cet appareil. Toi seul vois ton visage dans le jeu.', 'Your photo stays on this device. Only you see your face in the game.'])}
+                {dans(['Ta photo reste sur cet appareil. Les autres ne voient ton visage que si tu partages une vidéo de ta course.', 'Your photo stays on this device. Others only see your face if you share a video of your race.'])}
               </p>
             </>
           )}
