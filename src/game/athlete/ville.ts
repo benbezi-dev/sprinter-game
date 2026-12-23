@@ -372,6 +372,7 @@ export class Personne {
   private matricePied = new THREE.Matrix4();
   private pointPied = new THREE.Vector3();
   private scene: THREE.Object3D;
+  private badge?: THREE.Sprite;
 
   constructor(look: any, x: number, z: number, scene: THREE.Object3D, private px = 256, private joueur = false) {
     this.cv.width = px; this.cv.height = px;
@@ -393,7 +394,18 @@ export class Personne {
   }
 
   elementsVisibles():THREE.Object3D[] {
-    return this.m3 ? [this.sprite,this.ombre,this.m3.m.racine] : [this.sprite,this.ombre];
+    return [...(this.m3 ? [this.sprite,this.ombre,this.m3.m.racine] : [this.sprite,this.ombre]), ...(this.badge ? [this.badge] : [])];
+  }
+  joueurBadge(nom:string) {
+    if(this.badge){this.scene.remove(this.badge);this.badge.material.map?.dispose();this.badge.material.dispose()}
+    const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;
+    const c=canvas.getContext('2d')!;c.font='900 44px Outfit, sans-serif';const label=nom.slice(0,28),w=Math.min(490,c.measureText(label).width+86);
+    c.fillStyle='#FFFDF4';c.beginPath();c.roundRect((512-w)/2,12,w,100,24);c.fill();
+    c.fillStyle='#10B981';c.beginPath();c.arc((512-w)/2+30,62,11,0,Math.PI*2);c.fill();
+    c.fillStyle='#0B2250';c.textAlign='left';c.textBaseline='middle';c.fillText(label,(512-w)/2+52,64,w-64);
+    const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+    this.badge=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:true,depthWrite:false,toneMapped:false,fog:false}));
+    this.badge.scale.set(2.15,.54,1);this.scene.add(this.badge);this.badge.renderOrder=1;this.placer();
   }
   enVol(y:number) {
     if(!this.m3 || !y)return;
@@ -427,6 +439,7 @@ export class Personne {
     const appui = recalculerAppui || this.couche || this.pose ? 0 : this.dernierAppui;
     this.sprite.position.set(this.pos.x, SOL, this.pos.z);
     this.ombre.position.set(this.pos.x, this.hauteurOmbre, this.pos.z);
+    if(this.badge)this.badge.position.set(this.pos.x,SOL+2.35+this.couche,this.pos.z);
     if (!this.m3) return;
     // tourne vers ou il va : +x du corps sur la direction de marche
     // a sa taille choisie : le corps est construit a 1,68 m (femme) ou 1,78 m (homme)
@@ -439,7 +452,7 @@ export class Personne {
   }
   /** Le retirer de la ville (affiche, ombre, corps). */
   retirer() {
-    this.scene.remove(this.sprite, this.ombre); this.retirerCorps();
+    this.scene.remove(this.sprite, this.ombre);if(this.badge){this.scene.remove(this.badge);this.badge.material.map?.dispose();this.badge.material.dispose();this.badge=undefined} this.retirerCorps();
     // sa toile de 256 px et son ombre sont a lui seul : sans ca, chaque heure qui passe en laissait en memoire
     this.tex.dispose(); this.sprite.material.dispose();
     this.ombre.geometry.dispose(); (this.ombre.material as THREE.Material).dispose();
@@ -698,21 +711,34 @@ export class Ville {
   private initialiserDos = true;
   private capManuel: number | null = null;
   private rues:Donnees['routes']=[];
-  ouvrirRue(id:VoisinId) {
-    const moi=this.moi, rival=this.passants[QUARTIER.indexOf(id)];
-    if(!moi || !rival)throw new Error('Duel indisponible');
+  private distants=new Map<string,{p:Personne;x:number;z:number;cap:number}>();
+  etatRue(){const p=this.moi;return p?{x:p.pos.x,z:p.pos.z,cap:Math.atan2(p.dir.z,p.dir.x)}:null}
+  joueursRue(liste:ReadonlyArray<{nom:string;x:number;z:number;cap:number;style:number;look?:any}>){
+    const moi=this.moi;if(!moi)return;
+    const proches=[...liste].sort((a,b)=>Math.hypot(a.x-moi.pos.x,a.z-moi.pos.z)-Math.hypot(b.x-moi.pos.x,b.z-moi.pos.z)).slice(0,8);
+    const gardes=new Set<string>();
+    for(const j of proches){const cle='live'+j.style;gardes.add(j.nom);let d=this.distants.get(j.nom);
+      if(!d){const p=new Personne(j.look??lookDePassant(cle),j.x,j.z,this.scene,192);p.joueurBadge(j.nom);d={p,x:j.x,z:j.z,cap:j.cap};this.distants.set(j.nom,d)}
+      d.x=j.x;d.z=j.z;d.cap=j.cap;
+    }
+    for(const [nom,d] of this.distants)if(!gardes.has(nom)){d.p.retirer();this.distants.delete(nom)}
+  }
+  ouvrirRue(id:VoisinId | {nom:string;style:number}) {
+    const moi=this.moi, rival=typeof id==='string'?this.passants[QUARTIER.indexOf(id)]:undefined;
+    const look=typeof id==='string'?rival?.corps.look:lookDePassant('live'+id.style);
+    if(!moi || !look)throw new Error('Duel indisponible');
     const axe=ligneDroite(this.rues,[moi.pos.x,moi.pos.z]);
     if(!axe)throw new Error('Aucune ligne droite');
     // La ville conserve ses positions, ses modèles et son contexte WebGL.
     // Les deux instances de course empruntent les mêmes gabarits déjà chargés.
     const personnes=[moi,rival].map((p,i)=>{
-      const copie=new Personne(p.corps.look,axe.x,axe.z,this.scene,192,!i);
-      copie.illustration.value=p.illustration.value;
+      const copie=new Personne(i?look!:p!.corps.look,axe.x,axe.z,this.scene,192,!i);
+      if(p)copie.illustration.value=p.illustration.value;
       Object.assign(copie.corps,{allure:1,d:0,maxSpeed:10,cadenceLancee:i===0});
       return copie;
     });
     const caches:THREE.Object3D[]=[this.chevrons,...this.roulent.map(r=>r.v)];
-    for(const p of [moi,...this.passants,...Array.from(this.habitants.values(),h=>h.p)])caches.push(...p.elementsVisibles());
+    for(const p of [moi,...this.passants,...Array.from(this.habitants.values(),h=>h.p),...Array.from(this.distants.values(),d=>d.p)])caches.push(...p.elementsVisibles());
     const visibles=caches.filter(o=>o.visible);
     visibles.forEach(o=>o.visible=false);
     this.fenetre.set(-1e3,-1e3,0,0);
@@ -1955,6 +1981,14 @@ export class Ville {
       }
       if (!h.p.route.length && Math.hypot(moi.pos.x - h.p.pos.x, moi.pos.z - h.p.pos.z) < 8) h.p.regarder(moi.pos,dt);
     }
+    // LES AUTRES JOUEURS (ebauche de Codex, 23/12) : chacun rejoint sa derniere position recue, au pas ou en courant, puis
+    // regarde le joueur s'il est tout pres.
+    for (const { p, x, z, cap } of this.distants.values()) {
+      const d = Math.hypot(x - p.pos.x, z - p.pos.z);
+      if (d > 14) { p.pos.set(x, 0, z); p.route = []; p.placer(); }
+      else if (d > 0.12) { p.court = d > 1.6; p.route = [[x, z]]; p.avancer(dt, p.court ? Math.min(11, 3 + d * 2.2) : 1.5); }
+      else { p.marche = false; if (Math.hypot(moi.pos.x - x, moi.pos.z - z) < 4) p.regarder(moi.pos, dt); else p.dir.set(Math.cos(cap), 0, Math.sin(cap)); }
+    }
     if (this.marque.visible) this.marque.rotation.z += dt * 1.5;
 
     this.dessinerVille(moi, dt, t);
@@ -2061,7 +2095,7 @@ export class Ville {
       p.illustration.value=moi.illustration.value;
       p.peindre(this.cam,this.solVille);
     }
-    for(const {p} of this.habitants.values()) {
+    for(const {p} of [...this.habitants.values(),...this.distants.values()]) {
       if(!actualiserLoin && p.pos.distanceToSquared(moi.pos)>36)continue;
       p.illustration.value=moi.illustration.value;
       p.peindre(this.cam,this.solVille);
