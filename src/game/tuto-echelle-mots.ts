@@ -18,6 +18,7 @@ const MOTS: Record<string, [string, string]> = {
   te_vitesse_t:    ['RESTE DANS LE VERT', 'STAY IN THE GREEN'],
   te_casse_t:      ['ÉCARTE LES DEUX POUCES', 'SLIDE BOTH THUMBS OUT'],
   te_casse_kb_t:   ['FLÈCHE DU BAS', 'DOWN ARROW'],
+  te_casse_pad_t:  ['A, OU CROIX BAS', 'A, OR D-PAD DOWN'],
   te_course_t:     ['TA COURSE', 'YOUR RACE'],
   te_arrivee:      ['ARRIVÉE', 'FINISH'],
   te_e_depart:     ['DÉPART', 'START'],
