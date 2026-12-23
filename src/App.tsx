@@ -372,6 +372,8 @@ function MainGame() {
     if (tutoEchelle === 'sprint') marquerTutoVu(); else if (tutoEchelle === 'haies') marquerTutoHaiesVu();
     fermerTutoEchelle();
   };
+  // Une course partie sans lui (un direct, un championnat) le ferme : sinon il ressurgit au retour a l'accueil.
+  useEffect(() => { if (tutoEchelle && state !== 'title') fermerTutoEchelle(); }, [tutoEchelle, state]);
   // Du tchat ou d'un defi, l'epreuve choisie peut etre d'un autre jeu : COMMENCER rend alors l'accueil.
   const courirApresTuto = (tutoEchelle === 'sprint' || tutoEchelle === 'haies')
     && estUneCourseDeHaies(SprinterApp.G.raceKey) === (tutoEchelle === 'haies');
