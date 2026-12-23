@@ -366,18 +366,3 @@ function batir(P: PlanDuSautoir, matrice: THREE.Matrix4, cle: string) {
   monde.add(groupe);
   return { groupe, gens, cle };
 }
-
-/** L'EMPREINTE du sauteur : un creux sombre, sa crete claire devant, des grains autour ; transparente au bord. */
-export function texEmpreinte(): THREE.Texture {
-  return toile(256, 256, x => {
-    const r = tirage(31);
-    const g = x.createRadialGradient(128, 128, 0, 128, 128, 118);
-    g.addColorStop(0, 'rgba(112,78,38,0.80)'); g.addColorStop(0.5, 'rgba(126,90,46,0.55)'); g.addColorStop(0.78, 'rgba(255,240,204,0.45)'); g.addColorStop(1, 'rgba(255,240,204,0)');
-    x.fillStyle = g; x.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1500; i++) {
-      const a = r() * 6.283, d = 118 * Math.sqrt(r()), o = (1 - d / 122) * 0.8;
-      x.fillStyle = r() < 0.5 ? `rgba(92,62,28,${o})` : `rgba(250,230,186,${o})`;
-      const t = 1 + r() * 2.5; x.fillRect(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, t, t);
-    }
-  });
-}

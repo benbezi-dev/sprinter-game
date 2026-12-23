@@ -38,6 +38,7 @@ import {
   SENSATIONS, lancerGrains, avancerGrains, lancerOnde, avancerOnde, pousserTrainee, avancerTrainee,
 } from './longueur-sensations.js';
 import { stadeDuSaut } from './sauts-stades.js';
+import { verdictDe, toucher, regleA, DEROULE, DEBUT_2D } from './sauts-verdict.js';
 import { RENDU_3D, GESTES_SAUT_OUVERTS } from './canal';
 import { journaliserJoueur } from './sauts-telemetrie.js';
 import { ELAN, FOSSE, TEMPS_ESSAI } from './longueur.js';
@@ -307,6 +308,8 @@ export function armerConcoursSaut(etape, epreuve = 'longueur', adversaires = [])
       // (`dLocal` : la place du coureur sur la piste du sautoir, pour les attitudes 3D — course-3d/attitude-saut.ts)
       r.posture = local(() => {
         e.dLocal = r.d;
+        // (en travers : la ou il a touche le sable ; ses ecarts a lui, dans le sable, sont dans l'attitude)
+        e.yLocal = C.LANE_W * 0.5 + (e.phase === 'reception' && e.reception ? e.reception.demi0 : r.demi || 0);
         // en 3D, les dernieres foulees amenent un pied sur la planche (accorderFoulee, sauts-attitudes.js), et c'est ce
         // pied-la qui saute : `miroir` si le pouce avait designe l'autre. Ni le jeu ni la mesure ne le lisent.
         if (e.phase === 'attente' || e.phase === 'repos') { e.accord = null; e.miroir = null; r.decalePas = 0; }
@@ -347,7 +350,7 @@ export function armerConcoursSaut(etape, epreuve = 'longueur', adversaires = [])
 const FIN_SI_DANSE = 5;
 function danseOuverteAuSable() {
   const c = e && e.reception;
-  return !!c && e.phase === 'reception' && !c.mordu && !e.pilote && !c.fini && c.t >= RAMENE.sequence.sortie
+  return !!c && e.phase === 'reception' && !c.mordu && !e.pilote && !c.fini && !grosPlan() && c.t >= RAMENE.sequence.sortie
     // (il celebre d'abord — prise de tete, record : sauts-gestes.js —, puis la roue s'ouvre)
     && (!celebrationPrevue() || c.t >= finReception(celebrationPrevue()) - 0.1);
 }
@@ -402,7 +405,7 @@ function essaiNeuf() {
     angleEnvol: null, resultat: null, empreinte: null, gerbes: [],
     grains: [], grainsOrigine: null, onde: null, trainee: [], arret: null,
     mesure: null, drapeau: null, traceMordue: null, finAnnoncee: false,
-    pilote: null, demande: { t: 0, frappes: 0 }, celebration: null, celebre: false,
+    pilote: null, demande: { t: 0, frappes: 0 }, celebration: null, celebre: false, verdict: null,
   };
 }
 
@@ -590,6 +593,7 @@ function piloter(j) {
  */
 function appui(cote) {
   if (!e) return null;
+  if (grosPlan()) { passerLeGrosPlan(); return 'rien'; }
   const G = SprinterApp.G, j = G.player;
   switch (e.phase) {
     case 'attente':
@@ -746,7 +750,12 @@ function decoller(h = tenu()) {
   }
   e.phase = 'vol'; e.t = 0;
   poserLeTempo(VOL_RALENTI);
-  annoncer({ type: 'envol', angle: a.angle, vElan: a.vEntree, bond: e.bond });
+  // LA POUSSEE PARFAITE : le pied dans les vingt derniers centimetres de la planche, et un angle vert ou jaune (les
+  // memes seuils que le ruban et l'eventail). L'ecran la signe MONSTER KICK, la 3D l'allume (course-3d/effets.ts).
+  const [bas, haut] = e.angleVise || [19, 24];
+  const parfaite = e.bond === 0 && !!e.planche && e.planche.ecart >= 0 && e.planche.ecart <= 0.2 && a.angle >= bas - 5 && a.angle <= haut + 5;
+  e.poussee = parfaite;
+  annoncer({ type: 'envol', angle: a.angle, vElan: a.vEntree, bond: e.bond, parfaite });
 }
 
 /**
@@ -800,6 +809,8 @@ function avancerAppel(a) {
 /** Le pas de simulation du joueur, a la place de stepPlayer. */
 function pas(j, dt, elapsed) {
   if (!e) { j.stepPlayer(dt, elapsed); return; }
+  // LE GROS PLAN SUR LA PLANCHE arrete tout le reste : on revient au sauteur la ou on l'avait laisse
+  if (grosPlan()) { avancerLeGrosPlan(dt); return; }
   e.t += dt;
   e.horlogeT += dt;
   if (e.empreinte) e.empreinte.age += dt;
@@ -980,13 +991,23 @@ function pas(j, dt, elapsed) {
       // PUIS LES JAMBES CHASSENT LE SABLE DEVANT ELLES — c'est ce qui fait
       // passer le corps par-dessus les pieds au lieu de le laisser retomber
       // en arriere : une seconde gerbe, partie de devant les talons.
-      if (!c.chasse && c.t >= 0.42 && e.empreinte) {
+      // (en 3D, chaque reception a ses instants a elle — sauts-receptions.js, sableDe : le sable suit ce corps-la)
+      if (c.sable3D && e.empreinte) for (const q of c.sable3D) {
+        if (q.fait || c.t < q.t) continue;
+        q.fait = true;
+        const y = e.empreinte.y + q.dy;
+        if (q.sorte === 'chasse') gerbe(q.x, y, 0.95 * q.force);
+        grains(q.sorte === 'pas' ? 'appel' : q.sorte, q.x, y, q.force * (q.sorte === 'pas' ? 2 : 1));
+        if (q.sorte === 'fesses') secouer(SENSATIONS.secousse.fesses);
+        if (q.sorte !== 'chasse') (e.empreinte.suite || (e.empreinte.suite = [])).push({ sorte: q.sorte, x: q.x, y, cap: q.cap, ne: e.empreinte.age });
+      }
+      if (!c.sable3D && !c.chasse && c.t >= 0.42 && e.empreinte) {
         c.chasse = true;
         gerbe(c.talonX + 0.25, e.empreinte.y, 0.85);
         grains('chasse', c.talonX + 0.25, e.empreinte.y, 1);
       }
       // LES FESSES SE POSENT : un petit nuage, et le sol qui repond.
-      if (!c.fesses && c.t >= 0.34 && e.empreinte) {
+      if (!c.sable3D && !c.fesses && c.t >= 0.34 && e.empreinte) {
         c.fesses = true;
         grains('fesses', j.d, e.empreinte.y, 1);
         secouer(SENSATIONS.secousse.fesses);
@@ -997,6 +1018,7 @@ function pas(j, dt, elapsed) {
         annoncer({ type: 'marque', resultat: e.resultat });
       }
       if (e.mesure) e.mesure.a = 1 - lisse((c.t - 2.6) / 0.4);
+      if (grosPlanDu(c, j)) { ouvrirLeGrosPlan(); return; }
       // (la danse : l'essai attend sa fin ; le bouton ouvert, il attend un peu plus, et tant que la roue est ouverte)
       const Gd = SprinterApp.G;
       const danse = j.danseFete ? j.danseT >= (j.danseFin || j.danseDuree) + 0.6 : null;
@@ -1004,7 +1026,8 @@ function pas(j, dt, elapsed) {
       // (la celebration, elle, est attendue dans tous les cas : finReception, sauts-gestes.js)
       const attend = danse == null && !!Gd.danseOuverte
         && (!!Gd.danseDemandee || c.t < (Gd.danseChoix ? 20 : Math.max(FIN_SI_DANSE, finReception() + 1.8)));
-      if ((danse ?? (!attend && c.t >= finReception())) && !c.fini) { c.fini = true; annoncer({ type: 'fin', resultat: e.resultat }); }
+      // (un essai mordu finit sur son gros plan : rien ne le ramene a l'athlete)
+      if ((danse ?? (!attend && (c.t >= finReception() || (c.mordu && e.verdict)))) && !c.fini) { c.fini = true; annoncer({ type: 'fin', resultat: e.resultat }); }
       return;
     }
     case 'traverse': {
@@ -1119,7 +1142,8 @@ function contact() {
   // — celui de derriere en decale — devant la trace que le juge mesure, qui
   // est la plus proche de la planche : les talons, les fesses ou une main.
   const variante = empreinteDe(r);
-  const y = PISTE_Y + (Math.sin(trace * 7.3) * 0.08);
+  // (en 3D, la marque est sous le corps qui l'a faite)
+  const y = RENDU_3D ? SprinterCore.C.LANE_W * 0.5 + (j.demi || 0) : PISTE_Y + (Math.sin(trace * 7.3) * 0.08);
   const talonX = trace + (r.talons || 0);
   const decale = r.variante === 'decale';
   // le pied de devant du decale, et le cote ou part une chute de cote (celui
@@ -1168,11 +1192,73 @@ function contact() {
     // et ou etait l'athlete en travers, pour la sortie de cote
     coteDevant, devantX, secondTalon, main, demi0: j.demi,
   };
+  // LE GROS PLAN SUR LA PLANCHE (sauts-verdict.js), pour le joueur seulement : c'est lui qui se corrige
+  e.reception.verdict = P ? null : verdictDe({
+    epreuve: e.epreuve, r, plafond: triple() ? vitesseTriple(e.etape) : VITESSE_ELAN_MAX, transition: j.transGrade,
+  });
   e.phase = 'reception'; e.t = 0;
   e.trainee = [];
   arreterLeMonde(S.arret.impact);
   SprinterApp.Audio_.sfx && SprinterApp.Audio_.sfx('trip');
   annoncer({ type: 'contact', resultat: r });
+}
+
+/* --------------------------------------------- le gros plan sur la planche */
+
+/** Est-on en train de regarder la planche ? */
+function grosPlan() { return !!e && !!e.verdict && !e.verdict.fini; }
+
+/**
+ * QUAND IL S'OUVRE. Mordu : le drapeau rouge d'abord, le temps de le comprendre. Appel loin : la marque d'abord, puis
+ * sa celebration s'il en a une ; et jamais sur une danse, ni sur la roue qui la choisit.
+ */
+function grosPlanDu(c, j) {
+  if (e.verdict || !c.verdict) return false;
+  if (c.mordu) return c.t >= 1.7;
+  const G = SprinterApp.G, cel = celebrationPrevue();
+  if (j.danseFete || G.danseDemandee || G.danseChoix) return false;
+  return c.t >= (cel ? finReception(cel) - 0.05 : 2.7);
+}
+
+function ouvrirLeGrosPlan() {
+  const v = e.verdict = e.reception.verdict;
+  v.t = RENDU_3D ? 0 : DEBUT_2D;
+  v.tics = 0;
+  rendreLeTempo();
+  placerCamera(true);
+  annoncer({ type: 'verdict', verdict: v });
+}
+
+/** Son horloge, et ses sons : deux battements de coeur pendant que le pied arrive, un tic par pas de la regle. */
+function avancerLeGrosPlan(dt) {
+  const v = e.verdict, t0 = v.t, Au = SprinterApp.Audio_;
+  v.t += dt;
+  const passe = (a) => t0 < a && v.t >= a;
+  if (Au && Au.sfx) {
+    if (passe(0.30) || passe(0.95) || passe(DEROULE.regle - 0.05)) Au.sfx('coeur', { gain: 0.65 });
+    if (RENDU_3D && passe(DEROULE.pied)) Au.sfx('trip', { gain: 0.4, rate: 0.7 });
+    // douze tics au plus, de plus en plus espaces et de plus en plus aigus : la regle ralentit
+    const pas = Math.min(12, Math.max(3, v.cm)), k = Math.floor(regleA(v.t) * pas);
+    if (k > v.tics && v.t < DEROULE.chiffre) Au.sfx('tic', { gain: 0.3, rate: 0.85 + 0.5 * k / pas });
+    v.tics = Math.max(v.tics, k);
+    if (passe(DEROULE.chiffre)) Au.sfx('trip', { gain: 0.55, rate: v.sorte === 'mordu' ? 0.62 : 1.1 });
+  }
+  if (passe(DEROULE.chiffre)) secouer(0.35);
+  zoomer(dt);
+  if (v.t >= DEROULE.fin) fermerLeGrosPlan();
+}
+
+function fermerLeGrosPlan() {
+  e.verdict.fini = true;
+  annoncer({ type: 'verdict_fin' });
+  // mordu, l'essai est fini : l'ecran passe au suivant. Sinon on revient au sauteur, en coupe franche.
+  if (!e.reception || !e.reception.mordu) placerCamera(true);
+}
+
+/** Un toucher : le premier mene droit au chiffre, le second ferme (l'ecran, ou un pave). */
+export function passerLeGrosPlan() {
+  if (!grosPlan() || e.verdict.t < (RENDU_3D ? 0.25 : DEBUT_2D + 0.2)) return;
+  if (toucher(e.verdict)) fermerLeGrosPlan();
 }
 
 /** L'instant ou la reception rend la main : plus tard, le temps de celebrer. */
@@ -1246,6 +1332,8 @@ function viseCamera() {
  * sable, et un peu vers la tribune, pour que le public reste dans le cadre.
  */
 function viseLeLong(j) {
+  // LE GROS PLAN SUR LA PLANCHE : entre la ligne et la pointe du pied
+  if (grosPlan()) return [e.ligne - e.verdict.ecart / 2, PISTE_Y];
   // L'avance reste courte : dans cette vue, devant l'athlete c'est vers le
   // haut de l'ecran, et plus la camera vise loin, plus il descend sous les
   // paves — la ou se trouve justement la planche qu'il doit voir. Elle
@@ -1283,6 +1371,7 @@ const mix = (a, b, t) => a + (b - a) * t;
  */
 function cadreLeLong() {
   const K = SENSATIONS.camera, j = SprinterApp.G.player;
+  if (grosPlan()) return [zoomDuGrosPlan(), 2.2];
   switch (e.phase) {
     case 'repos': case 'attente': return [K.repos.zoom, K.repos.amorti];
     case 'elan': case 'traverse': case 'casse': {
@@ -1301,8 +1390,15 @@ function cadreLeLong() {
   }
 }
 
+/** Plus l'ecart est petit, plus on s'approche ; et l'on s'approche encore pendant que la regle avance. */
+function zoomDuGrosPlan() {
+  const v = e.verdict;
+  return (v.sorte === 'mordu' ? 14 : 8.5 - 3 * Math.min(1, v.ecart)) * (0.86 + 0.14 * regleA(v.t));
+}
+
 function zoomVise() {
   if (!e) return 1;
+  if (grosPlan() && !LE_LONG) return zoomDuGrosPlan();
   if (LE_LONG) return cadreLeLong()[0];
   const j = SprinterApp.G.player;
   // De profil, le cadre est large et bas : on regarde d'un peu plus loin qu'en

@@ -494,7 +494,12 @@ function decoller() {
   j.sansOmbre = true;
   e.phase = 'vol'; e.t = 0;
   poserLeTempo(VOL_RALENTI);
-  annoncer({ type: 'envol', angle: a.angle, vise: a.vise.angle, vElan: a.vElan });
+  // LA POUSSEE PARFAITE : la bonne distance a la barre, le bon elan, et l'angle dans le secteur juste (les seuils des
+  // paves, jauge()). L'ecran la signe MONSTER KICK, la 3D l'allume (course-3d/effets.ts).
+  const d = a.ecart - ecartJuste(a.vElan, e.g);
+  const parfaite = d >= -0.2 && d <= 0.35 && jugerElan(a.vElan) === 'juste' && Math.abs(a.angle - a.vise.angle) <= 2.5;
+  e.poussee = parfaite;
+  annoncer({ type: 'envol', angle: a.angle, vise: a.vise.angle, vElan: a.vElan, parfaite });
 }
 
 /* ------------------------------------------------ le saut d'un adversaire */

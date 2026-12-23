@@ -54,7 +54,7 @@ import { ouCourt, caler, capIci, virageApres, ici } from './course-3d/repere';
 import { chargerLePublic, uFoule } from './course-3d/public';
 import { voute, pluie, filante } from './course-3d/decors';
 import { videoPub, stade, themeVu, formeVue, stadeVu, construireLeStade, ruelle, pubAnim, hologrammes } from './course-3d/stade';
-import { poserAttitude, placeMontree } from './course-3d/attitude-saut';
+import { poserAttitude, placeMontree, placeAuSable } from './course-3d/attitude-saut';
 import { chargerLeCorps, chargerLeBloc, corps, poserLeCorps, sourcesEnCache, envDesCorps, eclairerLesCorps } from './course-3d/corps';
 import { ressources, ressourcesDe, liberer } from './course-3d/memoire';
 import { gestesDuSaut } from './course-3d/gestes-saut';
@@ -64,6 +64,7 @@ import { refaireLesCartes, aJour } from './course-3d/cartes-lumiere';
 import { poserDoublure, cacherDoublure } from './course-3d/doublure-meshy';
 import { poserLesHaies } from './course-3d/haies';
 import { poserLeSautoir } from './course-3d/sautoir';
+import { calerLePied } from './course-3d/planche-3d';
 import { poserLeRelais } from './course-3d/relais';
 import { chargerLaBete, poserLaBete } from './course-3d/bete';
 import { initialiserLesEffets, dessinerLesEffets } from './course-3d/effets';
@@ -214,7 +215,7 @@ export function rendre(App: any, dt: number) {
     if (pov && r === G.player && !cameraTenue && presente < 0) continue;   // (au spectacle et a l'appel des noms, on le regarde de l'exterieur)
     if (EST_TEST && pasEncoreNe(r)) continue;   // (il sort de la lumiere a son tour)
     let p = ouCourt(T, r);
-    const cap = capIci(T.heading(r.d, r.lane)) - virageApres(T, r.lane, r.d) + (r.retour ? Math.PI : 0) + (r.cap || 0);
+    let cap = capIci(T.heading(r.d, r.lane)) - virageApres(T, r.lane, r.d) + (r.retour ? Math.PI : 0) + (r.cap || 0);
     const k = (r.look.h || C.MODEL_H) / C.MODEL_H;
     let lean = T.lean(r.d, r.lane, r.v) + (r.roulis || 0);
     r.squelette3D = true;
@@ -238,7 +239,10 @@ export function rendre(App: any, dt: number) {
     const attitude = r === G.player && !!(G.obstacles && G.obstacles.saut3D) && poserAttitude(G.obstacles.saut3D, r, 1 / k);
     if (attitude) lean = T.lean(r.d, r.lane, r.v) + (r.roulis || 0);
     const montree = attitude && G.obstacles.saut3D.hauteur ? placeMontree(r) : null;
-    if (montree) { const d0 = r.d, m0 = r.demi; r.d = montree[0]; r.demi = montree[1]; p = ouCourt(T, r); r.d = d0; r.demi = m0; }
+    const auSable = attitude && !montree ? placeAuSable(r) : null;   // (il pivote sur la hanche, il sort de cote : sauts-receptions.js)
+    if (auSable) cap += auSable.cap;
+    const ou3D = montree || (auSable && auSable.p);
+    if (ou3D) { const d0 = r.d, m0 = r.demi; r.d = ou3D[0]; r.demi = ou3D[1]; p = ouCourt(T, r); r.d = d0; r.demi = m0; }
     // SUR LE TAPIS DE LA HAUTEUR, rien ne passe dessous (sautoir.ts) : le corps est remonte de ce qui depasse
     // (l'attitude du saut ne passe deja sous rien : sousLeTapis, sauts-attitudes.js)
     const plancher = !attitude && r === G.player && r.posture && G.obstacles && G.obstacles.saut3D && G.obstacles.saut3D.plancher ? G.obstacles.saut3D.plancher() : null;
@@ -252,6 +256,7 @@ export function rendre(App: any, dt: number) {
     // main qui le tient (`r.temoin`, sprinter-core.js) ; le corps en maillage, lui, n'a pas de temoin :
     // on garde ce seul tronc-la, jaune, et on le pose par-dessus (l'auteur, 14/11 : le relais en 3D).
     if (poserLeCorps(App, r, p, cap, lean, k)) {
+      if (attitude && G.obstacles.saut3D.etat().verdict) calerLePied(G.obstacles.saut3D.etat(), r);   // (le gros plan sur la planche)
       if (r === G.player) poserDoublure(r);   // (essai Meshy, ?doublure=meshy : course-3d/doublure-meshy.ts)
       if (r.temoin != null && caps) for (const cp of caps) if (cp[0][0] === 250 && cp[0][1] === 206 && cp[0][2] === 62) {
         if (n >= MAX_TRONCS) break;

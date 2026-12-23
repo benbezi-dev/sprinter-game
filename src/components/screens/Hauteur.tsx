@@ -11,6 +11,7 @@ import {
 } from './sauts-commun';
 import { RECORDS, lireHauteur, cm } from '@/game/hauteur.js';
 import { DanseAuSautoir } from './RaceHUD';
+import { ImpactSaut, type CoupSaut } from './ImpactSaut';
 import {
   PLATEAU, nouveauConcours, avancerJusquAuJoueur, aQui, classement, joueurEnLice,
   placeDuJoueur, meilleur, aLaBarre, inscrire, inscrireJoueur, deciderPartage, choisirBarre, arreter,
@@ -116,6 +117,7 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
   const vedetteVue = useRef(false);
   const [, rafraichir] = useState(0);
   const [annonce, setAnnonce] = useState<Annonce | null>(null);
+  const [coup, setCoup] = useState<CoupSaut | null>(null);   // MONSTER KICK, BEAST MODE (ImpactSaut.tsx)
   const [live, setLive] = useState<{ phase: string; v: number; horloge: number } | null>(null);
   // (la danse sur le tapis, 8/12 : le gros plan ne se cache pas sous l'annonce ni sous le tableau ; `live` redessine l'ecran)
   const danse = temps === 'toi' && !!(SprinterApp.G.player && SprinterApp.G.player.danseFete);
@@ -234,6 +236,7 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
         couleur });
     }
     if (evt.type === 'envol') {
+      if (evt.parfaite) setCoup({ type: 'depart', cle: performance.now() });   // MONSTER KICK
       setAnnonce(a => a ? { ...a, sous: `${a.sous || ''} · ${N.t('saut_angle')} ${Math.round(evt.angle)}° (${N.t('haut_vise', { a: String(Math.round(evt.vise)) })})` } : a);
     }
     if (evt.type === 'marque') {
@@ -530,6 +533,8 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
           </motion.div>
         )}
       </AnimatePresence>
+
+      {temps === 'toi' && !danse && <ImpactSaut coup={coup} />}
 
       {/* DANSER (8/12) : assis sur le tapis apres une barre franchie, la roue des danses de la piste (RaceHUD.tsx). */}
       {temps === 'toi' && <DanseAuSautoir />}

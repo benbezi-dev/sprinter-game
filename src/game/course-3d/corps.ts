@@ -1057,6 +1057,53 @@ const _A = new THREE.Matrix4(), _pt = new THREE.Vector3();
 /** Plus qu'une foulee ne creuse : au-dela, ce n'est pas une semelle sous la piste (un plongeon, une chute). */
 const REMONTEE_MAX = 0.16;
 /** Remonte le corps de ce que ses pointes depassent SOUS la piste (voir Semelle). Rien si elles sont au-dessus. */
+/**
+ * LE PIED D'APPUI, TEL QU'IL EST A L'IMAGE : l'emprise au sol de la chaussure la plus basse, dans un repere donne
+ * (`vers` : du monde a ce repere). Chaque corps a sa pointure : la marque de l'appel se pose sous ce pied-la (planche-3d.ts).
+ * TOUS les sommets que portent le pied ET SES ORTEILS : les semelles ci-dessous ne suivent que l'os du pied, et la pointe
+ * y manquait de huit centimetres.
+ */
+const PIEDS_LUS = new WeakMap<THREE.Object3D, number[][]>();
+function sommetsDesPieds(o: any): number[][] {
+  let lus = PIEDS_LUS.get(o);
+  if (lus) return lus;
+  lus = [[], []];
+  const n = o.geometry.getAttribute('position').count, si = o.geometry.getAttribute('skinIndex'), sw = o.geometry.getAttribute('skinWeight');
+  const pied = (b: THREE.Object3D | null) => { for (; b; b = b.parent) { if (b.name === 'foot_l') return 0; if (b.name === 'foot_r') return 1; } return -1; };
+  if (o.isSkinnedMesh && si && sw) {
+    const cotes = o.skeleton.bones.map(pied);
+    for (let i = 0; i < n; i++) {
+      const poids = [0, 0];
+      for (let k = 0; k < 4; k++) { const q = cotes[si.getComponent(i, k)]; if (q >= 0) poids[q] += sw.getComponent(i, k); }
+      if (poids[0] > 0.5) lus[0].push(i); else if (poids[1] > 0.5) lus[1].push(i);
+    }
+  } else { const q = pied(o); if (q >= 0) for (let i = 0; i < n; i++) lus[q].push(i); }
+  PIEDS_LUS.set(o, lus);
+  return lus;
+}
+export function empriseDuPied(r: any, vers: THREE.Matrix4): { x0: number; x1: number; y: number; z: number } | null {
+  const c = corpsDe(r);
+  if (!c) return null;
+  c.m.racine.updateMatrixWorld(true);
+  const B = [0, 1].map(() => ({ x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, z: Infinity }));
+  c.m.racine.traverseVisible((o: any) => {
+    if (!o.isMesh) return;
+    _A.multiplyMatrices(vers, o.matrixWorld);
+    sommetsDesPieds(o).forEach((siens, q) => {
+      const b = B[q];
+      for (const i of siens) {
+        o.getVertexPosition(i, _pt).applyMatrix4(_A);
+        b.x0 = Math.min(b.x0, _pt.x); b.x1 = Math.max(b.x1, _pt.x); b.y0 = Math.min(b.y0, _pt.y); b.y1 = Math.max(b.y1, _pt.y); b.z = Math.min(b.z, _pt.z);
+      }
+    });
+  });
+  const b = B[0].z <= B[1].z ? B[0] : B[1];
+  return isFinite(b.x1) ? { x0: b.x0, x1: b.x1, y: (b.y0 + b.y1) / 2, z: b.z } : null;
+}
+
+/** Pas de corps sur cette image. */
+export function cacherLeCorps(r: any) { const c = corpsDe(r); if (c) c.m.racine.visible = false; }
+
 function poserLesSemelles(c: Corps, sol: number) {
   if (!c.semelles || !c.semelles.length) return;
   c.m.racine.updateMatrixWorld(true);
