@@ -32,7 +32,11 @@ export function cielVivant(scene: T.Scene) {
         horizon=mix(horizon,vec3(1.,.47,.21),dore*.8);
         vec3 zenith=mix(vec3(.002,.006,.034),vec3(.004,.132,.57),jour);
         vec3 ciel=mix(horizon,zenith,smoothstep(0.,.61,pow(h,.70)));
-        vec3 nuages=texture2D(panorama,vec2(u,v)).rgb;
+        // Éviter la rupture du niveau de détail à la couture de l'azimut.
+        vec2 tangente=vec2(-d.z,d.x)*.318309886/max(.0001,dot(d.xz,d.xz));
+        vec2 du=vec2(dot(tangente,dFdx(d.xz)),dot(tangente,dFdy(d.xz)));
+        vec2 dv=vec2(dFdx(v),dFdy(v));
+        vec3 nuages=textureGrad(panorama,vec2(u,v),vec2(du.x,dv.x),vec2(du.y,dv.y)).rgb;
         nuages=mix(nuages,nuages*vec3(1.3,.57,.42)+vec3(.12,.025,.02),dore);
         nuages=mix(nuages*vec3(.027,.04,.095)+vec3(.003,.006,.02),nuages,jour);
         ciel=mix(ciel,nuages,pret*smoothstep(-.02,.08,h)*(1.-smoothstep(.88,1.,v)));
@@ -49,8 +53,8 @@ export function cielVivant(scene: T.Scene) {
         ciel+=vec3(1.,.63,.24)*jour*(.21*pow(halo,57.)+1.6*pow(halo,1900.));
         // Les nuages bas avancent plus vite que le panorama, et restent
         // lisibles au crépuscule quand une averse masque le soleil.
-        vec3 bas=texture2D(panorama,vec2(u*2.+temps*.002,clamp(v*.79+.09,0.,1.))).rgb;
-        float volume=smoothstep(.15,.83,bas.r)*smoothstep(.0,.13,h);
+        vec3 bas=textureGrad(panorama,vec2(u*2.+temps*.002,v*.79+.09),vec2(du.x*2.,dv.x*.79),vec2(du.y*2.,dv.y*.79)).rgb;
+        float volume=smoothstep(.15,.83,bas.r)*smoothstep(.0,.13,h)*(1.-smoothstep(.83,1.,v));
         vec3 coton=mix(vec3(.067,.093,.15),vec3(.98,.97,1.),jour);
         ciel=mix(ciel,coton,volume*.24);
         vec3 gris=mix(vec3(.013,.026,.057),vec3(.22,.31,.43),jour);

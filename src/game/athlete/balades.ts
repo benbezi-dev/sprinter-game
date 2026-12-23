@@ -4,6 +4,54 @@ import type { P2 } from './plan-ville';
 // Les points intermédiaires empêchent la recherche du plus court chemin
 // de couper la promenade. Chaque circuit revient à son point de départ.
 export const BALADES = {
+  voieBlanche: {
+    nom: 'La Voie Blanche',
+    vrai: 'Rue du Terpat · Route des Lacs · Clos du Cerf',
+    xz: [-488.5, -298.7],
+    via: [
+      [-477.4,-295.3], [-464.7,-294.5], [-453,-296.8], [-405.6,-319.5],
+      [-394.6,-275.9], [-506.9,-228.5], [-458.1,-145.5], [-490.1,-129.2],
+      [-511.4,-166.9], [-539.9,-151], [-548.9,-166.8], [-520.4,-182.7],
+      [-506.9,-228.5], [-516,-266], [-504.7,-313.9], [-497.9,-306.3],
+    ],
+  },
+  grosseBorne: {
+    nom: 'La Grosse Borne',
+    vrai: 'Jardin de la Grosse Borne · Rue Payse · Rue du Pas des Heures',
+    xz: [-244.1,-206],
+    via: [
+      [-252.7,-210.6], [-266.2,-236.4], [-247.1,-245], [-228.3,-243.7],
+      [-188.9,-256.1], [-169.2,-271.9], [-157,-269], [-148.5,-253.3],
+      [-127.5,-261.6], [-120.2,-246], [-191.1,-209.3], [-196,-207.5],
+      [-178.2,-174.8], [-232.3,-146.4], [-263.1,-201.7], [-267.9,-212.8],
+      [-250.8,-223.7], [-242.3,-236.3], [-241.5,-244.6], [-228.3,-243.7],
+      [-202.2,-211.3], [-208.6,-211.4], [-235.2,-206.9],
+    ],
+  },
+  noes: {
+    nom:'Les Noés',vrai:'Place du Climat · Rue de la Biodiversité · Rue Écologique',
+    xz:[426,-564],via:[[418,-582],[442,-618],[470,-630],[502,-644],[528,-656],[542,-667],[552,-617],[510,-571],[487,-559],[460,-553],[414,-535],[379,-528],[369,-563],[404,-577],[411,-557]],
+  },
+  tresorerie: {
+    nom:'La Trésorerie',vrai:'Clos de la Trésorerie · Léon Blum · Impasse du Fisc',
+    xz:[-304,773],via:[[-320,795],[-320,826],[-301,851],[-213,871],[-129,836],[-87,819],[-74,759],[-118,783],[-185,773],[-195,766],[-250,755],[-279,760]],
+  },
+  coteaux: {
+    nom:'Les Coteaux',vrai:'Voie des Chœurs · Voie des Clos · Parc des sports',
+    xz:[-405,117],via:[[-446,141],[-546,210],[-679,227],[-733,161],[-783,167],[-730,99],[-639,55],[-545,-28],[-477,59]],
+  },
+  centre: {
+    nom:'Germe de ville',vrai:'Rue Grande · Chalands · Rue Musarde · Quatre Saisons',
+    xz:[128,-11],via:[[104,2],[80,11],[57,24],[96,42],[86,96],[67,139],[31,69],[-4,71],[-42,73],[-88,96],[-119,143],[-105,141],[-41,91],[16,61],[48,30],[104,2]],
+  },
+  moulinBachelet: {
+    nom:'Moulin Bachelet et le Parc',vrai:'Place des Arcanes · Rue de la Châtellenie · Rue de la Détente',
+    xz:[272,140],via:[[241,157],[247,187],[261,208],[279,245],[310,240],[321,274],[328,326],[352,376],[375,386],[426,360],[440,358],[414,295],[321,274],[311,255],[306,202],[321,174],[334,147]],
+  },
+  rivesSud: {
+    nom:'Les Rives de l’Eure',vrai:'Voie de la Solidarité · Rue des Rimes · Parc Sud',
+    xz:[606,499],via:[[631,490],[645,580],[688,592],[651,674],[615,827],[598,730],[558,615],[524,516],[571,511]],
+  },
   deuxRives: {
     nom: 'Les deux rives de l’Eure',
     vrai: 'Gare · Passerelle · Pont des Falaises',

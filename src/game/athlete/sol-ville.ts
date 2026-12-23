@@ -1,3 +1,4 @@
+import { PLATEAUX, tennis, sk, pointLocal } from './secteurs';
 import { AGRÈS, COURTS } from './jardin';
 
 // Index des triangles horizontaux déjà dessinés. Un pas consulte uniquement
@@ -20,6 +21,27 @@ export class SolVille {
     this.ajouter([...a,...b,...e,...a,...e,...d], y + epaisseur / 2);
   }
 
+  constructor(){
+    // Les mêmes emprises que les sols visibles. Indexées une seule fois.
+    const sols:(typeof PLATEAUX[number] | typeof tennis)[]=[...PLATEAUX,tennis,sk];
+    for(const q of sols){
+      const triangles:number[]=[];
+      const coin=(u:number,v:number)=>{const [x,z]=pointLocal(q,u,v);triangles.push(x,0,z)};
+      if('l' in q){
+        const a=q.l/2+.9,b=q.w/2+.325;
+        coin(-a,-b);coin(a,-b);coin(a,b);coin(-a,-b);coin(a,b);coin(-a,b);
+      } else if(q===sk){
+        for(let i=0;i<18;i++){
+          coin(0,0);
+          for(const j of [i,i+1])coin(15*Math.sin(j*Math.PI/9),23*Math.cos(j*Math.PI/9));
+        }
+      } else for(const s of [-1,1]){
+        const a=s*8.8-8.5,b=a+17;
+        coin(-17,a);coin(17,a);coin(17,b);coin(-17,a);coin(17,b);coin(-17,b);
+      }
+      this.ajouter(triangles,q===sk?.14:q===tennis?.16:.076);
+    }
+  }
   private cases = new Map<number,Triangle[]>();
   ajouter(p:number[],y:number) {
     for(let i=0;i<p.length;i+=9) {

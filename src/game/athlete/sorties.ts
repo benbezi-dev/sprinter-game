@@ -25,6 +25,15 @@ export const SORTIES = {
   deuxRives: circuit(BALADES.deuxRives),
   voieVerte: circuit(BALADES.voieVerte),
   graviere: circuit(BALADES.graviere),
+  voieBlanche: circuit(BALADES.voieBlanche),
+  grosseBorne: circuit(BALADES.grosseBorne),
+  noes: circuit(BALADES.noes),
+  tresorerie: circuit(BALADES.tresorerie),
+  coteaux: circuit(BALADES.coteaux),
+  centre: circuit(BALADES.centre),
+  moulinBachelet: circuit(BALADES.moulinBachelet),
+  rivesSud: circuit(BALADES.rivesSud),
+
   mja: culture(
     'Maison de la jeunesse et des associations',
     'Place des Chalands',

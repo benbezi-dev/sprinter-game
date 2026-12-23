@@ -11,6 +11,7 @@ import { monde } from './scene';
 import { ici } from './repere';
 import { MONTANTS, BARRE, TAPIS } from '../hauteur.js';
 import { ecarterDuSautoir } from '../stades-classiques-3d';
+import { couleurs3D } from './couleurs-stade';
 import { poserLeDecor, cacherLeDecor, texSableRatisse, texTartan, texEmpreinte } from './sautoir-decor';
 
 const LARGEUR_PISTE = 1.22;   // longueur.js, PISTE_ELAN.largeur
@@ -166,6 +167,13 @@ function creer() {
 }
 
 /** Le sautoir, a chaque image : rien hors d'un concours de longueur ou de triple. */
+/** Le theme aux couleurs de la 3D, refait seulement quand l'essai change de theme : on passe ici a chaque image. */
+let themeBrut: any = null, themeClair: any = null;
+function themeDuDecor(th: any) {
+  if (th !== themeBrut || !th) { themeBrut = th; themeClair = couleurs3D(th, (globalThis as any).SprinterApp?.THEMES); }
+  return themeClair;
+}
+
 export function poserLeSautoir(G: any, T: any) {
   const s = G.obstacles && G.obstacles.saut3D;
   const e = s && s.etat();
@@ -248,7 +256,7 @@ export function poserLeSautoir(G: any, T: any) {
   {
     const o = s.monde(0, 0), u = s.monde(1, 0), p0 = ici(T.posDemi(o[0], 0, o[1])), p1 = ici(T.posDemi(u[0], 0, u[1]));
     _f.set(p1[0] - p0[0], p1[1] - p0[1], 0).normalize(); _l.crossVectors(_u, _f);
-    poserLeDecor({ depart: e.depart, fosseX: e.fosseX, fin, y, largeur: F.largeur, cadre: CADRE, piste: LARGEUR_PISTE, theme: e.theme },
+    poserLeDecor({ depart: e.depart, fosseX: e.fosseX, fin, y, largeur: F.largeur, cadre: CADRE, piste: LARGEUR_PISTE, theme: themeDuDecor(e.theme) },
       _B.makeBasis(_f, _l, _u).setPosition(p0[0], p0[1], 0));
   }
 

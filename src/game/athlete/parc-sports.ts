@@ -213,6 +213,22 @@ export function amenagerParc(parent: T.Group, P: (a: number, n: number) => P2) {
     if (s < 0) bloc(0, 1.04, -62, 94, 0.08, 0.08, 0x26373e);
     for (let i = -46; i <= 46; i += 2) if (s < 0 || Math.abs(i) > 2) bloc(i, 0.58, s > 0 ? 48 : -62, 0.064, 0.99, 0.064, 0x26373e);
   }
+  // Filets des deux terrains, piquets et fanions de corner.
+  for(const [centre,n,longueur] of [[0,0,52.5],[78,132,53]])for(const s of [-1,1]){
+    const a=centre+s*longueur;
+    for(const t of [-1,1]){
+      bloc(a,.91,n+t*34,.046,1.56,.046,blanc);
+      bloc(a+.18*s,1.56,n+t*34,.36,.25,.034,0xffa429);
+      bloc(a+1.72*s,1.31,n+t*3.66,.054,2.38,.054,gris);
+      for(let j=0;j<=12;j++)bloc(a+.86*s,.14+j*.2,n+t*3.66,1.72,.016,.018,blanc);
+    }
+    for(let j=0;j<=36;j++){
+      const v=n+(j-18)*7.32/36;
+      bloc(a+1.72*s,1.34,v,.016,2.4,.016,blanc);
+      bloc(a+.86*s,2.54,v,1.72,.016,.016,blanc);
+    }
+    for(let j=0;j<=12;j++)bloc(a+1.72*s,.14+j*.2,n,.017,.017,7.32,blanc);
+  }
   // Terrain annexe, derrière la tribune.
   const annexe = 132;
   bloc(78, 0.115, annexe, 115, 0.04, 71, 0x457a58);
@@ -241,11 +257,19 @@ export function amenagerParc(parent: T.Group, P: (a: number, n: number) => P2) {
   for (const k of [-1, 1]) {
     const n = n0 + 8.8 * k;
     bloc(a0, 0.115, n, 34, 0.08, 17, 0xbe6544);
-    bloc(a0, 0.66, n, 0.09, 1, 13, 0x525654);
+    bloc(a0,.159,n,23.77,.006,10.97,0xd4754b);
+    bloc(a0,.171,n,12.8,.01,.068,blanc);
+    for(let j=0;j<9;j++)bloc(a0,.22+j*.1,n,.02,.018,13,0x273446);
+    for(let j=-54;j<=54;j++)bloc(a0,.65,n+j*.12,.02,.94,.014,0x273446);
+    bloc(a0,1.11,n,.054,.067,13.07,blanc);
+    for(const t of [-1,1]){
+      bloc(a0,.7,n+6.49*t,.11,1.13,.11,0x21403c);
+      bloc(a0,.17,n+t*4.115,23.77,.019,.062,blanc);
+    }
     for (const t of [-1, 1]) {
       bloc(a0, 0.17, n + t * 5.49, 23.77, 0.02, 0.1, blanc);
       bloc(a0 + t * 11.88, 0.17, n, 0.1, 0.02, 11, blanc);
-      bloc(a0 + t * 6.4, 0.17, n, 0.1, 0.02, 11, blanc);
+      bloc(a0 + t * 6.4, 0.17, n, 0.1, 0.02, 8.23, blanc);
     }
   }
   const [sk, nk] = local(-1078, 161);
@@ -258,7 +282,14 @@ export function amenagerParc(parent: T.Group, P: (a: number, n: number) => P2) {
     rampe.position.set(sk + 9 * u, 0.94, nk);
     rampe.rotation.z = u * 0.29;
     parc.add(rampe);
+    bloc(sk+11.85*u,1.98,nk,.16,.12,10.08,0x345169);
+    bloc(sk+11.84*u,1.05,nk,.19,1.73,9.98,0x227f85);
+    for(let j=0;j<12;j++) {
+      const h=.14+j*.148;
+      bloc(sk+(6.36+j*.476)*u,.14+h/2,nk,.49,h,9.98,j%3?0x345169:0x50c4ad);
+    }
   }
+  for(const z of [-3,0,3])bloc(sk,.41,nk+z,.09,.55,.09,gris);
   bloc(sk, 0.67, nk, 0.1, 0.1, 7, gris);
   // Accès du Parc des sports et parking nord, relevé sur l'orthophoto IGN.
   const parking = new T.Group();

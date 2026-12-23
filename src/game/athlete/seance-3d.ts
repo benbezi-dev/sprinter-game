@@ -1,3 +1,4 @@
+import { materiel } from '../materiel-3d';
 import { intemperies } from './meteo';
 import { calendrier, type DateJeu } from './calendrier-visuel';
 import { ambiance, teinterParc, saisonnier } from './ambiance';
@@ -162,6 +163,7 @@ export class Seance3D {
     }
     ({ piste: () => this.piste(), virage: () => this.virage(), cote: () => this.cote(), parc: () => this.parc(),
       salle: () => this.salle(), tapis: () => this.chambre() } as Record<Lieu3D, () => void>)[lieu]();
+    this.garder(materiel(this.pivot ?? this.monde,lieu,R_VIRAGE));
     if(this.voute && date && this.scene.fog) {
       const ciel=calendrier(date);
       const l=ambiance(ciel,this.voute,this.scene.fog,soleil,hemi);

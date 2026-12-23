@@ -1,3 +1,4 @@
+import { finitionsInterieur } from './pieces-3d';
 import { profilGraphique, ratioRendu } from './graphismes';
 // LA MAISON, EN VRAI (26/10/2026).
 //
@@ -120,6 +121,7 @@ export class Interieur {
   private id = 0;
   private avant = 0;
   private fini = false;
+  private details:ReturnType<typeof finitionsInterieur>;
   private ecoute: Array<[string, any]> = [];
 
   private gens: { id: string; p: Personne; el: HTMLElement | null; attente: number; part?: boolean; siege?: number; assis?: boolean; figurant?: boolean }[] = [];
@@ -139,6 +141,7 @@ export class Interieur {
     this.scene.background = new THREE.Color(nuit ? '#0E1620' : '#1B2A24');
     this.am = o.amenagement || 'maison';
     this.construire(nuit, this.am);
+    this.details=finitionsInterieur(this.scene,this.am,L,P,SOL);
     this.moi = new Personne(look, 0.6, P - 0.9, this.scene, 320, this.am !== 'bassin' && this.am !== 'maison');
     this.majGens(o.gens || []);
     for (let i = 0; i < (FIGURANTS[this.am] || 0); i++) {
@@ -315,7 +318,7 @@ export class Interieur {
           boite(g, 0.06, 1.6, 0.06, -0.6, SOL, -0.7, mat('#9AA4AA', { metalness: 0.6 }));
           boite(g, 0.06, 1.6, 0.06, 0.6, SOL, -0.7, mat('#9AA4AA', { metalness: 0.6 }));
           boite(g, 1.8, 0.04, 0.04, 0, SOL + 1.35, -0.7, mat('#C9CED2', { metalness: 0.8, roughness: 0.3 })); // la barre
-          for (const x of [-0.85, 0.85]) boite(g, 0.08, 0.45, 0.45, x, SOL + 1.12, -0.7, mat('#1A1D21'));
+
           boite(g, 1.2, 0.35, 0.4, 0, SOL, 0.5, mat('#3A3F46'));                   // le banc de developpe
           for (let i = 0; i < 5; i++) boite(g, 0.22, 0.12, 0.12, -0.9 + i * 0.3, SOL, 0.95, mat('#1A1D21')); // les halteres
         });
@@ -647,6 +650,7 @@ export class Interieur {
 
   detruire() {
     this.fini = true;
+    this.details.dispose();
     cancelAnimationFrame(this.id);
     for (const [t, f] of this.ecoute) window.removeEventListener(t, f);
     // les matieres et leurs images aussi, puis le contexte WebGL lui-meme : chaque piece en ouvre
