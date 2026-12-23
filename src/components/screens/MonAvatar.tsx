@@ -8,7 +8,8 @@ import { charger as chargerMaillage, pret, dessiner } from '@/game/vedette-3d';
 import { cheminDe, peauxDesCorps, memeCorps } from '@/game/athlete/corps-gens';
 import { useVestiaire, choisirAvatar, choisirPro, PEAUX, type Avatar } from '@/game/vestiaire';
 import { ATHLETES_PRO, athletePro } from '@/game/athlete/athletes-pro';
-import { RENDU_3D } from '@/game/canal';
+import { RENDU_3D, VISAGE_PHOTO } from '@/game/canal';
+import { BoutonVisage } from './VisageEntree';
 
 const dans = (t: [string, string]) => t[SprinterI18N.index()];
 const rgb = (c: number[]) => `rgb(${c[0]},${c[1]},${c[2]})`;
@@ -115,6 +116,7 @@ export function MonAvatar() {
             )}
           </div>
         </div>
+        {VISAGE_PHOTO && <div className="mt-3"><BoutonVisage clair /></div>}
         {/* L'ATHLETE PRO (4/12, l'auteur : « Choix + rivaux pro », athlete/roster-course.ts) : courir dans sa peau, en 3D */}
         {RENDU_3D && (
           <div className="mt-3 rounded-2xl border-2 p-3 flex flex-col gap-2"

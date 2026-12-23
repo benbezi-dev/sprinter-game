@@ -19,7 +19,8 @@ import { GameCanvas } from '@/components/GameCanvas';
 import { TouchControls } from '@/components/TouchControls';
 import { entreeDuStarter } from '@/game/entree-starter';
 import { CoachPremiereCourse } from '@/components/screens/CoachPremiereCourse';
-import { EST_TEST, EST_ENVELOPPE, RELAIS_OUVERT, TCHAT_RAPIDE_OUVERT } from '@/game/canal';
+import { EST_TEST, EST_ENVELOPPE, RELAIS_OUVERT, TCHAT_RAPIDE_OUVERT, VISAGE_PHOTO } from '@/game/canal';
+import { HoteVisage } from '@/components/screens/VisageEntree';
 import { preparerLaPub } from '@/game/pub';
 import { envoyerLeFauxDepartEnAttente } from '@/game/dsq-attente';
 import { verifierAchats } from '@/game/achats';
@@ -381,6 +382,8 @@ function MainGame() {
   return (
     <div className="relative w-full h-[var(--app-height,100dvh)] bg-[#060913] overflow-hidden font-sans text-foreground select-none touch-none">
       {EST_TEST && <PorteTest onOuvert={setAcces} enCourse={state === 'count' || state === 'race'} />}
+      {/* MON VISAGE s'ouvre de l'accueil comme du classement d'apres course : la page se pose donc ici */}
+      {VISAGE_PHOTO && acces && <HoteVisage />}
       {acces && (<>
       <GameCanvas />
       

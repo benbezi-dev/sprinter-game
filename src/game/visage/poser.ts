@@ -1,0 +1,42 @@
+// LE VISAGE SUR LE CORPS 3D : les reglages du shader de tenue (athlete/corps-gens.ts, tenueTripo). Un corps sans visage
+// (un adversaire, un habitant de la ville) passe par ici a chaque dessin lui aussi : ses reglages sont remis a zero, un
+// meme modele sert a plusieurs coureurs (vedette-3d.ts). La photo se prepare a part, une fois par corps (texture.ts).
+import { VISAGE_PHOTO } from '../canal';
+
+type Reglages = Record<string, { value: any }>;
+export type Pose = { tex: any; cadre: [number, number, number, number]; teinte: [number, number, number]; ref: [number, number, number] };
+const pretes = new Map<string, Pose | null>();   // « version/corps » ; null : en preparation, ou impossible
+let versionEnCours = 0;
+
+function mettre(U: Reglages, p: Pose | null | undefined, vide: any) {
+  U.uVisage.value = p ? p.tex : vide; U.uVisForce.value = p ? 1 : 0;
+  if (!p) return;
+  const [z0, z1, y0, y1] = p.cadre;
+  U.uVisCadre.value.set(z1, y1, 1 / (z1 - z0), 1 / (y1 - y0)); U.uPeau.value.set(...p.teinte); U.uPeauRef.value.set(...p.ref);
+}
+/** Poser (ou oter) le visage du joueur sur ce corps, d'apres `look.visage`. `corps` : pro-nia, pro-lucas... */
+export function poserLeVisage(U: Reglages, look: any, corps: string, vide: any) {
+  if (!VISAGE_PHOTO) return;
+  const v = Number(look?.visage) || 0;
+  if (!v) { U.uVisVoulu.value = ''; if (U.uVisForce.value) mettre(U, null, vide); return; }
+  const cle = v + '/' + corps;
+  U.uVisVoulu.value = cle;
+  const p = pretes.get(cle);
+  mettre(U, p, vide);
+  if (p !== undefined) { if (!p) (attentes.get(cle) || attentes.set(cle, new Set()).get(cle)!).add(U); return; }
+  if (v !== versionEnCours) {   // une nouvelle photo : les images de l'ancienne ne servent plus
+    for (const [c, q] of pretes) { q?.tex.dispose(); pretes.delete(c); }
+    attentes.clear(); versionEnCours = v;
+  }
+  pretes.set(cle, null); attentes.set(cle, new Set([U]));
+  import('./texture').then((m) => m.preparer(v, corps)).then((q) => {
+    if (versionEnCours !== v) { q?.tex.dispose(); return; }
+    if (!q) { attentes.delete(cle); return; }
+    pretes.set(cle, q);
+    for (const u of attentes.get(cle) || []) if (u.uVisVoulu.value === cle) mettre(u, q, vide);
+    attentes.delete(cle);
+  }).catch((e) => {   // (un fichier qui n'est pas venu : on le redemande plus tard, pas a chaque image)
+    console.warn('visage', e); attentes.delete(cle); setTimeout(() => { if (pretes.get(cle) === null) pretes.delete(cle); }, 15000);
+  });
+}
+const attentes = new Map<string, Set<Reglages>>();

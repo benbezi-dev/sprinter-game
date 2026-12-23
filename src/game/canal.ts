@@ -255,6 +255,11 @@ export const RENDU_3D = (() => {
   try { const r = new URLSearchParams(location.search).get('rendu'); return r === '3d' || (TROIS_D_OUVERTE && r !== '2d'); }
   catch { return TROIS_D_OUVERTE; }
 })();
+/**
+ * MON VISAGE (22/12/2026) : la photo du joueur sur la tete de son coureur 3D (game/visage, MonVisage.tsx). Canal de
+ * test. Pour ouvrir a tout le monde : `RENDU_3D` seul ici, et oter 'assets/visage/' de HORS_PRODUCTION (vite.config.ts).
+ */
+export const VISAGE_PHOTO = EST_TEST && RENDU_3D;
 export const LANCEMENT_DUEL_MARQUES: number =
   typeof __LANCEMENT_DUEL_MARQUES__ === 'number' ? __LANCEMENT_DUEL_MARQUES__ : Infinity;
 declare const __DUREE_DUEL_MARQUES_MS__: number;
