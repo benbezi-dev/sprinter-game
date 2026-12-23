@@ -12,6 +12,9 @@
 //
 // Restent dans la table commune les noms des epreuves (disc_*) et leurs cotes
 // (saut_cotes, triple_cotes, haut_cotes) : l'accueil public les affiche.
+// Et jumper_reglement, jumper_comment : le pied de l'accueil les ecrit avant
+// que ce morceau arrive, et rien ne le redessine ensuite (vu sur un reseau
+// lent, 23/12/2026 : les cles restaient a l'ecran).
 //
 // Contrairement au molosse, on ne passe pas par une fonction a soi : les mots
 // rejoignent UI au chargement du module, et les ecrans gardent N.t(). Chaque
@@ -269,8 +272,6 @@ export const MOTS_SAUTS = {
   saut_nul_duel: ['ÉGALITÉ', 'DRAW'],
   saut_resultat_ok: ['Résultat enregistré', 'Result saved'],
   saut_envoi: ['Enregistrement…', 'Saving…'],
-  jumper_reglement: ['LE RÈGLEMENT', 'THE RULES'],
-  jumper_comment:   ['COMMENT ON SAUTE', 'HOW TO JUMP'],
   haut_c_partir:   ['ALTERNE POUR T’ÉLANCER', 'ALTERNATE TO RUN UP'],
   haut_c_elan:     ['VITESSE CONTRÔLÉE : PAS TROP VITE', 'CONTROLLED SPEED: NOT TOO FAST'],
   haut_c_appel:    ['PIED GAUCHE : APPUIE POUR L’APPEL', 'LEFT FOOT: PRESS TO TAKE OFF'],

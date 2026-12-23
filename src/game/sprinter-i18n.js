@@ -408,7 +408,7 @@
     os_tuto_go:      ['LANCER UN ONE SHOT', 'START A ONE SHOT'],
     // tutoriel — on montre le geste, on ne le raconte pas
     tuto_ask_t:      ['PREMIÈRE COURSE', 'FIRST RACE'],
-    tuto_ask_s:      ['le geste s’apprend en trente secondes', 'the gesture takes thirty seconds to learn'],
+    tuto_ask_s:      ['toutes les bases, en jouant', 'all the basics, by playing'],
     tuto_ask_yes:    ['APPRENDRE LE GESTE', 'LEARN THE GESTURE'],
     tuto_ask_no:     ['JE COURS TOUT DE SUITE', 'LET ME RUN'],
     tuto_watch:      ['REGARDE', 'WATCH'],
@@ -560,6 +560,7 @@
     // les modes ouverts en page plein ecran (Repliable)
     page_retour:     ['Retour', 'Back'],
     relais_comment:  ['COMMENT ON PASSE LE TÉMOIN', 'HOW TO PASS THE BATON'],
+    poids_comment:   ['COMMENT ON LANCE', 'HOW TO THROW'],
     relais_titre:    ['RELAIS 4 × 100', '4 × 100 RELAY'],
     relais_desc:     ['quatre coureurs, un témoin. Une équipe, c’est sa composition : mêmes quatre noms, même équipe.',
                       'four runners, one baton. A team is its line-up: same four names, same team.'],
@@ -1417,6 +1418,9 @@
     disc_400h:       ['400 M HAIES', '400 M HURDLES'],
     disc_60h:        ['60 M HAIES HOMMES · SALLE', 'MEN’S 60 M HURDLES · INDOOR'],
     disc_60hf:       ['60 M HAIES FEMMES · SALLE', 'WOMEN’S 60 M HURDLES · INDOOR'],
+    // le pied de l'accueil de Jumper : ici, et pas dans sauts-mots.js, charge apres lui
+    jumper_reglement: ['LE RÈGLEMENT', 'THE RULES'],
+    jumper_comment:  ['COMMENT ON SAUTE', 'HOW TO JUMP'],
     disc_longueur:   ['SAUT EN LONGUEUR', 'LONG JUMP'],
     // Hurdlers : ce que la course dit d'une haie, a l'instant ou on la passe.
     // « Trop pres » et « trop loin » plutot que « hache » et « plane » : le

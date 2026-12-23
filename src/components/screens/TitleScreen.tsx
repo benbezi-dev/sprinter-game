@@ -20,9 +20,7 @@ import { codeFromUrl } from '@/game/challenge';
 import { codeDirectUrl } from '@/game/live';
 import { salonCourant, demandeRejoindreEnAttente, surDemandePourAccueil, ongletDefiEnAttente } from '@/game/salon-direct';
 import { tutoVu, marquerTutoVu } from './Tutorial';
-import { ouvrirLeTuto as ouvrirLeTutoSprint } from '@/game/sprint-tuto.js';
 import { tutoHaiesVu, marquerTutoHaiesVu } from './TutorialHaies';
-import { ouvrirLeTuto } from '@/game/haies-tuto.js';
 import { NameChip } from './NameChip';
 import { BadgesStores } from '@/components/BadgesStores';
 import { Parametres } from './Parametres';
@@ -87,7 +85,7 @@ const PanneauAthlete = /* @__PURE__ */ lazy(() => import('./CarriereAthlete')
 import { GameTour, tourVu, marquerTourVu } from './GameTour';
 import { premierLancement, phasePremiersPas, premiereCourseLancee, apresLaPremiereArrivee, premiersPasFaits, nomDejaDemande } from '@/game/premiers-pas';
 import { TutoPropose } from './TutoPropose';
-import { ouvrirTutoEchelle } from '@/game/tuto-ouvert';
+import { ouvrirTutoCourse, ouvrirTutoEchelle } from '@/game/tuto-ouvert';
 import { allerAu, mondeVers, MONDES_OUVERTS } from '@/game/mondes';
 import { useJeu, epreuvesDuJeu, nomCourt, estUneCourseDeHaies, epreuvesDuLieu } from '@/game/jeux';
 import { useMenuSansDefiler } from '@/hooks/use-menu-sans-defiler';
@@ -190,12 +188,6 @@ function PiedLiens({ onTour, onTuto, haies, sauts = false }:
     </div>
   );
 }
-
-/** Le tutoriel d'une course : l'echelle simple d'abord, la piste ensuite (canal.ts, TUTOS_ECHELLE). */
-const ouvrirTutoCourse = (haies: boolean) => {
-  if (TUTOS_ECHELLE) ouvrirTutoEchelle(haies ? 'haies' : 'sprint');
-  else if (haies) ouvrirLeTuto(); else ouvrirLeTutoSprint();
-};
 
 export function TitleScreen() {
   const raceKey = useGameStore(s => s.raceKey);
