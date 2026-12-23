@@ -14,7 +14,7 @@ import { RENDU_3D } from '@/game/canal';
 import { mot, chrono, ligne, aLeMot, phraseDeDefaite, type CasDeDefaite, type PhraseDeDefaite } from '@/game/vedettes-mots';
 import { useRetour } from '@/hooks/use-retour';
 import { tutoHaiesVu, marquerTutoHaiesVu } from './TutorialHaies';
-import { ouvrirLeTuto } from '@/game/haies-tuto.js';
+import { ouvrirTutoCourse } from '@/game/tuto-ouvert';
 import { chargerLaMusiqueDuDefi as musiqueAurel } from '@/game/musique-defi-aurel';
 import { chargerLaMusiqueDuDefi as musiqueMebaSeule, chargerLeCri } from '@/game/musique-defi-meba';
 import { TenirDansLEcran } from '@/components/TenirDansLEcran';
@@ -182,7 +182,7 @@ function FicheVedette({ v, onFermer, onPartir }: {
   React.useEffect(() => { chargerLaMusique(v); demanderSonMaillage(v); }, [v]);
   const apprendre = avecHaies(v) && !tutoHaiesVu();
   const courir = (e: string) => { chargerLaMusique(v); onFermer(); onPartir?.(); lancerLeDefi(v, e); };
-  const tuto = () => { onFermer(); marquerTutoHaiesVu(); ouvrirLeTuto(); };
+  const tuto = () => { onFermer(); onPartir?.(); marquerTutoHaiesVu(); ouvrirTutoCourse(true); };
   const { vive: VIVE, fonce: FONCE, pale, halo } = v.couleurs;
   // EN MOUVEMENT (demande de l'auteur, 09/10) : la fiche s'ouvre comme une
   // presentation de finale — le portrait monte dans sa lumiere, le nom tombe,
