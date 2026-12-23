@@ -26,6 +26,11 @@ for nom, v in sorted(D.items()):
     rgb = np.array(v['nue'], np.uint8).reshape(N, N, 4)[..., :3]; pr = np.array(v['prof'], np.float32).reshape(N, N, 4); X = pr[..., 0]
     lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB).astype(np.float32); px = (q * N).astype(np.int32)
     ov = np.zeros((N, N), np.uint8); cv2.fillPoly(ov, [px[OVALE]], 255); co = np.zeros((N, N), np.uint8); cv2.fillPoly(co, [cv2.convexHull(px[COEUR_ETROIT if nom in MECHES else COEUR])], 255)
+    # (les sourcils du corps en entier, pointes comprises : sinon elles depassent de la photo)
+    if nom not in MECHES:
+        so = np.zeros((N, N), np.uint8)
+        for l in ([70, 63, 105, 66, 107, 46], [336, 296, 334, 293, 300, 276]): cv2.fillPoly(so, [cv2.convexHull(px[l])], 255)
+        so = cv2.dilate(so, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17))); co |= so; ov |= so
     # 1. la couleur : la peau autour des joues et du front
     ech = [px[i] for i in (50, 280, 101, 330, 151, 108, 337, 205, 425, 187, 411)]
     ref = np.median(np.array([np.median(lab[max(0, y - 4):y + 5, max(0, x - 4):x + 5].reshape(-1, 3), 0) for x, y in ech]), 0)

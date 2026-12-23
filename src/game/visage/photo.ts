@@ -13,7 +13,9 @@ export type Essai = Pick<Fiche, 'photo' | 'pts'> & { peau: [number, number, numb
 export type Raison = 'aucun' | 'tourne' | 'loin' | 'coupe' | 'illisible' | 'reseau';
 export type Analyse = { ok: true; essai: Essai } | { ok: false; raison: Raison; toile: HTMLCanvasElement | null };
 
-const MAX = 1280, GARDE = 640;
+const MAX = 1280, GRANDE = 2560, GARDE = 960;
+/** La meme image, plus fine que celle ou l'on cherche le visage : le visage gardee y est decoupe. */
+const fines = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 let reseaux: Promise<[Reseau, Reseau]> | null = null;
 /** Les deux petits reseaux (1,4 Mo), demandes des l'ouverture de l'ecran : ils sont la quand la photo arrive. */
 export const preparerDetection = () => (reseaux ||= Promise.all([urlDet, urlRep].map(async (u) => {
@@ -23,7 +25,12 @@ export const preparerDetection = () => (reseaux ||= Promise.all([urlDet, urlRep]
 
 /** L'image du fichier ou de la camera, ramenee a une taille raisonnable. */
 export function toileDe(src: CanvasImageSource, l: number, h: number): HTMLCanvasElement {
-  const k = Math.min(1, MAX / Math.max(l, h)), c = document.createElement('canvas');
+  const c = reduire(src, l, h, MAX);
+  if (Math.max(l, h) > MAX * 1.2) fines.set(c, reduire(src, l, h, GRANDE));
+  return c;
+}
+function reduire(src: CanvasImageSource, l: number, h: number, max: number): HTMLCanvasElement {
+  const k = Math.min(1, max / Math.max(l, h)), c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(l * k)); c.height = Math.max(1, Math.round(h * k));
   const x = c.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height);
   return c;
@@ -35,7 +42,8 @@ export async function toileDuFichier(f: Blob): Promise<HTMLCanvasElement> {
 }
 
 /** Recadrer sur le visage et garder les reperes dans ce cadre. */
-async function recadrer(c: HTMLCanvasElement, pts: Float32Array): Promise<Essai> {
+async function recadrer(vue: HTMLCanvasElement, reperes: Float32Array): Promise<Essai> {
+  const c = fines.get(vue) || vue, z = c.width / vue.width, pts = z === 1 ? reperes : reperes.map((v) => v * z);
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (let i = 0; i < 468; i++) { x0 = Math.min(x0, pts[i * 3]); x1 = Math.max(x1, pts[i * 3]); y0 = Math.min(y0, pts[i * 3 + 1]); y1 = Math.max(y1, pts[i * 3 + 1]); }
   const m = Math.max(x1 - x0, y1 - y0) * 0.12, X = Math.max(0, Math.floor(x0 - m)), Y = Math.max(0, Math.floor(y0 - m));
@@ -47,7 +55,7 @@ async function recadrer(c: HTMLCanvasElement, pts: Float32Array): Promise<Essai>
   const im: Image4 = pixelsDe(t, t.width, t.height);
   const photo = await new Promise<Blob | null>((ok) => t.toBlob(ok, 'image/jpeg', 0.92));
   if (!photo) throw new Error('photo illisible');
-  return { photo, pts: p, peau: peauNaturelle(im, p), rit: Math.hypot(p[39] - p[42], p[40] - p[43]) > 0.035 * Math.hypot(p[30] - p[456], p[31] - p[457]) };
+  return { photo, pts: p, peau: peauNaturelle(im, p), rit: Math.hypot(p[39] - p[42], p[40] - p[43]) > 0.07 * Math.hypot(p[30] - p[456], p[31] - p[457]) };
 }
 
 const image = () => new Promise<void>((ok) => { requestAnimationFrame(() => setTimeout(ok, 0)); setTimeout(ok, 120); });   // (onglet cache : rAF dort)
