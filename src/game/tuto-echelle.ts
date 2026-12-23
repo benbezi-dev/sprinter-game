@@ -24,6 +24,7 @@ import {
   VITESSE_ETAPE, vitesseA as vitesseAP, portee as porteeP,
 } from './poids-jeu.js';
 import type { Discipline } from './tuto-ouvert';
+import type { Phase } from './tuto-phases';
 
 const { C, Runner, CASSE, RACES, ALLURE_DU_JOUEUR, RECORDS_DU_MONDE } = SprinterCore;
 
@@ -36,13 +37,17 @@ export type Temps =
   | { type: 'tenir'; cote: Cote; duree: number }
   | { type: 'attente'; duree: number };
 
-export type Lecon =
+/**
+ * `phase` : a quel moment de l'epreuve sert ce qu'on apprend (tuto-phases.ts). Une liste quand la lecon en traverse
+ * plusieurs : un rang par temps de la suite, par jauge, ou par phase de la course entiere.
+ */
+export type Lecon = { phase: Phase | number[] } & (
   | { genre: 'alterne'; t: string }
   | { genre: 'signal'; t: string }
   | { genre: 'rythme'; t: string }
   | { genre: 'suite'; t: string; temps: Temps[] }
   | { genre: 'jauge'; t: string; jauges: Jauge[] }
-  | { genre: 'piste'; t: string; mode: ModePiste };
+  | { genre: 'piste'; t: string; mode: ModePiste });
 
 /** Sur la piste, avec le vrai coureur du moteur : tenir sa vitesse, casser sur la ligne, ou la course entiere. */
 export type ModePiste = 'vitesse' | 'casse' | 'course';
@@ -55,14 +60,14 @@ const attente = (duree: number): Temps => ({ type: 'attente', duree });
 const VOL_LENT = 0.75, VOL_LENT_H = 0.45;
 const tenueDe = (angle: number) => (angle - ANGLE_MIN) / ANGLE_PAR_S;
 
-const alterne: Lecon = { genre: 'alterne', t: 'tuto_1_t' };
+const alterne = (phase: Phase): Lecon => ({ genre: 'alterne', t: 'tuto_1_t', phase });
 
 function haies(): Lecon[] {
   const t = volDe('110h', HAIES['110h'].maxSpeed * 0.96) * CISEAU_VISE;
   return [
-    { genre: 'suite', t: 'te_tiens_t', temps: [tenir('right', t * 2.5)] },
-    { genre: 'suite', t: 'te_plus_vite_t', temps: [tenir('right', t)] },
-    { genre: 'suite', t: 'te_trois_pas_t', temps: [touche('left'), touche('right'), touche('left'), tenir('right', t)] },
+    { genre: 'suite', t: 'te_tiens_t', phase: 1, temps: [tenir('right', t * 2.5)] },
+    { genre: 'suite', t: 'te_plus_vite_t', phase: 1, temps: [tenir('right', t)] },
+    { genre: 'suite', t: 'te_trois_pas_t', phase: [2, 2, 2, 1], temps: [touche('left'), touche('right'), touche('left'), tenir('right', t)] },
   ];
 }
 
@@ -70,9 +75,9 @@ function longueur(): Lecon[] {
   const tenue = tenueDe(ANGLE_VISE);
   const air = (volLongueur(9.5, ANGLE_VISE).duree - RAMENE_VISE) / VOL_LENT;
   return [
-    alterne,
-    { genre: 'suite', t: 'te_tiens_t', temps: [tenir('left', tenue)] },
-    { genre: 'suite', t: 'te_deux_t', temps: [tenir('left', tenue), attente(air), touche('deux')] },
+    alterne(0),
+    { genre: 'suite', t: 'te_tiens_t', phase: 1, temps: [tenir('left', tenue)] },
+    { genre: 'suite', t: 'te_deux_t', phase: [1, 2, 3], temps: [tenir('left', tenue), attente(air), touche('deux')] },
   ];
 }
 
@@ -81,10 +86,10 @@ function triple(): Lecon[] {
   const b1 = bond(0, 9.5, ANGLES_VISES[0]), b2 = bond(1, b1.vApres, ANGLES_VISES[1]);
   const air = (volLongueur(b2.vApres, ANGLES_VISES[2]).duree - RAMENE_VISE) / VOL_LENT;
   return [
-    alterne,
+    alterne(0),
     // le meme pied, puis l'autre
-    { genre: 'suite', t: 'te_pieds_t', temps: [touche('left'), touche('left'), touche('right')] },
-    { genre: 'suite', t: 'te_triple_t', temps: [
+    { genre: 'suite', t: 'te_pieds_t', phase: [1, 2, 3], temps: [touche('left'), touche('left'), touche('right')] },
+    { genre: 'suite', t: 'te_triple_t', phase: [1, 1, 2, 2, 3, 3, 4], temps: [
       tenir('left', a1), attente(b1.duree / VOL_LENT), tenir('left', a2), attente(b2.duree / VOL_LENT),
       tenir('right', a3), attente(air), touche('deux')] },
   ];
@@ -95,9 +100,9 @@ function hauteur(): Lecon[] {
   const j = instantsJustes(volHauteur(VITESSE_JUSTE, ANGLE_JUSTE, 1.0));
   const cambre = j.cambre || 0, jambes = j.jambes || 0;
   return [
-    alterne,
-    { genre: 'suite', t: 'te_tiens_t', temps: [tenir('left', tenue)] },
-    { genre: 'suite', t: 'te_encore_t', temps: [
+    alterne(0),
+    { genre: 'suite', t: 'te_tiens_t', phase: 1, temps: [tenir('left', tenue)] },
+    { genre: 'suite', t: 'te_encore_t', phase: [1, 2, 3], temps: [
       tenir('left', tenue), attente(cambre / VOL_LENT_H), tenir('right', (jambes - cambre) / VOL_LENT_H)] },
   ];
 }
@@ -148,22 +153,22 @@ function poids(): Lecon[] {
     cible: [o - fenetre, o + fenetre],
     lire: v => `${Math.round(ANGLE_MIN_P + v * (ANGLE_MAX_P - ANGLE_MIN_P))}°` };
   return [
-    { genre: 'jauge', t: 'te_pousse_t', jauges: [pousse] },
-    { genre: 'jauge', t: 'te_angle_t', jauges: [angle] },
-    { genre: 'jauge', t: 'te_lance_t', jauges: [pousse, angle] },
+    { genre: 'jauge', t: 'te_pousse_t', phase: 0, jauges: [pousse] },
+    { genre: 'jauge', t: 'te_angle_t', phase: 1, jauges: [angle] },
+    { genre: 'jauge', t: 'te_lance_t', phase: [0, 1], jauges: [pousse, angle] },
   ];
 }
 
 export const LECONS: Record<Discipline, () => Lecon[]> = {
   // LES CINQ GESTES QUI FONT LE CHRONO, puis la course ou l'on fait tout (l'auteur, 22/12 : « toutes les bases, tout
   // ce qu'il faut faire pour etre le plus performant possible tout de suite, de facon ludique et simple »).
-  sprint: () => [alterne, { genre: 'signal', t: 'tuto_2_t' }, { genre: 'rythme', t: 'tuto_3_t' },
-    { genre: 'piste', t: 'te_vitesse_t', mode: 'vitesse' },
-    { genre: 'piste', t: 'te_casse_t', mode: 'casse' },
-    { genre: 'piste', t: 'tuto_2_t', mode: 'course' }],
+  sprint: () => [alterne('tout'), { genre: 'signal', t: 'tuto_2_t', phase: 0 }, { genre: 'rythme', t: 'tuto_3_t', phase: 1 },
+    { genre: 'piste', t: 'te_vitesse_t', phase: 3, mode: 'vitesse' },
+    { genre: 'piste', t: 'te_casse_t', phase: 4, mode: 'casse' },
+    { genre: 'piste', t: 'tuto_2_t', phase: [0, 1, 2, 3, 4], mode: 'course' }],
   haies, longueur, triple, hauteur,
   poids,
-  relais: () => [alterne, { genre: 'suite', t: 'te_temoin_t', temps: [attente(1.2), touche('temoin')] }],
+  relais: () => [alterne(0), { genre: 'suite', t: 'te_temoin_t', phase: 1, temps: [attente(1.2), touche('temoin')] }],
 };
 
 /* ------------------------------------------------------------- les notes */
@@ -266,6 +271,10 @@ export function coureurLance(d: number): any {
 }
 
 export const PAS = 1 / 240;
+
+/** La phase du 100 m ou l'on est, a `d` metres : celles du moteur (DRIVE_END, TRANS_END), puis la consigne du casse. */
+export const phaseDuSprint = (parti: boolean, d: number) =>
+  !parti ? 0 : d < C.DRIVE_END ? 1 : d < C.TRANS_END ? 2 : d < TOTAL - CASSE.consigne ? 3 : 4;
 /**
  * LE VERT DE LA VITESSE, en part de la vitesse de pointe : ce que garde, juste avant l'appui suivant, un joueur a la
  * cadence demandee par le moteur (TRANS_FLOOR, huit appuis par seconde). Environ 0,80.
