@@ -3,8 +3,14 @@
 // meme modele sert a plusieurs coureurs (vedette-3d.ts). La photo se prepare a part, une fois par corps (texture.ts).
 import { VISAGE_PHOTO } from '../canal';
 
+import { suivreInterrupteurs, visageOuvert } from '../interrupteurs';
+
 type Reglages = Record<string, { value: any }>;
 export type Pose = { tex: any; cadre: [number, number, number, number]; teinte: [number, number, number]; ref: [number, number, number] };
+/** Partage par toutes les matieres : MON VISAGE coupe a distance quitte a l'instant les corps deja a l'ecran, qui ne sont pas
+ *  refaits avant la course suivante. */
+export const PERMIS = { value: visageOuvert() ? 1 : 0 };
+suivreInterrupteurs(() => { PERMIS.value = visageOuvert() ? 1 : 0; viderLesPoses(); });
 const pretes = new Map<string, Pose | null>();   // « version/corps » ; null : en preparation, ou impossible
 let versionEnCours = 0;
 
@@ -17,7 +23,7 @@ function mettre(U: Reglages, p: Pose | null | undefined, vide: any) {
 /** Poser (ou oter) le visage du joueur sur ce corps, d'apres `look.visage`. `corps` : pro-nia, pro-lucas... */
 export function poserLeVisage(U: Reglages, look: any, corps: string, vide: any) {
   if (!VISAGE_PHOTO) return;
-  const v = Number(look?.visage) || 0;
+  const v = visageOuvert() ? Number(look?.visage) || 0 : 0;
   if (!v) { U.uVisVoulu.value = ''; if (U.uVisForce.value) mettre(U, null, vide); return; }
   const cle = v + '/' + corps;
   U.uVisVoulu.value = cle;
