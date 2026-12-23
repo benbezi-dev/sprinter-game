@@ -11,6 +11,7 @@ import {
   type Bilan, type Jauge as JaugeDef, type Cote, type Etat, type Fil, type Lecon, type Temps,
 } from '@/game/tuto-echelle';
 import { vaEtVient } from '@/game/poids-jeu.js';
+import { BOUTON, prendreLaManette } from '@/game/manette';
 import type { Discipline } from '@/game/tuto-ouvert';
 
 /**
@@ -62,12 +63,13 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
   const [ecarte, setEcarte] = useState(false);              // les deux pouces sont partis
   const [bilan, setBilan] = useState<Bilan | null>(null);   // la course finie
   const [rates, setRates] = useState(0);                    // les essais rates de cette etape
-  const [clavier] = useState(AU_CLAVIER);
+  const [clavier, setClavier] = useState(() => (SprinterApp.G.auClavier || AU_CLAVIER()) as boolean);
   /** Sa meilleure course de ce tuto : le point qui court contre lui a l'essai suivant. */
   const meilleure = useRef<{ chrono: number; trace: number[] } | null>(null);
 
   const fini = etape >= L.length;
   const lecon = L[Math.min(etape, L.length - 1)];
+  const avecTemoin = lecon.genre === 'suite' && lecon.temps.some(x => x.type === 'touche' && x.cote === 'temoin');
 
   const jeu = useRef<{ etat: Etat | null; dernier: Cote | null; vert: number; clos: boolean; appuis: number[]; alt: number; jauge: ((heure: number) => void) | null;
     piste: { presser: (f: Cote, heure: number) => void; casser: () => void } | null }>(
@@ -127,13 +129,14 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
       attendre(t + 700, main);
     }
     if (lecon.genre === 'jauge') {
-      /* La vraie jauge : elle balaye sans fin ; la valeur AU MOMENT DU DOIGT fait le verdict. */
+      /* La vraie jauge : elle balaye sans fin ; comme au jeu (Poids.tsx, `brut`), c'est la valeur A L'ECRAN quand le
+         doigt se pose qui fait le verdict — ce que le joueur a vu, pas une image plus loin. */
       const G = lecon.jauges, h0 = performance.now() / 1000 + 0.7;
-      let s = 0, g0 = h0, fige: number[] = [], pire = 0, rendu = false, avant = 0, vu = 0;
+      let s = 0, g0 = h0, fige: number[] = [], pire = 0, rendu = false, avant = 0, vu = 0, affichee = 0;
       const valeur = (t: number) => vaEtVient(Math.max(0, t - g0), G[s].cadence);
       const presser = (heure: number) => {
         if (rendu || heure / 1000 < g0) return;
-        const g = G[s], v = valeur(heure / 1000), r = jugerJauge(g, v);
+        const g = G[s], v = affichee, r = jugerJauge(g, v);
         fige = [...fige, v]; setCurseurs([...fige, ...G.slice(s + 1).map(() => 0)]);
         const milieu = (g.cible[0] + g.cible[1]) / 2;
         pire = Math.max(pire, Math.abs(v - milieu));
@@ -144,14 +147,14 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
           if (demo) attendre(900, main); else conclure({ ...v2, chiffre });
           return;
         }
-        s++; setStade(s); g0 = heure / 1000;
+        s++; setStade(s); g0 = heure / 1000; affichee = 0;
       };
       j.jauge = presser;
       const boucle = () => {
         const t = performance.now() / 1000;
         if (t >= h0 && !rendu) {
           if (j.clos && !demo) j.clos = false;
-          const v = valeur(t);
+          const v = affichee = valeur(t);
           setCurseurs([...fige, v, ...G.slice(s + 1).map(() => 0)]);
           // La demonstration appuie au milieu de la cible, en montant.
           const milieu = (G[s].cible[0] + G[s].cible[1]) / 2;
@@ -284,7 +287,7 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
   /** `heure` : celle du doigt, pas celle ou une image en retard le traite. */
   const enfoncer = useCallback((f: Fil, heure: number) => {
     const j = jeu.current;
-    if (j.clos || fini) return;
+    if (j.clos || fini || (f === 'temoin' && !avecTemoin)) return;
     SprinterApp.Audio_.init?.();
     eclairer(f, true); buzz(8); son('beep', 0.25, f === 'left' ? 0.8 : f === 'right' ? 1 : 1.3);
     if (lecon.genre === 'jauge') { j.jauge?.(heure); return; }
@@ -315,28 +318,51 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
 
   const lever = useCallback((f: Fil, heure: number) => {
     const j = jeu.current;
+    eclairer(f, false);   // (le verdict tombe sur l'appui : le pave s'eteint quand meme)
     if (j.clos) return;
-    eclairer(f, false);
     if (j.etat) relacher(j.etat, f, heure / 1000);
   }, []);
 
-  // Le clavier, pour qui joue sur ordinateur. En capture : l'accueil est dessous.
+  // LE BOUTON QU'ON VIENT DE CLIQUER GARDE LE FOCUS, celui qui a ouvert le tuto compris : Espace l'aurait rejoue.
+  useEffect(() => { (document.activeElement as HTMLElement | null)?.blur?.(); }, []);
+
+  // Le clavier, pour qui joue sur ordinateur. En capture : l'accueil est dessous — ou l'ecran du poids, qui lirait
+  // Espace, Entree et Echap pour lui, et jouerait un essai derriere le tuto.
   useEffect(() => {
-    const fil = (k: string): Fil | null => (k === 'ArrowLeft' ? 'left' : k === 'ArrowRight' ? 'right' : k === ' ' ? 'temoin' : null);
+    const jauge = lecon.genre === 'jauge';
+    const fil = (k: string): Fil | null => (k === 'ArrowLeft' ? 'left' : k === 'ArrowRight' ? 'right'
+      : k === ' ' || (k === 'Enter' && jauge) ? (jauge ? 'left' : 'temoin') : null);
     const touche = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') { ev.stopPropagation(); if (ev.type === 'keydown' && !ev.repeat) onFermer(); return; }
+      // Un bouton choisi au clavier (Tab) garde Entree et Espace ; rien de tout cela ne descend a l'ecran du dessous.
+      if ((ev.key === 'Enter' || ev.key === ' ') && (fini || (ev.target as Element)?.closest?.('[data-tuto] button:not([data-pave])'))) { ev.stopPropagation(); return; }
+      if (ev.isTrusted && ev.key.startsWith('Arrow')) setClavier(true);   // (la manette envoie des fleches fabriquees)
       if (ev.key === 'ArrowDown' && jeu.current.piste) {   // le casse au clavier, comme en course
         ev.stopPropagation(); ev.preventDefault();
         if (ev.type === 'keydown' && !ev.repeat && !jeu.current.clos) jeu.current.piste.casser();
         return;
       }
       const f = fil(ev.key);
-      if (!f) return;
+      if (!f) { if (ev.key === 'Enter') ev.stopPropagation(); return; }
       ev.stopPropagation(); ev.preventDefault();
       if (ev.type === 'keyup') lever(f, ev.timeStamp); else if (!ev.repeat) enfoncer(f, ev.timeStamp);
     };
     window.addEventListener('keydown', touche, true); window.addEventListener('keyup', touche, true);
     return () => { window.removeEventListener('keydown', touche, true); window.removeEventListener('keyup', touche, true); };
-  }, [enfoncer, lever]);
+  }, [enfoncer, lever, lecon, fini, onFermer]);
+
+  // La manette : prise tant que le tuto est la (l'ecran du poids la tient, dessous). A et X : l'appui du poids, le
+  // casse, le temoin. Tranches et gachettes arrivent en fleches (manette.ts), B en Echap.
+  useEffect(() => prendreLaManette(m => {
+    if (fini) return null;
+    const jauge = lecon.genre === 'jauge', piste = lecon.genre === 'piste' && lecon.mode !== 'vitesse';
+    if (!jauge && !piste && !avecTemoin) return null;
+    if (m.bas(BOUTON.A) || m.bas(BOUTON.X)) {
+      if (piste) { if (!jeu.current.clos) jeu.current.piste?.casser(); }
+      else { const f: Fil = jauge ? 'left' : 'temoin'; enfoncer(f, performance.now()); window.setTimeout(() => lever(f, performance.now()), 120); }
+    }
+    return { a: true };
+  }), [enfoncer, lever, lecon, fini, avecTemoin]);
 
   /* LES DEUX POUCES VERS L'EXTERIEUR : lu comme en course (TouchControls.tsx). */
   const pouces = useRef<Partial<Record<Fil, { x: number; y: number; fait: boolean }>>>({});
@@ -366,7 +392,7 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
   });
 
   /* EN COURSE, LE TITRE DIT LE GESTE DU MOMENT : le signal, la montee, le vert, la ligne. */
-  const casseT = clavier ? 'te_casse_kb_t' : 'te_casse_t';
+  const casseT = SprinterApp.G.aLaManette ? 'te_casse_pad_t' : clavier ? 'te_casse_kb_t' : 'te_casse_t';
   const titre = lecon.genre !== 'piste' ? lecon.t : lecon.mode === 'casse' ? casseT
     : lecon.mode === 'vitesse' || !vue ? lecon.t
     : !vue.parti ? 'tuto_2_t' : vue.d < C.DRIVE_END ? 'tuto_3_t' : vue.d < TOTAL - SprinterCore.CASSE.consigne ? 'te_vitesse_t' : casseT;
@@ -374,13 +400,15 @@ export default function TutoEchelle({ discipline, onFermer, onJouer, onPiste }: 
   const aCasser = lecon.genre === 'piste' && lecon.mode !== 'vitesse' && !ecarte
     && resteAvant >= zoneCasse()[0] && resteAvant <= zoneCasse()[1];
 
-  const avecTemoin = lecon.genre === 'suite' && lecon.temps.some(x => x.type === 'touche' && x.cote === 'temoin');
-
   return (
     <div className="fixed inset-0 z-[60] bg-[#060913] flex flex-col pointer-events-auto select-none touch-none
                     pl-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)]
                     pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)]"
          data-tuto={discipline} data-etape={etape} data-phase={fini ? 'fin' : demo ? 'demo' : 'essai'}
+         onClick={(ev: React.MouseEvent) => { if (ev.detail > 0) (document.activeElement as HTMLElement | null)?.blur?.(); }}
+         onPointerDownCapture={(ev: React.PointerEvent) => { if (ev.pointerType === 'touch') setClavier(false); }}
+         onPointerUp={lecon.genre === 'jauge' ? () => eclairer('left', false) : undefined}
+         onPointerCancel={lecon.genre === 'jauge' ? () => eclairer('left', false) : undefined}
          // Le poids : on touche n'importe ou, comme au jeu (hors boutons : fermer, revoir, passer).
          onPointerDown={lecon.genre === 'jauge' && !fini
            ? (ev: React.PointerEvent) => { if (!(ev.target as Element).closest('button:not([data-pave])')) enfoncer('left', ev.timeStamp); }
