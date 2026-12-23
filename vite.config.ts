@@ -85,6 +85,7 @@ const FICHIERS_DU_MOLOSSE = ['assets/molosse.mp3', 'assets/molosse.glb', 'assets
 // LA MUSIQUE DU CHAMPIONNAT EN SALLE (« Le Virage », 05/12) : canal de test
 // seulement, jusqu'a la validation de l'auteur (game/musique-championnat.ts).
 const HORS_PRODUCTION = [...(HALLOWEEN_PUBLIC ? [] : FICHIERS_DU_MOLOSSE), 'assets/legende/', 'assets/championnat/salle-', 'assets/starter/',
+  'assets/accueil/',   // la musique des quatre accueils (musique-accueil.ts, 23/12) : canal de test
   // MON VISAGE (canal.ts, VISAGE_PHOTO) : sur le site, ouvert ou ferme a distance ; pas dans les applis des magasins.
   ...(process.env.VITE_ENVELOPPE === 'native' ? ['assets/visage/'] : [])];   // (la voix et le corps du starter, 12/12 : canal de test)
 const musiqueHorsProduction = (canal: string) => canal === 'test' ? [] : [{

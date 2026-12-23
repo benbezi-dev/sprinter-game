@@ -1,0 +1,18 @@
+{
+ "sprinter": {
+  "marge": 0.25,
+  "duree": 57.0209375
+ },
+ "hurdlers": {
+  "marge": 0.25,
+  "duree": 52.268791666666665
+ },
+ "jumper": {
+  "marge": 0.25,
+  "duree": 55.30504166666667
+ },
+ "thrower": {
+  "marge": 0.25,
+  "duree": 62.946375
+ }
+}
