@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { TenirDansLEcran } from '@/components/TenirDansLEcran';
 import { motion, AnimatePresence } from 'motion/react';
 import { SprinterApp } from '@/game/engine';
 import { getSavedName } from '@/game/leaderboard';
@@ -196,13 +197,12 @@ function ChambreDAppel({ e }: { e: EtatChampDirect }) {
     && (c?.phase === 'demies' || c?.phase === 'finale');
   return (
     <motion.div {...VOILE}
-      className="absolute inset-0 z-40 overflow-y-auto overscroll-contain bg-black/85
-                 px-[max(env(safe-area-inset-left),1rem)] pointer-events-auto">
-      <div className="min-h-full flex pt-[max(env(safe-area-inset-top),1rem)]
-                      pb-[max(env(safe-area-inset-bottom),1rem)] court:pt-[max(env(safe-area-inset-top),0.5rem)]
-                      court:pb-[max(env(safe-area-inset-bottom),0.5rem)]">
+      className="absolute inset-0 z-40 bg-black/85 pointer-events-auto">
+      <TenirDansLEcran className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain px-[max(env(safe-area-inset-left),1rem)]
+                      pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)]
+                      court:pt-[max(env(safe-area-inset-top),0.5rem)] court:pb-[max(env(safe-area-inset-bottom),0.5rem)]">
       <motion.div {...MONTEE}
-        className={`m-auto w-full max-w-[420px] grid grid-cols-1 gap-3 court:gap-y-2 court:items-start
+        className={`w-full max-w-[420px] grid grid-cols-1 gap-3 court:gap-y-2 court:items-start
                     ${bulleOuverte ? 'court:max-w-[880px] court:grid-cols-2 court:gap-x-5' : ''}`}>
         <div className="flex flex-col gap-3 court:gap-2 min-w-0">
           <div className="text-center">
@@ -292,7 +292,7 @@ function ChambreDAppel({ e }: { e: EtatChampDirect }) {
           </button>
         </div>
       </motion.div>
-      </div>
+      </TenirDansLEcran>
     </motion.div>
   );
 }
@@ -336,7 +336,8 @@ function MaBulle({ e }: { e: EtatChampDirect }) {
         {N.t('champ_bulle_titre')}
       </div>
       <div className="text-[10px] leading-snug text-white/55">{N.t('champ_bulle_aide')}</div>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-1.5 court:flex-nowrap court:overflow-x-auto court:pb-1
+                      [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {BULLES_PRETES.map(([fr, anglais]) => {
           const p = en ? anglais : fr;
           const choisie = e.bulle === p;
@@ -667,13 +668,11 @@ function TableauDArrivee({ e }: { e: EtatChampDirect }) {
   };
   return (
     <motion.div {...MONTEE}
-      className="absolute inset-0 z-40 overflow-y-auto overscroll-contain
-                 bg-gradient-to-b from-black/85 via-black/75 to-black/90
-                 px-[max(env(safe-area-inset-left),1rem)] pointer-events-auto">
-      <div className="min-h-full flex pt-[max(env(safe-area-inset-top),1rem)]
-                      pb-[max(env(safe-area-inset-bottom),1rem)] court:pt-[max(env(safe-area-inset-top),0.5rem)]
-                      court:pb-[max(env(safe-area-inset-bottom),0.5rem)]">
-      <div className="m-auto w-full max-w-[420px] flex flex-col gap-3 court:gap-2">
+      className="absolute inset-0 z-40 bg-gradient-to-b from-black/85 via-black/75 to-black/90 pointer-events-auto">
+      <TenirDansLEcran className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain px-[max(env(safe-area-inset-left),1rem)]
+                      pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)]
+                      court:pt-[max(env(safe-area-inset-top),0.5rem)] court:pb-[max(env(safe-area-inset-bottom),0.5rem)]">
+      <div className="w-full max-w-[420px] flex flex-col gap-3 court:gap-2">
         <div className="text-center">
           <div className="text-[9px] font-bold tracking-[0.45em] text-white/45 uppercase">
             {c ? c.titre : ''}
@@ -733,7 +732,7 @@ function TableauDArrivee({ e }: { e: EtatChampDirect }) {
           {N.t('champ_retour')}
         </button>
       </div>
-      </div>
+      </TenirDansLEcran>
     </motion.div>
   );
 }

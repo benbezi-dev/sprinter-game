@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { TenirDansLEcran } from '@/components/TenirDansLEcran';
 import { motion, AnimatePresence } from 'motion/react';
 import { Star, Lock, Clock, BookOpen, Play, RotateCcw, CalendarDays, ChevronRight } from 'lucide-react';
 import { MONTEE, useAnimationsReduites } from '@/lib/mouvement';
@@ -378,7 +379,8 @@ export function FinDeCase() {
   }
 
   return (
-    <motion.div {...MONTEE} className="fixed inset-0 z-[56] pointer-events-auto flex items-center justify-center bg-black/65 p-4">
+    <motion.div {...MONTEE} className="fixed inset-0 z-[56] pointer-events-auto bg-black/65">
+      <TenirDansLEcran className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain p-4">
       <div className="w-full max-w-md rounded-2xl border p-5 flex flex-col gap-3"
            style={{ borderColor: r.gagne ? OR : 'rgba(191,230,255,0.4)', background: 'linear-gradient(170deg, #1a2550, #0c1229)' }}>
         <span className="text-[10px] font-bold tracking-[0.3em] uppercase" style={{ color: GLACE }}>
@@ -435,6 +437,7 @@ export function FinDeCase() {
           </button>
         </div>
       </div>
+      </TenirDansLEcran>
     </motion.div>
   );
 }

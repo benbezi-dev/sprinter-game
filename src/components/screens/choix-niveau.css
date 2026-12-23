@@ -113,8 +113,7 @@
 .borne-ferme .borne-nom small { font-family: var(--font-sans); color: #d6dbe7; }
 .borne-cadenas { position: absolute; z-index: 3; inset: 0 0 8px; display: grid; place-items: center; color: rgb(var(--n)); }
 
-/* L'ALLUMAGE : les plaques s'allument l'une apres l'autre, sans bouger : la page se mesure
-   pendant ce temps (game/sans-defiler.ts). `--r` : le rang. */
+/* L'ALLUMAGE : les plaques s'allument l'une apres l'autre, sans bouger. `--r` : le rang. */
 .borne-page .borne-carte { animation: borne-allume 0.2s steps(2, end) calc(var(--r) * 28ms) backwards; }
 @keyframes borne-allume { from { opacity: 0; } }
 

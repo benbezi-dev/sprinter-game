@@ -48,7 +48,7 @@ export function useGesteMondes(
     const el = cible.current;
     if (!el || !actif) return;
 
-    let x0 = 0, y0 = 0, suit = false, auBout = false;
+    let x0 = 0, y0 = 0, suit = false, auBout = false, deCote = true;
 
     const debut = (cible: EventTarget | null, x: number, y: number) => {
       // Un ecran ouvert par-dessus l'accueil (la Treve de Noel) est range dedans : le doigt y lit, il ne change pas
@@ -61,6 +61,16 @@ export function useGesteMondes(
       // passer un defilement rapide qui atteint le bout en route.
       const r = defilant?.current || el;
       auBout = r.scrollTop + r.clientHeight >= r.scrollHeight - BOUT;
+      // CE QUI GLISSE SOUS LE DOIGT GARDE LE DOIGT (23/12/2026) : une rangee d'onglets qui defile de cote ne change pas
+      // de jeu, et une liste posee dans le menu n'ouvre les haies que lue jusqu'au bout.
+      deCote = true;
+      for (let n = cible instanceof Element ? cible : null; n && n !== el; n = n.parentElement) {
+        const large = n.scrollWidth > n.clientWidth + BOUT, haut = n !== r && n.scrollHeight > n.clientHeight + BOUT;
+        if (!large && !haut) continue;
+        const st = getComputedStyle(n);
+        if (large && /auto|scroll/.test(st.overflowX)) deCote = false;
+        if (haut && /auto|scroll/.test(st.overflowY) && n.scrollTop + n.clientHeight < n.scrollHeight - BOUT) auBout = false;
+      }
     };
 
     const fin = (x: number, y: number) => {
@@ -69,7 +79,7 @@ export function useGesteMondes(
       const dx = x - x0, dy = y - y0;
       const ax = Math.abs(dx), ay = Math.abs(dy);
 
-      if (ax > SEUIL && ax > ay * FRANCHISE) {
+      if (deCote && ax > SEUIL && ax > ay * FRANCHISE) {
         // Le doigt va a gauche : le monde de droite entre. C'est le sens des
         // pages, pas celui du doigt — on pousse l'accueil pour decouvrir ce
         // qu'il y a a cote.

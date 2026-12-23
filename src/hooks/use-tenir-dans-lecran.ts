@@ -66,10 +66,16 @@ export function useTenirDansLEcran(plancher = 0.75, plafondRemplissage = 1.25) {
   useEffect(() => {
     let vivant = true;
 
+    // SANS ETALEMENT, la hauteur du bloc est la bonne : marges, grilles et colonnes comprises (23/12/2026). La somme
+    // des blocs oubliait les marges — quelques pixels de trop, et l'ecran glissait quand meme — et comptait deux fois
+    // un resultat pose sur deux colonnes. Elle ne sert que la ou l'on etale.
+    const besoinDe = (d: HTMLElement) => plafondRemplissage > 1 ? naturel(d) : d.offsetHeight;
+
     const mesurer = () => {
       const c = cadre.current, d = contenu.current;
       if (!vivant || !c || !d) return;
-      if (d.contains(document.activeElement)) return;   // on tape : on ne touche a rien
+      // on tape : on ne touche a rien. Un bouton touche garde le focus, lui aussi, et n'empeche rien.
+      if (d.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement!.tagName)) return;
 
       const st = getComputedStyle(c);
       const dispo = c.clientHeight
@@ -90,7 +96,7 @@ export function useTenirDansLEcran(plancher = 0.75, plafondRemplissage = 1.25) {
       // tient forcement une fois la colonne large.
       const elargie = d.style.width;
       if (elargie) d.style.width = '';
-      const besoin = naturel(d);
+      const besoin = besoinDe(d);
       if (elargie) d.style.width = elargie;
 
       if (!(dispo > 0) || !(besoin > 0)) return;
@@ -104,7 +110,7 @@ export function useTenirDansLEcran(plancher = 0.75, plafondRemplissage = 1.25) {
       // l'elargissement vient justement de faire gagner. Elle se pose une
       // image apres l'echelle, le temps que la largeur suive — l'observateur
       // nous ramene ici pour ca.
-      setHauteur(e < 1 ? Math.ceil(naturel(d) * e) : null);
+      setHauteur(e < 1 ? Math.ceil(besoinDe(d) * e) : null);
       setRemplir(e === 1 && rapport > 1 && rapport <= plafondRemplissage);
     };
 
