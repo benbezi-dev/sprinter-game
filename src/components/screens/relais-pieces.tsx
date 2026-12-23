@@ -273,7 +273,7 @@ export function Fin({ titre, rate, detail, temps, passes, place, onFermer, enfan
     <div className="fixed inset-0 z-50 bg-[#05070d]">
       <TenirDansLEcran className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain px-6 py-6 court:py-3">
       <motion.div {...MONTEE}
-                  className="w-full max-w-sm flex flex-col items-center gap-4">
+                  className="resultat-couche w-full max-w-sm flex flex-col items-center gap-4">
         {rate ? <XCircle className="w-7 h-7 text-destructive" />
               : <Flag className="w-7 h-7 text-emerald-400" />}
         <h2 className={`font-display font-black tracking-widest text-center text-xl

@@ -495,7 +495,7 @@ function Arrivee({ titre, sousTitre, lignes: toutes, course, mot, grille, compet
                  pointer-events-auto">
       <TenirDansLEcran className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain px-[max(env(safe-area-inset-left),1rem)]
                  pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)]">
-      <div className="w-full max-w-[420px] flex flex-col gap-3">
+      <div className="resultat-couche w-full max-w-[420px] flex flex-col gap-3">
         <div className="text-center">
           <div className="text-[9px] font-bold tracking-[0.45em] text-white/45 uppercase">
             {sousTitre}

@@ -261,7 +261,7 @@ export function PagePleinEcran({
                                pointer-events-auto text-foreground
                                px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)]
                                pb-[max(env(safe-area-inset-bottom),${tenir ? '0.75rem' : '1.5rem'})]`}>
-          <motion.div {...FEUILLE} className={`w-full max-w-lg mx-auto flex flex-col gap-4 ${tenir ? 'h-full' : ''}`}>
+          <motion.div {...FEUILLE} className={`w-full max-w-lg mx-auto flex flex-col gap-4 ${tenir ? 'h-full court:landscape:max-w-5xl' : ''}`}>
             {/* L'en-tete reste en haut pendant qu'on fait defiler la page. Il
                 ne porte que le titre : la phrase d'explication se lit en
                 entier juste dessous, au lieu d'y etre coupee a deux lignes. */}
@@ -286,7 +286,7 @@ export function PagePleinEcran({
             {sous && <p className="-mt-1 text-xs text-muted-foreground leading-relaxed">{sous}</p>}
             {tenir ? (
               <TenirDansLEcran className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain">
-                <div className="w-full flex flex-col gap-3">{children}</div>
+                <div className="resultat-couche resultat-couche-3 w-full flex flex-col gap-3">{children}</div>
               </TenirDansLEcran>
             ) : (
               <div className="flex flex-col gap-3">

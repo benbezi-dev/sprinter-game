@@ -332,6 +332,15 @@
    n'a plus rien a borner. */
 .ecran-bas .largeur-tenue { max-width: none; }
 
+/* UN RESULTAT, TELEPHONE COUCHE (23/12/2026) : les blocs se rangent en colonnes au lieu de s'empiler, et tout reste
+   sur une page. `resultat-couche` se pose sur la colonne d'un ecran de resultat ; `-3` quand il a beaucoup de blocs. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .resultat-couche { display: block; max-width: 52rem; column-count: 2; column-gap: 1.25rem; }
+  .resultat-couche-3 { max-width: 64rem; column-count: 3; }
+  .resultat-couche > * { break-inside: avoid; margin: 0 auto 0.5rem; }
+  .resultat-couche > button { display: flex; }
+}
+
 @media (min-width: 720px) {
   .ecran-bas .colonnes-si-bas { column-count: 3; }
 }
