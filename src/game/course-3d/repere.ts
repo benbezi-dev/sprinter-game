@@ -55,3 +55,15 @@ export const ouCourt = (T: any, r: any, d: number = r.d) => {
   const rad = p[1] + R_CORDE;
   return [p[0] + rad * Math.sin(theta), -R_CORDE + rad * Math.cos(theta)];
 };
+/** LA OU ON LE VOIT (23/12/2026) : dans le sable, le corps pivote, se decale et sort jusqu'a un metre plus loin que le
+ *  coureur du moteur (attitude-saut.ts, placeAuSable ; `montre3D` : [d, demi], pose a chaque image par course-3d.ts).
+ *  La camera qui le suit, celle de la danse et « TOI » regardent ce corps-la : sinon il danse hors de l'image. */
+export const ouMontre = (T: any, r: any) => {
+  const m = r.montre3D;
+  if (!m) return ouCourt(T, r);
+  const d0 = r.d, m0 = r.demi;
+  r.d = m[0]; r.demi = m[1];
+  const p = ouCourt(T, r);
+  r.d = d0; r.demi = m0;
+  return p;
+};

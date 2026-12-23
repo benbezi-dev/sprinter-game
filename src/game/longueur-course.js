@@ -1005,7 +1005,11 @@ function pas(j, dt, elapsed) {
         // dans le sable serait, au reglement, un essai nul. Pour un record,
         // il s'arrete le temps de bondir.
         const B = CELEBRATION[e.celebration];
-        j.v = (e.celebration === 'record' || e.celebration === 'monde') && c.t < CELEBRATION.debut + B.duree - 0.3 ? 0 : 1.25;
+        // (la roue des danses ouverte, il l'attend sur place : il s'en allait de vingt metres pendant qu'on choisissait — 23/12)
+        const choisit = !!SprinterApp.G.danseChoix && !!SprinterApp.G.danseOuverte;
+        j.v = (e.celebration === 'record' || e.celebration === 'monde') && c.t < CELEBRATION.debut + B.duree - 0.3 ? 0
+          : choisit ? Math.max(0, j.v - 3 * dt) : 1.25;
+        if (choisit && j.v < 0.6) j.debout = Math.min(1, (j.debout || 0) + 5 * dt);   // (le moteur, lui, le fait redescendre)
         j.d += j.v * dt;
         j.stride += j.v * dt * (Math.PI / j.strideLength());
       }
