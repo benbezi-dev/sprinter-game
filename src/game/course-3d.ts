@@ -64,7 +64,8 @@ import { refaireLesCartes, aJour } from './course-3d/cartes-lumiere';
 import { poserDoublure, cacherDoublure } from './course-3d/doublure-meshy';
 import { poserLesHaies } from './course-3d/haies';
 import { poserLeSautoir } from './course-3d/sautoir';
-import { calerLePied } from './course-3d/planche-3d';
+import { calerLePied, repereDuSautoir } from './course-3d/planche-3d';
+import { poserLAppui } from './course-3d/appui-appel';
 import { poserLeRelais } from './course-3d/relais';
 import { chargerLaBete, poserLaBete } from './course-3d/bete';
 import { initialiserLesEffets, dessinerLesEffets } from './course-3d/effets';
@@ -256,6 +257,7 @@ export function rendre(App: any, dt: number) {
     // main qui le tient (`r.temoin`, sprinter-core.js) ; le corps en maillage, lui, n'a pas de temoin :
     // on garde ce seul tronc-la, jaune, et on le pose par-dessus (l'auteur, 14/11 : le relais en 3D).
     if (poserLeCorps(App, r, p, cap, lean, k)) {
+      if (attitude && r.appuiMontre) poserLAppui(r, repereDuSautoir());   // (le pied d'appel : sa pointe ou le juge l'a vue)
       if (attitude && G.obstacles.saut3D.etat().verdict) calerLePied(G.obstacles.saut3D.etat(), r);   // (le gros plan sur la planche)
       if (r === G.player) poserDoublure(r);   // (essai Meshy, ?doublure=meshy : course-3d/doublure-meshy.ts)
       if (r.temoin != null && caps) for (const cp of caps) if (cp[0][0] === 250 && cp[0][1] === 206 && cp[0][2] === 62) {

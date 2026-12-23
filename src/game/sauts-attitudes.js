@@ -541,7 +541,7 @@ export const jambeAuSol = (phase) => (Math.cos(phase - POSE_GAUCHE - 0.35) >= 0 
  * La jambe d'appel montree : celle que la foulee a posee sur la planche. Quand le pouce en a designe l'autre (`miroir`,
  * longueur-course.js), tout le saut se joue de l'autre cote — les trois bonds du triple gardent leur ordre.
  */
-const jambeDe = (e) => { const j = e.jambeAppel || 0; return e.miroir ? 1 - j : j; };
+export const jambeDe = (e) => { const j = e.jambeAppel || 0; return e.miroir ? 1 - j : j; };
 
 /* ------------------------------------------------------ le saut en hauteur */
 

@@ -1068,7 +1068,7 @@ const REMONTEE_MAX = 0.16;
  * y manquait de huit centimetres.
  */
 const PIEDS_LUS = new WeakMap<THREE.Object3D, number[][]>();
-function sommetsDesPieds(o: any): number[][] {
+export function sommetsDesPieds(o: any): number[][] {
   let lus = PIEDS_LUS.get(o);
   if (lus) return lus;
   lus = [[], []];
@@ -1105,6 +1105,8 @@ export function empriseDuPied(r: any, vers: THREE.Matrix4): { x0: number; x1: nu
   return isFinite(b.x1) ? { x0: b.x0, x1: b.x1, y: (b.y0 + b.y1) / 2, z: b.z } : null;
 }
 
+/** La racine du corps montre, ou null. */
+export const racineDe = (r: any): THREE.Object3D | null => { const c = corpsDe(r); return c ? c.m.racine : null; };
 /** Pas de corps sur cette image. */
 export function cacherLeCorps(r: any) { const c = corpsDe(r); if (c) c.m.racine.visible = false; }
 
@@ -1156,7 +1158,8 @@ export function poserLeCorps(App: any, r: any, p: number[], cap: number, lean: n
   // (les semelles AVANT les mains : remonter le corps apres les avoir posees les decollait de la piste — Marcus, 2,3 cm)
   // (la danse au sautoir se joue debout sur le tapis, 70 cm plus haut — `danseSol`, hauteur-course.js : le clip
   //  baissait le bassin de 15 cm et, la piste prise pour sol, les pieds restaient enfonces dans le tapis, 8/12)
-  poserLesSemelles(c, (salleActive ? zSol(p[0], p[1]) : 0) + (r.danseFete && r.danseSol ? r.danseSol : 0));
+  // (le pied d'appel tient le sol par lui-meme : appui-appel.ts — remonter tout le corps le soulevait de huit centimetres a la poussee)
+  if (!r.appuiMontre) poserLesSemelles(c, (salleActive ? zSol(p[0], p[1]) : 0) + (r.danseFete && r.danseSol ? r.danseSol : 0));
   // les mains a plat derriere la ligne, bras tendus (course-3d/mains-blocs.ts)
   if (r.enBloc > 0) {
     if (r.epauleBloc === undefined) r.epauleBloc = 0;   // (un corps 3D : l'epaule part de BLOC.epaule, pas de celle du rig 2D)

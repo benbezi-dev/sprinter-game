@@ -39,10 +39,14 @@ export function calerLePied(e: any, r: any) {
   if (!v || v.fini || v.pied3D || !groupe) return;
   groupe.updateWorldMatrix(true, false);
   const b = empriseDuPied(r, _vers.copy(groupe.matrixWorld).invert()), m = v.mesures || (v.mesures = []);
-  m.push(b && b.x1 - b.x0 > 0.15 && b.x1 - b.x0 < 0.45 ? { dx: Math.max(-0.4, Math.min(0.4, e.ligne - v.ecart - b.x1)), y: b.y, long: b.x1 - b.x0 } : { dx: 0, y: null, long: SEMELLE });
-  if (m.length === TENUE.length) { const d = m[m.length - 1]; v.pied3D = { dx: m.map((q: any) => q.dx), y: d.y, long: d.long }; }
+  m.push(b && b.x1 - b.x0 > 0.1 && b.x1 - b.x0 < 0.45 ? { dx: Math.max(-0.4, Math.min(0.4, e.ligne - v.ecart - b.x1)), y: b.y, long: b.x1 - b.x0 } : { dx: 0, y: null, long: SEMELLE });
+  if (m.length === TENUE.length) { const d = m[m.length - 1]; v.pied3D = { dx: m.map((q: any) => q.dx), y: d.y, long: Math.max(...m.map((q: any) => q.long)) }; }   // (la semelle entiere : au dernier instant, le talon est deja leve)
   cacherLeCorps(r);
 }
+/** Le groupe dont le repere est celui du sautoir ; null tant que rien n'y est trace. */
+export const repereDuSautoir = () => groupe;
+/** Ou est, a l'image, la chaussure la plus basse : dans le repere du sautoir (tools/apercu-ecran-saut.html le controle). */
+export const piedMontre = (r: any) => { if (!groupe) return null; groupe.updateWorldMatrix(true, false); return empriseDuPied(r, _vers.copy(groupe.matrixWorld).invert()); };
 /** L'instant du film a poser sur cette image : celui que l'on mesure, puis celui que l'on montre. */
 export const instantDuFilm = (v: any) => (v.pied3D ? instantRejoue(v.t) : TENUE[v.mesures ? v.mesures.length : 0]);
 /** De combien decaler le film a cet instant, pour que la pointe ne bouge pas tant que le pied tient le sol. */
@@ -188,7 +192,7 @@ export function poserLaPlanche(g: THREE.Group, e: any, L: number, y: number, pie
   poser(O.ligne, L, y, 0.0224, 0.005, LONGUEUR, feu);
   O.mur.visible = feu > 0.01;
   O.mur.position.set(L, y, 0.02 + 0.045); O.mur.scale.set(1, LONGUEUR, 0.09);
-  (O.mur.material as THREE.MeshBasicMaterial).opacity = 0.42 * feu * bat;
+  (O.mur.material as THREE.MeshBasicMaterial).opacity = 0.42 * feu * bat * lisse((v.t - DEROULE.pose) / (DEROULE.parti - DEROULE.pose));   // (jamais devant la chaussure : elle y paraissait enfoncee)
   // la regle, du cote de la camera, de la ligne vers la pointe ; un filet la rappelle jusqu'au pied
   const u = regleA(t), cote = v.cote3D || 1, yr = y + pied + cote * 0.085, x1 = L + (xp - L) * u, ep = largeurDuPlan(v) / 55;
   for (const m of [O.regle, O.rappel, O.crans, ...O.bouts]) (m.material as THREE.MeshBasicMaterial).color.setHex(couleur);

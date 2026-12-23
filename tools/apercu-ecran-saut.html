@@ -13,7 +13,7 @@
     ?epreuve=longueur|triple   &ecart=-0.04  ou poser le pied d'appel, en metres de la ligne (negatif : mordu)
     &note=parfait|decale|tard|tot|sans   &v=10.4 la vitesse d'elan   &rendu=2d  la version du public
     &gel=3.2  arrete le gros plan sur la planche a cet instant   &gelsable=0.5  arrete la reception a cet instant
-    &arret=beast:0.4|kick:0.4  arrete tout, tant de secondes apres BEAST MODE ou MONSTER KICK
+    &arret=beast:0.4|kick:0.4|appel:0.05  arrete tout, tant de secondes apres BEAST MODE, MONSTER KICK ou l'appel
     &langue=en   &dpr=1  une toile plus petite, plus rapide
   Rien ne part au serveur : tout appel hors de cette machine est refuse.
 -->
@@ -55,6 +55,7 @@
   import { GameCanvas } from '/src/components/GameCanvas.tsx';
   import { Jumper } from '/src/components/screens/Jumper.tsx';
   import { lancerSaut } from '/src/game/sauts-partie.ts';
+  import { piedMontre } from '/src/game/course-3d/planche-3d.ts';
   const q = new URLSearchParams(location.search), { G } = SprinterApp, E = React.createElement;
   const epreuve = q.get('epreuve') || 'longueur', note = q.get('note') || 'parfait';
   const ECART = +(q.get('ecart') ?? 0.03), V = +(q.get('v') || (epreuve === 'triple' ? 9.9 : 10.4));
@@ -80,10 +81,15 @@
       if (Date.now() - touche > 300) { touche = Date.now(); const m = document.elementFromPoint(innerWidth / 2, innerHeight * 0.55); if (m) for (const t of ['pointerdown', 'pointerup', 'click']) m.dispatchEvent(new PointerEvent(t, { bubbles: true, clientX: innerWidth / 2, clientY: innerHeight * 0.55 })); }
       if (e.pilote) return;
     }
+    // &pied=1 : a chaque image de l'appel, de combien la pointe MONTREE depasse la ligne (cm ; le jeu, lui, a juge -ecart)
+    if (q.get('pied') && (e.phase === 'appel' || (e.phase === 'vol' && e.t < 0.06) || (e.phase === 'elan' && e.ligne - e.dLocal < 1.6))) {
+      const b = piedMontre(j); if (b) (S.pied = S.pied || []).push([e.phase, Math.round(e.t * 1000), +((b.x1 - e.ligne) * 100).toFixed(1), +((b.x0 - e.ligne) * 100).toFixed(1), +(b.z * 100).toFixed(1), +((e.dLocal - e.ligne) * 100).toFixed(0)]);
+    }
     if (e.verdict && q.get('gel') && !e.verdict.gele) { e.verdict.gele = S.gele = true; figer(e.verdict, 't', +q.get('gel')); }
     if (e.reception && q.get('gelsable') && !e.reception.gele) { e.reception.gele = S.gele = true; figer(e.reception, 't', +q.get('gelsable')); }
     // (l'horloge s'arrete pour de bon, tant de secondes apres le mot demande)
     if (e.phase === 'elan' && ARRET[0] === 'beast' && e.dLocal > 14 && j.transGrade == null) j.transGrade = 2;
+    if (ARRET[0] === 'appel' && e.phase === 'appel') { tMot = tMot || ici; if (ici - tMot >= +ARRET[1] * 1000) S.stop = true; }
     if (ARRET[0] === 'beast' ? j.transGrade === 2 : ARRET[0] === 'kick' && e.poussee) { tMot = tMot || ici; if (ici - tMot >= +ARRET[1] * 1000) S.stop = true; }
     if (e.phase === 'attente') { if (ici - dernier > 900) { dernier = ici; poser('left'); lever('left'); } return; }
     if (e.phase === 'elan') {

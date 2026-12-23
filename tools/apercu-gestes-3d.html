@@ -30,7 +30,8 @@
   import * as L from '/src/game/longueur-course.js';
   import * as H from '/src/game/hauteur-course.js';
   import * as R from '/src/game/course-3d.ts';
-  import { corps } from '/src/game/course-3d/corps.ts';
+  import { corps, sommetsDesPieds } from '/src/game/course-3d/corps.ts';
+  import { repereDuSautoir } from '/src/game/course-3d/planche-3d.ts';
   const q = new URLSearchParams(location.search), { G } = SprinterApp;
   const cv = document.getElementById('c');
   cv.width = innerWidth; cv.height = innerHeight; G.cv = cv; G.dpr = 1; G.VW = cv.width; G.VH = cv.height; G.portrait = innerHeight > innerWidth;
@@ -147,6 +148,12 @@
     precedent = (precedent || new THREE.Vector3()).copy(p0);
     const im = { t: e2.horlogeT, ph, tp: ph === 'vol' ? e2.vol.t : ph === 'reception' ? e2.reception.t : e2.t, bond: e2.bond, os: {} };
     for (const n of OS) { const b = c.m.os.get(n); if (b) { p1.setFromMatrixPosition(b.matrixWorld); im.os[n] = [p1.x, p1.y, p1.z]; } }
+    // LE PIED QUI TIENT LE SOL : de combien sa pointe s'ecarte de sa marque, et sa semelle du sol (cm) — window.__gestes.appuis
+    if (j.appuiMontre && repereDuSautoir()) {
+      const A = j.appuiMontre, M = repereDuSautoir().matrixWorld.clone().invert(), v = new THREE.Vector3(); let x1 = -1e9, z = 1e9;
+      c.m.racine.traverseVisible(o => { if (o.isMesh) for (const i of sommetsDesPieds(o)[A.cote]) { o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld).applyMatrix4(M); x1 = Math.max(x1, v.x); z = Math.min(z, v.z); } });
+      im.appui = [ph, e2.bond | 0, +im.tp.toFixed(3), A.cote, +A.w.toFixed(2), +((x1 - A.x) * 100).toFixed(1), +(z * 100).toFixed(1)];
+    }
     if (j.squelette) im.sq = [j.squelette.hip[0], j.squelette.hip[2], j.roulis || 0, ...j.squelette.jambes.flatMap(b => [b.side, b.th, b.sk, b.ft])].map(x => +x.toFixed(3));
     suivi.push(im);
     if (!loin && im.t >= prochaine) {
@@ -174,7 +181,7 @@
     mesures[n] = { moyenne: Math.round(somme / Math.max(1, nb)), max: Math.round(max) };
   }
   pires.sort((a, b) => b.acc - a.acc);
-  window.__gestes = { suivi, mesures, pires: pires.slice(0, 40), resultat: etat() && etat().resultat };
+  window.__gestes = { appuis: suivi.filter(i => i.appui).map(i => i.appui.join(' ')), suivi, mesures, pires: pires.slice(0, 40), resultat: etat() && etat().resultat };
   const nom = q.get('photo');
   let k = 0;
   for (const p of Object.keys(planches)) {
