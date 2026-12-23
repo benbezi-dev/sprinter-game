@@ -58,6 +58,7 @@ import {
   postureDe, dessinerSol, piecesDebout, dessinerPiece, prechargerSable,
 } from './longueur-rendu.js';
 import { accorderFoulee, jambeAuSol } from './sauts-attitudes.js';
+import { PISTE, departDe, nouvelElan, avantLaMarque, conduireElan, bilanElan } from './sauts-elan.js';
 import { creerVue, PROFIL } from './sauts-vue.js';
 import { athletesEnAttente, prendreSaPlace } from './sauts-attente.js';
 import {
@@ -196,6 +197,9 @@ export function ecouterSaut(f) {
 /** L'etat du saut en cours, pour l'ecran. Nul hors d'un concours. */
 export function etatSaut() { return e; }
 
+/** Ce que l'elan regle de cet essai a montre : le dernier appui, la vitesse, la planche (sauts-elan.js), ou null. */
+export const lireLElan = () => (e && e.elan ? bilanElan(e.elan, e.resultat) : null);
+
 /**
  * Le joueur a de quoi celebrer — l'ecran le sait, lui qui tient le
  * classement et la memoire : 'tete' (il prend la tete du concours),
@@ -223,6 +227,20 @@ function angleVise() {
 /* ------------------------------------------------------------ l'armement */
 
 /**
+ * L'ELAN QUE L'ATHLETE A REGLE, en carriere (sauts-elan.js ; ElanAthlete.tsx pose G.reglagesSaut et le retire en partant).
+ * Null partout ailleurs : le concours de Jumper garde ses quarante metres, son depart arrete et ses plafonds.
+ */
+const elanRegle = () => SprinterApp.G.reglagesSaut || null;
+const marqueDeDepart = (ligne, epreuve) => (epreuve === 'longueur' && elanRegle() ? departDe(elanRegle(), ligne) : ligne - ELAN);
+
+/** La marque ou l'approche a change : l'athlete va s'y remettre, et attend. */
+export function reposerLaMarque() {
+  if (!e) return;
+  e.depart = marqueDeDepart(e.ligne, e.epreuve);
+  mettreAuRepos();
+}
+
+/**
  * Monter le stade du concours, et ouvrir les portes du moteur.
  *
  * `etape` choisit le stade — les six etapes de Sprinter — et donc le public,
@@ -239,7 +257,9 @@ export function armerConcoursSaut(etape, epreuve = 'longueur', adversaires = [])
   const lignetriple = FOSSE_X - plancheDe(etape);
   const ligne = epreuve === 'triple' ? lignetriple : LIGNE;
   e = {
-    epreuve, etape, ligne, fosseX: FOSSE_X, pisteY: PISTE_Y, depart: ligne - ELAN,
+    epreuve, etape, ligne, fosseX: FOSSE_X, pisteY: PISTE_Y, depart: marqueDeDepart(ligne, epreuve),
+    // (l'elan regle : la piste ne bouge pas quand la marque bouge, sinon tout le decor se refaisait a chaque reglage)
+    ...(epreuve === 'longueur' && elanRegle() ? { debutPiste: ligne - PISTE } : null),
     // les deux planches, chacune a sa place : on ne se sert que d'une
     planches: [{ x: LIGNE, actif: epreuve !== 'triple' }, { x: lignetriple, actif: epreuve === 'triple' }],
     phase: 'repos', t: 0, horlogeT: 0, horloge: TEMPS_ESSAI,
@@ -350,7 +370,7 @@ export function armerConcoursSaut(etape, epreuve = 'longueur', adversaires = [])
 const FIN_SI_DANSE = 5;
 function danseOuverteAuSable() {
   const c = e && e.reception;
-  return !!c && e.phase === 'reception' && !c.mordu && !e.pilote && !c.fini && !grosPlan() && c.t >= RAMENE.sequence.sortie
+  return !!c && !elanRegle() && e.phase === 'reception' && !c.mordu && !e.pilote && !c.fini && !grosPlan() && c.t >= RAMENE.sequence.sortie
     // (il celebre d'abord — prise de tete, record : sauts-gestes.js —, puis la roue s'ouvre)
     && (!celebrationPrevue() || c.t >= finReception(celebrationPrevue()) - 0.1);
 }
@@ -366,7 +386,8 @@ function nouveauSauteur() {
   const A = SprinterApp, G = A.G, C = SprinterCore.C;
   // Le triple-sauteur court moins vite : ses deux premiers bonds doivent
   // retomber sur la piste, avant le sable (triple-jeu.js, VITESSE_TRIPLE).
-  const plafond = triple() ? vitesseTriple(e.etape) : VITESSE_ELAN_MAX;
+  const regle = triple() ? null : elanRegle();
+  const plafond = triple() ? vitesseTriple(e.etape) : regle ? regle.profil.vmax : VITESSE_ELAN_MAX;
   const j = new SprinterCore.Runner('TOI', 0, {
     isPlayer: true, maxSpeed: plafond, best: EPREUVE.best, total: G.track.total,
   });
@@ -388,6 +409,12 @@ function nouveauSauteur() {
   // freinage. Le plafond reste VITESSE_ELAN_MAX : le meilleur saut ne change pas.
   j.coefBoost = SENSATIONS.elan.poussee;
   j.coefDrag = SENSATIONS.elan.freinage;
+  if (regle) {
+    // l'athlete de la carriere : ses jambes, son corps ; la transition du 100 m ne se juge pas ici, l'elan a sa note
+    j.coefBoost *= regle.boost || 1; j.coefDrag *= regle.drag || 1; j.coefChute = regle.chute || 1;
+    j.transGrade = 0;
+    if (regle.look) j.look = regle.look;
+  }
   G.player = j;
   G.runners = [j, ...e.attente];
   G.reactShown = true;
@@ -405,7 +432,7 @@ function essaiNeuf() {
     angleEnvol: null, resultat: null, empreinte: null, gerbes: [],
     grains: [], grainsOrigine: null, onde: null, trainee: [], arret: null,
     mesure: null, drapeau: null, traceMordue: null, finAnnoncee: false,
-    pilote: null, demande: { t: 0, frappes: 0 }, celebration: null, celebre: false, verdict: null,
+    pilote: null, demande: { t: 0, frappes: 0 }, celebration: null, celebre: false, verdict: null, elan: null,
   };
 }
 
@@ -599,9 +626,11 @@ function appui(cote) {
     case 'attente':
       // Le premier appui lance l'elan. C'est une foulee : le moteur la prend.
       e.phase = 'elan'; e.t = 0;
+      if (elanRegle() && !triple()) e.elan = nouvelElan(elanRegle(), e.ligne);
       annoncer({ type: 'elan' });
-      return null;
+      return e.elan && avantLaMarque(e.elan, j.d) ? 'rien' : null;
     case 'elan': {
+      if (e.elan && avantLaMarque(e.elan, j.d)) return 'rien';   // (il marche vers sa marque : la course commence la)
       const orteil = j.d + AVANCE_PIED;
       const ecart = e.ligne - orteil;
       if (ecart > APPEL_MAXI) return null;
@@ -852,8 +881,15 @@ function pas(j, dt, elapsed) {
       }
       return;
     case 'elan': {
+      const avant = j.d;
       if (e.pilote) courirPilote(j, dt);
       else j.stepPlayer(dt, elapsed);
+      if (e.elan) {
+        const attendait = avantLaMarque(e.elan, avant);
+        if (conduireElan(e.elan, j, avant, dt, j.dernierAppui == null ? 9 : elapsed - j.dernierAppui))
+          annoncer({ type: 'appui', n: e.elan.contacts.length, sur: e.elan.R.appuis });
+        if (attendait && !avantLaMarque(e.elan, j.d)) annoncer({ type: 'marque_passee' });
+      }
       // Un sauteur ne sort pas de blocs : il part debout, le buste a peine
       // penche. L'inclinaison du moteur est celle d'un sprinteur.
       j.drivePitch *= 0.4;
@@ -1194,7 +1230,7 @@ function contact() {
   };
   // LE GROS PLAN SUR LA PLANCHE (sauts-verdict.js), pour le joueur seulement : c'est lui qui se corrige
   e.reception.verdict = P ? null : verdictDe({
-    epreuve: e.epreuve, r, plafond: triple() ? vitesseTriple(e.etape) : VITESSE_ELAN_MAX, transition: j.transGrade,
+    epreuve: e.epreuve, r, plafond: triple() ? vitesseTriple(e.etape) : elanRegle() ? elanRegle().profil.vmax : VITESSE_ELAN_MAX, transition: elanRegle() ? null : j.transGrade,
   });
   e.phase = 'reception'; e.t = 0;
   e.trainee = [];
@@ -1488,7 +1524,7 @@ function consigne() {
   const j = SprinterApp.G.player;
   switch (e.phase) {
     case 'attente': return 'saut_c_partir';
-    case 'elan': return e.ligne - (j.d + AVANCE_PIED) < 7 ? 'saut_c_appel' : 'alternate';
+    case 'elan': return e.elan && avantLaMarque(e.elan, j.d) ? 'elan_c_marque' : e.ligne - (j.d + AVANCE_PIED) < 7 ? 'saut_c_appel' : 'alternate';
     case 'appel': return 'saut_c_angle';
     case 'pose': return e.vol.bond === 0 ? 'triple_c_cloche' : 'triple_c_foulee';
     case 'vol':

@@ -476,6 +476,14 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       // les yeux levent avec lui en l'air (la 2D vise plus haut dans le vol), et retombent sur le sable
       const hv = ph === 'vol' && saut3D.vol && saut3D.vol.hauteur ? Math.max(0, saut3D.vol.hauteur(saut3D.vol.t) - 0.9) : 0;
       vise.set(c[0], -c[1], 0.7 + 0.6 * hv);
+      // LA SEANCE DE COURSE D'ELAN (carriere, ElanAthlete.tsx) : entre deux essais, un panneau tient le bas de l'ecran.
+      // L'athlete attend a sa marque dans la part qui reste, la piste d'elan devant lui : on vise plus bas d'autant.
+      if (ph === 'repos' && G.reglagesSaut) {
+        // (presque dans l'axe : la piste file devant lui jusqu'au sable, et sa marque, le fanion, est dessus)
+        const R = portrait ? 5.4 : 4.8, a = w(K.x, Y), voile = portrait ? 0.46 : 0.06, cote = portrait ? -0.34 : -2.1;   // (en paysage, le panneau tient la droite)
+        voulu.set(a[0] - 0.97 * R * fx + 0.25 * R * lx, -(a[1] - 0.97 * R * fy + 0.25 * R * ly), 2.35);
+        vise.set(a[0] + 0.9 * fx + cote * lx, -(a[1] + 0.9 * fy + cote * ly), 0.95 - voile * R * Math.tan(camera.fov * Math.PI / 360));
+      }
       // (elle revient de la planche en coupe franche, elle aussi)
       if (planSaut === 'planche') { coupeSaut = true; camera.fov = portrait ? 50 : 40; }
       champSaut = 0; planSaut = '';

@@ -5,8 +5,8 @@
 // drapeau dit a la racine de le monter.
 import type { Athlete, Jour } from './regles';
 
-/** Ce qui se court sur la vraie piste : les departs en blocs, et le virage (les 80 m du 200 m, 16/11). */
-export type SeanceEnPiste = 'departs' | 'virage';
+/** Ce qui se court sur la vraie piste : les departs en blocs, le virage (les 80 m du 200 m, 16/11), la course d'elan au sautoir (23/12). */
+export type SeanceEnPiste = 'departs' | 'virage' | 'elan';
 let ouvert: { a: Athlete; jour: Jour; ex: SeanceEnPiste } | null = null;
 const abonnes = new Set<() => void>();
 const prevenir = () => abonnes.forEach(f => f());

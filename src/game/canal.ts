@@ -502,6 +502,12 @@ export const LEGENDE_OUVERTE = EST_TEST;
 export const CARRIERE_ATHLETE_OUVERTE = EST_TEST;
 
 /**
+ * LA COURSE D'ELAN EN CARRIERE (l'auteur, 23/12) : le vendredi, l'athlete peut aller au sautoir travailler son elan de
+ * saut en longueur — le lancement, le nombre d'appuis, la marque (sauts-elan.js, ElanAthlete.tsx). Avec la carriere.
+ */
+export const ELAN_CARRIERE_OUVERT = CARRIERE_ATHLETE_OUVERTE;
+
+/**
  * LE TCHAT RAPIDE dans les salles de course : des phrases ecrites par le jeu,
  * envoyees par les joueurs (voir game/tchat-rapide.ts).
  *

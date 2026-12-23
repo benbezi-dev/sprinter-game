@@ -155,6 +155,7 @@ export function poserLeSautoir(G: any, T: any) {
   const e = s && s.etat();
   if (!e || s.hauteur) { if (pieces) toutes(pieces).forEach(m => { m.visible = false; }); cacherRuban(); cacherLeDecor(); cacherLeSable(); }
   if (!e) cacherEventail();
+  if ((!e || s.hauteur) && fanion) fanion.visible = false;
   if (!e || !s.hauteur) { if (hauteur) toutesH(hauteur).forEach(m => { m.visible = false; }); }
   if (!e || s.hauteur) ecarterDuSautoir(null);
   if (!e) return;
@@ -174,20 +175,20 @@ export function poserLeSautoir(G: any, T: any) {
     m.matrixWorldNeedsUpdate = true;
     m.visible = true;
   };
-  const F = s.fosse, y = e.pisteY;
+  const F = s.fosse, y = e.pisteY, debut = e.debutPiste ?? e.depart;
   const fin = e.fosseX + (F.fond - F.debut);
   // la zone du sautoir, dans le monde : la haie fleurie de la Riviera s'y efface (stades-classiques-3d.ts)
   {
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (const xs of [e.depart - 3 - DEGAGE, fin + CADRE + DEGAGE]) for (const ys of [y - DEGAGE, y + DEGAGE]) {
+    for (const xs of [debut - 3 - DEGAGE, fin + CADRE + DEGAGE]) for (const ys of [y - DEGAGE, y + DEGAGE]) {
       const [d, h] = s.monde(xs, ys), p = ici(T.posDemi(d, 0, h));
       x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]);
     }
     ecarterDuSautoir({ x0, x1, y0, y1 });
   }
   // la piste d'elan, de la marque de depart jusqu'au sable, et ses deux lignes blanches
-  pave(P.piste, e.depart - 3, e.fosseX, y, LARGEUR_PISTE, 0, 0.012);
-  P.lignes.forEach((m, i) => pave(m, e.depart - 3, e.fosseX, y + (i ? 1 : -1) * (LARGEUR_PISTE / 2 + 0.025), 0.05, 0, 0.014));
+  pave(P.piste, debut - 3, e.fosseX, y, LARGEUR_PISTE, 0, 0.012);
+  P.lignes.forEach((m, i) => pave(m, debut - 3, e.fosseX, y + (i ? 1 : -1) * (LARGEUR_PISTE / 2 + 0.025), 0.05, 0, 0.014));
   // les planches : on ne se sert que d'une, l'autre reste a sa place (longueur 1 m, triple plus loin)
   e.planches.forEach((pl: any, i: number) => {
     pave(P.planches[i], pl.x - PLANCHE, pl.x, y, LARGEUR_PISTE, 0, 0.016);
@@ -227,16 +228,35 @@ export function poserLeSautoir(G: any, T: any) {
   {
     const o = s.monde(0, 0), u = s.monde(1, 0), p0 = ici(T.posDemi(o[0], 0, o[1])), p1 = ici(T.posDemi(u[0], 0, u[1]));
     _f.set(p1[0] - p0[0], p1[1] - p0[1], 0).normalize(); _l.crossVectors(_u, _f);
-    poserLeDecor({ depart: e.depart, fosseX: e.fosseX, fin, y, largeur: F.largeur, cadre: CADRE, piste: LARGEUR_PISTE, theme: themeDuDecor(e.theme) },
+    poserLeDecor({ depart: debut, fosseX: e.fosseX, fin, y, largeur: F.largeur, cadre: CADRE, piste: LARGEUR_PISTE, theme: themeDuDecor(e.theme) },
       _B.makeBasis(_f, _l, _u).setPosition(p0[0], p0[1], 0));
   }
 
   aidesDuSautoir(s, e, T, pave);
+  poserLaMarque(G, s, e, T);
 
   // LE SABLE : les gerbes, les grains, l'onde, les empreintes, le decametre, les lignes de la television (sable-3d.ts)
   poserLesEffetsDuSable(s, e, T, G.player);
 }
 
+
+// LA MARQUE DE L'ATHLETE (carriere, la course d'elan : sauts-elan.js) : un fanion cote herbe et un ruban au bord de la
+// piste, la ou commencent ses appuis. Elle recule et avance avec le reglage : on voit ce que l'on change.
+let fanion: THREE.Group | null = null;
+function poserLaMarque(G: any, s: any, e: any, T: any) {
+  const R = G.reglagesSaut;
+  if (!R || e.epreuve !== 'longueur') { if (fanion) fanion.visible = false; return; }
+  if (!fanion) {
+    fanion = new THREE.Group(); fanion.matrixAutoUpdate = false;
+    const orange = new THREE.MeshLambertMaterial({ color: 0xff9416, side: THREE.DoubleSide }), blanc = new THREE.MeshLambertMaterial({ color: 0xfffdf4 });
+    const mat = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.8, 8).rotateX(Math.PI / 2), blanc); mat.position.z = 0.4;
+    const toile = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.78, 0, 0, 0.46, 0, -0.42, 0.62], 3)), orange); toile.geometry.computeVertexNormals();
+    const ruban = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.5, 0.006), orange); ruban.position.set(0, 0.44, 0.019);
+    fanion.add(mat, toile, ruban);
+    monde.add(fanion);
+  }
+  poserGroupe(fanion, s, T, e.ligne - R.marque, e.pisteY - LARGEUR_PISTE / 2 - 0.16);
+}
 
 /* ------------------------------------------- les aides de la 2D, en 3D */
 

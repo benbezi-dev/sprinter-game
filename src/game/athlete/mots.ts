@@ -215,6 +215,12 @@ export const EXOS: Record<Exercice, { nom: [string, string]; serie: [string, str
     seul: ['Planche dans ta chambre · 20 s', 'Bedroom plank · 20 s'],
     jeu: ['Garde le point dans le vert. Si le point part à gauche, tape à droite, et inversement.', 'Keep the dot in green. Tap right if it drifts left and left if it drifts right.'],
   },
+  elan: {
+    nom: ['Course d’élan', 'Run-up'],
+    serie: ['Saut en longueur · 4 essais au sautoir', 'Long jump · 4 attempts at the pit'],
+    seul: ['Saut en longueur · 4 essais au sautoir', 'Long jump · 4 attempts at the pit'],
+    jeu: ['Choisis ton lancement et ton nombre d’appuis, cours, puis corrige ta marque.', 'Pick your start and your number of steps, run, then adjust your mark.'],
+  },
   fractionne: {
     nom: ['Fractionné', 'Intervals'],
     serie: ['3 efforts de 6 s · 2,5 s de récupération', '3 × 6 s efforts · 2.5 s recovery'],

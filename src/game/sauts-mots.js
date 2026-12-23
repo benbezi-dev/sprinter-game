@@ -25,6 +25,7 @@ export const MOTS_SAUTS = {
   // « Ramené » est celui des entraineurs — les jambes qu'on ramene devant
   // avant de toucher le sable.
   saut_c_partir:   ['ALTERNE POUR T’ÉLANCER', 'ALTERNATE TO RUN UP'],
+  elan_c_marque:   ['ATTENDS TA MARQUE…', 'WAIT FOR YOUR MARK…'],
   saut_c_appel:    ['APPUIE SUR LA PLANCHE', 'HIT THE BOARD'],
   saut_c_angle:    ['TIENS… RELÂCHE POUR T’ENVOLER', 'HOLD… RELEASE TO TAKE OFF'],
   saut_c_ramene:   ['LES DEUX POUCES : JAMBES DEVANT', 'BOTH THUMBS: LEGS FORWARD'],

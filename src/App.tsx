@@ -79,7 +79,7 @@ import { FileRecuperations } from '@/components/screens/FileRecuperations';
 import { FeteRecords } from '@/components/screens/FeteRecords';
 import { Regarder } from '@/components/screens/Regarder';
 import { demandeDeLUrl } from '@/game/regarder';
-import { HALLOWEEN_OUVERT, DEFI_VEDETTE_OUVERT, LEGENDE_OUVERTE, DUEL_MARQUES_OUVERT, CARRIERE_ATHLETE_OUVERTE, NOEL_OUVERT } from '@/game/canal';
+import { HALLOWEEN_OUVERT, DEFI_VEDETTE_OUVERT, LEGENDE_OUVERTE, DUEL_MARQUES_OUVERT, CARRIERE_ATHLETE_OUVERTE, ELAN_CARRIERE_OUVERT, NOEL_OUVERT } from '@/game/canal';
 import { caseEnCours } from '@/game/avent';
 
 /* LA NUIT DU MOLOSSE SE CHARGE A LA DEMANDE, ET C'EST UNE CONDITION POUR
@@ -155,6 +155,9 @@ const FinDeCourseAthlete = /* @__PURE__ */ lazy(() => import('@/components/scree
 // hors canal de test, la carriere est absente : le module des seances ne part pas dans le build public
 const DepartsEnPiste = CARRIERE_ATHLETE_OUVERTE ? /* @__PURE__ */ lazy(() => import('@/components/screens/SeancesAthlete')
   .then(m => ({ default: m.DepartsEnPiste }))) : null;
+// La course d'elan du saut en longueur, travaillee en carriere (l'auteur, 23/12) : sur le vrai sautoir.
+const ElanAthlete = ELAN_CARRIERE_OUVERT ? /* @__PURE__ */ lazy(() => import('@/components/screens/ElanAthlete')
+  .then(m => ({ default: m.ElanAthlete }))) : null;
 // Le duel des marques : ce qu'un duel contre un fantome change a la bataille
 // (K.O., revanche), annonce par-dessus l'ecran de fin. Charge a la demande.
 const AnnonceDuelMarques = /* @__PURE__ */ lazy(() => import('@/components/screens/DuelMarques')
@@ -511,7 +514,10 @@ function MainGame() {
           onPiste={tutoEchelle === 'sprint' ? () => { fermerTutoEchelle(); ouvrirLeTutoSprint(); }
             : tutoEchelle === 'haies' ? () => { fermerTutoEchelle(); ouvrirLeTutoHaies(); } : undefined} />
       </Suspense>}
-      {departs && DepartsEnPiste && <Suspense fallback={null}>
+      {departs && departs.ex === 'elan' && ElanAthlete && <Suspense fallback={null}>
+        <ElanAthlete a={departs.a} jour={departs.jour} onFin={fermerLesDeparts} />
+      </Suspense>}
+      {departs && departs.ex !== 'elan' && DepartsEnPiste && <Suspense fallback={null}>
         <DepartsEnPiste a={departs.a} jour={departs.jour} ex={departs.ex} onFin={fermerLesDeparts} />
       </Suspense>}
 
