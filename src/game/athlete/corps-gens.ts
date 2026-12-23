@@ -210,17 +210,34 @@ export function habiller(racine: THREE.Object3D, look: any): Teinte {
 // un meme corps se reteint a chaque dessin (vedette-3d.ts) par reglerTenueTripo.
 // LE VISAGE DU JOUEUR dans ce shader (game/visage) : il n'entre que dans la matiere du corps qui porte une photo. Tous les
 // autres, et tout le monde quand MON VISAGE est coupe, gardent le shader d'avant (une texture de moins par corps).
-const VISAGE_DECL = VISAGE_PHOTO ? '\nuniform sampler2D uVisage; uniform float uVisForce, uVisPermis; uniform vec4 uVisCadre; uniform vec3 uPeau, uPeauRef; float partVisage = 0.0;' : '';
+const VISAGE_DECL = VISAGE_PHOTO ? '\nuniform sampler2D uVisage; uniform float uVisForce, uVisPermis; uniform vec4 uVisCadre, uVisCote; uniform vec3 uPeau, uPeauRef; float partVisage = 0.0;\nfloat alea(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }\nfloat grain(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(alea(i), alea(i + vec3(1, 0, 0)), f.x), mix(alea(i + vec3(0, 1, 0)), alea(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(alea(i + vec3(0, 0, 1)), alea(i + vec3(1, 0, 1)), f.x), mix(alea(i + vec3(0, 1, 1)), alea(i + vec3(1, 1, 1)), f.x), f.y), f.z); }' : '';
+// LA TETE PREND LES PROPORTIONS DE LA PHOTO (23/12, l'auteur : « le visage se melange a celui de l'asset ») : le devant de la
+// tete, au repos, se deplace de quelques millimetres (visage/fondre.ts, formeDe). La photo se lit a la place d'avant.
+const VISAGE_FORME = VISAGE_PHOTO ? `
+if (uVisForce * uVisPermis > 0.5) {
+  vec2 qf = (vec2(uVisCadre.x - position.z, uVisCadre.y - position.y) * uVisCadre.zw - 0.5) * uVisCote.z + 0.5;
+  vec2 df = (texture2D(uVisForme, clamp(qf, 0.0, 1.0)).rg * 255.0 - 128.0) / 127.0 * uVisCote.w * smoothstep(uVisCote.x - 0.035, uVisCote.x + 0.03, position.x);
+  transformed.z -= df.x; transformed.y -= df.y;
+}` : '';
+const VISAGE_DECL_S = VISAGE_PHOTO ? '\nuniform sampler2D uVisForme; uniform float uVisForce, uVisPermis; uniform vec4 uVisCadre, uVisCote;' : '';
 const VISAGE_RELIEF = VISAGE_PHOTO ? 'vec3 sansRelief = normal;\n#include <normal_fragment_maps>\nnormal = normalize(mix(normal, sansRelief, 0.66 * partVisage));' : '#include <normal_fragment_maps>';
 const VISAGE_GLSL = VISAGE_PHOTO ? `  if (uVisForce * uVisPermis > 0.5) {
     // LE VISAGE DU JOUEUR : sa peau va vers celle de la photo (ce qui a la teinte de la peau du corps : ni tissu, ni
     // cheveux noirs, ni chaussures), puis la photo, vue de face, sur le devant de la tete.
     vec3 r = c / max(uPeauRef, vec3(0.004)); float l = (r.x + r.y + r.z) / 3.0;
-    float peau = (1.0 - masque) * smoothstep(0.10, 0.32, l) * (1.0 - smoothstep(2.4, 3.4, l)) * (1.0 - smoothstep(0.30, 0.62, length(r / max(l, 0.001) - 1.0)));
+    // (une peau qui fonce : la racine des cheveux aussi, plus orangee que le reste, sinon elle y laisse un filet clair)
+    float fonce = 0.55 * (1.0 - smoothstep(0.35, 0.9, uPeau.y));
+    float peau = (1.0 - masque) * smoothstep(0.10 - 0.15 * fonce, 0.32 - 0.42 * fonce, l) * (1.0 - smoothstep(2.4, 3.4, l)) * (1.0 - smoothstep(0.30 + fonce, 0.62 + fonce, length(r / max(l, 0.001) - 1.0)));
     c *= mix(vec3(1.0), uPeau, peau);
     vec2 q = vec2(uVisCadre.x - vRepos.z, uVisCadre.y - vRepos.y) * uVisCadre.zw;
-    vec4 photo = texture2D(uVisage, clamp(q, 0.0, 1.0));
-    partVisage = photo.a * step(0.0, vRepos.x) * smoothstep(0.10, 0.34, vReposN.x) * step(abs(q.x - 0.5), 0.5) * step(abs(q.y - 0.5), 0.5);
+    // de face, la photo ; sur la joue et sous la machoire, son prolongement, lu en flou (de cote, ses points s'etireraient
+    // en raies), jusqu'a l'oreille et au cou. De cote, seule la peau du corps le recoit : ni ses cheveux, ni une boucle.
+    float face = smoothstep(0.12, 0.42, vReposN.x), sol = uVisCadre.y - 1.0 / uVisCadre.w;
+    vec4 photo = texture2D(uVisage, clamp(q, 0.004, 0.996), 4.0 * (1.0 - face));
+    // (une barbe prolongee n'est pas un aplat : le grain des poils, qui s'efface de loin)
+    vec3 g = vRepos * vec3(900.0, 420.0, 900.0); float net = 1.0 - smoothstep(0.35, 1.1, length(fwidth(g)));
+    if (uVisForce > 1.05 && net > 0.0) photo.rgb *= exp((grain(g) - 0.5) * 1.5 * net * (uVisForce - 1.0) * (1.0 - face) * (1.0 - smoothstep(0.35, 0.75, dot(photo.rgb, vec3(0.333)) / max(dot(uPeau * uPeauRef, vec3(0.333)), 0.001))));
+    partVisage = photo.a * smoothstep(uVisCote.x - 0.004, uVisCote.x + mix(0.026, 0.010, uVisCote.y), vRepos.x) * smoothstep(sol - 0.004, sol + 0.009, vRepos.y) * mix(max(peau, uVisCote.y), 1.0, face);
     c = mix(c, photo.rgb, partVisage);
   }
 ` : '';
@@ -262,7 +279,7 @@ export function tenueTripo(copie: THREE.Object3D, m: THREE.MeshStandardMaterial)
     uTaille: { value: 0.96 }, uDecal: { value: 0 }, uVrac: { value: 0 },
     uDossard: { value: VIDE }, uVracFace: { value: VIDE }, uVracDos: { value: VIDE },
     // LE VISAGE DU JOUEUR (22/12, game/visage) : sa photo vue de face, son cadre sur la tete, et la teinte de sa peau
-    uVisage: { value: VIDE }, uVisForce: { value: 0 }, uVisPermis: PERMIS, uVisCadre: { value: new THREE.Vector4(0, 0, 1, 1) },
+    uVisage: { value: VIDE }, uVisForme: { value: VIDE }, uVisForce: { value: 0 }, uVisCote: { value: new THREE.Vector4() }, uVisPermis: PERMIS, uVisCadre: { value: new THREE.Vector4(0, 0, 1, 1) },
     uPeau: { value: new THREE.Vector3(1, 1, 1) }, uPeauRef: { value: new THREE.Vector3(1, 1, 1) }, uVisVoulu: { value: '' },
   };
   matieres.set(U, m);
@@ -272,8 +289,8 @@ export function tenueTripo(copie: THREE.Object3D, m: THREE.MeshStandardMaterial)
     const photo = avecVisage.has(U);
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float tronc; attribute vec4 civil; varying vec4 vCivil; uniform float uCivil, uPantalon, uManche; varying vec3 vRepos, vReposN; varying float vTronc;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRepos = position; vReposN = normal; vTronc = tronc; vCivil=civil; transformed+=objectNormal*uCivil*(0.012*tronc+0.009*(civil.x+civil.y*uManche+civil.z*uPantalon));');
+      .replace('#include <common>', '#include <common>\nattribute float tronc; attribute vec4 civil; varying vec4 vCivil; uniform float uCivil, uPantalon, uManche; varying vec3 vRepos, vReposN; varying float vTronc;' + (photo ? VISAGE_DECL_S : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRepos = position; vReposN = normal; vTronc = tronc; vCivil=civil; transformed+=objectNormal*uCivil*(0.012*tronc+0.009*(civil.x+civil.y*uManche+civil.z*uPantalon));' + (photo ? VISAGE_FORME : ''));
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRepos, vReposN; varying float vTronc; varying vec4 vCivil; uniform vec3 uChaussure; uniform float uCivil, uPantalon, uManche; uniform vec3 uMaillot, uBas, uBib; uniform float uVrac, uTaille, uDecal; uniform sampler2D uDossard, uVracFace, uVracDos;' + (photo ? VISAGE_DECL : ''))
       .replace('#include <map_fragment>', `#include <map_fragment>
