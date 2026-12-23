@@ -1417,6 +1417,9 @@
     disc_400h:       ['400 M HAIES', '400 M HURDLES'],
     disc_60h:        ['60 M HAIES HOMMES · SALLE', 'MEN’S 60 M HURDLES · INDOOR'],
     disc_60hf:       ['60 M HAIES FEMMES · SALLE', 'WOMEN’S 60 M HURDLES · INDOOR'],
+    // le pied de l'accueil de Jumper : ici, et pas dans sauts-mots.js, charge apres lui
+    jumper_reglement: ['LE RÈGLEMENT', 'THE RULES'],
+    jumper_comment:  ['COMMENT ON SAUTE', 'HOW TO JUMP'],
     disc_longueur:   ['SAUT EN LONGUEUR', 'LONG JUMP'],
     // Hurdlers : ce que la course dit d'une haie, a l'instant ou on la passe.
     // « Trop pres » et « trop loin » plutot que « hache » et « plane » : le
