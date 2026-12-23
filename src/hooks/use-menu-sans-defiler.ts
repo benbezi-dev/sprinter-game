@@ -105,7 +105,11 @@ export function useMenuSansDefiler(plancher = 0.5) {
       // La hauteur du menu non reduit. Retirer puis remettre le zoom dans la meme tache ne se voit
       // pas a l'ecran (aucune image n'est dessinee entre les deux) et, la valeur remise etant la
       // meme, ne change aucune taille : l'observateur ne se reveille pas pour si peu.
+      // Le temps de la mesure, rien ne s'anime (23/12/2026) : retirer puis remettre le zoom relancait les
+      // `transition-all` — le lisere d'un bouton changeait d'epaisseur, donc le menu de hauteur, et tout sautait.
       const enPlace = d.style.zoom;
+      d.setAttribute('data-mesure', '');
+      const poser = (z: string) => { d.style.zoom = z; void d.offsetHeight; d.removeAttribute('data-mesure'); };
       d.style.zoom = '';
       const besoin = d.offsetHeight;
 
@@ -113,7 +117,7 @@ export function useMenuSansDefiler(plancher = 0.5) {
         && Math.abs(vu.dispo - dispo) < 2
         && Math.abs(vu.besoin - besoin) < 2
         && Math.abs(vu.largeur - largeur) < 2;
-      if (pareil) { d.style.zoom = enPlace; return; }
+      if (pareil) { poser(enPlace); return; }
       vu = { dispo, besoin, largeur };
 
       let e = 1;
@@ -148,7 +152,7 @@ export function useMenuSansDefiler(plancher = 0.5) {
         e = lo / 100;
       }
       const ecrit = e !== 1 ? String(e) : '';
-      d.style.zoom = ecrit;
+      poser(ecrit);
     };
 
     const planifier = () => {

@@ -578,3 +578,6 @@
   pointer-events: none;
   user-select: none;
 }
+
+/* le menu se mesure (use-menu-sans-defiler) : rien ne s'anime pendant ce temps */
+[data-mesure], [data-mesure] * { transition: none !important; }
