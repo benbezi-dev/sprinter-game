@@ -6,7 +6,7 @@
 // squelette UE5 — la marche de sortie de fosse, le poing leve d'un record, la deception d'un essai nul.
 // L'appel, le vol et la reception viendront de clips dedies (Tripo, animation sur mesure).
 import type { Geste } from './gestes';
-import { dureeDuGeste } from './gestes';
+import { dureeDuGeste, sourceDe } from './gestes';
 import { RAMENE } from '../sauts-ramene.js';
 import { CELEBRATION } from '../sauts-gestes.js';
 
@@ -26,10 +26,15 @@ export function gestesDuSaut(e: any, r: any, cel: string | null = null): Geste[]
   // (la hauteur, qui a une barre : sa reception est toute dans sa posture, hauteur-rendu.js — couche, assis, releve.
   //  Le 8/12, la marche de sortie de fosse de la longueur s'y posait des 1,75 s : il « marchait » assis sur le tapis.)
   if (e.barre) return null;
+  // LES CLIPS SE CHARGENT PENDANT L'ELAN, pas a la sortie du sable (22/12) : la marche arrivait au beau milieu de son
+  // entree, et le corps sautait de trente centimetres. S'ils tardent, l'entree attend qu'ils soient la.
+  const la = !!sourceDe(SOURCE);
   const res = e.resultat;
   if (e.phase === 'reception' && e.reception) {
     const tc = e.reception.t - RAMENE.sequence.sortie;
     if (tc <= 0) return null;                       // assis puis releve : la pose du jeu (le ramene)
+    if (!la) { e.reception.clip = e.reception.t; return null; }
+    const retard = e.reception.clip ? e.reception.clip - RAMENE.sequence.sortie : 0;
     const out: Geste[] = [];
     // LA CELEBRATION DE MAIN (sauts-gestes.js, 07-09/12) : 'poing' (prise de tete), 'record', 'monde'.
     // Record et record du monde : il s'arrete et bondit sur place, poings au ciel — c'est la pose du jeu
@@ -42,7 +47,7 @@ export function gestesDuSaut(e: any, r: any, cel: string | null = null): Geste[]
       marche = tcel - repart;
     }
     const dm = dureeDuGeste(SOURCE, 'demarche') || 1;
-    out.push({ source: SOURCE, nom: 'demarche', t: (marche * CADENCE_MARCHE) % dm, w: lisse(marche / 0.5) });
+    out.push({ source: SOURCE, nom: 'demarche', t: (marche * CADENCE_MARCHE) % dm, w: lisse((marche - retard) / 0.5) });
     // par-dessus la marche, le haut du corps : le poing de la prise de tete, ou la deception d'un essai nul
     if (cel === 'poing') {
       if (tcel > 0) {

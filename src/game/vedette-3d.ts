@@ -25,6 +25,7 @@
 // le rendu echoue, drawRunner dessine les tubes : on ne voit jamais un trou.
 
 import * as THREE from 'three';
+import { aDessine } from './toile-endormie';
 import { chargeurGLTF, brancherKTX2 } from './chargeur-gltf';
 import { compilerEnFond } from './compiler-en-fond';
 import { habiller, teindre, type Teinte } from './athlete/corps-gens';
@@ -33,7 +34,12 @@ type Squelette = {
   hip: number[]; angB: number; lean: number; yawHip: number; yawTop: number; tete: number;
   /** `ouv` : le roulis de la cuisse et de la jambe, qui les ecarte (look.ouverture). */
   jambes: { side: number; th: number; sk: number; ft: number; yT: number; yS: number; yF: number; ouv?: number }[];
-  bras: { side: number; a: number; f: number; rB: number; rAv: number }[];
+  /** `lB`, `lAv` : le lacet du bras et de l'avant-bras ; `epaule` : de combien l'epaule monte ; `main` : l'angle de la main sur l'avant-bras (attitudes des sauts). */
+  bras: { side: number; a: number; f: number; rB: number; rAv: number; lB?: number; lAv?: number; epaule?: number; main?: number }[];
+  /** LE DOS SE COURBE (course-3d/attitude-saut.ts) : l'angle de chaque vertebre, du bas vers le haut ; sans lui, le buste est d'un bloc (`lean`). */
+  dos?: number[];
+  /** Les doigts, du poing (0) a la main ouverte (1), quand `mains` ne suffit pas : ils s'ouvrent sans a-coup. */
+  doigts?: number;
   // Mouvement de la ceinture scapulaire, en radians, propre aux exercices en appui.
   epaules?: { elevation: number; avance: number };
   mains: 'poing' | 'plat' | 'sol' | 'souple' | 'prise';
@@ -411,6 +417,7 @@ const PHALANGES = ['index', 'middle', 'ring', 'pinky'];
 //  a la taille du geant de l'ouverture, 7 m, l'auteur les voit : « l'asset geant a des doigts deformes »)
 const COURBE = { prise: [0.65, 1.16, 0.75], souple: [0.28, 0.36, 0.24], poing: [1.25, 1.45, 1.05], plat: [0.08, 0.06, 0.04], sol: [0.12, 0.10, 0.08] };
 const POUCE = { prise: [0.12, 0.28, 0.22], souple: [0.1, 0.12, 0.1], poing: [0.35, 0.55, 0.45], plat: [0.05, 0.05, 0.05], sol: [0.15, 0.2, 0.2] };
+const _courbe = [0, 0, 0], _pouce = [0, 0, 0];
 /**
  * LA CHARNIERE DES DOIGTS (6/12/2026, l'auteur : « fais attention aux rigs des doigts, je ne veux pas qu'ils soient
  * deformes »). Chaque phalange se pliait autour de SON axe X local : juste sur les corps faits pour le jeu, mais les
@@ -497,14 +504,16 @@ function gabaritDe(m: Modele): Gabarit {
 function poser(m: Modele, sq: Squelette, enVille = false) {
   _gen++;
   viser('pelvis', sq.angB, 0, sq.yawHip);
-  viser('spine_01', sq.lean, 0, sq.yawTop);
-  viser('spine_02', sq.lean, 0, sq.yawTop);
-  viser('spine_03', sq.lean, 0, sq.yawTop);
+  // (la torsion du dos se partage entre les vertebres quand il se courbe)
+  const dos = sq.dos, haut = dos ? dos[2] : sq.lean, tors = (k: number) => sq.yawHip + (sq.yawTop - sq.yawHip) * k;
+  viser('spine_01', dos ? dos[0] : sq.lean, 0, dos ? tors(0.4) : sq.yawTop);
+  viser('spine_02', dos ? dos[1] : sq.lean, 0, dos ? tors(0.75) : sq.yawTop);
+  viser('spine_03', haut, 0, sq.yawTop);
   const elevation = sq.epaules?.elevation ?? 0, avance = sq.epaules?.avance ?? 0;
-  viser('clavicle_l', sq.lean, elevation, sq.yawTop - avance);
-  viser('clavicle_r', sq.lean, -elevation, sq.yawTop + avance);
-  viser('neck_01', sq.lean + sq.tete * 0.4, 0, sq.yawTop * 0.5);
-  viser('head', sq.lean + sq.tete, 0, sq.yawTop * 0.2);
+  viser('clavicle_l', haut, elevation, sq.yawTop - avance);
+  viser('clavicle_r', haut, -elevation, sq.yawTop + avance);
+  viser('neck_01', haut + sq.tete * 0.4, 0, sq.yawTop * 0.5);
+  viser('head', haut + sq.tete, 0, sq.yawTop * 0.2);
   for (let i = 0; i < sq.jambes.length; i++) {
     const j = sq.jambes[i], noms = j.side > 0 ? JAMBE._l : JAMBE._r;
     // la cuisse et la jambe s'ecartent vers l'exterieur ; le pied reste a plat
@@ -524,11 +533,17 @@ function poser(m: Modele, sq: Squelette, enVille = false) {
     }
     const bras = enVille ? b.side * (.265 + .045 * Math.abs(Math.sin(b.a))) : b.rB;
     const avantBras = enVille ? b.side * .04 : b.rAv;
-    viser(noms[0], b.a, bras, sq.yawTop);
-    viser(noms[1], b.f, avantBras, sq.yawTop);
-    viser(noms[2], b.f, avantBras, sq.yawTop);
+    if (b.epaule) viser(b.side > 0 ? 'clavicle_l' : 'clavicle_r', haut, b.side * (elevation + b.epaule), sq.yawTop - b.side * avance);
+    viser(noms[0], b.a, bras, sq.yawTop + (b.lB || 0));
+    viser(noms[1], b.f, avantBras, sq.yawTop + (b.lAv || 0));
+    viser(noms[2], b.f + (b.main || 0), avantBras, sq.yawTop + (b.lAv || 0));
   }
-  const courbe = COURBE[sq.mains] || COURBE.poing, pouce = POUCE[sq.mains] || POUCE.poing;
+  let courbe = COURBE[sq.mains] || COURBE.poing, pouce = POUCE[sq.mains] || POUCE.poing;
+  if (sq.doigts != null) {
+    const k = sq.doigts;
+    for (let i = 0; i < 3; i++) { _courbe[i] = COURBE.poing[i] + (COURBE.plat[i] - COURBE.poing[i]) * k; _pouce[i] = POUCE.poing[i] + (POUCE.plat[i] - POUCE.poing[i]) * k; }
+    courbe = _courbe; pouce = _pouce;
+  }
   const charnieres = charnieresDuModele(m);
   const G = gabaritDe(m), ordre = m.ordre;
   for (let i = 0; i < G.n; i++) {
@@ -653,6 +668,9 @@ export function dessiner(ctx: CanvasRenderingContext2D, chemin: string, sq: Sque
     R.render(scene, camera);
     m.racine.visible = false;
     ctx.drawImage(R.domElement, 0, toile - Sd, Sd, Sd, ax - S / 2, ay - oy, S, S);
+    // (deux secondes sans athlete a dessiner : la toile rend sa memoire, jusqu'a 2048 px de cote avec
+    // l'anticrenelage — toile-endormie.ts ; le prochain dessin la remet a la taille de l'image)
+    aDessine(R, 2000, () => { R.setSize(1, 1, false); toile = 0; dernierSd = 0; });
     return true;
   } catch {
     return false;

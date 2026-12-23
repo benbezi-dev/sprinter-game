@@ -77,7 +77,8 @@ try {
   const regle = paliers.replace(/^import .*$/gm, '').replace(/^export /gm, '').replace(/^const TELEPHONE = \(\(\) => \{[\s\S]*?^\}\)\(\);$/m, '');
   const echelle = lire('src/game/echelle-adaptative.ts').replace(/^export /gm, '');
   const js = (await transform(echelle + '\n' + regle, { loader: 'ts' })).code;
-  const cadence = (retenu = null, query = '') => new Function('retenu', 'query', `
+  const cadence = (retenu = null, query = '', qualite = 'auto') => new Function('retenu', 'query', 'qualite', `
+    let prevenir = () => {}; const qualiteDuJoueur = () => qualite, suivreQualite = f => { prevenir = f; };
     const Q = new URLSearchParams(query);
     const TELEPHONE = true, gpuDeLAppareil = () => '', gpuHautDeGamme = () => false, toile = null;
     const ecrits = [];
@@ -86,8 +87,8 @@ try {
     let ratio = 0, renderer = { setPixelRatio(r) { ratio = r; } }, soleil = null;
     const OMBRES = true, dimensionner = () => {};
     ${js}
-    return { carriere: profilCourseCarriere, image: tenirLaCadence, lire: () => ({ palier, ratio }), ecrits, appliquerLePalier, grace: () => { qualiteApres = performance.now() + 1000; } };
-  `)(retenu, query);
+    return { choisir: q => { qualite = q; prevenir(); }, carriere: profilCourseCarriere, image: tenirLaCadence, lire: () => ({ palier, ratio }), ecrits, appliquerLePalier, grace: () => { qualiteApres = performance.now() + 1000; } };
+  `)(retenu, query, qualite);
   // une course qui saccade : deux images a 16,7 ms, une a 50 ms — plus de la moitie du temps en images lentes
   const saccade = c => { for (let i = 0; i < 40; i++) { c.image(1/60, true); c.image(1/60, true); c.image(0.05, true); } };
   const profil = cadence('1');
@@ -117,6 +118,14 @@ try {
   assert.equal(c.lire().palier, 3, 'choix ultra explicite conserve');
   assert.ok(paliers.includes("PALIER_CLE = 'sprinter_palier3d-v4'"), 'les paliers retenus sous la regle du 10/11 repartent de zero');
   console.log('✓ Rendu : 60 et 40 images/s gardent la qualite, baisse durable, plancher 1,5 au telephone, memoire remise a zero');
+  // le choix du joueur (game/qualite.ts, 22/12) passe avant la mesure, et ne touche pas au palier retenu
+  c = cadence('1', 'echelle=0', 'economie'); for (let i = 0; i < 700; i++) c.image(1/60, true);
+  assert.equal(c.lire().palier, 0, 'economie : palier 0, meme quand la course est fluide');
+  c.choisir('auto'); assert.equal(c.lire().palier, 1, 'retour en auto : le palier retenu par l appareil');
+  c.choisir('haute'); assert.equal(c.lire().palier, 2, 'haute : 2 sur un telephone ordinaire');
+  saccade(c); saccade(c); assert.equal(c.lire().palier, 2, 'haute ne redescend pas');
+  assert.deepEqual(c.ecrits, [], 'ni economie ni haute n ecrivent le palier retenu');
+  console.log('✓ Qualite choisie : economie, auto et haute');
   c = cadence(); for (let i = 0; i < 300; i++) c.image(1/30, true);
   assert.equal(c.lire().palier, 2, 'un ecran plafonne a 30 images/s (economie d energie) ne perd pas la qualite');
   c = cadence(); c.appliquerLePalier();
@@ -138,7 +147,11 @@ try {
     let imagePrecedente3D = null, instant = 0, dernier;
     const performance = { now: () => instant }, document = { hidden: false };
     const tenirLaCadence = (dt, actif) => { dernier = { dt, actif }; };
-    return (G, t) => { instant = t; ${horlogeSource} return dernier; };
+    // la course 3D s'endort hors course (toile-endormie.ts, 14/12) : chaque image repousse son sommeil
+    let renderer = null; const veilles = [];
+    const ENDORMIR_MS = 4000, endormirLaCourse = () => {}, aDessine = (...a) => veilles.push(a);
+    const image = (G, t) => { instant = t; ${horlogeSource} return dernier; };
+    return Object.assign(image, { veilles, moteur: r => { renderer = r; }, endormirLaCourse });
   `)();
   assert.equal(horloge({ state: 'race', elapsed: 2 }, 1000).dt, 0);
   assert.deepEqual(horloge({ state: 'race', elapsed: 2 }, 1200), { dt: 0.2, actif: true });
@@ -146,6 +159,9 @@ try {
   assert.equal(horloge({ state: 'cut', cut: { kind: 'intro' } }, 1600).actif, false, 'la presentation ne se juge pas');
   assert.equal(horloge({ state: 'race', elapsed: 0.5 }, 1800).actif, false, 'la premiere seconde de course non plus');
   assert.equal(horloge({ state: 'race', elapsed: 2, paused: true }, 2000).actif, false);
+  assert.equal(horloge.veilles.length, 0, 'sans moteur 3D, rien a endormir');
+  const moteur = {}; horloge.moteur(moteur); horloge({ state: 'race', elapsed: 2 }, 2200);
+  assert.deepEqual(horloge.veilles, [[moteur, 4000, horloge.endormirLaCourse]], 'une image dessinee repousse le sommeil de la course');
   console.log('✓ Course seule : temps reel, tres faible cadence, periode de grace, pause, presentation exclue');
 
 

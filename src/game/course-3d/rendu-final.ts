@@ -69,6 +69,25 @@ function preparer(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Came
   }
 }
 
+/**
+ * LES TAMPONS DU HALO RENDUS HORS COURSE (14/12/2026, telephones de moins de 2 Go). La cible de la scene (couleur
+ * flottante x 4 echantillons, profondeur x 4, resolution) et la chaine du halo restaient allouees pendant les menus :
+ * ~75 Mo au Pixel 5 (palier 2). On les libere quand la course 3D s'endort (course-3d.ts) ; la premiere image qui suit
+ * les realloue a la meme taille (three refait une cible liberee a son prochain usage). Les shaders restent compiles.
+ */
+export function libererLesTampons() {
+  if (!composeur) return;
+  composeur.renderTarget1.dispose();
+  composeur.renderTarget2.dispose();
+  const h = passeHalo as any;
+  if (h) {
+    h.renderTargetBright?.dispose();
+    for (const c of h.renderTargetsHorizontal || []) c.dispose();
+    for (const c of h.renderTargetsVertical || []) c.dispose();
+  }
+  largeur = hauteur = ratio = 0;   // (preparer() redonne la taille au retour)
+}
+
 /** Dessine l'image de la course : avec halo si demande et si le palier le permet, sinon comme avant. */
 export function dessinerLaCourse(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
   // PAS DE HALO DANS JUMPER (9/12/2026, l'auteur : « les assets ont des halos de lumiere, retire-les »)

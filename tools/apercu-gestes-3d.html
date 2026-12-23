@@ -1,0 +1,171 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Jumper — le geste du sauteur en 3D, image par image</title>
+<style>html,body{margin:0;height:100%;background:#0b0d14;overflow:hidden}#c{position:fixed;inset:0;width:100%;height:100%;opacity:0}</style>
+<!--
+  LE GESTE, DECOUPE ET MESURE (22/12/2026). Un essai joue tout seul, toujours le meme, l'horloge simulee ; la camera
+  suit le bassin de profil. La page rend des planches (une vignette toutes les `pas` secondes de jeu) et les chiffres
+  de la fluidite : l'acceleration de chaque articulation, image par image, et les plus grands a-coups.
+
+  npm run dev, puis /tools/apercu-gestes-3d.html
+    ?epreuve=longueur|triple|hauteur   &note=parfait|decale|sans|tard|assis   &ciseau=0..3   &photo=<n>
+    &attitudes=0  l'ancien geste (la posture de la 2D)      &angle=180  profil (le sable est de ce cote), 90 de face   &corps=f  une sauteuse
+    &adversaire=1  l'essai d'un adversaire      &danse=<clip>&fin=7  une danse apres l'essai
+  Les planches partent au collecteur : node tools/collecteur.mjs <dossier> 5299 (n, n+1, n+2...).
+  Rien ne part au serveur : tout appel hors de cette machine est refuse.
+-->
+<div id="hote"><canvas id="c"></canvas></div>
+<script>
+  const vrai = window.fetch.bind(window);
+  window.fetch = (u, o) => {
+    const h = new URL(typeof u === 'string' ? u : (u.url || String(u)), location.href);
+    return /^(blob|data):$/.test(h.protocol) || h.hostname === 'localhost' || h.hostname === '127.0.0.1' ? vrai(u, o) : Promise.reject(new Error('apercu : hors ligne'));
+  };
+  let g = 20261222; Math.random = () => { g = (g * 16807) % 2147483647; return g / 2147483647; };
+</script>
+<script type="module">
+  import * as THREE from 'three';
+  import { SprinterApp, updateLogic } from '/src/game/engine.ts';
+  import * as L from '/src/game/longueur-course.js';
+  import * as H from '/src/game/hauteur-course.js';
+  import * as R from '/src/game/course-3d.ts';
+  import { corps } from '/src/game/course-3d/corps.ts';
+  const q = new URLSearchParams(location.search), { G } = SprinterApp;
+  const cv = document.getElementById('c');
+  cv.width = innerWidth; cv.height = innerHeight; G.cv = cv; G.dpr = 1; G.VW = cv.width; G.VH = cv.height; G.portrait = innerHeight > innerWidth;
+  SprinterApp.load();
+  const epreuve = q.get('epreuve') || 'longueur', note = q.get('note') || 'parfait', ciseau = +(q.get('ciseau') ?? 0);
+  const haut = epreuve === 'hauteur', M = haut ? H : L;
+  if (haut) { H.armerConcoursHauteur ? H.armerConcoursHauteur(0) : H.armerHauteur(0); } else L.armerConcoursSaut(+(q.get('etape') || 0), epreuve);
+  const etat = () => G.obstacles && G.obstacles.saut3D ? G.obstacles.saut3D.etat() : null;
+  const adv = q.get('adversaire'), danse = q.get('danse');
+  if (haut) (H.appelerSauteurHauteur || H.appelerSauteur)({ hauteur: +(q.get('barre') || 2.0), h: +(q.get('barre') || 2.0) }); else L.appelerSauteur({});
+  G.touches = G.touches || {};
+  if (q.get('corps') === 'f') G.player.look = Object.assign({}, G.player.look, { build: 'f' });
+
+  const souffler = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); });
+  const t0 = Date.now(), attente = +(q.get('chauffe') || 9) * 1000;
+  while (Date.now() - t0 < attente) { R.rendre(SprinterApp, 1 / 60); await new Promise(r => setTimeout(r, 120)); }
+
+  // le ralenti du jeu pendant l'appel et le vol (tempo=0 : sans, les mesures d'avant le 22/12 au soir)
+  const { tempoDuMonde } = await import('/src/game/tempo.ts'), TEMPO = q.get('tempo') !== '0';
+  if (adv) M.faireSauterAdversaire(haut ? { nom: 'Essai', h: 2.0, essai: adv === 'x' ? 'x' : 'o' } : { nom: 'Essai', essai: { metres: epreuve === 'triple' ? 16.4 : 7.9, vent: 0 } });
+  // l'horloge simulee : un seul temps pour le moteur, les pouces et le rendu
+  let sim = performance.now(); performance.now = () => sim;
+  const DT = 1 / 60, OS = ['pelvis', 'spine_03', 'head', 'hand_l', 'hand_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r', 'ball_l', 'ball_r'];
+  const poser = (c) => { G.touches[c] = true; const x = G.appuiSaut(c); return x; };
+  const lever = (c) => { G.touches[c] = false; return G.relacheSaut(c); };
+  const D0 = 5, axeV = new THREE.Vector3(1, 0, 0), HAUT = new THREE.Vector3(0, 0, 1), p0 = new THREE.Vector3(), p1 = new THREE.Vector3(), p2 = new THREE.Vector3();
+  let precedent = null;
+  const toileJeu = () => document.querySelector('#hote canvas:not(#c)');
+  const tuile = 300, planches = {}, suivi = [];
+  const fenetre = (haut ? 3.4 : 2.7);
+
+  /** Les pouces du joueur : la course, l'appel, le vol, aux instants demandes. */
+  let tAppel = 0, tPose = 0, pas_ = 0;
+  function jouer(e, j) {
+    if (danse && G.danseOuverte && !j.danseFete && !G.danseDemandee) G.danseDemandee = danse;
+    if (e.pilote) return;
+    if (e.phase === 'attente') { poser('left'); lever('left'); return; }
+    if (e.phase === 'elan') {
+      j.v = (haut ? 7.6 : epreuve === 'triple' ? 9.9 : 10.2) * (1 - Math.exp(-e.t / 0.9));
+      if (haut) { if (e.avantAppel != null && e.avantAppel < 0.12) { poser('left'); if (etat().phase === 'appel') tAppel = sim; else lever('left'); } }
+      else if (e.ligne - (j.d + 0.35) < 0.14) { poser('left'); tAppel = sim; }
+      return;
+    }
+    if (e.phase === 'appel') {
+      const vise = haut ? Math.max(0.05, (e.appel.vise.angle - 30) / 60) : ((epreuve === 'triple' ? [15, 16, 20.5][e.bond] : 21.5) - 8) / 42;
+      if (sim - tAppel >= vise * 1000) lever(e.appel.cote);
+      return;
+    }
+    if (e.phase === 'vol') {
+      const v = e.vol;
+      if (haut) {
+        if (v.tCambre == null && v.t >= v.justes.cambre) poser('right');
+        else if (v.tCambre != null && v.tJambes == null && v.t >= v.justes.jambes) lever('right');
+        return;
+      }
+      if (v.pose) {
+        if (v.tPose == null && v.duree - v.t <= 0.03) { G.touches.left = G.touches.right = false; poser(v.coteAttendu); tAppel = sim; }
+        return;
+      }
+      if (v.tRamene != null) return;
+      const avance = { parfait: 0.30, decale: 0.30, tard: 0.12, assis: 0.62, sans: -1 }[note], reste = v.duree - v.t;
+      if (v.ciseaux < ciseau && v.t > 0.05 + 0.2 * v.ciseaux && reste > avance + 0.12) { const c = v.dernierCote === 'left' ? 'right' : 'left'; G.touches.left = G.touches.right = false; poser(c); lever(c); return; }
+      if (note === 'decale' && !G.touches.left && reste <= avance + 0.14) { v.dernierCote = 'left'; poser('left'); }
+      if (reste <= avance) { if (!G.touches.left) { v.dernierCote = 'left'; poser('left'); } poser('right'); }
+    }
+  }
+
+  const angleVue = +(q.get('angle') || 180) * Math.PI / 180;
+  function cadrerDeProfil() {
+    const L1 = new THREE.Vector3().crossVectors(HAUT, axeV).applyAxisAngle(HAUT, angleVue);
+    window.__camFace = [p0.x - L1.x * D0, p0.y - L1.y * D0, 1.15, p0.x, p0.y, 0.95];
+  }
+  function vignette(planche, legende) {
+    const src = toileJeu(), cam = window.__cam, H_ = src.height;
+    const pxm = H_ / (2 * D0 * Math.tan(cam.fov * Math.PI / 360)), c = fenetre * pxm;
+    const P = planches[planche] || (planches[planche] = []);
+    const t = document.createElement('canvas'); t.width = t.height = tuile;
+    const x = t.getContext('2d');
+    x.drawImage(src, src.width / 2 - c / 2, H_ / 2 - c * 0.56, c, c, 0, 0, tuile, tuile);
+    x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(0, 0, tuile, 20); x.fillStyle = '#fff'; x.font = '13px Menlo'; x.fillText(legende, 6, 14);
+    P.push(t);
+  }
+
+  let prochaine = 0, fin = false;
+  const PAS = { avant: +(q.get('pas') || 0.045), sable: +(q.get('pasSable') || 0.085) };
+  for (let i = 0; i < 4000 && !fin; i++) {
+    const e = etat(), j = G.player; if (!e) break;
+    jouer(e, j);
+    sim += DT * 1000;
+    updateLogic(DT * (TEMPO ? tempoDuMonde() : 1));
+    const e2 = etat(); if (!e2) break;
+    const ph = e2.phase, loin = ph === 'elan' && (haut ? (e2.avantAppel ?? 99) > 2.2 : e2.ligne - j.d > 2.4);
+    if (loin && !(haut ? (e2.avantAppel ?? 99) < 4 : e2.ligne - j.d < 5)) { if (i % 20 === 0) { R.rendre(SprinterApp, DT); await souffler(); } continue; }
+    R.rendre(SprinterApp, DT);
+    const c = corps.get(j); if (!c) { await souffler(); continue; }
+    c.m.racine.updateMatrixWorld(true);
+    p0.setFromMatrixPosition(c.m.os.get('pelvis').matrixWorld);
+    if (ph === 'elan' && precedent) { axeV.subVectors(p0, precedent).setZ(0); if (axeV.lengthSq() > 1e-6) axeV.normalize(); }
+    precedent = (precedent || new THREE.Vector3()).copy(p0);
+    const im = { t: e2.horlogeT, ph, tp: ph === 'vol' ? e2.vol.t : ph === 'reception' ? e2.reception.t : e2.t, bond: e2.bond, os: {} };
+    for (const n of OS) { const b = c.m.os.get(n); if (b) { p1.setFromMatrixPosition(b.matrixWorld); im.os[n] = [p1.x, p1.y, p1.z]; } }
+    if (j.squelette) im.sq = [j.squelette.hip[0], j.squelette.hip[2], j.roulis || 0, ...j.squelette.jambes.flatMap(b => [b.side, b.th, b.sk, b.ft])].map(x => +x.toFixed(3));
+    suivi.push(im);
+    if (!loin && im.t >= prochaine) {
+      cadrerDeProfil(); if (window.__cam) { window.__cam.near = D0 - 1.1; window.__cam.updateProjectionMatrix(); }   // (rien entre la camera et lui : ni juge, ni camera de tele)
+      R.rendre(SprinterApp, 0.00001); window.__camFace = null;
+      vignette(ph === 'reception' ? 'sable' : 'avant', `${ph}${e2.bond ? ' ' + (e2.bond + 1) : ''} ${im.tp.toFixed(2)}`);
+      prochaine = im.t + (ph === 'reception' ? PAS.sable : PAS.avant);
+    }
+    fin = (ph === 'reception' && e2.reception.t >= +(q.get('fin') || (haut ? 2.0 : 2.4))) || ph === 'casse' || ph === 'traverse' || ph === 'refus' || ph === 'dessous';
+    await souffler();
+  }
+
+  // LES CHIFFRES : dans le repere qui avance avec l'athlete, l'acceleration de chaque os (m/s2, temps du jeu)
+  const mesures = {}, pires = [];
+  for (const n of OS) {
+    let somme = 0, nb = 0, max = 0;
+    for (let i = 2; i < suivi.length; i++) {
+      const a = suivi[i - 2], b = suivi[i - 1], d = suivi[i]; if (!a.os[n] || !d.os[n]) continue;
+      const h1 = b.t - a.t, h2 = d.t - b.t; if (!(h1 > 0.0045 && h2 > 0.0045)) continue;   // (l'arret sur image : trop court pour deriver)
+      let acc = 0;
+      for (let k = 0; k < 3; k++) { const v1 = (b.os[n][k] - a.os[n][k]) / h1, v2 = (d.os[n][k] - b.os[n][k]) / h2; acc += ((v2 - v1) / ((h1 + h2) / 2)) ** 2; }
+      acc = Math.sqrt(acc); somme += acc; nb++; if (acc > max) max = acc;
+      pires.push({ n, acc: Math.round(acc), ph: d.ph, tp: +d.tp.toFixed(3) });
+    }
+    mesures[n] = { moyenne: Math.round(somme / Math.max(1, nb)), max: Math.round(max) };
+  }
+  pires.sort((a, b) => b.acc - a.acc);
+  window.__gestes = { suivi, mesures, pires: pires.slice(0, 40), resultat: etat() && etat().resultat };
+  const nom = q.get('photo');
+  let k = 0;
+  for (const p of Object.keys(planches)) {
+    const P = planches[p], col = 6, lig = Math.ceil(P.length / col), x = document.createElement('canvas');
+    x.width = col * tuile; x.height = lig * tuile; const ctx = x.getContext('2d');
+    P.forEach((t, i) => ctx.drawImage(t, (i % col) * tuile, Math.floor(i / col) * tuile));
+    if (nom) await fetch(`http://127.0.0.1:5299/f/${+nom + k++}`, { method: 'POST', body: x.toDataURL('image/png') });
+  }
+  document.title = 'pret'; window.__pret = true;
+</script>

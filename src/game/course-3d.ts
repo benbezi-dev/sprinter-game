@@ -49,11 +49,12 @@ import * as THREE from 'three';
 import { uVent } from './drapeau-3d';
 import { STADE_FORCE, tourDuChamp, MAX_TRONCS, R_CORDE, Q } from './course-3d/reglages';
 import { profilCourseCarriere, oublierLaMesure, IPS, compterLesImages, tenirLaCadence, laisserCompiler } from './course-3d/paliers';
-import { camera, toile, renderer, vignetteDe, initialiser, monde, _a, _b, _d, _c, _q, AXE_Y, _m, _s, troncs, aR, joints, scene } from './course-3d/scene';
+import { camera, toile, renderer, vignetteDe, initialiser, monde, _a, _b, _d, _c, _q, AXE_Y, _m, _s, troncs, aR, joints, scene, soleil, dimensionner } from './course-3d/scene';
 import { ouCourt, caler, capIci, virageApres, ici } from './course-3d/repere';
 import { chargerLePublic, uFoule } from './course-3d/public';
 import { voute, pluie, filante } from './course-3d/decors';
 import { videoPub, stade, themeVu, formeVue, stadeVu, construireLeStade, ruelle, pubAnim, hologrammes } from './course-3d/stade';
+import { poserAttitude, placeMontree } from './course-3d/attitude-saut';
 import { chargerLeCorps, chargerLeBloc, corps, poserLeCorps, sourcesEnCache, envDesCorps, eclairerLesCorps } from './course-3d/corps';
 import { ressources, ressourcesDe, liberer } from './course-3d/memoire';
 import { gestesDuSaut } from './course-3d/gestes-saut';
@@ -72,7 +73,8 @@ import { EST_TEST } from './canal';
 import { avancerLeSpectacle, cameraTenue, estLeGeant, pasEncoreNe, poserLeGeant } from './course-3d/spectacle-3d';
 import { presente } from './course-3d/salle-noire';
 import { indicesPOV, poserSaLigne } from './course-3d/pov-indices';
-import { dessinerLaCourse } from './course-3d/rendu-final';
+import { dessinerLaCourse, libererLesTampons } from './course-3d/rendu-final';
+import { aDessine } from './toile-endormie';
 
 let imagePrecedente3D: number | null = null;
 const _camLocale = new THREE.Vector3(), _camCap = new THREE.Vector3();
@@ -97,11 +99,26 @@ export function ecranDe(App: any, r: any, haut = 1.28): { x: number; y: number }
 const _ecran = new THREE.Vector3();
 const _partis: THREE.Object3D[] = [], _tous: any[] = [];
 
+// LA COURSE 3D S'ENDORT HORS COURSE (14/12/2026, telephones de moins de 2 Go : toile-endormie.ts). Cachee depuis
+// ENDORMIR_MS, elle rend sa toile (ramenee a 1 x 1), les tampons du halo et la carte des ombres ; le stade, la foule
+// et les corps restent charges, les shaders compiles. La premiere image de la course suivante reprend les memes
+// tailles : meme image, rien a recharger. (Le delai laisse un « rejouer » enchainer sans rien reallouer.)
+const ENDORMIR_MS = 4000;
+let endormi = false;
+function endormirLaCourse() {
+  if (visible || !renderer || endormi) return;
+  libererLesTampons();
+  if (soleil && soleil.shadow.map) { soleil.shadow.map.dispose(); (soleil.shadow as any).map = null; }
+  renderer.setSize(1, 1, false);
+  endormi = true;
+}
+
 /** Montrer ou cacher la scene 3D (le dessin 2D reprend la main hors course). */
 export function afficher(oui: boolean) {
   if (!oui) profilCourseCarriere();
   if (oui === visible || !renderer) { visible = oui && !!renderer; if (renderer) toile.style.display = visible ? 'block' : 'none'; return; }
   visible = oui;
+  if (oui && endormi) { endormi = false; dimensionner(); }
   toile.style.display = oui ? 'block' : 'none';
   if (vignetteDe) vignetteDe.style.display = oui ? 'block' : 'none';
   if (!oui) { lacherLaCamera(); imagePrecedente3D = null; oublierLaMesure(); }
@@ -119,6 +136,7 @@ export function rendre(App: any, dt: number) {
   const dtRendu = imagePrecedente3D === null ? 0 : (maintenantImage - imagePrecedente3D) / 1000;
   imagePrecedente3D = maintenantImage;
   tenirLaCadence(dtRendu, !G.paused && !document.hidden && G.state === 'race' && G.elapsed > 1);
+  if (renderer) aDessine(renderer, ENDORMIR_MS, endormirLaCourse);
   const T = G.track;
   if (!renderer) {
     const lanes = (G.runners || []).map((r: any) => r.lane | 0);
@@ -195,10 +213,10 @@ export function rendre(App: any, dt: number) {
     if (!r || !r.look) continue;
     if (pov && r === G.player && !cameraTenue && presente < 0) continue;   // (au spectacle et a l'appel des noms, on le regarde de l'exterieur)
     if (EST_TEST && pasEncoreNe(r)) continue;   // (il sort de la lumiere a son tour)
-    const p = ouCourt(T, r);
+    let p = ouCourt(T, r);
     const cap = capIci(T.heading(r.d, r.lane)) - virageApres(T, r.lane, r.d) + (r.retour ? Math.PI : 0) + (r.cap || 0);
     const k = (r.look.h || C.MODEL_H) / C.MODEL_H;
-    const lean = T.lean(r.d, r.lane, r.v) + (r.roulis || 0);
+    let lean = T.lean(r.d, r.lane, r.v) + (r.roulis || 0);
     r.squelette3D = true;
     // le saut d'une haie : c'est l'obstacle qui pose la posture, a chaque image (drawRunner, sprinter-app.js)
     if (G.obstacles && (G.obstacles.haies3D || G.obstacles.saut3D)) G.obstacles.preparer(r, G, C);
@@ -216,8 +234,14 @@ export function rendre(App: any, dt: number) {
     // n'en dessine aucun, sauf le temoin. pose() remplit le squelette (r.squelette) ; capsulesDesOs en tire
     // les troncs exactement comme personCapsules (sprinter-app.js) — mais on ne les fabrique plus pour rien.
     const os = App.poseDuCoureur(r, r === G.player ? 0 : 1);
+    // LES ATTITUDES DU SAUTEUR (course-3d/attitude-saut.ts) : le corps du saut, a la place de la posture de la 2D
+    const attitude = r === G.player && !!(G.obstacles && G.obstacles.saut3D) && poserAttitude(G.obstacles.saut3D, r, 1 / k);
+    if (attitude) lean = T.lean(r.d, r.lane, r.v) + (r.roulis || 0);
+    const montree = attitude && G.obstacles.saut3D.hauteur ? placeMontree(r) : null;
+    if (montree) { const d0 = r.d, m0 = r.demi; r.d = montree[0]; r.demi = montree[1]; p = ouCourt(T, r); r.d = d0; r.demi = m0; }
     // SUR LE TAPIS DE LA HAUTEUR, rien ne passe dessous (sautoir.ts) : le corps est remonte de ce qui depasse
-    const plancher = r === G.player && r.posture && G.obstacles && G.obstacles.saut3D && G.obstacles.saut3D.plancher ? G.obstacles.saut3D.plancher() : null;
+    // (l'attitude du saut ne passe deja sous rien : sousLeTapis, sauts-attitudes.js)
+    const plancher = !attitude && r === G.player && r.posture && G.obstacles && G.obstacles.saut3D && G.obstacles.saut3D.plancher ? G.obstacles.saut3D.plancher() : null;
     let caps: any[] | null = plancher != null || r.temoin != null ? App.capsulesDesOs(os, r, cap, lean, false, false) : null;
     if (plancher != null && caps) {
       let bas = Infinity;

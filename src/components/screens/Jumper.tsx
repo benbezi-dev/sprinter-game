@@ -37,8 +37,8 @@ export function Jumper() {
   if (!partie) return null;
   const props = {
     key: partie.n, etape: partie.etape, carriere: partie.carriere, onQuitter: finirSaut,
-    onSuivant: () => lancerSaut(partie.etape + 1, partie.carriere, partie.epreuve),
-    onRejouer: () => lancerSaut(partie.etape, partie.carriere, partie.epreuve),
+    onSuivant: () => lancerSaut(partie.etape + 1, partie.carriere, partie.epreuve, partie.stade),
+    onRejouer: () => lancerSaut(partie.etape, partie.carriere, partie.epreuve, partie.stade),
     onCarriere: () => lancerSaut(0, true, partie.epreuve),
   };
   return partie.epreuve === 'hauteur'

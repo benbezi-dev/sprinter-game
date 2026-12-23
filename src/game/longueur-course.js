@@ -56,6 +56,7 @@ import {
 import {
   postureDe, dessinerSol, piecesDebout, dessinerPiece, prechargerSable,
 } from './longueur-rendu.js';
+import { accorderFoulee, jambeAuSol } from './sauts-attitudes.js';
 import { creerVue, PROFIL } from './sauts-vue.js';
 import { athletesEnAttente, prendreSaPlace } from './sauts-attente.js';
 import {
@@ -303,7 +304,20 @@ export function armerConcoursSaut(etape, epreuve = 'longueur', adversaires = [])
     },
     preparer(r, G2, C) {
       if (!e || r !== G2.player) { r.posture = null; return; }
-      r.posture = local(() => postureDe(e, r, C.MODEL_H / r.look.h));
+      // (`dLocal` : la place du coureur sur la piste du sautoir, pour les attitudes 3D — course-3d/attitude-saut.ts)
+      r.posture = local(() => {
+        e.dLocal = r.d;
+        // en 3D, les dernieres foulees amenent un pied sur la planche (accorderFoulee, sauts-attitudes.js), et c'est ce
+        // pied-la qui saute : `miroir` si le pouce avait designe l'autre. Ni le jeu ni la mesure ne le lisent.
+        if (e.phase === 'attente' || e.phase === 'repos') { e.accord = null; e.miroir = null; r.decalePas = 0; }
+        else if (r.squelette3D) {
+          if (e.phase === 'elan') r.decalePas = accorderFoulee(e.accord || (e.accord = {}), r.stride, Math.PI / r.strideLength(), e.ligne - (r.d + AVANCE_PIED) - 0.10, null, 11);
+          // (l'arret sur image de la planche fige le monde, pas le pouce : le corps continue, au lieu de tout rattraper apres)
+          if (e.phase === 'appel') avancerAppel(e.appel);
+          if (e.phase === 'appel' && e.miroir == null) e.miroir = jambeAuSol(r.stride + (r.decalePas || 0)) !== e.jambeAppel;
+        }
+        return postureDe(e, r, C.MODEL_H / r.look.h);
+      });
     },
     oublier(r) { r.posture = null; },
     sol(ctx, api) { if (e) local(() => dessinerSol(ctx, vue.api(api), e, e.theme)); },
@@ -769,6 +783,18 @@ function tenu() {
   return e && e.appel ? (performance.now() - e.appel.t0) / 1000 : 0;
 }
 
+/** Ou en est l'impulsion, a l'horloge du pouce : l'angle, le passage au-dessus du pied, l'ecrasement. Rend le temps tenu. */
+function avancerAppel(a) {
+  const h = tenu();
+  a.angle = angleDe(h);
+  // Le bassin passe au-dessus du pied le temps d'atteindre le bon angle ;
+  // tenu plus longtemps, il s'ecrase.
+  const bon = (angleVise() - ANGLE_MIN) / ANGLE_PAR_S;
+  a.u = Math.min(1, h / bon);
+  a.charge = Math.max(0, Math.min(1, (h - bon) / 0.4));
+  return h;
+}
+
 /* ------------------------------------------------------------- le pas */
 
 /** Le pas de simulation du joueur, a la place de stepPlayer. */
@@ -833,13 +859,7 @@ function pas(j, dt, elapsed) {
     }
     case 'appel': {
       const a = e.appel;
-      const h = tenu();
-      a.angle = angleDe(h);
-      // Le bassin passe au-dessus du pied le temps d'atteindre le bon angle ;
-      // tenu plus longtemps, il s'ecrase.
-      const bon = (angleVise() - ANGLE_MIN) / ANGLE_PAR_S;
-      a.u = Math.min(1, h / bon);
-      a.charge = Math.max(0, Math.min(1, (h - bon) / 0.4));
+      const h = avancerAppel(a);
       const vise = a.orteil + (triple() && e.bond < 2 ? BONDS_JEU[e.bond].envol : DISTANCE_ENVOL);
       j.d = a.d0 + (vise - a.d0) * lisse(a.u);
       j.v = a.vEntree * (1 - 0.5 * a.u);

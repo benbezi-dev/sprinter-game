@@ -14,6 +14,7 @@ import { appliquerAmbiance } from '@/game/sauts-stades.js';
 import { chargementFini, partChargee } from '@/game/chargement';
 import { dessinSuspendu } from '@/game/dessin-suspendu';
 import { cadence60 } from '@/game/cadence-ecran';
+import { qualiteDuJoueur, suivreQualite } from '@/game/qualite';
 
 // LA COURSE EN VRAIE 3D (22/10/2026). Sur la branche de test ferme test-ferme/course-3d,
 // elle est la par defaut (`?rendu=2d` revient au dessin du jeu) ; chargee a part pour
@@ -250,10 +251,17 @@ export function GameCanvas() {
     // L'accueil le demande au moment ou il apparait — voir accueilPose dans
     // game/scene-accueil.ts.
     const cadence = cadence60();
+    // qualite choisie dans les parametres (game/qualite.ts) ; en economie, l'accueil se dessine a 30 images/s
+    const poserQualite = () => { if (qualiteDuJoueur() !== 'auto' || qualitePosee) { qualitePosee = true; (globalThis as any).RenduPremium?.choixDuJoueur(qualiteDuJoueur()); } };
+    let qualitePosee = false, uneSurDeux = false;
+    poserQualite();
+    const oublierQualite = suivreQualite(poserQualite);
+    const accueilEconome = () => qualiteDuJoueur() === 'economie' && SprinterApp.G.state === 'title';
     const frame = (now: number, redessin = false) => {
       // UNE IMAGE SUR DEUX SUR UN ECRAN A 120 HZ : soixante par seconde, calees sur l'ecran (game/cadence-ecran.ts).
       // Le temps du jeu n'en depend pas : `lastTime` ne bouge qu'aux images dessinees, le pas suivant couvre l'ecart.
       if (!redessin && !cadence(now)) { rafRef.current = requestAnimationFrame(frame); return; }
+      if (!redessin && accueilEconome() && (uneSurDeux = !uneSurDeux)) { rafRef.current = requestAnimationFrame(frame); return; }
       // une scene plein ecran (la ville de la carriere) couvre l'accueil : on ne le dessine pas
       if (!redessin && dessinSuspendu() && SprinterApp.G.state === 'title') { lastTime = now; rafRef.current = requestAnimationFrame(frame); return; }
       // LE TEMPO DU MONDE MULTIPLIE LE PAS, ET APRES LE PLAFOND. Plafonner
@@ -279,7 +287,7 @@ export function GameCanvas() {
       // telephone tient le grain de piste et la poussiere ou s'il faut les
       // lui retirer. Voir game/rendu-premium.js.
       const Prem = (globalThis as any).RenduPremium;
-      if (Prem && !redessin && !document.hidden && dtReel <= 1) Prem.mesurer(dtReel);
+      if (Prem && !redessin && !document.hidden && dtReel <= 1 && !accueilEconome()) Prem.mesurer(dtReel);
 
       // LA DEFINITION NE CHANGE QU'AUX MENUS. Quitter l'ULTRA redimensionne la
       // toile, et l'enregistreur des revues la filme pendant la course (voir
@@ -584,6 +592,7 @@ export function GameCanvas() {
 
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      oublierQualite();
       brancherLeRedessin(null);
       observateur.disconnect();
       window.removeEventListener('orientationchange', orienter);
