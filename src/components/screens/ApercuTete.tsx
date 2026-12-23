@@ -19,7 +19,10 @@ const jeter = (o: THREE.Object3D) => o.traverse((x: any) => {
   for (const m of [].concat(x.material) as any[]) { m.map?.dispose(); m.normalMap?.dispose(); m.dispose(); }
 });
 
-const retenir = (m: Moteur) => { for (const u of Object.values(m.U || {}) as any[]) if (u?.value?.isTexture) m.vues.add(u.value); };
+const retenir = (m: Moteur) => {
+  for (const u of Object.values(m.U || {}) as any[]) if (u?.value?.isTexture) m.vues.add(u.value);
+  m.corps?.traverse((o: any) => { if (o.name === 'barbe') for (const u of Object.values(o.material.userData.uniforms) as any[]) m.vues.add(u.value); });
+};
 
 const ESSAIS = [900, 2500, 6000];   // (un corps qui n'arrive pas est redemande, puis on le dit)
 
@@ -60,9 +63,9 @@ export function ApercuTete({ look, fiche }: { look: any; fiche: Pick<Fiche, 'pho
     R.domElement.addEventListener('pointerup', haut); R.domElement.addEventListener('pointercancel', haut);
     return () => {
       cancelAnimationFrame(id); ro.disconnect(); mot.current = null;
-      if (m.corps) jeter(m.corps);
+      retenir(m); if (m.corps) jeter(m.corps);
       // (les textures communes au jeu aussi : chacune retient ce moteur tant qu'elle n'est pas liberee ; le jeu recharge la sienne)
-      retenir(m); m.vues.forEach((t) => t.dispose());
+      m.vues.forEach((t) => t.dispose());
       R.dispose(); R.forceContextLoss(); R.domElement.remove();
     };
   }, []);

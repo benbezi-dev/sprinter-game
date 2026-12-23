@@ -37,7 +37,6 @@ export type Barbe = { /** La poser sur ces maillages (ceux qui portent la photo)
 
 /** `forme` : la grille de fondre.ts (deplacement, pilosite, longueur) ; `cadre` et `bord` : ceux de la tete du corps. */
 export function barbeDe(forme: Uint8Array, tex: THREE.Texture, p: Poils, cadre: [number, number, number, number], bord: number): Barbe {
-  const pieces = new Set<THREE.SkinnedMesh>();
   const [z0, z1, y0, y1] = cadre, n = 64;
   const lire = (z: number, y: number, k: number) => {   // (bilineaire, comme le shader)
     const u = ((z1 - z) / (z1 - z0) - 0.5) / CADRE_FORME + 0.5, v = ((y1 - y) / (y1 - y0) - 0.5) / CADRE_FORME + 0.5;
@@ -45,12 +44,14 @@ export function barbeDe(forme: Uint8Array, tex: THREE.Texture, p: Poils, cadre: 
     return (o(i, j) * (1 - f) + o(i + 1, j) * f) * (1 - g) + (o(i, j + 1) * (1 - f) + o(i + 1, j + 1) * f) * g;
   };
   const doux = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide, alphaToCoverage: true });
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide, alphaToCoverage: true,
+    // (la transparence ne sert qu'a adoucir les poils : elle s'ajoute a ce qui est dessous, sinon la page se voit a travers)
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor });
   const U = {
     uPoils: { value: boucles() }, uForme: { value: tex }, uCadre: { value: new THREE.Vector4(z1, y1, 1 / (z1 - z0), 1 / (y1 - y0)) }, uBord: { value: bord }, uPermis: PERMIS,
     uSombre: { value: new THREE.Vector3(...p.sombre) }, uClair: { value: new THREE.Vector3(...p.clair) },
   };
-  mat.userData.uniforms = { uForme: U.uForme };
+  mat.userData.uniforms = { uForme: U.uForme, uPoils: U.uPoils };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
@@ -83,13 +84,16 @@ export function barbeDe(forme: Uint8Array, tex: THREE.Texture, p: Poils, cadre: 
       const faites: THREE.SkinnedMesh[] = [];
       for (const o of porteurs) {
         const g = geometrieDe(o, lire, doux, cadre, bord, p.contour.map(([u, v]) => [z1 - u * (z1 - z0), y1 - v * (y1 - y0)])); if (!g) continue;
-        const s = new THREE.SkinnedMesh(g, mat); s.name = 'barbe'; s.bind(o.skeleton, o.bindMatrix); s.frustumCulled = false; s.castShadow = false; s.receiveShadow = o.receiveShadow;
+        const s = new THREE.SkinnedMesh(g, mat); s.name = 'barbe'; s.bind(o.skeleton, o.bindMatrix); s.frustumCulled = false; s.castShadow = false; s.renderOrder = 1;   // (apres le corps : ses poils s'adoucissent sur la peau, pas sur le vide)
+        s.receiveShadow = o.receiveShadow;
         const mo = [].concat(o.material)[0] as any; mat.envMapIntensity = mo.envMapIntensity ?? 1; mat.envMap = mo.envMap || null;
-        o.add(s); s.updateMatrixWorld(true); pieces.add(s); faites.push(s);
+        o.add(s); s.updateMatrixWorld(true); faites.push(s);
       }
       return faites;
     },
-    jeter() { for (const s of pieces) { s.removeFromParent(); s.geometry.dispose(); } pieces.clear(); mat.dispose(); },
+    // (elle ne retient pas les corps qui la portent : les coureurs des courses passees resteraient en memoire. Eteinte ici,
+    // chaque piece part avec son corps, ou avec la barbe suivante)
+    jeter() { mat.visible = false; mat.dispose(); },
   };
 }
 
