@@ -125,6 +125,7 @@ export const REGISTRE = [
 
 /** Les tables qui ne portent AUCUN nom de joueur, et pourquoi. */
 export const EXEMPTEES = {
+  interrupteurs: 'des positions d\'interrupteurs, aucun joueur',
   sauts_fantomes_traces: 'les sauts du createur d un fantome, par le code du defi',
   acces_test: 'codes du canal de test ; `nom` est le libelle du testeur',
   marques_tchat_epingle: 'un message du jeu, par son id',

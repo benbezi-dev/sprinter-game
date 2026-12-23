@@ -158,6 +158,16 @@ export const DEPART_STARTER = EST_TEST;
 export const CDF_OUVERT = EST_TEST || true;
 
 /**
+ * LE 3, 2, 1 ALEATOIRE (16/12/2026, l'auteur : « accentuer le jeu sur les faux departs »). En carriere (apres la
+ * premiere course), en one shot et a la Legende, le 1 tient un temps tire au sort avant le GO : decompte-aleatoire.ts.
+ * Le decompte garde son allure ; le starter reste au seul Championnat de France.
+ *
+ * Ouvert a tout le monde apres le Championnat de France (l'auteur, 17/12 : « fusion apres le championnat ») ;
+ * `EST_TEST` a la place de `true` le referme au seul canal de test.
+ */
+export const DECOMPTE_ALEATOIRE = EST_TEST || true;
+
+/**
  * L'ARÈNE DES DUELS (30/11/2026, « remplace DuelRanking par ArenaDuels partout, lance-le
  * dans test pour commencer »). Vraie partout ou s'ouvre le classement des duels — accueil,
  * fin de course, resultat d'un duel, direct, relais, Jumper — mais sur le canal de test
@@ -309,11 +319,13 @@ export function repliEn2D() {
 }
 
 /**
- * MON VISAGE (22/12/2026) : la photo du joueur sur la tete de son coureur 3D (game/visage, MonVisage.tsx). Canal de
- * test. Pour ouvrir a tout le monde : `true` ici, et oter 'assets/visage/' de HORS_PRODUCTION (vite.config.ts). Le
- * bouton suit le choix 2D / 3D du joueur (VisageEntree.tsx) : en 2D, le visage ne se verrait nulle part.
+ * MON VISAGE (22/12/2026) : la photo du joueur sur la tete de son coureur 3D (game/visage, MonVisage.tsx). Ce drapeau dit
+ * seulement si le code est dans le paquet. QUI LE VOIT se decide a distance (game/interrupteurs.ts, visageOuvert) : personne,
+ * les versions de test, ou tout le monde — change depuis le suivi, sans republier.
+ * PAS DANS LES APPLIS DES MAGASINS : elles n'ont pas l'autorisation de l'appareil photo (Info.plist, AndroidManifest) ; sur
+ * iPhone, la demander sans cette cle ferme l'application.
  */
-export const VISAGE_PHOTO = EST_TEST;
+export const VISAGE_PHOTO = !EST_ENVELOPPE;
 export const LANCEMENT_DUEL_MARQUES: number =
   typeof __LANCEMENT_DUEL_MARQUES__ === 'number' ? __LANCEMENT_DUEL_MARQUES__ : Infinity;
 declare const __DUREE_DUEL_MARQUES_MS__: number;
