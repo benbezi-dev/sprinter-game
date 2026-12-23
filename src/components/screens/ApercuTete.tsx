@@ -5,7 +5,7 @@ import { Loader2 } from 'lucide-react';
 import { SprinterI18N } from '@/game/engine';
 import * as THREE from 'three';
 import { chargeurGLTF, brancherKTX2 } from '@/game/chargeur-gltf';
-import { habiller, cheminDe, corpsDuLook, type TenueTripo } from '@/game/athlete/corps-gens';
+import { habiller, cheminDe, corpsDuLook, preparerAuVisage, type TenueTripo } from '@/game/athlete/corps-gens';
 import { poseDe } from '@/game/visage/texture';
 import type { Fiche } from '@/game/visage/etat';
 
@@ -82,6 +82,7 @@ export function ApercuTete({ look, fiche }: { look: any; fiche: Pick<Fiche, 'pho
       }
       const U = m.U; if (!U) throw new Error('matiere');
       if (p) {
+        preparerAuVisage(U);
         const [z0, z1, y0, y1] = p.cadre; p.tex.userData = { apercu: true }; m.tete = (y0 + y1) / 2 + 0.02;
         U.uVisage.value = p.tex; U.uVisCadre.value.set(z1, y1, 1 / (z1 - z0), 1 / (y1 - y0)); U.uPeau.value.set(...p.teinte); U.uPeauRef.value.set(...p.ref);
       }

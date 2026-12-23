@@ -319,11 +319,13 @@ export function repliEn2D() {
 }
 
 /**
- * MON VISAGE (22/12/2026) : la photo du joueur sur la tete de son coureur 3D (game/visage, MonVisage.tsx). Canal de
- * test. Pour ouvrir a tout le monde : `true` ici, et oter 'assets/visage/' de HORS_PRODUCTION (vite.config.ts). Le
- * bouton suit le choix 2D / 3D du joueur (VisageEntree.tsx) : en 2D, le visage ne se verrait nulle part.
+ * MON VISAGE (22/12/2026) : la photo du joueur sur la tete de son coureur 3D (game/visage, MonVisage.tsx). Ce drapeau dit
+ * seulement si le code est dans le paquet. QUI LE VOIT se decide a distance (game/interrupteurs.ts, visageOuvert) : personne,
+ * les versions de test, ou tout le monde — change depuis le suivi, sans republier.
+ * PAS DANS LES APPLIS DES MAGASINS : elles n'ont pas l'autorisation de l'appareil photo (Info.plist, AndroidManifest) ; sur
+ * iPhone, la demander sans cette cle ferme l'application.
  */
-export const VISAGE_PHOTO = EST_TEST;
+export const VISAGE_PHOTO = !EST_ENVELOPPE;
 export const LANCEMENT_DUEL_MARQUES: number =
   typeof __LANCEMENT_DUEL_MARQUES__ === 'number' ? __LANCEMENT_DUEL_MARQUES__ : Infinity;
 declare const __DUREE_DUEL_MARQUES_MS__: number;
