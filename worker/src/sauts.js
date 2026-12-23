@@ -21,6 +21,8 @@ export const REGLE_SAUTS = 'records-du-monde';
 export const PLAFOND_SAUTS_PUBLIC = true;
 /** La règle des records s'applique-t-elle à cette requête ? */
 export const sousLaRegle = (test = false) => PLAFOND_SAUTS_PUBLIC || !!test;
+/** LA HAUTEUR AU PUBLIC (23/12/2026), avec HAUTEUR_OUVERTE dans src/game/canal.ts. */
+export const HAUTEUR_PUBLIQUE = true;
 /** La marque la plus longue acceptée, en centimètres. */
 export const maxCm = (ep, test = false) => (sousLaRegle(test) ? RECORDS_DU_MONDE_CM[ep] : MAX_CM[ep]);
 /** Un envoi qui écrit une marque : sous la règle, il doit la porter. */
@@ -54,7 +56,7 @@ const erreur = (status) => ({ status, corps: { error: 'saut invalide' } });
 const ok = corps => ({ status: 200, corps });
 
 export async function sauts(db, action, ep, name, body, test = false) {
-  if (!Object.hasOwn(MAX_CM, ep) || (ep === 'hauteur' && !test)) return erreur(400);
+  if (!Object.hasOwn(MAX_CM, ep) || (ep === 'hauteur' && !HAUTEUR_PUBLIQUE && !test)) return erreur(400);
   const key = name.trim().toLowerCase();
   // Un GET habituel reste en lecture seule, y compris sur une réplique D1.
   try {
@@ -118,7 +120,7 @@ async function traiter(db, action, ep, name, key, body, test = false) {
       WHERE id = ? AND epreuve = ? AND name_key = ?`).bind(body.id, ep, key).first();
     if (!duel) return erreur(404);
     const cm = Math.max(...body.essais);
-    if (ep === 'hauteur' && cm && cm !== duel.cible + 1) return erreur(400);
+    if (ep === 'hauteur' && cm && cm !== Math.min(duel.cible + 1, maxCm(ep, test))) return erreur(400);
     // Requête rejouable après une coupure, sans pouvoir changer le résultat.
     const ops = [db.prepare(`UPDATE sauts_duels SET cm = ?
       WHERE id = ? AND epreuve = ? AND name_key = ? AND (cm IS NULL OR cm = ?)`)

@@ -5,6 +5,7 @@ import { publierSaut, type DuelSaut } from '@/game/sauts-classement';
 import type { ParcoursSaut } from '@/game/sauts-partie';
 import { CibleDuel, FinDuel } from './DuelSaut';
 import { SprinterApp } from '@/game/engine';
+import { VITRE } from './sauts-habillage';
 import '@/game/sauts-mots.js'; // les mots des sauts, hors de la table commune
 import { EST_TEST, SAUTS_RECORDS_DU_MONDE } from '@/game/canal';
 import { recitDe } from '@/game/sauts-recits.js';
@@ -14,13 +15,14 @@ import {
 } from './sauts-commun';
 import { RECORDS, lireHauteur, cm } from '@/game/hauteur.js';
 import { cleDuStadeSaut } from '@/game/sauts-stades.js';
+import { ImpactSaut, type CoupSaut } from './ImpactSaut';
 import {
   PLATEAU, nouveauConcours, avancerJusquAuJoueur, aQui, classement, joueurEnLice,
   placeDuJoueur, meilleur, aLaBarre, inscrire, inscrireJoueur, deciderPartage, choisirBarre, arreter,
   tempsDuJoueur, VITESSE_JUSTE,
 } from '@/game/hauteur-jeu.js';
 import {
-  armerConcoursHauteur, appelerSauteur, mettreAuRepos, montrerBarre, rangerConcoursHauteur,
+  armerConcoursHauteur, appelerSauteur, mettreAuRepos, montrerBarre, rangerConcoursHauteur, faireSauterAdversaire,
   ecouterHauteur, etatHauteur,
 } from '@/game/hauteur-course.js';
 
@@ -86,6 +88,19 @@ export function Hauteur({ duel, etape, carriere, parcours, onReprendre, onQuitte
 
 type Temps = 'carte' | 'autres' | 'decision' | 'toi' | 'partage' | 'fin';
 type Fait = { index: number; nom: string; h: number; essai: string; barrage?: boolean };
+
+/**
+ * LE SAUT QU'ON MONTRE parmi ceux des autres, a chaque passage (27/11) : le
+ * plus haut, et a hauteur egale celui qui passe. Un seul par passage.
+ */
+function sautAMontrer(faits: Fait[]): number {
+  let k = -1;
+  faits.forEach((f, i) => {
+    if (f.essai !== 'o' && f.essai !== 'x') return;
+    if (k < 0 || f.h > faits[k].h || (f.h === faits[k].h && f.essai === 'o' && faits[k].essai !== 'o')) k = i;
+  });
+  return k;
+}
 type Annonce = { sorte: string; texte: string; sous?: string; couleur: string; drapeau?: boolean };
 
 function Concours({ parcours, onReprendre, duel, etape, carriere, accent, memoire, onMemoire, onSuivant, onRejouer, onCarriere, onQuitter }: {
@@ -97,7 +112,8 @@ function Concours({ parcours, onReprendre, duel, etape, carriere, accent, memoir
 }) {
   const { N } = SprinterApp;
   const c = useRef<any>(nouveauConcours({ etape, noms: duel ? [] : nomsDe(etape), joueur: N.t('you'), records: SAUTS_RECORDS_DU_MONDE }));
-  if (duel) c.current.h = (duel.cible + 1) / 100;
+  // (un rival au record du monde : la barre reste au record, et le passer fait un nul ; la meme regle au serveur, sauts.js)
+  if (duel) c.current.h = Math.min(duel.cible + 1, SAUTS_RECORDS_DU_MONDE ? Math.round(RECORDS.hommes.m * 100) : Infinity) / 100;
   // La carte d'etape d'abord, comme dans Sprinter.
   const [temps, setTemps] = useState<Temps>('carte');
   const carte = useRef<null | { rival: string; annonce: string; lignes: string[] }>(null);
@@ -109,8 +125,13 @@ function Concours({ parcours, onReprendre, duel, etape, carriere, accent, memoir
   }
   const [file, setFile] = useState<Fait[]>([]);
   const [vus, setVus] = useState(0);
+  // le saut d'un adversaire montre en entier (hauteur-course.js, faireSauterAdversaire)
+  const [vedette, setVedette] = useState(-1);
+  const [enSaut, setEnSaut] = useState(false);
+  const vedetteVue = useRef(false);
   const [, rafraichir] = useState(0);
   const [annonce, setAnnonce] = useState<Annonce | null>(null);
+  const [coup, setCoup] = useState<CoupSaut | null>(null);   // MONSTER KICK, BEAST MODE (ImpactSaut.tsx)
   const [live, setLive] = useState<{ phase: string; v: number; horloge: number } | null>(null);
   const [record, setRecord] = useState(false);
   const quitte = useRef(false);
@@ -122,7 +143,7 @@ function Concours({ parcours, onReprendre, duel, etape, carriere, accent, memoir
 
   /* --- l'armement du stade, et son rangement --- */
   useEffect(() => {
-    armerConcoursHauteur(etape);
+    armerConcoursHauteur(etape, c.current.athletes.filter((a: any) => !a.joueur).map((a: any) => a.nom));
     montrerBarre(c.current.h);
     return () => { if (!quitte.current) rangerConcoursHauteur(); };
   }, [etape]);
@@ -144,6 +165,8 @@ function Concours({ parcours, onReprendre, duel, etape, carriere, accent, memoir
       mettreAuRepos(faits[0].h);
       setFile(faits);
       setVus(0);
+      setVedette(sautAMontrer(faits));
+      vedetteVue.current = false;
       setTemps('autres');
       return;
     }
@@ -190,15 +213,42 @@ function Concours({ parcours, onReprendre, duel, etape, carriere, accent, memoir
       return () => clearTimeout(id);
     }
     // La barre du stade suit celle de l'essai qu'on regarde.
+    if (enSaut) return;
     if (file[vus]) montrerBarre(file[vus].h);
+    // SON SAUT, EN ENTIER : on attend qu'il se releve du tapis (la fin, dans l'ecoute plus bas)
+    if (vus === vedette && !vedetteVue.current) {
+      vedetteVue.current = true;
+      if (faireSauterAdversaire(file[vus])) { setEnSaut(true); return; }
+    }
     const id = setTimeout(() => setVus(v => v + 1), file[vus] && file[vus].essai === '-' ? 420 : 850);
     return () => clearTimeout(id);
-  }, [temps, vus, file, avancer]);
+  }, [temps, vus, file, avancer, enSaut, vedette]);
+
+  /** Fin du saut montre (ou passe d'un toucher) : il retourne attendre, la liste reprend. */
+  const finVedette = useCallback((passer = false) => {
+    setEnSaut(false);
+    setAnnonce(null);
+    mettreAuRepos(file[vus] ? file[vus].h : c.current.h);
+    setVus(v => (passer ? file.length : v + 1));
+  }, [file, vus]);
+  const finVedetteRef = useRef(finVedette);
+  finVedetteRef.current = finVedette;
 
   /* --- ce qui se passe au sautoir --- */
   useEffect(() => ecouterHauteur((evt: any) => {
     if (evt.type === 'range') {
       if (!quitte.current) { quitte.current = true; onQuitter(); }
+      return;
+    }
+    // LE SAUT D'UN ADVERSAIRE : le drapeau, puis la liste reprend. Rien ne s'inscrit,
+    // son essai l'est deja (avancerJusquAuJoueur).
+    if (evt.adversaire) {
+      if (evt.type === 'marque') {
+        const r = evt.resultat;
+        setAnnonce({ sorte: 'marque', drapeau: true, texte: r.franchi ? `${hauteur(r.hauteur ?? c.current.h)} · ${N.t('haut_franchi')}` : N.t('haut_tombee'),
+          sous: SprinterApp.G.player?.name || '', couleur: r.franchi ? accent : '#f87171' });
+      }
+      if (evt.type === 'fin') setTimeout(() => finVedetteRef.current(), 400);
       return;
     }
     if (evt.type === 'appel') {
@@ -209,6 +259,7 @@ function Concours({ parcours, onReprendre, duel, etape, carriere, accent, memoir
         couleur });
     }
     if (evt.type === 'envol') {
+      if (evt.parfaite) setCoup({ type: 'depart', cle: performance.now() });   // MONSTER KICK
       setAnnonce(a => a ? { ...a, sous: `${a.sous || ''} · ${N.t('saut_angle')} ${Math.round(evt.angle)}° (${N.t('haut_vise', { a: String(Math.round(evt.vise)) })})` } : a);
     }
     if (evt.type === 'marque') {
@@ -243,7 +294,7 @@ function Concours({ parcours, onReprendre, duel, etape, carriere, accent, memoir
 
   /* --- les chiffres de l'essai en cours --- */
   useEffect(() => {
-    if (temps !== 'toi') { setLive(null); return; }
+    if (temps !== 'toi') { setLive(null); setCoup(null); return; }
     let id = 0, dernier = 0;
     const boucle = (t: number) => {
       if (t - dernier > 66) {
@@ -323,7 +374,7 @@ function Concours({ parcours, onReprendre, duel, etape, carriere, accent, memoir
               haut a droite, sous l'en-tete, sur un verre transparent a 80 %,
               comme a la longueur : a gauche, il couvrait le sautoir. */}
           {temps !== 'fin' && (
-            <div className="mt-1">
+            <div className={`mt-1 transition-opacity duration-300 ${temps === 'toi' && coup ? 'opacity-0' : ''}`}>
               {duel ? <CibleDuel duel={duel} /> : <Tableau lignes={cl} accent={accent} h={C.h} court />}
             </div>
           )}
@@ -332,7 +383,18 @@ function Concours({ parcours, onReprendre, duel, etape, carriere, accent, memoir
 
       {/* CE QUE FONT LES AUTRES, un par un. */}
       <AnimatePresence>
-        {temps === 'autres' && file.length > 0 && (
+        {temps === 'autres' && enSaut && (
+          <motion.div key="vedette" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="absolute inset-x-0 top-[22%] bottom-0 flex flex-col items-center justify-end gap-1.5 pb-[max(env(safe-area-inset-bottom),1.5rem)] pointer-events-auto"
+            onPointerDown={() => finVedette(true)}>
+            {/* (sous l'en-tete : QUITTER doit rester touchable ; en bas : en haut, l'en-tete et le classement le couvraient) */}
+            <span className={`max-w-[88vw] truncate rounded-xl px-4 py-1.5 text-sm font-bold text-white ${VITRE}`}>
+              {file[vus] ? N.t('haut_saute', { n: file[vus].nom, h: hauteur(file[vus].h) }) : ''}
+            </span>
+            <span className="text-[10px] tracking-widest uppercase text-white/60">{N.t('saut_passer')}</span>
+          </motion.div>
+        )}
+        {temps === 'autres' && !enSaut && file.length > 0 && (
           <motion.div key="autres" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
             className="absolute inset-x-0 top-[38%] flex justify-center pointer-events-auto"
             onPointerDown={() => setVus(file.length)}>
@@ -502,6 +564,8 @@ function Concours({ parcours, onReprendre, duel, etape, carriere, accent, memoir
           </motion.div>
         )}
       </AnimatePresence>
+
+      {temps === 'toi' && <ImpactSaut coup={coup} onFin={() => setCoup(null)} />}
 
       <AnimatePresence>
         {temps === 'fin' && (

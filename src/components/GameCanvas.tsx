@@ -7,7 +7,7 @@ import { dessinerMateriel, dessinerLesHaies } from '@/game/materiel';
 import { mondeCourant } from '@/game/mondes';
 import { jeuCourant } from '@/game/jeux';
 import { cameraPour } from '@/game/cadrage';
-import { POUSSEE_OUVERTE, RENDU_3D, lieuParDefaut, relais2D, suivreRendu, repliEn2D } from '@/game/canal';
+import { POUSSEE_OUVERTE, RENDU_3D, lieuParDefaut, relais2D, scene3DChargee, suivreRendu, repliEn2D } from '@/game/canal';
 import { guetteurDePoussee } from '@/game/poussee-gestes';
 import { placerLaCameraDeLAccueil, dessinerLesCoureursDeLAccueil, brancherLeRedessin, profondeurDeLaMeute, mesurerScene, sautoirAccueil } from '@/game/scene-accueil';
 import { appliquerAmbiance } from '@/game/sauts-stades.js';
@@ -32,7 +32,7 @@ function adapterLeRendu() {
   if (!RENDU_3D) {
     rendu3D?.afficher(false);
   } else if (!rendu3D) {
-    import('@/game/course-3d').then(m => { rendu3D = m; }).catch(repliEn2D);
+    import('@/game/course-3d').then(m => { rendu3D = m; scene3DChargee(); }).catch(repliEn2D);
   }
 }
 // LE REPERE DU JOUEUR EN 3D : un chevron jaune et « TOI » au-dessus de sa tete — le seul nom
@@ -361,8 +361,10 @@ export function GameCanvas() {
       const generique3D = G.state === 'cut' && G.cut && G.cut.kind === 'ending' && !!G.race && !!(G.race.salle || G.race.salleDroite);
       // (au canal de test, le relais peut rester en 2D : canal.ts, relais2D)
       const scene = RENDU_3D ? rendu3D : undefined;
-      let en3D = !!scene && ((EPREUVES_3D.has(G.raceKey) && !(G.raceKey === '4x100' && relais2D())) || /^nuit-/.test(G.raceKey)) && jeuCourant() !== 'jumper'
-        && (G.state === 'race' || G.state === 'count' || G.state === 'falseout' || scenette || generique3D);
+      // le sautoir (longueur, triple, hauteur) a sa 3D (course-3d/sautoir.ts) ; le mode de l'essai se decide au sautoir (`actif`)
+      const saut3D = jeuCourant() === 'jumper' && !!G.obstacles?.saut3D?.actif() && G.state === 'race';
+      let en3D = !!scene && (((EPREUVES_3D.has(G.raceKey) && !(G.raceKey === '4x100' && relais2D())) || /^nuit-/.test(G.raceKey)) && jeuCourant() !== 'jumper'
+        && (G.state === 'race' || G.state === 'count' || G.state === 'falseout' || scenette || generique3D) || saut3D);
       if (scene && !en3D) scene.afficher(false);
       if (G.state === 'open' || accueilSansScene) {
         const g = ctx.createLinearGradient(0, 0, 0, G.VH);
@@ -488,10 +490,16 @@ export function GameCanvas() {
             // JAMAIS AU REJEU (l'auteur, 19/12, « retire le TOI ») : `G.player` y est le
             // coureur que la camera suit, pas celui qui regarde — et la video part en story,
             // ou « TOI » designerait un inconnu a chaque spectateur.
-            if (G.player && scene.ecranDe && !G.rejeu) {
+            // (ni au saut d'un adversaire : `G.player` est alors lui)
+            if (G.player && !G.player.adversaire && scene.ecranDe && !G.rejeu) {
               // juste au-dessus de la tete : plus haut, de loin, il semblait pose sur le coureur du fond
               const e = scene.ecranDe(SprinterApp, G.player, 1.1);
               if (e) marquerLeJoueur(ctx, e);
+            }
+            // au sautoir, le fantome du defi saute avec toi : son nom en cyan, comme sur la piste
+            if (saut3D && G.fantomeSaut?.repere?.nom && scene.ecranDe) {
+              const e = scene.ecranDe(SprinterApp, G.fantomeSaut, 1.1);
+              if (e) marquerLeJoueur(ctx, e, G.fantomeSaut.repere.nom, '#67e8f9');
             }
             const fantome = G.ghost && G.ghost.runner;
             if (fantome && fantome.repere && fantome.repere.nom && !G.champDirect && !G.rejeu && !G.echauffementChamp

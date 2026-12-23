@@ -13,7 +13,7 @@ import { construireMenole } from '../menole-3d';
 import { construireChamp, BLEU, BLANC, ROUGE } from '../champ-de-mars-3d';
 import { pisteMouillee } from '../piste-mouillee';
 import { flotter, toileDeDrapeau } from '../drapeau-3d';
-import { arbresDuLieu, riviera, nuitEtoilee, pelouseAuPinceau, zeroGames } from '../stades-classiques-3d';
+import { arbresDuLieu, riviera, nuitEtoilee, pelouseAuPinceau, zeroGames, oublierLaHaie } from '../stades-classiques-3d';
 import { DROITE1, DROITE0_100, LANE_W, tourDuChamp, Q, R_CORDE, VIRAGE_SEG, PUBLIC } from './reglages';
 import { ULTRA, palier, palierProgrammes } from './paliers';
 import { ANISOTROPIE, TELEPHONE } from './telephone';
@@ -193,6 +193,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
   if (miroir) { miroir.dispose(); miroir = null; }
   stade = new THREE.Group();
   monde.add(stade);
+  oublierLaHaie();
   toitsStade.length = 0;
   const W = nCouloirs * LANE_W;
   let alea = 7;
@@ -1438,7 +1439,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
 
   if (cartes.length && Q.get('foule') !== '0') { const f = laFoule(cartes); f.userData.sansReflet = true; stade.add(f); }
   stade.traverse((o: any) => { if (o.isMesh) o.castShadow = false; });   // (voir pieceDuStade : seuls les coureurs projettent)
-  if (stadeCle !== 'mondiaux') poserLesPieces(T, stadeCle, etape);
+  if (stadeCle !== 'mondiaux') poserLesPieces(T, stadeCle, etape, (globalThis as any).SprinterApp?.G);
   // LA CARRIERE LEGENDE : le monument du lieu, ses objets, sa guirlande (legende-3d.ts)
   if (stadeCle && stadeCle.startsWith('legende-')) {
     if (!legendeDecors) {
