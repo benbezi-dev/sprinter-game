@@ -43,6 +43,15 @@ const vu = (c, l) => {
 };
 const clarte = (c) => { const y = 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]); return y > 0.008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y; };
 
+// les heures se distinguent : le soir un cran sous le jour, et un horizon qui tient dans la part visible du ciel
+{
+  const de = (m) => { H.forcer(m); return couleurs3D(H.eclairer(THEMES.day, null), THEMES); };
+  const j = de('jour'), a = de('apres-midi'), s = de('soir'), L = (d) => clarte(vu(d.grass, lampesClaires(d)));
+  dit(L(j) - L(s) > 5, 'le soir est un cran sous le jour');
+  dit(a.horizon < 0.4 && s.horizon < 0.4, 'l or et l orange du ciel restent au-dessus des tribunes');
+  dit(a.skyBot[0] > a.skyBot[2] + 60 && s.skyBot[0] > s.skyBot[2] + 120, 'horizon dore l apres-midi, orange le soir');
+  dit(j.siege && Math.max(...j.siege) - Math.min(...j.siege) < 90, 'les sieges du stade ordinaire ne sont plus un bleu pur');
+}
 for (const nom of ['day', 'mondiaux']) {
   let jour = null;
   for (const m of ['jour', 'apres-midi', 'soir', 'nuit']) {

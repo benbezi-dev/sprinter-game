@@ -22,31 +22,37 @@ const COMMUN = {
   feuillage: [70, 118, 58],
 };
 const COULEURS = {
-  day: { ...COMMUN, trackA: [164, 80, 63], trackB: [151, 74, 58] },          // se voit rgb(184,82,60) : la brique
+  // `siege` : un bleu ardoise ; celui de la 2D (tribune.js, 34,96,196) sortait electrique sur des milliers de sieges
+  day: { ...COMMUN, trackA: [164, 80, 63], trackB: [151, 74, 58], siege: [74, 102, 148] },          // se voit rgb(184,82,60) : la brique
   // `tartan` : l'aire de saut (sautoir-decor.ts) ; tiree de la piste, elle melait bleu et brique et sortait violette
   mondiaux: { ...COMMUN, trackA: [56, 102, 192], trackB: [54, 94, 166], tartan: [92, 142, 200] },   // se voit rgb(52,112,200)
 };
 
-/** Le ciel du soir et de la nuit : lui seul s'assombrit. */
+/**
+ * Le ciel de l'heure. `horizon` : ou finit son degrade, en part de l'ecran. Derriere le coureur, on ne voit du ciel que
+ * le cinquieme haut de l'image : l'or et l'orange doivent y tenir, sinon ils tombent derriere les tribunes (23/12).
+ */
 const CIEL = {
-  soir: { skyTop: [92, 108, 192], skyBot: [255, 178, 126] },
+  'apres-midi': { skyTop: [96, 146, 208], skyBot: [252, 216, 152], horizon: 0.3, nuage: 0xfff0d6 },
+  soir: { skyTop: [98, 88, 172], skyBot: [255, 152, 88], horizon: 0.27, nuage: 0xffc4a8 },
   nuit: { skyTop: [14, 24, 66], skyBot: [48, 66, 130] },
 };
 
 /**
  * Les lampes, moment par moment : [ambiance, sol, force], [soleil ou projecteurs, force], d'ou il vient, le public.
- * Le soir, le soleil etait 0xffa860 : en lumiere, 12 % de bleu seulement, et une piste bleue y devenait noire. C'est le
- * ciel et les ombres longues qui disent le soir ; la lumiere, elle, reste assez blanche pour garder l'herbe verte.
+ * Le soir, le soleil etait 0xffa860 : en lumiere, 12 % de bleu seulement, et une piste bleue y devenait noire. Les trois
+ * heures doivent se distinguer d'un coup d'oeil (l'auteur, 23/12) : l'apres-midi un soleil dore et plus bas ; le soir un
+ * soleil orange et rasant, une ambiance violette dans les ombres, et un cran de clarte en moins que le jour.
  */
 const LAMPES = {
   jour: { hemi: [0xe6f1ff, 0x6a8050, 1.6], soleil: [0xfff4e0, 2.2], decal: [-10, -18, 30], foule: 1 },
-  'apres-midi': { hemi: [0xfff6ec, 0x7a7a58, 1.7], soleil: [0xffecd0, 2.9], decal: [-30, -14, 20], foule: 1 },
-  soir: { hemi: [0xf6e6e6, 0x84747a, 1.75], soleil: [0xffd8b0, 2.95], decal: [-40, -12, 20], foule: 0.95 },
+  'apres-midi': { hemi: [0xf6eee6, 0x7a7a58, 1.55], soleil: [0xffdca6, 3.3], decal: [-34, -14, 19], foule: 0.97 },
+  soir: { hemi: [0xdcdaf8, 0x6e6078, 1.9], soleil: [0xffca94, 3.5], decal: [-42, -12, 18], foule: 0.86 },
   nuit: { hemi: [0xb4c2ee, 0x343c50, 1.25], soleil: [0xf2f5ff, 2.3], decal: [-10, -18, 30], foule: 0.88 },
 };
 /** Les nappes de lumiere au sol, la nuit : la piste est deja eclairee, elles ne font que la nuancer (0,18 ailleurs). */
 export const NAPPE_CLAIRE = 0.07;
-/** Ou finit le degrade du ciel, en part de l'ecran : l'horizon tombe vers le quart haut de l'image, il lui faut sa clarte. */
+/** Ou finit le degrade du ciel de jour et de nuit, en part de l'ecran : l'horizon tombe vers le quart haut de l'image, il lui faut sa clarte. */
 export const HORIZON_CLAIR = 0.55;
 /** Le vignettage des coins : partout, et dans ces deux stades. */
 export const COINS = 0.38, COINS_CLAIRS = 0.16;
@@ -70,7 +76,6 @@ export function couleurs3D(th, themes) {
   // les couleurs du jour, que l'heure avait assombries ; les drapeaux du moment (etoiles, projecteurs, LED) restent
   for (const k in base) if (estCouleur(base[k]) || estPalette(base[k])) d[k] = base[k];
   Object.assign(d, COULEURS[cle]);
-  if (th.moment === 'apres-midi') d.skyBot = [236, 214, 178];
   Object.assign(d, CIEL[th.moment] || {});
   return d;
 }

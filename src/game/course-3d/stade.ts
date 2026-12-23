@@ -204,7 +204,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
   const ciel = texteCanvas((c, w, h) => {
     const g = c.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, css(th.skyTop || [57, 73, 178]));
-    if (clair) g.addColorStop(HORIZON_CLAIR, css(th.skyBot)); else g.addColorStop(1, css(th.skyBot || [71, 87, 192], 1.3));
+    if (clair) g.addColorStop(th.horizon ?? HORIZON_CLAIR, css(th.skyBot)); else g.addColorStop(1, css(th.skyBot || [71, 87, 192], 1.3));
     c.fillStyle = g; c.fillRect(0, 0, w, h);
   }, 4, 256);
   scene.background = ciel;
@@ -314,7 +314,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
   }
   uFoule.uSiege.value.set(luxe ? 0x1a1714 : cyber ? 0x14121e : plage ? 0xec7860 : palais ? 0x8a0f1e : 0x2457b8);
   // la couleur des sieges du stade (tribune.js, SIEGES) : un stade a UNE couleur de sieges
-  const siegeDuStade = stadeCle && (globalThis as any).Tribune?.SIEGES?.[stadeCle];
+  const siegeDuStade = (clair && th.siege) || stadeCle && (globalThis as any).Tribune?.SIEGES?.[stadeCle];
   if (siegeDuStade && !luxe && !cyber && !plage && !palais) uFoule.uSiege.value.copy(c3(siegeDuStade, siegeDuStade));
   if (palais) {
     // la lumiere chaude des lustres, de haut ; une brume doree qui fond le fond de la galerie
@@ -544,7 +544,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
     }, 256, 128));
     for (let i = 0; i < 16; i++) {
       const a = hasard() * Math.PI * 2, d = 480 + hasard() * 260, lg = 140 + hasard() * 180;
-      const n = new THREE.Sprite(new THREE.SpriteMaterial({ map: nuages[i % 3], transparent: true, depthWrite: false, fog: false }));
+      const n = new THREE.Sprite(new THREE.SpriteMaterial({ map: nuages[i % 3], color: (clair && th.nuage) || 0xffffff, transparent: true, depthWrite: false, fog: false }));
       n.position.set(44 + Math.cos(a) * d, -R_CORDE + Math.sin(a) * d, 90 + hasard() * 120);
       n.scale.set(lg, lg * (0.3 + hasard() * 0.15), 1);
       stade.add(n);
