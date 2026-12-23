@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { TenirDansLEcran } from '@/components/TenirDansLEcran';
 import { motion, AnimatePresence } from 'motion/react';
 import { Trophy } from 'lucide-react';
 import { RESSORT, SURGISSEMENT } from '@/lib/mouvement';
@@ -632,12 +633,14 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
       <AnimatePresence>
         {temps === 'fin' && (
           <motion.div key="fin" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-            className="absolute inset-0 flex items-center justify-center pointer-events-auto bg-black/40">
+            className="absolute inset-0 pointer-events-auto bg-black/40">
+            <TenirDansLEcran className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain py-3">
             <Fin C={C} epreuve={epreuve} etape={etape} carriere={carriere} accent={accent}
                  onRejouer={() => { quitte.current = true; onRejouer(); }}
                  onSuivant={() => { quitte.current = true; onSuivant(); }}
                  onCarriere={() => { quitte.current = true; onCarriere(); }}
                  onQuitter={quitter} />
+            </TenirDansLEcran>
           </motion.div>
         )}
       </AnimatePresence>

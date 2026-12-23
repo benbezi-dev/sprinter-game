@@ -32,9 +32,6 @@
 .borne-titre { color: rgb(var(--n)); text-shadow: 0 0 14px rgb(var(--n) / 0.5); }
 
 /* le titre d'un rayon : trois chevrons qui filent, puis le damier de l'arrivee */
-/* (il mord, sans qu'on le voie, sur sa premiere rangee : la lecture par pages ne le laisse donc jamais seul
-   au bas d'une page) */
-.borne-rayon { padding-bottom: 60px; margin-bottom: -60px; pointer-events: none; }
 .borne-chevrons { display: flex; color: rgb(var(--n)); font-size: 17px; line-height: 1; letter-spacing: -0.18em; margin-right: 0.18em; }
 .borne-chevrons i { font-style: normal; opacity: 0.25; animation: borne-course 1.2s steps(1, end) infinite; }
 .borne-chevrons i:nth-child(2) { animation-delay: 0.2s; }
@@ -116,8 +113,7 @@
 .borne-ferme .borne-nom small { font-family: var(--font-sans); color: #d6dbe7; }
 .borne-cadenas { position: absolute; z-index: 3; inset: 0 0 8px; display: grid; place-items: center; color: rgb(var(--n)); }
 
-/* L'ALLUMAGE : les plaques s'allument l'une apres l'autre, sans bouger — la lecture par pages
-   (game/sans-defiler.ts) les mesure pendant ce temps. `--r` : le rang. */
+/* L'ALLUMAGE : les plaques s'allument l'une apres l'autre, sans bouger. `--r` : le rang. */
 .borne-page .borne-carte { animation: borne-allume 0.2s steps(2, end) calc(var(--r) * 28ms) backwards; }
 @keyframes borne-allume { from { opacity: 0; } }
 

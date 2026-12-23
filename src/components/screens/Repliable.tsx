@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { TenirDansLEcran } from '@/components/TenirDansLEcran';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -217,7 +218,7 @@ export const CartePage = React.forwardRef<HTMLButtonElement, {
  * la page — le classement des duels, le choix du nom — se ferme avant elle.
  */
 export function PagePleinEcran({
-  ouverte, titre, sous, icone, couleur = 'text-emerald-400', marque, onRetour, children,
+  ouverte, titre, sous, icone, couleur = 'text-emerald-400', marque, onRetour, tenir = false, children,
 }: {
   ouverte: boolean;
   titre: string;
@@ -226,6 +227,8 @@ export function PagePleinEcran({
   couleur?: string;
   marque?: React.ReactNode;
   onRetour: () => void;
+  /** Un RESULTAT : la page tient entiere a l'ecran, comme une fin de course (TenirDansLEcran). Une liste, elle, glisse. */
+  tenir?: boolean;
   children: React.ReactNode;
 }) {
   useRetour(onRetour, ouverte);
@@ -254,11 +257,11 @@ export function PagePleinEcran({
       {ouverte && (
         <motion.div {...VOILE}
                     role="dialog" aria-modal="true" aria-labelledby={idTitre}
-                    className="fixed inset-0 z-[45] overflow-y-auto overscroll-contain bg-[#05070d]/[0.97] backdrop-blur-md
+                    className={`fixed inset-0 z-[45] ${tenir ? '' : 'overflow-y-auto overscroll-contain'} bg-[#05070d]/[0.97] backdrop-blur-md
                                pointer-events-auto text-foreground
                                px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)]
-                               pb-[max(env(safe-area-inset-bottom),1.5rem)]">
-          <motion.div {...FEUILLE} className="w-full max-w-lg mx-auto flex flex-col gap-4">
+                               pb-[max(env(safe-area-inset-bottom),${tenir ? '0.75rem' : '1.5rem'})]`}>
+          <motion.div {...FEUILLE} className={`w-full max-w-lg mx-auto flex flex-col gap-4 ${tenir ? 'h-full court:landscape:max-w-5xl' : ''}`}>
             {/* L'en-tete reste en haut pendant qu'on fait defiler la page. Il
                 ne porte que le titre : la phrase d'explication se lit en
                 entier juste dessous, au lieu d'y etre coupee a deux lignes. */}
@@ -281,9 +284,15 @@ export function PagePleinEcran({
               {marque}
             </div>
             {sous && <p className="-mt-1 text-xs text-muted-foreground leading-relaxed">{sous}</p>}
-            <div className="flex flex-col gap-3">
-              {children}
-            </div>
+            {tenir ? (
+              <TenirDansLEcran className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain">
+                <div className="resultat-couche resultat-couche-3 w-full flex flex-col gap-3">{children}</div>
+              </TenirDansLEcran>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {children}
+              </div>
+            )}
           </motion.div>
         </motion.div>
       )}

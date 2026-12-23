@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { TenirDansLEcran } from '@/components/TenirDansLEcran';
 import { motion, AnimatePresence } from 'motion/react';
 import { Image as ImageIcon, ScanLine } from 'lucide-react';
 import { MONTEE, FONDU } from '@/lib/mouvement';
@@ -540,11 +541,11 @@ function Arrivee({ titre, sousTitre, lignes: toutes, course, mot, grille, compet
   // suite, puis deroule le reste dans l'ordre ou on le lira.
   return (
     <motion.div {...MONTEE}
-      className="absolute inset-0 z-30 flex overflow-y-auto overscroll-contain
-                 pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)]
-                 bg-gradient-to-b from-black/85 via-black/75 to-black/90 backdrop-blur-[2px]
-                 px-[max(env(safe-area-inset-left),1rem)] pointer-events-auto">
-      <div className="m-auto w-full max-w-[420px] flex flex-col gap-3">
+      className="absolute inset-0 z-30 bg-gradient-to-b from-black/85 via-black/75 to-black/90 backdrop-blur-[2px]
+                 pointer-events-auto">
+      <TenirDansLEcran className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain px-[max(env(safe-area-inset-left),1rem)]
+                 pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)]">
+      <div className="resultat-couche w-full max-w-[420px] flex flex-col gap-3">
         <div className="text-center">
           <div className="text-[9px] font-bold tracking-[0.45em] text-white/45 uppercase">
             {sousTitre}
@@ -693,6 +694,7 @@ function Arrivee({ titre, sousTitre, lignes: toutes, course, mot, grille, compet
           {N.t('champ_fermer')}
         </motion.button>
       </div>
+      </TenirDansLEcran>
     </motion.div>
   );
 }

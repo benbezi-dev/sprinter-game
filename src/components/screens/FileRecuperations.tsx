@@ -129,7 +129,7 @@ export function FileRecuperations() {
   }
 
   return (
-    <div data-defile-libre="" className="min-h-[100dvh] w-full bg-[#060913] text-white font-sans overflow-y-auto">
+    <div className="min-h-[100dvh] w-full bg-[#060913] text-white font-sans overflow-y-auto">
       <div className="max-w-3xl mx-auto px-4 py-8 md:py-12 flex flex-col gap-5">
         <header className="flex items-center justify-between gap-4 flex-wrap">
           <div className="flex items-center gap-2">

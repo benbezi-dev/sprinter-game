@@ -1,3 +1,4 @@
+import { useRangee } from '@/hooks/use-rangee';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useDragControls, useMotionValue, animate } from 'motion/react';
@@ -636,6 +637,7 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
     el.style.height = Math.min(el.scrollHeight, 160) + 'px';
   }, [texte]);
   const cleMoi = moi.name.trim().toLowerCase();
+  const noms = useRangee(`${deplie} ${onglet} ${avec} ${t.charge}`);   // la conversation ouverte, toujours en vue
 
   const communs = t.messages.filter(m => !m.prive);
   // les conversations privees : une par interlocuteur, la plus recente d'abord.
@@ -852,6 +854,7 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
           ))}
         </div>
 
+        {/* telephone couche : la place va aux messages */}
         <div className="contents court:hidden"><CarteNotifications fr={fr} /></div>
 
         {duel && t.invitations.length > 0 && !moi.inscrit && (
@@ -870,13 +873,13 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
         ) : (
           <>
             {onglet === 'prives' && (
-              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
+              <div ref={noms} className="flex shrink-0 gap-1.5 overflow-x-auto pb-1 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <button onClick={() => setChoix('prive')} disabled={!moi.inscrit}
                         className="shrink-0 px-3 py-1 rounded-full text-[11px] font-black bg-white text-black disabled:opacity-40">
                   + {fr ? 'NOUVEAU' : 'NEW'}
                 </button>
                 {conversations.map(c => (
-                  <button key={c.qui} onClick={() => setAvec(c.qui)}
+                  <button key={c.qui} onClick={() => setAvec(c.qui)} aria-pressed={!!avec && avec.toLowerCase() === c.qui.toLowerCase()}
                           className={`shrink-0 px-3 py-1 rounded-full text-[11px] font-bold border
                                       ${avec && avec.toLowerCase() === c.qui.toLowerCase() ? 'bg-white/15 border-white/40' : 'border-white/10'}`}>
                     {c.qui}{c.nonLu && <span className="ml-1 text-primary">•</span>}
@@ -888,7 +891,7 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
               </div>
             )}
 
-            <div ref={filRef} data-tchat=""
+            <div ref={filRef}
                  onScroll={e => surDefilement(e.currentTarget)}
                  className="flex-1 min-h-0 overflow-y-auto rounded-2xl bg-card/40 border border-white/5 p-1.5">
               {!t.charge && <Loader2 className="w-4 h-4 animate-spin mx-auto my-8 text-muted-foreground" />}
@@ -966,7 +969,9 @@ export function TchatMarques({ fr, moi, deplie, onDeplier, ouvrirSur = 'tous', v
                                 : enJeu ? (fr ? 'Message officiel…' : 'Official message…')
                                 : duel ? (fr ? 'Écris aux deux camps…' : 'Write to both sides…')
                                 : (fr ? 'Écris à tout le monde…' : 'Write to everyone…')}
-                              className="w-full resize-none px-3 py-2.5 pr-12 rounded-xl bg-background/70 border border-white/10 outline-none text-sm focus:border-primary/60" />
+                              className="w-full resize-none px-3 py-2.5 pr-12 rounded-xl bg-background/70 border border-white/10 outline-none text-sm focus:border-primary/60
+                                         placeholder:whitespace-nowrap placeholder:overflow-hidden placeholder:text-ellipsis
+                                         [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" />
                     {!enJeu && <span className="absolute right-2.5 bottom-2.5 text-[10px] text-muted-foreground/70">{MAX - texte.length}</span>}
                   </div>
                   <button onClick={envoyer} disabled={envoi || !texte.trim()}

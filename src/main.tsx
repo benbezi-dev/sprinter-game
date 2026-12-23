@@ -7,7 +7,6 @@ import { brancherAcces, brancherSignet } from '@/game/canal';
 import { prendreCleOfficielleDepuisUrl } from '@/game/tchat-officiel';
 import { brancherHauteurFigee } from '@/lib/hauteur-figee';
 import { restaurerIdentifiants } from '@/game/identifiants-natifs';
-import { brancherSansDefiler } from '@/game/sans-defiler';
 import { SprinterApp } from '@/game/engine';
 
 import './index.css';
@@ -26,8 +25,6 @@ brancherAcces();
 // pendant une saisie : le clavier ne doit pas faire basculer la mise en page.
 brancherHauteurFigee();
 
-// Rien ne defile dans le jeu : ce qui deborde se resserre, ou se lit par pages (sans-defiler.ts).
-brancherSansDefiler(() => SprinterApp.N.getLang());
 
 // La cle du compte SprinterGame dans le tchat du duel, si l'adresse la porte
 // (tchat-officiel.ts) : lue et retiree de l'adresse avant tout le reste.
