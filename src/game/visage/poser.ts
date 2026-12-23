@@ -29,14 +29,25 @@ export function poserLeVisage(U: Reglages, look: any, corps: string, vide: any) 
     attentes.clear(); versionEnCours = v;
   }
   pretes.set(cle, null); attentes.set(cle, new Set([U]));
-  import('./texture').then((m) => m.preparer(v, corps)).then((q) => {
-    if (versionEnCours !== v) { q?.tex.dispose(); return; }
-    if (!q) { attentes.delete(cle); return; }
-    pretes.set(cle, q);
-    for (const u of attentes.get(cle) || []) if (u.uVisVoulu.value === cle) mettre(u, q, vide);
-    attentes.delete(cle);
-  }).catch((e) => {   // (un fichier qui n'est pas venu : on le redemande plus tard, pas a chaque image)
-    console.warn('visage', e); attentes.delete(cle); setTimeout(() => { if (pretes.get(cle) === null) pretes.delete(cle); }, 15000);
-  });
+  demander(v, corps, vide, 0);
 }
 const attentes = new Map<string, Set<Reglages>>();
+function demander(v: number, corps: string, vide: any, essai: number) {
+  const cle = v + '/' + corps;
+  import('./texture').then((m) => m.preparer(corps)).then((q) => {
+    if (versionEnCours !== v) { q?.tex.dispose(); return; }
+    if (q) { pretes.set(cle, q); for (const u of attentes.get(cle) || []) if (u.uVisVoulu.value === cle) mettre(u, q, vide); }
+    attentes.delete(cle);
+  }).catch((e) => {   // (un fichier ou une base qui ne repond pas : on redemande, de moins en moins vite ; les corps attendent)
+    console.warn('visage', e);
+    setTimeout(() => {
+      if (versionEnCours !== v || pretes.get(cle) !== null) return;
+      if (essai < 4) demander(v, corps, vide, essai + 1); else { pretes.delete(cle); attentes.delete(cle); }
+    }, 3000 * (essai + 1));
+  });
+}
+/** Le visage est retire : ses images quittent la memoire. */
+export function viderLesPoses() {
+  for (const q of pretes.values()) q?.tex.dispose();
+  pretes.clear(); attentes.clear(); versionEnCours = 0;
+}

@@ -95,3 +95,13 @@ export async function trouverVisage(det: Reseau, rep: Reseau, im: Image4, souffl
   }
   return null;
 }
+/** Le joueur a mis son visage a peu pres en place : on regarde la, et la seulement. null si le reseau n'y lit pas un
+ *  visage, ou en lit un ailleurs ; le placement du joueur fait alors foi. */
+export function affinerVisage(rep: Reseau, im: Image4, pts: Float32Array): Float32Array | null {
+  let v = lire(rep, im, cadreDe(pts));
+  if (v.note >= 0.5) v = lire(rep, im, cadreDe(v.pts));
+  if (v.note < 0.5) return null;
+  const P = v.pts, haut = (p: Float32Array) => Math.hypot(p[30] - p[456], p[31] - p[457]), a = haut(P), b = haut(pts);   // (10 et 152 : front et menton)
+  const loin = Math.hypot(P[3] - pts[3], P[4] - pts[4]);   // (1 : le nez)
+  return a > b * 0.5 && a < b * 1.8 && loin < b * 0.5 ? P : null;
+}

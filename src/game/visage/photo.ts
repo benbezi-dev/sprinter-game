@@ -1,7 +1,7 @@
 // DE LA PHOTO AU VISAGE (22/12/2026, MON VISAGE) : chercher le visage sur l'image prise, la recadrer sur lui, et la
 // rendre prete a garder. Tout se calcule ici, sur l'appareil : aucune requete ne porte la photo.
 import { lireReseau, type Reseau } from './reseau';
-import { trouverVisage, type Image4 } from './reperes';
+import { affinerVisage, trouverVisage, type Image4 } from './reperes';
 import { peauNaturelle } from './fondre';
 import { imageDe, pixelsDe } from './texture';
 import type { Fiche } from './etat';
@@ -10,7 +10,7 @@ import urlRep from '../../assets/visage/reperes.bin?url';
 
 /** `rit` : la bouche est ouverte ; le corps a la bouche fermee, un grand sourire s'y ecrase. */
 export type Essai = Pick<Fiche, 'photo' | 'pts'> & { peau: [number, number, number]; rit: boolean };
-export type Raison = 'aucun' | 'tourne' | 'loin' | 'illisible' | 'reseau';
+export type Raison = 'aucun' | 'tourne' | 'loin' | 'coupe' | 'illisible' | 'reseau';
 export type Analyse = { ok: true; essai: Essai } | { ok: false; raison: Raison; toile: HTMLCanvasElement | null };
 
 const MAX = 1280, GARDE = 640;
@@ -35,7 +35,7 @@ export async function toileDuFichier(f: Blob): Promise<HTMLCanvasElement> {
 }
 
 /** Recadrer sur le visage et garder les reperes dans ce cadre. */
-export async function recadrer(c: HTMLCanvasElement, pts: Float32Array): Promise<Essai> {
+async function recadrer(c: HTMLCanvasElement, pts: Float32Array): Promise<Essai> {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (let i = 0; i < 468; i++) { x0 = Math.min(x0, pts[i * 3]); x1 = Math.max(x1, pts[i * 3]); y0 = Math.min(y0, pts[i * 3 + 1]); y1 = Math.max(y1, pts[i * 3 + 1]); }
   const m = Math.max(x1 - x0, y1 - y0) * 0.12, X = Math.max(0, Math.floor(x0 - m)), Y = Math.max(0, Math.floor(y0 - m));
@@ -60,6 +60,14 @@ export async function analyser(c: HTMLCanvasElement): Promise<Analyse> {
     if (!v) return { ok: false, raison: 'aucun', toile: c };
     if (v.tourne > 0.42) return { ok: false, raison: 'tourne', toile: c };
     if (v.taille < 90) return { ok: false, raison: 'loin', toile: c };
+    let dehors = 0; for (let i = 0; i < 468; i++) { const x = v.pts[i * 3], y = v.pts[i * 3 + 1]; if (x < 0 || y < 0 || x > c.width || y > c.height) dehors++; }
+    if (dehors > 12) return { ok: false, raison: 'coupe', toile: c };
     return { ok: true, essai: await recadrer(c, v.pts) };
   } catch (e) { console.warn('visage', e); return { ok: false, raison: 'illisible', toile: c }; }
+}
+/** Le placement a la main : les reperes exacts si le reseau lit un visage a cet endroit, ceux du joueur sinon. */
+export async function placerVisage(c: HTMLCanvasElement, pts: Float32Array): Promise<Essai> {
+  let p: Float32Array | null = null;
+  try { p = affinerVisage((await preparerDetection())[1], pixelsDe(c, c.width, c.height), pts); } catch (e) { console.warn('visage', e); }
+  return recadrer(c, p || pts);
 }

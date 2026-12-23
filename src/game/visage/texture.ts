@@ -37,17 +37,18 @@ export async function teteDe(corps: string): Promise<Tete | null> {
 }
 
 const lineaire = (c: number) => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
-/** La photo d'une fiche sur ce corps. */
-export async function poseDe(f: Pick<Fiche, 'photo' | 'pts'>, corps: string): Promise<Pose | null> {
+/** La photo d'une fiche sur ce corps. `encore` : false arrete le calcul (le joueur a deja choisi un autre corps). */
+export async function poseDe(f: Pick<Fiche, 'photo' | 'pts'>, corps: string, encore = () => true): Promise<Pose | null> {
   const [t, i] = await Promise.all([teteDe(corps), imageDe(f.photo)]);
-  if (!t) return null;
-  const r = fondre(pixelsDe(i, i.naturalWidth, i.naturalHeight), f.pts, t);
+  if (!t || !encore()) return null;
+  const r = await fondre(pixelsDe(i, i.naturalWidth, i.naturalHeight), f.pts, t, 512, encore);
+  if (!r) return null;
   const tex = new THREE.DataTexture(new Uint8Array(r.image.buffer), r.cote, r.cote, THREE.RGBAFormat);
   tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
   tex.anisotropy = 4; tex.needsUpdate = true;
   return { tex, cadre: t.cadre, teinte: r.teinte, ref: t.peau.map(lineaire) as [number, number, number] };
 }
-export async function preparer(version: number, corps: string): Promise<Pose | null> {
+export async function preparer(corps: string): Promise<Pose | null> {
   const f = await lireVisage();
-  return f && f.version === version ? poseDe(f, corps) : null;
+  return f && poseDe(f, corps);
 }

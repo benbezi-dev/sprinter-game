@@ -2,7 +2,7 @@
 //   - les 468 reperes, par le detecteur du jeu lui-meme, en metres dans le repere du corps (z la largeur, y la hauteur) ;
 //   - sa couleur nue vue de face, pour fondre les bords de la photo dans sa peau ;
 //   - ou la photo a le droit d'aller : la peau du visage, pas une meche ni un bandeau qui passe devant.
-// Le resultat part dans src/assets/visage/corps/<corps>.webp et src/game/visage/corps.ts (tools/visage/calibrer.mjs).
+// Le resultat part dans src/assets/visage/corps/<corps>.webp et src/assets/visage/corps.bin (tools/visage/calibrer.py).
 import * as THREE from 'three';
 import { chargeurGLTF, brancherKTX2 } from '../src/game/chargeur-gltf';
 import { ATHLETES_PRO } from '../src/game/athlete/athletes-pro';

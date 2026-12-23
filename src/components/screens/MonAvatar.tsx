@@ -33,6 +33,7 @@ function Apercu({ av, haut }: { av: Avatar | null; haut: number }) {
     const corps = { look, stride: 0, v: 9, maxSpeed: 12, fallAnim: 0, celebrate: 0, drivePitch: 0 } as any;
     let id = 0, avant = 0;
     const tic = (t: number) => {
+      look.visage = (SprinterCore.PLAYER_LOOK as any).visage;   // (MON VISAGE s'ouvre par-dessus : pose ou retire pendant qu'on est la)
       corps.stride += Math.min(0.05, (t - (avant || t)) / 1000) * 2 * Math.PI * 2.2; avant = t; // 2,2 foulees/s
       c.clearRect(0, 0, cv.width, cv.height);
       const k = cv.height * 0.47, cap = -Math.PI / 2 + Math.sin(t / 1600) * 0.45;

@@ -9,13 +9,15 @@ import { habiller, cheminDe, corpsDuLook, type TenueTripo } from '@/game/athlete
 import { poseDe } from '@/game/visage/texture';
 import type { Fiche } from '@/game/visage/etat';
 
-type Moteur = { R: THREE.WebGLRenderer; scene: THREE.Scene; cam: THREE.PerspectiveCamera; corps: THREE.Object3D | null; U: TenueTripo | null; nom: string; tete: number };
+type Moteur = { R: THREE.WebGLRenderer; scene: THREE.Scene; cam: THREE.PerspectiveCamera; corps: THREE.Object3D | null; U: TenueTripo | null; nom: string; tete: number; vues: Set<THREE.Texture> };
 
 const jeter = (o: THREE.Object3D) => o.traverse((x: any) => {
   if (!x.isMesh) return;
   x.geometry.dispose(); x.skeleton?.dispose?.();
   for (const m of [].concat(x.material) as any[]) { m.map?.dispose(); m.normalMap?.dispose(); m.dispose(); }
 });
+
+const retenir = (m: Moteur) => { for (const u of Object.values(m.U || {}) as any[]) if (u?.value?.isTexture) m.vues.add(u.value); };
 
 const ESSAIS = [900, 2500, 6000];   // (un corps qui n'arrive pas est redemande, puis on le dit)
 
@@ -34,7 +36,7 @@ export function ApercuTete({ look, fiche }: { look: any; fiche: Pick<Fiche, 'pho
     const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(15, 1, 0.1, 12);
     scene.add(new THREE.HemisphereLight(0xffffff, 0xa8a095, 2.1));
     const s = new THREE.DirectionalLight(0xffffff, 1.7); s.position.set(3, 2.2, 1.2); scene.add(s);
-    const m: Moteur = { R, scene, cam, corps: null, U: null, nom: '', tete: 1.52 }; mot.current = m;
+    const m: Moteur = { R, scene, cam, corps: null, U: null, nom: '', tete: 1.52, vues: new Set() }; mot.current = m;
     const taille = () => { const l = Math.max(1, el.clientWidth), h = Math.max(1, el.clientHeight); R.setSize(l, h, false); cam.aspect = l / h; cam.updateProjectionMatrix(); };
     const ro = new ResizeObserver(taille); ro.observe(el); taille();
     let id = 0;
@@ -43,7 +45,7 @@ export function ApercuTete({ look, fiche }: { look: any; fiche: Pick<Fiche, 'pho
       if (!m.corps || document.hidden) return;
       const a = angle.current, seul = Math.min(1, Math.max(0, (t - a.touche - 1500) / 1200));
       a.main *= 1 - 0.03 * seul; a.pose = Math.sin(t / 1500) * 0.55 * seul;
-      const b = a.main + a.pose, d = Math.max(1.55, 1.3 / Math.max(0.45, cam.aspect));
+      const b = a.main + a.pose, d = Math.max(1.36, 1.3 / Math.max(0.45, cam.aspect));
       cam.position.set(Math.cos(b) * d, m.tete + 0.02, Math.sin(b) * d); cam.lookAt(0, m.tete - 0.015, 0);
       R.render(scene, cam);
     };
@@ -57,7 +59,8 @@ export function ApercuTete({ look, fiche }: { look: any; fiche: Pick<Fiche, 'pho
     return () => {
       cancelAnimationFrame(id); ro.disconnect(); mot.current = null;
       if (m.corps) jeter(m.corps);
-      const v = m.U?.uVisage.value; if (v?.userData?.apercu) v.dispose();
+      // (les textures communes au jeu aussi : chacune retient ce moteur tant qu'elle n'est pas liberee ; le jeu recharge la sienne)
+      retenir(m); m.vues.forEach((t) => t.dispose());
       R.dispose(); R.forceContextLoss(); R.domElement.remove();
     };
   }, []);
@@ -67,14 +70,14 @@ export function ApercuTete({ look, fiche }: { look: any; fiche: Pick<Fiche, 'pho
     let vivant = true, reprise: ReturnType<typeof setTimeout> | undefined; const m = mot.current; if (!m) return;
     const poser = async () => {
       const deja = m.nom === nom && m.corps;
-      const [g, p] = await Promise.all([deja ? null : chargeurGLTF().loadAsync(((import.meta as any).env?.BASE_URL || '/') + chemin), fiche ? poseDe(fiche, nom) : null]);
+      const [g, p] = await Promise.all([deja ? null : chargeurGLTF().loadAsync(((import.meta as any).env?.BASE_URL || '/') + chemin), fiche ? poseDe(fiche, nom, () => vivant) : null]);
       if (!vivant || mot.current !== m) { p?.tex.dispose(); if (g) jeter(g.scene); return; }
       const ancienne = m.U?.uVisage.value;
       if (g) {
         const T = habiller(g.scene, { ...look, visage: 0 }), b = new THREE.Box3(), v = new THREE.Vector3();
         g.scene.traverse((o: any) => { if (o.name === 'head') { g.scene.updateMatrixWorld(true); b.expandByPoint(o.getWorldPosition(v)); } });
         if (m.corps) { m.scene.remove(m.corps); jeter(m.corps); }
-        m.scene.add(g.scene); m.corps = g.scene; m.U = T.tripo || null; m.nom = nom;
+        m.scene.add(g.scene); m.corps = g.scene; m.U = T.tripo || null; m.nom = nom; retenir(m);
         if (!b.isEmpty()) m.tete = b.max.y + 0.1;
       }
       const U = m.U; if (!U) throw new Error('matiere');

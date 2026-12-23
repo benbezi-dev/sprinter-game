@@ -15,8 +15,7 @@ let version: number | undefined, secours: Fiche | null = null;   // (secours : n
 /** Le numero du visage pose, 0 s'il n'y en a pas. */
 export function visageActif(): number {
   if (!VISAGE_PHOTO) return 0;
-  if (version === undefined) { try { version = Number(localStorage.getItem(CLE)) || 0; } catch { version = 0; } }
-  return version;
+  return (version ??= Number(lire(CLE)) || 0);
 }
 const ouvrir = () => new Promise<IDBDatabase>((ok, ko) => {
   const r = indexedDB.open(BASE, 1);
@@ -32,39 +31,45 @@ async function sur<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBReq
     });
   } finally { b.close(); }
 }
-/** La fiche du visage pose, ou null (rien, ou la base a ete videe par le navigateur : le numero est alors oublie). */
+const lire = (c: string) => { try { return localStorage.getItem(c); } catch { return null; } };
+const noter = (c: string, v: string | null) => { try { if (v === null) localStorage.removeItem(c); else localStorage.setItem(c, v); } catch { /* stockage ferme */ } };
+/** La fiche du visage pose. null : il n'y en a pas (ou le navigateur a vide la base, et le numero est oublie). Une base
+ *  illisible cette fois-ci rejette : on ne jette rien, l'appelant redemandera. */
 export async function lireVisage(): Promise<Fiche | null> {
   const v = visageActif(); if (!v) return null;
   if (secours?.version === v) return secours;
-  let f: any;
-  try { f = await sur('readonly', (s) => s.get('visage')); } catch { return null; }   // (base illisible cette fois : on ne jette rien)
-  if (f && f.version === v && f.photo && f.pts?.length === 468 * 3) return { version: v, photo: new Blob([f.photo], { type: 'image/jpeg' }), pts: new Float32Array(f.pts) };
+  const f: any = await sur('readonly', (s) => s.get('visage'));
+  if (f?.version && f.photo && f.pts?.length === 468 * 3) {
+    if (f.version !== v && version === v) { version = f.version; noter(CLE, String(f.version)); }   // (une photo plus recente, prise dans un autre onglet)
+    return { version: f.version, photo: new Blob([f.photo], { type: 'image/jpeg' }), pts: new Float32Array(f.pts) };
+  }
   if (visageActif() === v) oublier();
   return null;
 }
-function oublier() { version = 0; secours = null; try { localStorage.removeItem(CLE); } catch { /* stockage ferme */ } }
+function oublier() { version = 0; secours = null; noter(CLE, null); }
 /** Garder la photo. false : l'appareil refuse de la ranger, elle tient jusqu'a la fermeture du jeu (et on le dit). */
 export async function garderVisage(photo: Blob, pts: Float32Array): Promise<boolean> {
-  const v = Math.max(Date.now(), visageActif() + 1);
+  const v = Math.max(Date.now(), visageActif() + 1), avant = resteAEffacer();
   secours = { version: v, photo, pts }; version = v;
+  let rangee = false;
   try {
     // (des octets, pas un Blob : d'anciens Safari ne savent pas relire un Blob range dans la base)
     const o = await photo.arrayBuffer();
-    await sur('readwrite', (s) => s.put({ version: v, photo: o, pts }, 'visage'));
+    localStorage.setItem(RESTE, '1');   // (le jeu ferme entre les deux lignes suivantes : l'ecran saura qu'une photo est la)
+    await sur('readwrite', (s) => s.put({ version: v, photo: o, pts }, 'visage')); rangee = true;
     localStorage.setItem(CLE, String(v)); localStorage.removeItem(RESTE); secours = null; reste = false;
     return true;
-  } catch { return false; }
+  } catch { reste = rangee || avant; noter(RESTE, reste ? '1' : null); return false; }
 }
-// (la photo n'a pas pu etre effacee : le visage est retire du coureur, et l'ecran garde son bouton pour recommencer)
+// (une photo est dans la base sans visage pose : pas pu etre effacee, ou rangee a moitie. L'ecran garde son bouton)
 let reste: boolean | undefined;
-export function resteAEffacer(): boolean {
-  if (reste === undefined) { try { reste = localStorage.getItem(RESTE) === '1'; } catch { reste = false; } }
-  return reste;
-}
-/** Effacer la photo de l'appareil, pour de bon. */
+export function resteAEffacer(): boolean { return (reste ??= lire(RESTE) === '1'); }
+/** Effacer la photo de l'appareil, pour de bon. false : elle y est encore. */
 export async function retirerVisage(): Promise<boolean> {
+  const rangee = resteAEffacer() || !!lire(CLE);   // (jamais rangee, en navigation privee : rien a effacer)
+  if (rangee) noter(RESTE, '1');
   oublier();
-  try { await sur('readwrite', (s) => s.clear()); reste = false; } catch { reste = true; }
-  try { if (reste) localStorage.setItem(RESTE, '1'); else localStorage.removeItem(RESTE); } catch { /* stockage ferme */ }
+  try { await sur('readwrite', (s) => s.clear()); reste = false; } catch { reste = rangee; }
+  noter(RESTE, reste ? '1' : null);
   return !reste;
 }

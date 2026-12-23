@@ -19,8 +19,9 @@ import { useVestiaire, choisirAvatar, choisirPro, reposerLeVisage, PEAUX } from 
 import { athletePro, buildDe } from '@/game/athlete/athletes-pro';
 import { corpsDuLook, memeCorps, peauxDesCorps, premiumCle } from '@/game/athlete/corps-gens';
 import { garderVisage, lireVisage, resteAEffacer, retirerVisage, visageActif, type Fiche } from '@/game/visage/etat';
-import { analyser, preparerDetection, recadrer, toileDe, toileDuFichier, type Essai, type Raison } from '@/game/visage/photo';
+import { analyser, placerVisage, preparerDetection, toileDe, toileDuFichier, type Essai, type Raison } from '@/game/visage/photo';
 import { teteDe } from '@/game/visage/texture';
+import { viderLesPoses } from '@/game/visage/poser';
 import { OVALE } from '@/game/visage/maillage';
 import { ApercuTete } from './ApercuTete';
 
@@ -31,9 +32,10 @@ type Etape = 'accueil' | 'camera' | 'analyse' | 'echec' | 'main' | 'resultat';
 type Corps = { corps: 'm' | 'f'; peau: string; pro: string | null };
 
 const RAISONS: Record<Raison, [string, string]> = {
-  aucun: ['On ne trouve pas de visage. Mets-toi de face, en pleine lumière.', 'No face found. Look straight ahead, in good light.'],
+  aucun: ['On ne trouve pas de visage. Approche-toi, de face, en pleine lumière.', 'No face found. Move closer, look straight ahead, in good light.'],
   tourne: ['Ton visage est tourné. Regarde bien l’objectif.', 'Your face is turned. Look straight at the camera.'],
   loin: ['Ton visage est trop petit. Rapproche-toi.', 'Your face is too small. Move closer.'],
+  coupe: ['Ton visage sort de la photo. Recule un peu.', 'Your face goes past the edge. Move back a little.'],
   illisible: ['Cette image ne s’ouvre pas. Essaie avec une autre.', 'This picture will not open. Try another one.'],
   reseau: ['La recherche du visage n’a pas pu se charger. Vérifie ta connexion.', 'Face search could not load. Check your connection.'],
 };
@@ -98,10 +100,12 @@ function Objectif({ onPhoto, onPanne }: { onPhoto: (c: HTMLCanvasElement) => voi
 }
 
 /** Placer la photo sous les reperes du corps : elle glisse d'un doigt, grandit de deux (ou aux boutons, ou a la molette). */
-function ALaMain({ toile, corps, surPret }: { toile: HTMLCanvasElement; corps: string; surPret: (f: (() => Float32Array) | null) => void }) {
+type Place = { x: number; y: number; k: number };
+function ALaMain({ toile, corps, garde, surPret }: { toile: HTMLCanvasElement; corps: string; garde: React.MutableRefObject<{ toile: HTMLCanvasElement; p: Place } | null>; surPret: (f: (() => Float32Array) | null) => void }) {
   const cadre = useRef<HTMLDivElement>(null), vue = useRef<HTMLCanvasElement>(null);
   const [q, setQ] = useState<{ q: Float32Array; rapport: number } | null>(null), [t, setT] = useState({ l: 0, h: 0 });
-  const [p, setP] = useState<{ x: number; y: number; k: number } | null>(null);
+  const [p, setP] = useState<Place | null>(() => (garde.current?.toile === toile ? garde.current.p : null));   // (on revient ajuster : la photo est ou on l'avait mise)
+  useEffect(() => { if (p) garde.current = { toile, p }; }, [p, toile, garde]);
   useEffect(() => { let v = true; teteDe(corps).then((T) => { if (v && T) setQ({ q: T.q, rapport: (T.cadre[1] - T.cadre[0]) / (T.cadre[3] - T.cadre[2]) }); }).catch(() => { /* sans reperes, pas de placement : le bouton reste ferme */ }); return () => { v = false; }; }, [corps]);
   useEffect(() => {
     const el = cadre.current!; const lire = () => setT({ l: el.clientWidth, h: el.clientHeight });
@@ -169,15 +173,15 @@ export function MonVisage({ onFermer }: { onFermer: () => void }) {
   const [avis, setAvis] = useState('');
   const [occupe, setOccupe] = useState(false);
   const fichier = useRef<HTMLInputElement>(null), appareil = useRef<HTMLInputElement>(null);
+  const place = useRef<{ toile: HTMLCanvasElement; p: Place } | null>(null), [main, setMain] = useState(false);   // (main : ce resultat vient du placement a la main)
   const placer = useRef<(() => Float32Array) | null>(null), [placable, setPlacable] = useState(false);
   const surPret = useCallback((f: (() => Float32Array) | null) => { placer.current = f; setPlacable(!!f); }, []);
   const tour = useRef(0);   // (un retour pendant une analyse : son resultat ne doit plus rien ouvrir)
 
-  const reculer = () => {
-    tour.current++;
-    if (etape === 'accueil') onFermer(); else { setEssai(null); setToile(null); setCorps(depart); setEtape('accueil'); }
-  };
-  useRetour(reculer);
+  const accueil = () => { tour.current++; setEssai(null); setToile(null); setCorps(depart); setEtape('accueil'); };
+  const reculer = () => { if (etape === 'accueil') { tour.current++; onFermer(); } else accueil(); };
+  // (deux etages : un retour du telephone rend l'accueil de la page, le suivant la ferme)
+  useRetour(onFermer); useRetour(accueil, etape !== 'accueil');
   useEffect(() => {
     const echap = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); demanderRetour(); } };
     window.addEventListener('keydown', echap); return () => window.removeEventListener('keydown', echap);
@@ -185,7 +189,7 @@ export function MonVisage({ onFermer }: { onFermer: () => void }) {
   const piste = usePiste();
   useEffect(() => { if (piste) onFermer(); }, [piste, onFermer]);
   const version = visageActif();
-  useEffect(() => { let v = true; lireVisage().then((f) => { if (v) setGarde(f); }); preparerDetection().catch(() => { /* redemande a la photo */ }); return () => { v = false; }; }, [version]);
+  useEffect(() => { let v = true; lireVisage().then((f) => { if (v) setGarde(f); }).catch((e) => console.warn('visage', e)); preparerDetection().catch(() => { /* redemande a la photo */ }); return () => { v = false; }; }, [version]);
 
   const montrer = (e: Essai) => {
     // son athlete pro ou son avatar restent les siens ; sans choix fait, le corps prend la peau de la photo
@@ -196,7 +200,7 @@ export function MonVisage({ onFermer }: { onFermer: () => void }) {
     const n = ++tour.current; setAvis(''); setToile(c); setEtape('analyse');
     const r = await analyser(c);
     if (n !== tour.current) return;
-    if (r.ok) montrer(r.essai); else { setRaison(r.raison); setEtape('echec'); }
+    setMain(false); if (r.ok) montrer(r.essai); else { setRaison(r.raison); setEtape('echec'); }
   };
   const duFichier = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]; e.target.value = '';
@@ -210,7 +214,7 @@ export function MonVisage({ onFermer }: { onFermer: () => void }) {
   const validerMain = async () => {
     if (!toile || !placer.current) return;
     const n = ++tour.current;
-    try { const e = await recadrer(toile, placer.current()); if (n === tour.current) montrer(e); } catch { if (n === tour.current) { setRaison('illisible'); setEtape('echec'); } }
+    try { const e = await placerVisage(toile, placer.current()); if (n === tour.current) { setMain(true); montrer(e); } } catch { if (n === tour.current) { setRaison('illisible'); setEtape('echec'); } }
   };
   const garder = async () => {
     if (!essai || occupe) return; setOccupe(true);
@@ -226,7 +230,7 @@ export function MonVisage({ onFermer }: { onFermer: () => void }) {
   };
   const retirer = async () => {
     setOccupe(true);
-    const ok = await retirerVisage(); setGarde(null); reposerLeVisage(); setOccupe(false);
+    const ok = await retirerVisage(); setGarde(null); reposerLeVisage(); viderLesPoses(); setOccupe(false);
     setAvis(ok ? dans(['Ta photo est effacée de cet appareil.', 'Your photo is erased from this device.'])
                : dans(['Ton visage est retiré, mais la photo n’a pas pu être effacée. Réessaie.', 'Your face is off, but the photo could not be erased. Try again.']));
   };
@@ -257,7 +261,7 @@ export function MonVisage({ onFermer }: { onFermer: () => void }) {
              style={{ background: `linear-gradient(180deg, #BFE0F5 0%, #DDEFF8 60%, #8DBF77 61%, #7AB266 90%, ${PISTE} 90%)` }}>
           {(etape === 'accueil' || etape === 'resultat') && <ApercuTete look={look} fiche={fiche} />}
           {etape === 'camera' && <Objectif onPhoto={(c) => void chercher(c)} onPanne={() => { setSansCamera(true); setEtape('accueil'); setAvis(dans(['L’appareil photo n’est pas disponible ici. Autorise-le, ou choisis une photo.', 'The camera is not available here. Allow it, or choose a photo.'])); }} />}
-          {etape === 'main' && toile && <ALaMain toile={toile} corps={corpsDuLook(lookDe(depart))} surPret={surPret} />}
+          {etape === 'main' && toile && <ALaMain toile={toile} corps={corpsDuLook(lookDe(depart))} garde={place} surPret={surPret} />}
           {(etape === 'analyse' || etape === 'echec') && (
             <span className="absolute inset-0 bg-[#05070d] flex items-center justify-center">
               {toile && <Photo toile={toile} />}
@@ -290,7 +294,7 @@ export function MonVisage({ onFermer }: { onFermer: () => void }) {
           )}
           {etape === 'main' && (
             <>
-              <p className="text-sm leading-snug">{dans(['Glisse la photo et agrandis-la : tes yeux et ta bouche sur les traits.', 'Drag and zoom the photo: your eyes and mouth on the lines.'])}</p>
+              <p className="text-sm leading-snug">{dans(['Glisse la photo et agrandis-la : ton visage dans les traits.', 'Drag and zoom the photo: your face on the lines.'])}</p>
               <Bouton fort inactif={!placable} onClick={() => void validerMain()} icone={<Check className="w-5 h-5" />}>{dans(['C’EST EN PLACE', 'IT FITS'])}</Bouton>
             </>
           )}
@@ -318,7 +322,7 @@ export function MonVisage({ onFermer }: { onFermer: () => void }) {
                 </div>
               )}
               <Bouton fort inactif={occupe} onClick={() => void garder()} icone={occupe ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />}>{dans(['C’EST MOI', 'THAT’S ME'])}</Bouton>
-              {reprendre}
+              {main && toile ? <Bouton onClick={() => { setEssai(null); setEtape('main'); }} icone={<Hand className="w-4 h-4" />}>{dans(['AJUSTER LE PLACEMENT', 'ADJUST THE POSITION'])}</Bouton> : reprendre}
             </>
           )}
         </div>
