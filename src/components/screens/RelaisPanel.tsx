@@ -6,8 +6,9 @@ import { surCourrier } from '@/game/boite';
 import { ChoixCoureurs } from './ChoixCoureurs';
 import { entrerSurLaPiste } from '@/game/piste';
 import { recordSolo } from '@/game/salle-relais-solo';
-import { EST_TEST, relais2D, poserRelais2D } from '@/game/canal';
-import { Users, Loader2, Check, X, ArrowUpDown, Trophy, LogOut, Swords, User } from 'lucide-react';
+import { EST_TEST, TUTOS_ECHELLE, relais2D, poserRelais2D } from '@/game/canal';
+import { ouvrirTutoEchelle } from '@/game/tuto-ouvert';
+import { Users, Loader2, Check, X, ArrowUpDown, Trophy, LogOut, Swords, User, GraduationCap } from 'lucide-react';
 import { SprinterApp } from '@/game/engine';
 import { getSavedName } from '@/game/leaderboard';
 import { Repliable } from './Repliable';
@@ -416,6 +417,13 @@ export function RelaisPanel() {
         ) : undefined
       }
     >
+      {TUTOS_ECHELLE && (
+        <button onClick={() => ouvrirTutoEchelle('relais')}
+                className="w-full py-3 rounded-xl flex items-center justify-center gap-2 text-xs font-bold tracking-widest
+                           text-primary bg-primary/10 border border-primary/35">
+          <GraduationCap className="w-4 h-4" />{N.t('relais_comment')}
+        </button>
+      )}
 
       {chargement && (
         <div className="flex justify-center py-4">
