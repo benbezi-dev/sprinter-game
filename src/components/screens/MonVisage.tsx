@@ -279,7 +279,7 @@ export function MonVisage({ onFermer }: { onFermer: () => void }) {
               </p>
             </>
           )}
-          {etape === 'camera' && <p className="text-sm leading-snug text-center">{dans(['Visage dans l’ovale, de face, bien éclairé. Retire lunettes et casquette.', 'Face in the oval, straight ahead, in good light. No glasses, no cap.'])}</p>}
+          {etape === 'camera' && <p className="text-sm leading-snug text-center">{dans(['Visage dans l’ovale, de face, bouche fermée. Retire lunettes et casquette.', 'Face in the oval, straight ahead, mouth closed. No glasses, no cap.'])}</p>}
           {etape === 'analyse' && <p className="text-sm font-bold text-center">{dans(['On cherche ton visage…', 'Looking for your face…'])}</p>}
           {etape === 'echec' && (
             <>
@@ -296,6 +296,7 @@ export function MonVisage({ onFermer }: { onFermer: () => void }) {
           )}
           {etape === 'resultat' && (
             <>
+              {essai?.rit && <p className="text-xs leading-snug text-primary">{dans(['Plus ressemblant bouche fermée : tu peux reprendre la photo.', 'Closer to you with your mouth closed: you can retake the photo.'])}</p>}
               {ap ? <p className="text-sm leading-snug">{dans([`Tu cours dans la peau de ${ap.nom}.`, `You race as ${ap.nom}.`])}</p> : (
                 <div className="flex flex-col gap-2">
                   <div className="flex gap-2">

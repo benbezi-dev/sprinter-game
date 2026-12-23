@@ -2,13 +2,14 @@
 // rendre prete a garder. Tout se calcule ici, sur l'appareil : aucune requete ne porte la photo.
 import { lireReseau, type Reseau } from './reseau';
 import { trouverVisage, type Image4 } from './reperes';
-import { peauDe } from './fondre';
+import { peauNaturelle } from './fondre';
 import { imageDe, pixelsDe } from './texture';
 import type { Fiche } from './etat';
 import urlDet from '../../assets/visage/detecteur.bin?url';
 import urlRep from '../../assets/visage/reperes.bin?url';
 
-export type Essai = Pick<Fiche, 'photo' | 'pts'> & { peau: [number, number, number] };
+/** `rit` : la bouche est ouverte ; le corps a la bouche fermee, un grand sourire s'y ecrase. */
+export type Essai = Pick<Fiche, 'photo' | 'pts'> & { peau: [number, number, number]; rit: boolean };
 export type Raison = 'aucun' | 'tourne' | 'loin' | 'illisible' | 'reseau';
 export type Analyse = { ok: true; essai: Essai } | { ok: false; raison: Raison; toile: HTMLCanvasElement | null };
 
@@ -46,7 +47,7 @@ export async function recadrer(c: HTMLCanvasElement, pts: Float32Array): Promise
   const im: Image4 = pixelsDe(t, t.width, t.height);
   const photo = await new Promise<Blob | null>((ok) => t.toBlob(ok, 'image/jpeg', 0.92));
   if (!photo) throw new Error('photo illisible');
-  return { photo, pts: p, peau: peauDe(im, p) };
+  return { photo, pts: p, peau: peauNaturelle(im, p), rit: Math.hypot(p[39] - p[42], p[40] - p[43]) > 0.035 * Math.hypot(p[30] - p[456], p[31] - p[457]) };
 }
 
 const image = () => new Promise<void>((ok) => { requestAnimationFrame(() => setTimeout(ok, 0)); setTimeout(ok, 120); });   // (onglet cache : rAF dort)

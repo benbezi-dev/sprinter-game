@@ -13,12 +13,16 @@ export type Fondu = { image: Uint8ClampedArray; cote: number;
 /** Les reperes poses sur de la peau nue : joues, pommettes, front, arete du nez, menton. */
 const PEAU = [50, 280, 101, 330, 205, 425, 187, 411, 108, 337, 151, 9, 6, 195, 199];
 /** Quelle part de l'ecart de peau le corps prend a sa charge ; le reste, c'est la photo qui le fait. */
-const PART_DU_CORPS = 0.55;
+const PART_DU_CORPS = 0.75;
+/** Quelle part de la lumiere de la photo on retire : les ombres presque en entier (elles resteraient collees au visage),
+ *  les clartes moins (un cote surexpose n'a plus de matiere dessous). */
+const PART_OMBRE = 0.95, PART_CLARTE = 0.7;
 const lin = new Float32Array(256).map((_, i) => (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
 const srgb = (v: number) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.min(1, v) ** (1 / 2.4) - 0.055);
-const mediane = (l: number[]) => l.sort((a, b) => a - b)[l.length >> 1];
+/** Un peu au-dessus du milieu : dans l'ombre ou a contre-jour, le milieu serait plus sombre que la peau. */
+const claire = (l: number[]) => l.sort((a, b) => a - b)[Math.floor(l.length * 0.66)];
 
-/** La peau de la photo (sRGB 0-255) : la mediane autour des reperes de peau nue. */
+/** La peau de la photo (sRGB 0-255) : relevee autour des reperes de peau nue. */
 export function peauDe(im: Image4, pts: Float32Array): [number, number, number] {
   const c: number[][] = [[], [], []], r = Math.max(1, Math.round(Math.hypot(pts[30] - pts[456], pts[31] - pts[457]) * 0.015));   // (10 et 152 : front et menton)
   for (const i of PEAU) for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) {
@@ -26,7 +30,74 @@ export function peauDe(im: Image4, pts: Float32Array): [number, number, number] 
     if (x < 0 || y < 0 || x >= im.width || y >= im.height) continue;
     for (let k = 0; k < 3; k++) c[k].push(im.data[(y * im.width + x) * 4 + k]);
   }
-  return [mediane(c[0]) ?? 150, mediane(c[1]) ?? 110, mediane(c[2]) ?? 80];
+  return [claire(c[0]) ?? 150, claire(c[1]) ?? 110, claire(c[2]) ?? 80];
+}
+
+/** LA BALANCE DES BLANCS, PAR LA PEAU. Une peau humaine a toujours a peu pres les memes rapports rouge/vert et bleu/vert
+ *  pour une clarte donnee (droites relevees sur les 16 corps) : une lampe jaune ou un ecran bleu s'en ecarte. Rend le gain
+ *  de chaque canal (lineaire) qui ramene la photo pres de cette droite ; un ecart ordinaire (0,12) est une vraie carnation. */
+export function blancs(peau: readonly number[]): [number, number, number] {
+  const [r, g, b] = [0, 1, 2].map((k) => lin[peau[k] | 0] + 0.002), Y = Math.log(0.2126 * r + 0.7152 * g + 0.0722 * b);
+  const tirer = (e: number) => -Math.sign(e) * Math.max(0, Math.abs(e) - 0.12) * 0.9;
+  const R = Math.exp(tirer(Math.log(r / g) - (0.596 - 0.111 * Y))), B = Math.exp(tirer(Math.log(b / g) - (0.085 * Y - 0.415)));
+  const c = Math.exp(Y) / (0.2126 * r * R + 0.7152 * g + 0.0722 * b * B);
+  return [R * c, c, B * c];
+}
+/** La peau de la photo sous une lumiere blanche (sRGB 0-255). */
+export function peauNaturelle(im: Image4, pts: Float32Array): [number, number, number] {
+  const p = peauDe(im, pts), g = blancs(p);
+  return [0, 1, 2].map((k) => Math.min(255, Math.max(0, srgb(lin[p[k]] * g[k])))) as [number, number, number];
+}
+
+/** L'orientation de la peau en chaque repere (vers la droite, vers le bas), d'apres leur relief sur la photo. */
+function pentes(pts: Float32Array): Float32Array {
+  const V = new Float32Array(468 * 3);
+  for (let t = 0; t < TRIANGLES.length; t += 3) {
+    const [a, b, c] = [TRIANGLES[t] * 3, TRIANGLES[t + 1] * 3, TRIANGLES[t + 2] * 3];
+    const ux = pts[b] - pts[a], uy = pts[b + 1] - pts[a + 1], uz = pts[b + 2] - pts[a + 2], vx = pts[c] - pts[a], vy = pts[c + 1] - pts[a + 1], vz = pts[c + 2] - pts[a + 2];
+    let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    if (z < 0) { x = -x; y = -y; z = -z; }   // (toutes vers l'objectif)
+    for (const i of [a, b, c]) { V[i] += x; V[i + 1] += y; V[i + 2] += z; }
+  }
+  for (let i = 0; i < V.length; i += 3) { const l = Math.hypot(V[i], V[i + 1], V[i + 2]) || 1; V[i] /= l; V[i + 1] /= l; V[i + 2] /= l; }
+  return V;
+}
+
+/** LA LUMIERE DE LA PHOTO, par case de la grille (log, un canal apres l'autre) : ce qui, sur la peau, varie avec la place et
+ *  l'orientation. Un ajustement qui se mefie de ce qui n'est pas de la peau (barbe, cheveux, yeux, lunettes). */
+function lumiere(c: Float32Array, pente: Float32Array, dedans: Uint8Array, n: number, ton: number[]): Float32Array {
+  const L = new Float32Array(n * n * 3), D = 8, base = (o: number) => {
+    const x = (o % n) / n * 2 - 1, y = ((o / n) | 0) / n * 2 - 1; return [1, x, y, x * x, x * y, y * y, pente[o * 2], pente[o * 2 + 1]];
+  };
+  const cases: number[] = []; for (let o = 0; o < n * n; o++) if (dedans[o]) cases.push(o);
+  if (cases.length < 60) return L;
+  const B = cases.map(base), Z = cases.map((o) => [0, 1, 2].map((q) => Math.log(c[o * 3 + q] + 0.004) - ton[q]));
+  const co: Float64Array[] = [0, 1, 2].map(() => new Float64Array(D));
+  for (let tour = 0; tour < 14; tour++) {
+    const A = new Float64Array(D * D), S = [0, 1, 2].map(() => new Float64Array(D));
+    for (let i = 0; i < cases.length; i++) {
+      const b = B[i], z = Z[i], f = co.map((k) => b.reduce((s, v, j) => s + v * k[j], 0)), e = z.map((v, q) => v - f[q]), m = (e[0] + e[1] + e[2]) / 3;
+      const gris = (z[2] - z[1]) - (f[2] - f[1]);   // (un poil est plus gris que la peau)
+      const w = 1 / (1 + (m / (m < 0 ? 0.22 : 0.35)) ** 2) / (1 + (gris / 0.2) ** 2);
+      for (let j = 0; j < D; j++) { for (let k = 0; k < D; k++) A[j * D + k] += w * b[j] * b[k]; for (let q = 0; q < 3; q++) S[q][j] += w * b[j] * z[q]; }
+    }
+    for (let j = 1; j < D; j++) A[j * D + j] += cases.length * (j === 3 || j === 5 ? 0.02 : 0.004);   // (retenue : pas de forme inventee)
+    for (let q = 0; q < 3; q++) co[q] = resoudre(A, S[q], D);
+  }
+  for (let i = 0; i < cases.length; i++) for (let q = 0; q < 3; q++) {
+    const v = Math.max(-1.4, Math.min(1, B[i].reduce((s, b, j) => s + b * co[q][j], 0))); L[cases[i] * 3 + q] = v * (v < 0 ? PART_OMBRE : PART_CLARTE);
+  }
+  return L;
+}
+function resoudre(A0: Float64Array, S0: Float64Array, D: number): Float64Array {
+  const A = A0.slice(), S = S0.slice();
+  for (let i = 0; i < D; i++) {
+    let p = i; for (let j = i + 1; j < D; j++) if (Math.abs(A[j * D + i]) > Math.abs(A[p * D + i])) p = j;
+    if (Math.abs(A[p * D + i]) < 1e-9) continue;
+    if (p !== i) { for (let k = 0; k < D; k++) { const t = A[i * D + k]; A[i * D + k] = A[p * D + k]; A[p * D + k] = t; } const t = S[i]; S[i] = S[p]; S[p] = t; }
+    for (let j = 0; j < D; j++) if (j !== i) { const f = A[j * D + i] / A[i * D + i]; for (let k = i; k < D; k++) A[j * D + k] -= f * A[i * D + k]; S[j] -= f * S[i]; }
+  }
+  return S.map((v, i) => (Math.abs(A[i * D + i]) < 1e-9 ? 0 : v / A[i * D + i]));
 }
 
 /** Lire une image agrandie, au plus proche voisin adouci (bilineaire), en x,y de pixels. */
@@ -39,6 +110,7 @@ function lire(im: Image4, x: number, y: number, s: Float32Array | number[]) {
 
 export function fondre(im: Image4, pts: Float32Array, T: Tete, cote = 512): Fondu {
   const N = cote, A = new Float32Array(N * N * 3), vu = new Uint8Array(N * N), t4 = [0, 0, 0, 0];
+  const n = 64, P = N / n, V = pentes(pts), pente = new Float32Array(n * n * 2);
   // 1. LA DEFORMATION : triangle par triangle, chaque pixel du corps va chercher le sien dans la photo
   for (let t = 0; t < TRIANGLES.length; t += 3) {
     const [a, b, c] = [TRIANGLES[t], TRIANGLES[t + 1], TRIANGLES[t + 2]];
@@ -52,35 +124,41 @@ export function fondre(im: Image4, pts: Float32Array, T: Tete, cote = 512): Fond
       if (u < -1e-3 || v < -1e-3 || w < -1e-3) continue;
       lire(im, u * pts[a * 3] + v * pts[b * 3] + w * pts[c * 3] - 0.5, u * pts[a * 3 + 1] + v * pts[b * 3 + 1] + w * pts[c * 3 + 1] - 0.5, t4);
       const o = y * N + x; A[o * 3] = t4[0]; A[o * 3 + 1] = t4[1]; A[o * 3 + 2] = t4[2]; vu[o] = 1;
+      const g = ((y / P) | 0) * n + ((x / P) | 0); for (let k = 0; k < 2; k++) pente[g * 2 + k] = u * V[a * 3 + k] + v * V[b * 3 + k] + w * V[c * 3 + k];
     }
   }
   // 2. LA PEAU : le corps fait un bout du chemin vers la photo, borne (une photo trop sombre ne noircit pas le corps)
-  const peau = peauDe(im, pts), teinte = [0, 1, 2].map((k) =>
-    Math.max(0.55, Math.min(1.8, ((lin[peau[k]] + 0.004) / (lin[T.peau[k]] + 0.004)) ** PART_DU_CORPS))) as [number, number, number];
-  // 3. LE FONDU : tout autour du visage, l'ecart entre la peau du corps et la photo est connu ; dedans, il se propage en
-  // douceur (une membrane). La photo garde ses traits, et arrive au bord exactement a la couleur du corps.
-  const n = 64, P = N / n, ecart = new Float32Array(n * n * 3), sait = new Uint8Array(n * n), dedans = new Uint8Array(n * n), nu = [0, 0, 0, 0];
-  const M = T.nue.width / n, alpha = new Float32Array(n * n);
+  const peau = peauDe(im, pts), blanc = blancs(peau), ton = [0, 1, 2].map((k) => lin[peau[k]] * blanc[k]), teinte = [0, 1, 2].map((k) =>
+    Math.max(0.45, Math.min(2.2, ((ton[k] + 0.004) / (lin[T.peau[k]] + 0.004)) ** PART_DU_CORPS))) as [number, number, number];
+  // 3. LA LUMIERE DE LA PHOTO, retiree : le jeu a la sienne
+  const M = T.nue.width / n, alpha = new Float32Array(n * n), c = new Float32Array(n * n * 3), dedans = new Uint8Array(n * n), nus = new Float32Array(n * n * 3), nu = [0, 0, 0, 0];
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    let r = 0, v = 0, b = 0, k = 0;
-    for (let i = 0; i < P; i++) for (let j = 0; j < P; j++) { const o = (y * P + i) * N + x * P + j; if (vu[o]) { r += lin[A[o * 3] | 0]; v += lin[A[o * 3 + 1] | 0]; b += lin[A[o * 3 + 2] | 0]; k++; } }
-    const o = y * n + x; lire(T.nue, (x + 0.5) * M - 0.5, (y + 0.5) * M - 0.5, nu); alpha[o] = nu[3] / 255;
-    if (k < P * P / 2) continue;
-    dedans[o] = 1;
-    const c = [r / k, v / k, b / k];
-    for (let q = 0; q < 3; q++) ecart[o * 3 + q] = Math.log((lin[nu[q] | 0] * teinte[q] + 0.004) / (c[q] + 0.004));
-    // (au bord, la peau seulement : ni les cheveux du corps, ni sa barbe, ni ceux de la photo ne donnent le ton)
-    const franc = (z: number[], p: number[]) => { const e = [0, 1, 2].map((q) => Math.log((z[q] + 0.004) / (lin[p[q]] + 0.004))), m = (e[0] + e[1] + e[2]) / 3; return m > -0.75 && m < 0.75 && Math.max(...e.map((g) => Math.abs(g - m))) < 0.4; };
-    if (alpha[o] > 0.04 && alpha[o] < 0.6 && franc([lin[nu[0] | 0], lin[nu[1] | 0], lin[nu[2] | 0]], T.peau) && franc(c, peau)) sait[o] = 1;
+    const o = y * n + x; let k = 0;
+    for (let i = 0; i < P; i++) for (let j = 0; j < P; j++) { const p = (y * P + i) * N + x * P + j; if (vu[p]) { for (let q = 0; q < 3; q++) c[o * 3 + q] += lin[A[p * 3 + q] | 0] * blanc[q]; k++; } }
+    if (k >= P * P / 2) { dedans[o] = 1; for (let q = 0; q < 3; q++) c[o * 3 + q] /= k; }
+    lire(T.nue, (x + 0.5) * M - 0.5, (y + 0.5) * M - 0.5, nu); alpha[o] = nu[3] / 255; for (let q = 0; q < 3; q++) nus[o * 3 + q] = lin[nu[q] | 0];
   }
-  const general = [0, 1, 2].map((q) => Math.log((lin[T.peau[q]] * teinte[q] + 0.004) / (lin[peau[q]] + 0.004)));
-  for (let o = 0; o < n * n; o++) if (!sait[o]) for (let q = 0; q < 3; q++) ecart[o * 3 + q] = general[q];
+  const lum = lumiere(c, pente, dedans, n, ton.map((v) => Math.log(v + 0.004)));
+  // 4. LE FONDU : tout autour du visage, l'ecart entre la peau du corps et la photo est connu ; dedans, il se propage en
+  // douceur (une membrane). La photo garde ses traits, et arrive au bord exactement a la couleur du corps.
+  const ecart = new Float32Array(n * n * 3), sait = new Uint8Array(n * n), refl = T.peau.map((v) => lin[v]);
+  const general = [0, 1, 2].map((q) => Math.log((refl[q] * teinte[q] + 0.004) / (ton[q] + 0.004)));
+  // (au bord, la peau seulement : ni les cheveux du corps, ni sa barbe, ni ceux de la photo ne donnent le ton)
+  const franc = (z: number[], p: number[], bas: number) => { const e = [0, 1, 2].map((q) => Math.log((z[q] + 0.004) / (p[q] + 0.004))), m = (e[0] + e[1] + e[2]) / 3; return m > -bas && m < 0.6 && Math.max(...e.map((g) => Math.abs(g - m))) < 0.35; };
+  for (let o = 0; o < n * n; o++) {
+    for (let q = 0; q < 3; q++) ecart[o * 3 + q] = general[q];
+    if (!dedans[o] || alpha[o] <= 0.04 || alpha[o] >= 0.6) continue;
+    const f = [0, 1, 2].map((q) => c[o * 3 + q] * Math.exp(-lum[o * 3 + q])), z = [0, 1, 2].map((q) => nus[o * 3 + q]);
+    if (!franc(z, refl, 0.6) || !franc(f, ton, 0.35)) continue;
+    sait[o] = 1; for (let q = 0; q < 3; q++) ecart[o * 3 + q] = Math.log((z[q] * teinte[q] + 0.004) / (f[q] + 0.004));
+  }
   for (let tour = 0; tour < 260; tour++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const o = y * n + x; if (sait[o]) continue;
     const g = (y * n + Math.max(0, x - 1)) * 3, d = (y * n + Math.min(n - 1, x + 1)) * 3, h = (Math.max(0, y - 1) * n + x) * 3, b = (Math.min(n - 1, y + 1) * n + x) * 3;
     for (let q = 0; q < 3; q++) { const m = (ecart[g + q] + ecart[d + q] + ecart[h + q] + ecart[b + q]) / 4; ecart[o * 3 + q] += (m - ecart[o * 3 + q]) * 1.7; }
   }
-  // 4. L'IMAGE : la photo corrigee, et l'alpha de la zone permise. Hors du visage, la peau du corps (les reductions
+  for (let i = 0; i < ecart.length; i++) ecart[i] = general[i % 3] + Math.max(-0.7, Math.min(0.7, ecart[i] - general[i % 3])) - lum[i];
+  // 5. L'IMAGE : la photo corrigee, et l'alpha de la zone permise. Hors du visage, la peau du corps (les reductions
   // d'image melangent les pixels voisins : un bord noir ferait un lisere au loin)
   const S = new Uint8ClampedArray(N * N * 4), K = T.nue.width / N, e = [0, 0, 0];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -90,7 +168,7 @@ export function fondre(im: Image4, pts: Float32Array, T: Tete, cote = 512): Fond
     for (let q = 0; q < 3; q++) {
       const i = (y0 * n + x0) * 3 + q;
       e[q] = (ecart[i] * (1 - u) + ecart[i + 3] * u) * (1 - v) + (ecart[i + n * 3] * (1 - u) + ecart[i + n * 3 + 3] * u) * v;
-      S[s + q] = srgb((lin[A[o * 3 + q] | 0] + 0.004) * Math.exp(Math.max(-1.6, Math.min(1.6, e[q]))) - 0.004);
+      S[s + q] = srgb(Math.max(0, (lin[A[o * 3 + q] | 0] * blanc[q] + 0.004) * Math.exp(e[q]) - 0.004));
     }
     S[s + 3] = nu[3];
   }
