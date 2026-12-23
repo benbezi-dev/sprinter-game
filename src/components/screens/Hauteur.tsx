@@ -267,7 +267,7 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
 
   /* --- les chiffres de l'essai en cours --- */
   useEffect(() => {
-    if (temps !== 'toi') { setLive(null); return; }
+    if (temps !== 'toi') { setLive(null); setCoup(null); return; }
     let id = 0, dernier = 0;
     const boucle = (t: number) => {
       if (t - dernier > 66) {
@@ -346,7 +346,7 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
               haut a droite, sous l'en-tete, sur un verre transparent a 80 %,
               comme a la longueur : a gauche, il couvrait le sautoir. */}
           {temps !== 'fin' && (
-            <div className={`mt-1 transition-opacity duration-500 ${danse ? 'opacity-0' : ''}`}>
+            <div className={`mt-1 transition-opacity duration-300 ${danse || (temps === 'toi' && coup) ? 'opacity-0' : ''}`}>
               <Tableau lignes={cl} accent={accent} h={C.h} court />
             </div>
           )}
@@ -534,7 +534,7 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
         )}
       </AnimatePresence>
 
-      {temps === 'toi' && !danse && <ImpactSaut coup={coup} />}
+      {temps === 'toi' && !danse && <ImpactSaut coup={coup} onFin={() => setCoup(null)} />}
 
       {/* DANSER (8/12) : assis sur le tapis apres une barre franchie, la roue des danses de la piste (RaceHUD.tsx). */}
       {temps === 'toi' && <DanseAuSautoir />}

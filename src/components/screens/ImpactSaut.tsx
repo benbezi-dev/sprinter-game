@@ -13,9 +13,10 @@ export type CoupSaut = { type: Impact; cle: number };
  * (ImpactParfait.tsx) ; seule l'horloge est ici : au 100 m le moteur la tient, au sautoir on compte le temps du monde,
  * qui ralentit a l'appel et en vol.
  */
-export function ImpactSaut({ coup }: { coup: CoupSaut | null }) {
+export function ImpactSaut({ coup, onFin }: { coup: CoupSaut | null; onFin?: () => void }) {
   const [temps, setTemps] = useState(FIN_IMPACT);
-  const pause = useRef(false);
+  const pause = useRef(false), fini = useRef(onFin);
+  fini.current = onFin;
   pause.current = !!useGameStore(s => s.paused);
   useEffect(() => {
     if (!coup) return;
@@ -26,7 +27,7 @@ export function ImpactSaut({ coup }: { coup: CoupSaut | null }) {
       // (jamais plus lent que la moitie : le mot doit avoir fini quand le sauteur touche le sable)
       if (!pause.current) t += dt * Math.max(0.5, tempoDuMonde());
       setTemps(t);
-      if (t < FIN_IMPACT) id = requestAnimationFrame(boucle);
+      if (t < FIN_IMPACT) id = requestAnimationFrame(boucle); else fini.current?.();
     };
     id = requestAnimationFrame(boucle);
     return () => cancelAnimationFrame(id);

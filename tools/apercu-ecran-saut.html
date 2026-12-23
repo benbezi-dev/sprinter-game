@@ -13,6 +13,7 @@
     ?epreuve=longueur|triple   &ecart=-0.04  ou poser le pied d'appel, en metres de la ligne (negatif : mordu)
     &note=parfait|decale|tard|tot|sans   &v=10.4 la vitesse d'elan   &rendu=2d  la version du public
     &gel=3.2  arrete le gros plan sur la planche a cet instant   &gelsable=0.5  arrete la reception a cet instant
+    &arret=beast:0.4|kick:0.4  arrete tout, tant de secondes apres BEAST MODE ou MONSTER KICK
     &langue=en   &dpr=1  une toile plus petite, plus rapide
   Rien ne part au serveur : tout appel hors de cette machine est refuse.
 -->
@@ -30,13 +31,18 @@
     let sim = performance.now(), n = 0, file = [];
     const c = new MessageChannel(), pause = window.setTimeout.bind(window);
     performance.now = () => sim;
-    delete Element.prototype.animate;   // (les fondus de l'interface passent sur cette horloge-la, pas sur celle du navigateur)
+    // (les fondus de l'interface passent sur cette horloge-la, pas sur celle du navigateur ; les toiles du mot d'impact aussi)
+    const animer = Element.prototype.animate, toiles = [];
+    delete Element.prototype.animate;
+    HTMLCanvasElement.prototype.animate = function (...a) { const x = animer.apply(this, a); x.pause(); toiles.push([x, sim]); return x; };
     window.requestAnimationFrame = (f) => { file.push([++n, f]); return n; };
     window.cancelAnimationFrame = (i) => { file = file.filter(x => x[0] !== i); };
     c.port1.onmessage = () => {
       sim += 1000 / 60;
+      for (const [x, t] of toiles) x.currentTime = sim - t;
       const F = file; file = [];
       for (const [, f] of F) { try { f(sim); } catch (e) { console.error(e); } }
+      if (window.__saut && window.__saut.stop) return;
       if (window.__saut && window.__saut.gele) pause(() => c.port2.postMessage(0), 30); else c.port2.postMessage(0);
     };
     c.port2.postMessage(0);
@@ -60,7 +66,8 @@
   lancerSaut(+(q.get('etape') || 0), false, epreuve);
   G.touches = G.touches || {};
   const poser = (c) => { G.touches[c] = true; return G.appuiSaut(c); }, lever = (c) => { G.touches[c] = false; return G.relacheSaut(c); };
-  let touche = 0, tAppel = 0, place = false, dernier = 0, vPrec = null;
+  const ARRET = (q.get('arret') || '').split(':');
+  let tMot = 0, touche = 0, tAppel = 0, place = false, dernier = 0, vPrec = null;
   const S = window.__saut = { etat: () => G.obstacles && G.obstacles.saut3D ? G.obstacles.saut3D.etat() : null, G };
   const figer = (o, k, max) => { let x = o[k]; Object.defineProperty(o, k, { configurable: true, get: () => Math.min(x, max), set: (n) => { x = n; } }); };
   function image() {
@@ -75,6 +82,9 @@
     }
     if (e.verdict && q.get('gel') && !e.verdict.gele) { e.verdict.gele = S.gele = true; figer(e.verdict, 't', +q.get('gel')); }
     if (e.reception && q.get('gelsable') && !e.reception.gele) { e.reception.gele = S.gele = true; figer(e.reception, 't', +q.get('gelsable')); }
+    // (l'horloge s'arrete pour de bon, tant de secondes apres le mot demande)
+    if (e.phase === 'elan' && ARRET[0] === 'beast' && e.dLocal > 14 && j.transGrade == null) j.transGrade = 2;
+    if (ARRET[0] === 'beast' ? j.transGrade === 2 : ARRET[0] === 'kick' && e.poussee) { tMot = tMot || ici; if (ici - tMot >= +ARRET[1] * 1000) S.stop = true; }
     if (e.phase === 'attente') { if (ici - dernier > 900) { dernier = ici; poser('left'); lever('left'); } return; }
     if (e.phase === 'elan') {
       const cible = e.ligne - 0.35 - ECART, reste = cible - e.dLocal;

@@ -369,7 +369,7 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
 
   /* --- les chiffres de l'essai en cours, a quinze images par seconde --- */
   useEffect(() => {
-    if (temps !== 'toi') { setLive(null); return; }
+    if (temps !== 'toi') { setLive(null); setCoup(null); return; }
     let id = 0, dernier = 0, transVue: unknown = null;
     const boucle = (t: number) => {
       if (t - dernier > 66) {
@@ -460,9 +460,9 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
               haut a droite, sous l'essai, sur un verre transparent a 80 % :
               a gauche, il couvrait le bac a sable — la ou le saut retombe. */}
           {temps !== 'fin' && (
-            // il s'efface pendant le gros plan du record, qu'il cacherait
-            <div className={`mt-1 transition-opacity duration-500
-                             ${temps === 'toi' && ((annonce?.sorte === 'marque' && record?.ok) || danse || planche) ? 'opacity-0' : ''}`}>
+            // il s'efface pendant le gros plan du record, qu'il cacherait, et le temps d'un MONSTER KICK
+            <div className={`mt-1 transition-opacity duration-300
+                             ${temps === 'toi' && ((annonce?.sorte === 'marque' && record?.ok) || danse || planche || coup) ? 'opacity-0' : ''}`}>
               <Tableau lignes={cl} accent={accent} court />
             </div>
           )}
@@ -602,7 +602,7 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
         )}
       </AnimatePresence>
 
-      {temps === 'toi' && !danse && <ImpactSaut coup={coup} />}
+      {temps === 'toi' && !danse && <ImpactSaut coup={coup} onFin={() => setCoup(null)} />}
 
       {/* LE GROS PLAN SUR LA PLANCHE : de combien c'est mordu, ou ce que l'appel loin a coute. */}
       {temps === 'toi' && planche && <VerdictPlanche />}
