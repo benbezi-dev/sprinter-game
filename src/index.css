@@ -589,3 +589,6 @@ html.manette :focus {
   outline-offset: 3px;
   box-shadow: 0 0 0 6px rgb(var(--primaire-rgb) / 0.25), 0 0 24px rgb(var(--primaire-rgb) / 0.35);
 }
+
+/* le menu se mesure (use-menu-sans-defiler) : rien ne s'anime pendant ce temps */
+[data-mesure], [data-mesure] * { transition: none !important; }
