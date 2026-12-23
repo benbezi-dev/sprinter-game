@@ -9,12 +9,14 @@ import { getSavedName } from '@/game/leaderboard';
 import { CARRIERES_REQUISES, carrieresGagnees, type ChoixCarriere } from '@/game/legende/compte';
 import { EST_TEST } from '@/game/canal';
 import { ETAPES, type Transport } from '@/game/legende/etapes';
+import { EPREUVES, choisirEpreuve, epreuveChoisie, type Epreuve } from '@/game/legende/epreuve';
 import {
   commencerLaLegende, recommencerLaLegende, lancerLEtape, conclureLEtape, etapeSuivante, rangerLaLegende,
-  memoire, lieuDeLEtape, rangEnCours, chronoDuBoss, type Verdict,
+  memoire, lieuDeLEtape, rangEnCours, epreuveEnCours, chronoDuBoss, type Verdict,
   reprisesDeLaLegende, recalerLesContinues, reprendreLEtape,
 } from '@/game/legende/legende';
 import { Reprises } from './Reprises';
+import { LigneEpreuves } from './ChoixEpreuves';
 import { mot, chrono, dans } from '@/game/legende/mots';
 import { GlobeDuVoyage } from './LegendeGlobe';
 import { chargerLaMusiqueDuLieu } from '@/game/legende/musiques';
@@ -132,15 +134,18 @@ export function RetourAuChoix({ mode, onRetour }: { mode: ChoixCarriere; onRetou
    Meme ossature que la carriere classique — une carte de
    ce qu'on a fait, puis le gros bouton —, mais la carte est l'echelle des six
    etapes : ou l'on court, contre qui, et le meilleur chrono gagnant de chacune.
-   Le 100 m seulement : pas de selecteur d'epreuve. */
+   La distance se choisit comme dans la carriere classique, juste au-dessus du
+   gros bouton (23/12/2026 : le 200 et le 400 m ; le 100 m seul avant). Elle vaut
+   pour les six etapes, et chacune a ses chronos. */
 
-export function PanneauLegende() {
+export function PanneauLegende({ onEpreuve }: { onEpreuve?: (e: Epreuve) => void }) {
   const [annonce, setAnnonce] = useState(false);
-  const m = memoire();
-  const commencer = (depuis = 0) => { commencerLaLegende(depuis); setAnnonce(true); };
+  const [epreuve, setEpreuve] = useState<Epreuve>(epreuveChoisie);
+  const m = memoire(epreuve);
+  const commencer = (depuis = 0) => { commencerLaLegende(depuis, Math.random, epreuve); setAnnonce(true); };
 
   return (
-    <>
+    <div className="flex flex-col gap-2 md:gap-3">
       <div className="rounded-2xl p-3 md:p-5 shadow-2xl flex flex-col gap-2 md:gap-3 border"
            style={{ borderColor: `${OR}80`, background: 'linear-gradient(160deg, #1B1230F2, #0B0A1AE6)' }}>
         <div className="flex items-center gap-2">
@@ -149,7 +154,7 @@ export function PanneauLegende() {
             {mot('titre')}
           </h2>
           <span className="shrink-0 px-2 py-1 rounded-md text-[9px] font-black tracking-widest text-black" style={{ background: OR }}>
-            100 M
+            {epreuve} M
           </span>
         </div>
 
@@ -198,6 +203,9 @@ export function PanneauLegende() {
         </div>}
       </div>
 
+      <LigneEpreuves epreuves={EPREUVES} coche={k => k === epreuve} fond="bg-card/80" haute unique
+                     onToggle={k => { choisirEpreuve(k as Epreuve); setEpreuve(k as Epreuve); onEpreuve?.(k as Epreuve); }} />
+
       <button onClick={() => commencer(0)}
               className="w-full py-3 md:py-5 rounded-xl font-black font-display text-xl md:text-2xl tracking-widest text-black
                          transition-all border-b-4 active:border-b-0 active:translate-y-1"
@@ -209,7 +217,7 @@ export function PanneauLegende() {
         {annonce && <Affiche onPartir={() => { setAnnonce(false); lancerLEtape(); }}
                              onFermer={() => { setAnnonce(false); rangerLaLegende(); }} />}
       </AnimatePresence>
-    </>
+    </div>
   );
 }
 
@@ -253,7 +261,7 @@ function AfficheVS({ onPartir, onFermer }: { onPartir: () => void; onFermer: () 
                            px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)]">
       <motion.div {...PANNEAU} className="resultat-couche w-full max-w-md flex flex-col items-center gap-4 text-center">
         <span className="text-[10px] font-bold tracking-[0.28em]" style={{ color: teinte }}>
-          {mot('etape', { n: rang + 1 })} · {dans(e.intitule).toUpperCase()}
+          {mot('etape', { n: rang + 1 })} · {epreuveEnCours()} M · {dans(e.intitule).toUpperCase()}
         </span>
         <div className="flex flex-col items-center gap-1">
           <span className="font-black font-display text-3xl sm:text-4xl uppercase tracking-tight leading-[0.95] text-white">
@@ -416,7 +424,7 @@ export function FinDEtapeLegende() {
       <TenirDansLEcran className="absolute inset-0 z-30 pointer-events-auto overflow-y-auto overflow-x-hidden bg-[rgba(8,5,16,0.88)] px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)] pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)]">
       <motion.div {...PANNEAU} className="w-full max-w-md flex flex-col items-center gap-3 text-center">
         <span className="text-[10px] font-bold tracking-[0.28em]" style={{ color: teinte }}>
-          {mot('etape', { n: v.rang + 1 })} · {v.lieu.nom.toUpperCase()}
+          {mot('etape', { n: v.rang + 1 })} · {epreuveEnCours()} M · {v.lieu.nom.toUpperCase()}
         </span>
         <span className={`font-black font-display text-3xl sm:text-4xl uppercase tracking-tight leading-[0.95]
                           ${v.gagne ? 'text-white' : 'text-destructive'}`}>

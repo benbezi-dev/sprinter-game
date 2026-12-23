@@ -1,6 +1,6 @@
 // LES STADES DE LA LEGENDE, inscrits dans la table du moteur — a l'execution.
 //
-// Une etape de la Legende EST un 100 m couru dans un stade hors serie, comme
+// Une etape de la Legende EST une course d'un one shot dans un stade hors serie, comme
 // une nuit du molosse ou un defi de vedette : le moteur pose la piste et sept
 // adversaires, le reste se greffe par-dessus (game/legende/legende.ts).
 //
@@ -21,6 +21,7 @@
 
 import { nomDeLaMusique } from './musiques';
 import { ETAPES, type Lieu } from './etapes';
+import { EPREUVES, type Epreuve } from './epreuve';
 // LES CORPS DES BOSS, faits dans Tripo et rigges par vedette_tripo.py. Sous
 // src/assets/legende/ et non dans public/ : hors du canal de test, le greffon
 // HORS_PRODUCTION de vite.config.ts ne resout jamais ces imports.
@@ -54,15 +55,40 @@ import chidiGlb from '@/assets/legende/boss/chidi.glb?url';
  * `plateau` : la fourchette des six autres couloirs. `boss` : son chrono, FIXE
  * (`cibles`), pour que le battre ne depende pas du tirage — c'est la regle des
  * vedettes. Le boss est toujours le plus rapide du plateau.
+ *
+ * LE 200 ET LE 400 M (l'auteur, 23/12/2026 : « ouvre la carriere des legendes sur 200 m et 400 m »). Memes boss,
+ * memes lieux ; seuls les chronos changent. Ils sont poses sur l'echelle classique de CHAQUE distance, que l'auteur
+ * a reglee a la main (PLATEAUX_3D, sprinter-app.js), a la place que le boss du 100 m a sur la sienne : le premier
+ * entre le national et le mondial, le cinquieme au niveau du meilleur ZEZE, l'apotheose un cran plus loin. A cadence
+ * de frappe egale au 100 m, le premier boss du 400 m aurait deja battu la finale ZEZE : on ne tient pas 45 s la
+ * cadence de dix.
+ * En 3D (table x CONVERSION_ADVERSAIRES) les boss courent :
+ *   100 m : 10,51  10,39  10,28  10,16  10,04   9,84
+ *   200 m : 20,44  20,28  20,14  20,01  19,89  19,65   (ZEZE : 19,90 a 20,20)
+ *   400 m : 45,56  45,38  45,22  45,08  44,90  44,49   (ZEZE : 45,00 a 45,20)
  */
-export const DIFFICULTE: { plateau: [number, number]; boss: number }[] = [
+export const DIFFICULTE: Record<Epreuve, { plateau: [number, number]; boss: number }[]> = { '100': [
   { plateau: [9.11, 9.39], boss: 8.99 },      // la plage
   { plateau: [9.01, 9.29], boss: 8.89 },      // le regional
   { plateau: [8.91, 9.19], boss: 8.79 },      // le national
   { plateau: [8.81, 9.09], boss: 8.69 },      // le mondial
   { plateau: [8.71, 8.99], boss: 8.59 },      // Karman — Hermes
   { plateau: [8.50, 8.75], boss: 8.42 },      // l'apotheose, gardee
-];
+], '200': [
+  { plateau: [17.75, 18.05], boss: 17.62 },
+  { plateau: [17.61, 17.91], boss: 17.48 },
+  { plateau: [17.49, 17.79], boss: 17.36 },
+  { plateau: [17.38, 17.68], boss: 17.25 },
+  { plateau: [17.28, 17.58], boss: 17.15 },
+  { plateau: [17.04, 17.30], boss: 16.94 },
+], '400': [
+  { plateau: [36.27, 36.70], boss: 36.07 },
+  { plateau: [36.13, 36.56], boss: 35.93 },
+  { plateau: [36.00, 36.43], boss: 35.80 },
+  { plateau: [35.89, 36.32], boss: 35.69 },
+  { plateau: [35.75, 36.18], boss: 35.55 },
+  { plateau: [35.39, 35.75], boss: 35.23 },
+] };
 
 /** Le remplissage des gradins (fouleDe, sprinter-app.js), de la plage a l'apotheose. */
 const FOULE = [0.12, 0.55, 0.78, 0.97, 1.0, 1.0];
@@ -318,7 +344,6 @@ function themeDuLieu(l: Lieu): string {
 
 /** L'entree d'un lieu dans la table des etapes du moteur. */
 export function stadeDe(l: Lieu, rang: number): any {
-  const d = DIFFICULTE[rang];
   // LE BOSS AU COULOIR 5, juste a droite du joueur (couloir 4) : buildLevel
   // range les trois premiers noms aux couloirs 1 a 3 et les suivants a partir
   // du 5. C'est la place de Meba-Mickael Zeze et d'Aurel Manga dans leurs
@@ -338,8 +363,9 @@ export function stadeDe(l: Lieu, rang: number): any {
     // retirerait aussi au joueur le skin qu'il porte (vestiaire.ts).
     ouvert: false, reserve: true, legende: true,
     foule: FOULE[rang],
-    plateau: { '100': d.plateau },
-    cibles: { '100': { [l.boss]: d.boss } },
+    // une distance de la Legende, un plateau et un chrono de boss (epreuve.ts) ; le moteur lit ceux de la course
+    plateau: Object.fromEntries(EPREUVES.map(e => [e, DIFFICULTE[e][rang].plateau])),
+    cibles: Object.fromEntries(EPREUVES.map(e => [e, { [l.boss]: DIFFICULTE[e][rang].boss }])),
     names,
   };
 }

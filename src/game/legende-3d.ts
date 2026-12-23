@@ -75,6 +75,8 @@ export type ContexteLegende = {
   W: number; D0: number; D1: number; R1: number;
   hasard: () => number;
   decors: Decors;
+  /** La piste a des virages (200 et 400 m) : rien du decor ne doit deborder dessus. */
+  virages: boolean;
   nuages: Nuages | null;
 };
 
@@ -273,8 +275,11 @@ export function construireLegende(o: ContexteLegende): number {
       const im = N.cumulus(i % N.NB_CUMULUS);
       if (!im) { n++; continue; }
       const a = hasard() * Math.PI * 2, r = R1 + W + 30 + hasard() * 220;
-      const x = (D0 + D1) / 2 + Math.cos(a) * r * 1.3, y = -R1 + Math.sin(a) * r;
       const larg = 40 + hasard() * 50;
+      // une decoupe fait jusqu'a 90 m de large : au 200 et au 400 m, ou l'on court dans les virages, elle debordait
+      // sur la piste, entre la camera et les coureurs (23/12/2026). Celles-la seulement reculent, derriere les tribunes.
+      const rr = o.virages ? Math.max(r, R1 + W + 30 + larg / 2) : r;
+      const x = (D0 + D1) / 2 + Math.cos(a) * rr * 1.3, y = -R1 + Math.sin(a) * rr;
       const s = decoupe({ im, w: im.naturalWidth, h: im.naturalHeight, ax: im.naturalWidth / 2, ay: im.naturalHeight * 0.75 }, larg, x, y, -6 - hasard() * 8, 0.95);
       ajoute(s);
     }

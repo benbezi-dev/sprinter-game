@@ -1446,7 +1446,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
       }
     } else {
       const manque = construireLegende({ stade, lieu: stadeCle.slice('legende-'.length), W, D0: DROITE0, D1: DROITE1, R1: R_CORDE,
-        hasard, decors: legendeDecors, nuages: legendeNuages });
+        hasard, decors: legendeDecors, nuages: legendeNuages, virages: !!T.curved });
       // une image ou un modele pas encore charge : on reconstruit un peu plus tard
       // (toutes les demi-secondes, douze fois au plus : le plan d'ouverture attend le monument)
       if (manque && legendeEssais++ < 12) setTimeout(() => { refaireLeStade(); }, 500);
