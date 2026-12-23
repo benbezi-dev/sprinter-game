@@ -25,7 +25,7 @@ rendu.setScissorTest(true);
 // ?photo=/@fs/... : cette photo sur chaque tete, comme dans le jeu
 let fiche: any = null;
 if (q.get('photo')) {
-  const i = await imageDe(q.get('photo')!), k = Math.min(1, 1280 / Math.max(i.naturalWidth, i.naturalHeight)), im = pixelsDe(i, Math.round(i.naturalWidth * k), Math.round(i.naturalHeight * k));
+  const i = await imageDe(q.get('photo')!), k = Math.min(1, 2560 / Math.max(i.naturalWidth, i.naturalHeight)), im = pixelsDe(i, Math.round(i.naturalWidth * k), Math.round(i.naturalHeight * k));
   const [d, r] = (await Promise.all([urlDet, urlRep].map((u) => fetch(u).then((x) => x.arrayBuffer())))).map(lireReseau);
   const t0 = performance.now(), v = await trouverVisage(d, r, im); console.log('visage', v ? `note ${v.note.toFixed(2)} tourne ${v.tourne.toFixed(2)} taille ${Math.round(v.taille)}` : 'non trouve', Math.round(performance.now() - t0) + ' ms');
   const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d')!.putImageData(im as ImageData, 0, 0);
@@ -41,7 +41,7 @@ for (const [i, a] of l.entries()) {
   s.add(g.scene); g.scene.updateMatrixWorld(true);
   const U = habiller(g.scene, { build: a.genre === 'female' ? 'f' : 'm', skin: a.peau, jersey: [248, 205, 74], shorts: [30, 32, 48] }).tripo!;
   if (fiche) {
-    const t0 = performance.now(), p = (await poseDe(fiche, String(a.corps)))!; if (!i) console.log('pose', Math.round(performance.now() - t0) + ' ms');
+    const t0 = performance.now(), p = (await poseDe(fiche, String(a.corps), undefined, Number(q.get('cote')) || 768))!; if (!i) console.log('pose', Math.round(performance.now() - t0) + ' ms');
     preparerAuVisage(U); mettre(U, p, p.tex);
   }
   // la tete : la boite des sommets que porte l'os de la tete, au repos

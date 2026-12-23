@@ -72,7 +72,7 @@ export function ApercuTete({ look, fiche }: { look: any; fiche: Pick<Fiche, 'pho
     let vivant = true, reprise: ReturnType<typeof setTimeout> | undefined; const m = mot.current; if (!m) return;
     const poser = async () => {
       const deja = m.nom === nom && m.corps;
-      const [g, p] = await Promise.all([deja ? null : chargeurGLTF().loadAsync(((import.meta as any).env?.BASE_URL || '/') + chemin), fiche ? poseDe(fiche, nom, () => vivant) : null]);
+      const [g, p] = await Promise.all([deja ? null : chargeurGLTF().loadAsync(((import.meta as any).env?.BASE_URL || '/') + chemin), fiche ? poseDe(fiche, nom, () => vivant, 768) : null]);
       if (!vivant || mot.current !== m) { liberer(p); if (g) jeter(g.scene); return; }
       const ancienne = m.pose;
       if (g) {
