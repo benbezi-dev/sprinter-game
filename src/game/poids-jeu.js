@@ -90,6 +90,18 @@ export function vitesseA(vBase, angleDeg) {
  * c'est fidele : dans un cercle, l'angle se rate en grand ou se reussit en
  * gros, il ne se cisele pas.
  */
+/**
+ * LE BALAYAGE DES DEUX JAUGES, en aller-retour par seconde (l'ecran Poids et son
+ * tuto s'y reglent : une seule source). La poussee balaye plus vite que l'angle.
+ */
+export const CADENCE = { poussee: 0.62, angle: 0.42 };
+
+/** Le va-et-vient d'une jauge : 0 -> 1 -> 0, sans a-coup aux extremites. */
+export function vaEtVient(t, cadence) {
+  const x = (t * cadence) % 1;
+  return x < 0.5 ? x * 2 : 2 - x * 2;
+}
+
 export const ANGLE_MIN = 12;
 export const ANGLE_MAX = 62;
 

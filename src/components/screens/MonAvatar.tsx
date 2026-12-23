@@ -8,7 +8,8 @@ import { charger as chargerMaillage, pret, dessiner } from '@/game/vedette-3d';
 import { cheminDe, peauxDesCorps, memeCorps } from '@/game/athlete/corps-gens';
 import { useVestiaire, choisirAvatar, choisirPro, PEAUX, type Avatar } from '@/game/vestiaire';
 import { ATHLETES_PRO, athletePro } from '@/game/athlete/athletes-pro';
-import { RENDU_3D } from '@/game/canal';
+import { RENDU_3D, VISAGE_PHOTO } from '@/game/canal';
+import { BoutonVisage } from './VisageEntree';
 
 const dans = (t: [string, string]) => t[SprinterI18N.index()];
 const rgb = (c: number[]) => `rgb(${c[0]},${c[1]},${c[2]})`;
@@ -32,6 +33,7 @@ function Apercu({ av, haut }: { av: Avatar | null; haut: number }) {
     const corps = { look, stride: 0, v: 9, maxSpeed: 12, fallAnim: 0, celebrate: 0, drivePitch: 0 } as any;
     let id = 0, avant = 0;
     const tic = (t: number) => {
+      look.visage = (SprinterCore.PLAYER_LOOK as any).visage;   // (MON VISAGE s'ouvre par-dessus : pose ou retire pendant qu'on est la)
       corps.stride += Math.min(0.05, (t - (avant || t)) / 1000) * 2 * Math.PI * 2.2; avant = t; // 2,2 foulees/s
       c.clearRect(0, 0, cv.width, cv.height);
       const k = cv.height * 0.47, cap = -Math.PI / 2 + Math.sin(t / 1600) * 0.45;
@@ -115,6 +117,7 @@ export function MonAvatar() {
             )}
           </div>
         </div>
+        {VISAGE_PHOTO && <div className="mt-3"><BoutonVisage clair /></div>}
         {/* L'ATHLETE PRO (4/12, l'auteur : « Choix + rivaux pro », athlete/roster-course.ts) : courir dans sa peau, en 3D */}
         {RENDU_3D && (
           <div className="mt-3 rounded-2xl border-2 p-3 flex flex-col gap-2"

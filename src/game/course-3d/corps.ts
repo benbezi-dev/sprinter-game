@@ -16,7 +16,7 @@ import { ULTRA } from './paliers';
 import { monde } from './scene';
 import { salleActive } from './repere';
 import { c3, refaireLeStade } from './stade';
-import { premiumCle, tenueTripo, reglerTenueTripo } from '../athlete/corps-gens';
+import { premiumCle, tenueTripo, reglerTenueTripo, poserLeVisageDu } from '../athlete/corps-gens';
 import { ATHLETES_PRO, FOULEES_RELEVEES } from '../athlete/athletes-pro';
 import { athleteDuLook } from '../athlete/roster-course';
 import { peauVolume } from './peau-volume';
@@ -365,7 +365,11 @@ function corpsDe(r: any): Corps | null {
   // (SUR UN CORPS TRIPO, PAS D'UNE-PIECE : le bas y est peint dans la meme texture que le haut — de la meme couleur, le
   // coureur portait une combinaison collee a la peau, 08/12. Le bas garde la couleur du short du look.)
   const bas = tenue === 'une-piece' && !mats.tripo ? maillot : rgb(L.shorts);
-  if (mats.tripo) reglerTenueTripo(tenueTripo(copie, mats.tripo), maillot, bas, femme, L.kit === 'vrac', dossardDe(r.dossard ?? ((r.lane ?? 0) as number) + 1));
+  if (mats.tripo) {
+    const U = tenueTripo(copie, mats.tripo);
+    reglerTenueTripo(U, maillot, bas, femme, L.kit === 'vrac', dossardDe(r.dossard ?? ((r.lane ?? 0) as number) + 1));
+    poserLeVisageDu(U, L);
+  }
   mats.debardeur?.color.copy(maillot); mats.brassiere?.color.copy(maillot); mats.shortlarge?.color.copy(bas);
   if (mats.debardeur) mats.debardeur.visible = !brassiere;
   if (mats.brassiere) mats.brassiere.visible = brassiere;

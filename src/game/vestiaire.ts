@@ -19,6 +19,7 @@
 // carnet d'Halloween. Les autres joueurs, en duel ou en direct, le voient avec
 // l'apparence que leur jeu lui donne.
 
+import { visageActif } from './visage/etat';
 import { useSyncExternalStore } from 'react';
 import { SprinterApp, SprinterCore } from './engine';
 import { HAIES } from './haies.js';
@@ -122,6 +123,9 @@ function poserLAvatar(e: Etat): Etat {
   // L'ATHLETE PRO CHOISI : son corps et sa foulee en 3D (course-3d/corps.ts lit `look.pro`), son genre partout
   const ap = e.pro ? athletePro(e.pro) : undefined;
   if (ap) { L.pro = ap.id; L.build = buildDe(ap); } else delete L.pro;
+  // SON VISAGE (game/visage) : un numero seulement, la photo reste sur l'appareil
+  const v = visageActif();
+  if (v) L.visage = v; else delete L.visage;
   return e;
 }
 
@@ -141,6 +145,9 @@ function ecrire(e: Etat) {
 
 /** Le stockage a change sous nos pieds (profil restaure, game/profil.ts) : relire. */
 export function relireVestiaire() { ecrire(lire()); }
+
+/** Le visage du joueur vient d'etre pose ou retire (game/visage/etat.ts) : son coureur suit. */
+export function reposerLeVisage() { ecrire({ ...etatCourant() }); }
 
 export function skinGagne(cle: string): boolean { return etatCourant().gagnes.includes(cle); }
 export function skinPorte(): string | null { return etatCourant().porte; }

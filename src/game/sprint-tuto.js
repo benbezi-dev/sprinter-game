@@ -83,7 +83,7 @@ const CADENCE_ALTERNER = 5.5;
  * TRANS_GOOD (1,09) de seize a vingt-deux intervalles. La fin tient 0,115, sous
  * le plancher TRANS_FLOOR de 0,125 sans lequel aucune montee ne compte.
  */
-const PROFIL_DEPART = [0.30, 0.26, 0.23, 0.20, 0.175, 0.155, 0.14, 0.13, 0.12,
+export const PROFIL_DEPART = [0.30, 0.26, 0.23, 0.20, 0.175, 0.155, 0.14, 0.13, 0.12,
                        0.115];
 
 /**

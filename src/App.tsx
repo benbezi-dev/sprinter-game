@@ -19,7 +19,8 @@ import { GameCanvas } from '@/components/GameCanvas';
 import { TouchControls } from '@/components/TouchControls';
 import { entreeDuStarter } from '@/game/entree-starter';
 import { CoachPremiereCourse } from '@/components/screens/CoachPremiereCourse';
-import { EST_TEST, EST_ENVELOPPE, RELAIS_OUVERT, TCHAT_RAPIDE_OUVERT } from '@/game/canal';
+import { EST_TEST, EST_ENVELOPPE, RELAIS_OUVERT, TCHAT_RAPIDE_OUVERT, TUTOS_ECHELLE, VISAGE_PHOTO } from '@/game/canal';
+import { HoteVisage } from '@/components/screens/VisageEntree';
 import { preparerLaPub } from '@/game/pub';
 import { envoyerLeFauxDepartEnAttente } from '@/game/dsq-attente';
 import { verifierAchats } from '@/game/achats';
@@ -37,7 +38,10 @@ import { tutoOuvert, abonnerAuTuto, fermerLeTuto } from '@/game/haies-tuto.js';
 import { Tutorial, marquerTutoVu } from '@/components/screens/Tutorial';
 import { departsOuverts, abonnerAuxDeparts, fermerLesDeparts } from '@/game/athlete/departs';
 import { tutoOuvert as tutoSprintOuvert, abonnerAuTuto as abonnerAuTutoSprint,
-         fermerLeTuto as fermerLeStoreSprint } from '@/game/sprint-tuto.js';
+         fermerLeTuto as fermerLeStoreSprint, ouvrirLeTuto as ouvrirLeTutoSprint } from '@/game/sprint-tuto.js';
+import { ouvrirLeTuto as ouvrirLeTutoHaies } from '@/game/haies-tuto.js';
+import { useTutoEchelle, fermerTutoEchelle } from '@/game/tuto-ouvert';
+import { lancerSaut } from '@/game/sauts-partie';
 import { CeremonieChampionnat } from '@/components/screens/Championnat';
 import { useCeremonieChampionnat } from '@/game/ceremonie-championnat';
 import { TitleScreen } from '@/components/screens/TitleScreen';
@@ -120,6 +124,8 @@ import { caseEnCours } from '@/game/avent';
    VITE_MAJ=optionnelle|obligatoire (game/mise-a-jour/config.ts). */
 /* L'APERCU DE L'ARENE DES DUELS — `?apercu-duels` (voir screens/arene/ApercuArene). Page a part,
    chargee seulement quand on la demande : le jeu n'en emporte rien de plus au demarrage. */
+// Les tutos a echelle : leur morceau ne se charge qu'a l'ouverture.
+const TutoEchelle = TUTOS_ECHELLE ? /* @__PURE__ */ lazy(() => import('@/components/screens/TutoEchelle')) : null;
 const ApercuArene = /* @__PURE__ */ lazy(() => import('@/components/screens/arene/ApercuArene'));
 const MiseAJour = (EST_ENVELOPPE || import.meta.env.DEV)
   ? /* @__PURE__ */ lazy(() => import('@/components/screens/MiseAJour')) : null;
@@ -359,6 +365,8 @@ function MainGame() {
   // aussi met le jeu en course — au compte d'abord, le starter fait partie de
   // ce qu'il enseigne — et l'accueil qui l'ouvre se demonte aussitot.
   const tutoSprint = useSyncExternalStore(abonnerAuTutoSprint, tutoSprintOuvert, tutoSprintOuvert);
+  // le tuto a echelle, par-dessus l'accueil : il ne met pas le jeu en course
+  const tutoEchelle = useTutoEchelle();
   // les departs de la carriere : meme chemin, la sequence met le jeu au compte
   const departs = useSyncExternalStore(abonnerAuxDeparts, departsOuverts, departsOuverts);
   const fermerLeTutoSprint = (lancer: boolean) => {
@@ -381,6 +389,8 @@ function MainGame() {
   return (
     <div className="relative w-full h-[var(--app-height,100dvh)] bg-[#060913] overflow-hidden font-sans text-foreground select-none touch-none">
       {EST_TEST && <PorteTest onOuvert={setAcces} enCourse={state === 'count' || state === 'race'} />}
+      {/* MON VISAGE s'ouvre de l'accueil comme du classement d'apres course : la page se pose donc ici */}
+      {VISAGE_PHOTO && acces && <HoteVisage />}
       {acces && (<>
       <GameCanvas />
       
@@ -491,6 +501,16 @@ function MainGame() {
           et le reste de sa surface laisse passer les appuis. */}
       {tutoHaies && <TutorialHaies onClose={fermerLeTutoHaies} />}
       {tutoSprint && <Tutorial onClose={fermerLeTutoSprint} />}
+      {TutoEchelle && tutoEchelle && state === 'title' && <Suspense fallback={null}>
+        <TutoEchelle key={tutoEchelle} discipline={tutoEchelle} onFermer={fermerTutoEchelle}
+          onJouer={tutoEchelle === 'relais' || tutoEchelle === 'poids' ? undefined : () => {
+            fermerTutoEchelle();
+            if (tutoEchelle === 'sprint' || tutoEchelle === 'haies') SprinterApp.startRun();
+            else lancerSaut(0, false, tutoEchelle);
+          }}
+          onPiste={tutoEchelle === 'sprint' ? () => { fermerTutoEchelle(); ouvrirLeTutoSprint(); }
+            : tutoEchelle === 'haies' ? () => { fermerTutoEchelle(); ouvrirLeTutoHaies(); } : undefined} />
+      </Suspense>}
       {departs && DepartsEnPiste && <Suspense fallback={null}>
         <DepartsEnPiste a={departs.a} jour={departs.jour} ex={departs.ex} onFin={fermerLesDeparts} />
       </Suspense>}

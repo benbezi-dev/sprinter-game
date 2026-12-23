@@ -255,6 +255,11 @@ export const RENDU_3D = (() => {
   try { const r = new URLSearchParams(location.search).get('rendu'); return r === '3d' || (TROIS_D_OUVERTE && r !== '2d'); }
   catch { return TROIS_D_OUVERTE; }
 })();
+/**
+ * MON VISAGE (22/12/2026) : la photo du joueur sur la tete de son coureur 3D (game/visage, MonVisage.tsx). Canal de
+ * test. Pour ouvrir a tout le monde : `RENDU_3D` seul ici, et oter 'assets/visage/' de HORS_PRODUCTION (vite.config.ts).
+ */
+export const VISAGE_PHOTO = EST_TEST && RENDU_3D;
 export const LANCEMENT_DUEL_MARQUES: number =
   typeof __LANCEMENT_DUEL_MARQUES__ === 'number' ? __LANCEMENT_DUEL_MARQUES__ : Infinity;
 declare const __DUREE_DUEL_MARQUES_MS__: number;
@@ -507,6 +512,16 @@ export const CARRIERE_ATHLETE_OUVERTE = EST_TEST;
  * monde se reduit a ce `true`, sans redeployer le worker.
  */
 export const TCHAT_RAPIDE_OUVERT = EST_TEST;
+
+/**
+ * LES TUTOS SIMPLES (l'auteur, 21 et 22/12/2026 : « recupere le premier systeme
+ * de tuto du jeu […] dans toutes les disciplines »). Les paves s'allument tout
+ * seuls, puis on rend la main (game/tuto-echelle.ts, screens/TutoEchelle.tsx).
+ *
+ * Canal de test d'abord. Ailleurs, « COMMENT ON JOUE » ouvre les tutoriels sur
+ * la piste et l'aide ecrite des sauts, comme avant.
+ */
+export const TUTOS_ECHELLE = EST_TEST;
 
 /**
  * LA REPONSE DU PERDANT au mot du vainqueur : une phrase choisie dans une
