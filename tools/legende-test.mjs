@@ -27,11 +27,17 @@ const titre = t => console.log(`\n── ${t} ${'─'.repeat(Math.max(0, 58 - t.
 
 const src = f => join(process.cwd(), 'src/game', f);
 
-// La conversion 3D des adversaires au 100 m, LUE DANS LE MOTEUR (sprinter-core.js) : la doublure ci-dessous la sert
-// a legende.ts comme le vrai moteur le ferait. Si la table change de forme, ce harnais le dit au lieu de mentir.
-const CONVERSION_100 = Number((readFileSync(src('sprinter-core.js'), 'utf8')
-  .match(/const CONVERSION_ADVERSAIRES = \{[^}]*'100':\s*([\d.]+)/) || [])[1]);
-if (!(CONVERSION_100 > 1)) { console.error('CONVERSION_ADVERSAIRES[100] introuvable dans sprinter-core.js'); process.exit(1); }
+// La conversion 3D des adversaires, LUE DANS LE MOTEUR (sprinter-core.js) : la doublure ci-dessous la sert a legende.ts
+// comme le vrai moteur le ferait. Si la table change de forme, ce harnais le dit au lieu de mentir.
+const moteur = readFileSync(src('sprinter-core.js'), 'utf8');
+const lire = (table, d) => Number((moteur.match(new RegExp(`const ${table} = \\{[^}]*'${d}':\\s*([\\d.]+)`)) || [])[1]);
+const DISTANCES = ['100', '200', '400'];
+const CONVERSION = Object.fromEntries(DISTANCES.map(d => [d, lire('CONVERSION_ADVERSAIRES', d)]));
+const RECORD = Object.fromEntries(DISTANCES.map(d => [d, lire('RECORDS_DU_MONDE', d)]));
+if (!DISTANCES.every(d => CONVERSION[d] > 1 && RECORD[d] > 9)) { console.error('CONVERSION_ADVERSAIRES ou RECORDS_DU_MONDE introuvable dans sprinter-core.js'); process.exit(1); }
+// Le meilleur ZEZE de chaque distance en 3D, la finale de la carriere classique (PLATEAUX_3D, sprinter-app.js).
+const ZEZE = Object.fromEntries(DISTANCES.map(d => [d, Number((readFileSync(src('sprinter-app.js'), 'utf8')
+  .match(new RegExp(`'${d}':\\s*\\[(?:\\[[^\\]]*\\],?\\s*){5}\\[([\\d.]+)`)) || [])[1])]));
 
 // Le moteur (game/engine.ts) ne se charge pas sous Node — il attend le
 // navigateur et les modules virtuels de Vite. Ce qui l'importe pour l'appeler
@@ -41,7 +47,7 @@ const doublureDuMoteur = {
   setup(b) {
     b.onResolve({ filter: /(^|\/)engine$/ }, () => ({ path: 'engine', namespace: 'doublure' }));
     b.onLoad({ filter: /^engine$/, namespace: 'doublure' }, () => ({
-      contents: `export const SprinterApp = { G: {} }; export const SprinterCore = { CONVERSION_ADVERSAIRES: { '100': ${CONVERSION_100} } };`, loader: 'js',
+      contents: `export const SprinterApp = { G: {} }; export const SprinterCore = { CONVERSION_ADVERSAIRES: ${JSON.stringify(CONVERSION)} };`, loader: 'js',
     }));
     // ...et les fichiers que Vite sert par leur adresse (`?url`, les corps
     // des boss) : une adresse de banc, telle que Vite la rendrait.
@@ -218,17 +224,23 @@ const { M: S } = await paquet('stades', [
   `export { stadeDe, DIFFICULTE } from '${src('legende/stades.ts')}';`,
   `export { ETAPES } from '${src('legende/etapes.ts')}';`,
 ]);
-ok('une difficulte par etape', S.DIFFICULTE.length === 6);
-ok('l echelle monte : chaque boss plus rapide que le precedent',
-   S.DIFFICULTE.every((d, i) => i === 0 || d.boss < S.DIFFICULTE[i - 1].boss));
-ok('le boss court sous le plateau de son etape',
-   S.DIFFICULTE.every(d => d.boss < d.plateau[0] && d.plateau[0] < d.plateau[1]));
+ok('trois distances, une difficulte par etape', Object.keys(S.DIFFICULTE).join() === DISTANCES.join()
+   && DISTANCES.every(d => S.DIFFICULTE[d].length === 6));
+for (const d of DISTANCES) {
+  const D = S.DIFFICULTE[d], en3D = x => x * CONVERSION[d];
+  ok(`${d} m : chaque boss plus rapide que le precedent`, D.every((x, i) => i === 0 || x.boss < D[i - 1].boss));
+  ok(`${d} m : le boss court sous le plateau de son etape`, D.every(x => x.boss < x.plateau[0] && x.plateau[0] < x.plateau[1]));
+  ok(`${d} m : la premiere etape sous la finale ZEZE, l apotheose au-dessus`, ZEZE[d] > 0 && en3D(D[0].boss) > ZEZE[d] && en3D(D[5].boss) < ZEZE[d],
+     `${en3D(D[0].boss).toFixed(2)} / ZEZE ${ZEZE[d]} / ${en3D(D[5].boss).toFixed(2)}`);
+  ok(`${d} m : personne sous le record du monde`, D.every(x => en3D(x.boss) > RECORD[d]));
+}
 const tous = S.ETAPES.flatMap((e, rang) => e.lieux.map(l => ({ l, rang, s: S.stadeDe(l, rang) })));
 ok('quinze lieux', tous.length === 15, `${tous.length}`);
 ok('le boss est 4e de la liste : couloir 5, a droite du joueur (couloir 4)',
    tous.every(({ l, s }) => s.names[3] === l.boss && s.names.length === 7));
 ok('son chrono est fixe (cibles) et vaut celui de l etape',
-   tous.every(({ l, s, rang }) => s.cibles['100'][l.boss] === S.DIFFICULTE[rang].boss));
+   tous.every(({ l, s, rang }) => DISTANCES.every(d => s.cibles[d][l.boss] === S.DIFFICULTE[d][rang].boss)));
+ok('...et chaque distance a son plateau', tous.every(({ s, rang }) => DISTANCES.every(d => s.plateau[d] === S.DIFFICULTE[d][rang].plateau)));
 ok('aucun stade de la Legende n est ouvert au public ni choisissable',
    tous.every(({ s }) => s.ouvert === false && s.reserve === true && s.legende === true && s.horsSerie === true));
 ok('les clefs des stades sont uniques', new Set(tous.map(({ s }) => s.cle)).size === tous.length);
@@ -261,22 +273,24 @@ const deroule = nom => paquet(nom, [
   `export * from '${src('legende/legende.ts')}';`,
   `export { SprinterApp } from '${src('engine')}';`,
   `export { DIFFICULTE } from '${src('legende/stades.ts')}';`,
+  `export { choisirEpreuve, epreuveChoisie } from '${src('legende/epreuve.ts')}';`,
   `export { RENDU_3D } from '${src('canal.ts')}';`,
 ]);
 const { M: L } = await deroule('deroule-3d');
 const pres = (a, b) => Math.abs(a - b) < 1e-9;
 ok('ce banc court en 3D', L.RENDU_3D === true);
-ok(`en 3D, chaque etape annonce son chrono x ${CONVERSION_100} (celui de buildLevel)`,
-   L.DIFFICULTE.every((d, i) => pres(L.chronoDuBoss(i), d.boss * CONVERSION_100)),
-   L.DIFFICULTE.map((_, i) => L.chronoDuBoss(i).toFixed(2)).join(' '));
-ok('la plage annonce 10,79 s, plus 8,99', L.chronoDuBoss(0).toFixed(2) === '10.79', L.chronoDuBoss(0).toFixed(2));
+for (const d of DISTANCES)
+  ok(`en 3D, ${d} m : chaque etape annonce son chrono x ${CONVERSION[d]} (celui de buildLevel)`,
+     L.DIFFICULTE[d].every((x, i) => pres(L.chronoDuBoss(i, d), x.boss * CONVERSION[d])),
+     L.DIFFICULTE[d].map((_, i) => L.chronoDuBoss(i, d).toFixed(2)).join(' '));
+ok('sans choix, c est le 100 m : la plage annonce 8,99 s converties', pres(L.chronoDuBoss(0), 8.99 * CONVERSION['100']));
 ok('un rang hors echelle reste dans l echelle',
    pres(L.chronoDuBoss(-3), L.chronoDuBoss(0)) && pres(L.chronoDuBoss(99), L.chronoDuBoss(5)));
 globalThis.location = { search: '?rendu=2d' };
 const { M: L2 } = await deroule('deroule-2d');
 delete globalThis.location;
 ok('en 2D, le boss annonce le meme chrono qu en 3D',
-   L2.RENDU_3D === false && L2.DIFFICULTE.every((d, i) => pres(L2.chronoDuBoss(i), L.chronoDuBoss(i))));
+   L2.RENDU_3D === false && DISTANCES.every(d => L2.DIFFICULTE[d].every((x, i) => pres(L2.chronoDuBoss(i, d), L.chronoDuBoss(i, d)))));
 
 titre('UN ESSAI NE TOUCHE PAS A LA SAUVEGARDE, UNE VRAIE LEGENDE SI');
 
@@ -312,6 +326,28 @@ const cle0 = L.lieuDeLEtape(0).cle;
 ok('elle, elle compte : plus loin = 1 et son chrono est garde',
    L.memoire().plusLoin === 1 && L.memoire().meilleurs[cle0] === 10.2, memoire.get(CLE_L));
 ok('relire le verdict de la meme course ne recompte rien', L.conclureLEtape() === v);
+memoire.clear();
+
+titre('LE 200 ET LE 400 M : CHACUN SA LEGENDE');
+
+L.commencerLaLegende(0, Math.random, '100');
+arrivee(10.2, true);
+const du100 = memoire.get(CLE_L);
+L.commencerLaLegende(0, Math.random, '400');
+ok('la distance choisie est celle de la Legende', L.epreuveEnCours() === '400' && L.parcoursEnCours().epreuve === '400');
+ok('l affiche annonce le chrono du boss au 400 m', pres(L.chronoDuBoss(0), L.DIFFICULTE['400'][0].boss * CONVERSION['400']));
+arrivee(45.1, true); L.etapeSuivante();
+ok('une etape gagnee au 400 m s ecrit au 400 m', L.memoire('400').plusLoin === 1 && L.memoire('400').meilleurs[cle0] === 45.1);
+ok('...et ne touche ni au 100 m ni au 200 m', memoire.get(CLE_L) === du100 && L.memoire('100').meilleurs[cle0] === 10.2 && L.memoire('200').plusLoin === 0);
+arrivee(47, false); L.recommencerLaLegende();
+ok('RECOMMENCER garde la distance', L.epreuveEnCours() === '400' && L.rangEnCours() === 0);
+L.choisirEpreuve('200');
+ok('changer de distance sur le panneau ne change pas la Legende en cours', L.epreuveEnCours() === '400');
+L.rangerLaLegende();
+ok('la Legende rangee, le choix du panneau est retenu', L.epreuveEnCours() === '200' && memoire.get('sprinter_legende_epreuve_v1') === '200');
+L.choisirEpreuve('800');
+ok('une distance inconnue est refusee', L.epreuveChoisie() === '200');
+L.choisirEpreuve('100');
 memoire.clear();
 
 titre('RECOMMENCER : LA PLAGE, COMME LA CARRIERE CLASSIQUE — SAUF L ESSAI');

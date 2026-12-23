@@ -2,7 +2,7 @@
 //
 // LE MODE SE POSE SUR LE ONE SHOT, il ne s'en fabrique pas un autre — la
 // regle de la nuit du molosse et des defis de vedettes (Halloween.tsx,
-// vedettes.ts). Une etape EST un 100 m lance par `startOneShot` dans le stade
+// vedettes.ts). Une etape EST une course (100, 200 ou 400 m, epreuve.ts) lancee par `startOneShot` dans le stade
 // de son lieu ; ce qui la distingue tient dans ce qu'on pose par-dessus : son
 // plateau, son boss au chrono fixe, et l'ecran de fin qui decide de la suite.
 // Un mode qui aurait pose sa propre boucle de course aurait perdu au passage
@@ -20,6 +20,7 @@
 import { SprinterApp, SprinterCore } from '../engine';
 import { LEGENDE_OUVERTE, RENDU_3D, EST_TEST } from '../canal';
 import { ETAPES, type Lieu } from './etapes';
+import { epreuveChoisie, type Epreuve } from './epreuve';
 import { tirer, lieuDe, type Tirage } from './tirage';
 import { inscrireLesStades, indexDuLieu, DIFFICULTE } from './stades';
 import { poserEtape } from './etat';
@@ -28,6 +29,8 @@ import { lointainDe, premierPlanDe, preparerLeLointain } from './decors';
 import { legendeAccessible } from './compte';
 
 type Parcours = {
+  /** La distance de toute la Legende : on n'en change pas en route. */
+  epreuve: Epreuve;
   tirage: Tirage;
   /** L'etape en cours, de 0 a 5. */
   rang: number;
@@ -46,7 +49,9 @@ let parcours: Parcours | null = null;
 
 /* --------------------------------------------------- ce qui se garde */
 
+// Une memoire par distance ; le 100 m garde la clef d'avant, et ce que les joueurs y ont deja gagne.
 const CLE = 'sprinter_legende_v1';
+const cleDe = (e: Epreuve) => (e === '100' ? CLE : `${CLE}_${e}`);
 
 type Memoire = {
   /** La plus loin qu'une Legende soit allee : 0 a 6 (6 = accomplie). */
@@ -57,9 +62,10 @@ type Memoire = {
   meilleurs: Record<string, number>;
 };
 
-export function memoire(): Memoire {
+/** Ce qui est garde pour une distance ; sans rien dire, celle de la Legende en cours. */
+export function memoire(e: Epreuve = epreuveEnCours()): Memoire {
   try {
-    const d = JSON.parse(localStorage.getItem(CLE) || '{}') || {};
+    const d = JSON.parse(localStorage.getItem(cleDe(e)) || '{}') || {};
     const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
     const meilleurs: Record<string, number> = {};
     if (d.meilleurs && typeof d.meilleurs === 'object') {
@@ -71,8 +77,8 @@ export function memoire(): Memoire {
   }
 }
 
-function retenir(m: Memoire) {
-  try { localStorage.setItem(CLE, JSON.stringify(m)); } catch { /* stockage ferme : la course reste */ }
+function retenir(m: Memoire, e: Epreuve) {
+  try { localStorage.setItem(cleDe(e), JSON.stringify(m)); } catch { /* stockage ferme : la course reste */ }
 }
 
 /* ------------------------------------------- l'ouverture, et son forcage */
@@ -89,19 +95,22 @@ export function lieuDeLEtape(rang: number): Lieu {
   return lieuDe(parcours ? parcours.tirage : tirer(() => 0), rang);
 }
 
+/** La distance de la Legende en cours, ou celle du panneau quand on n'en court aucune. */
+export function epreuveEnCours(): Epreuve { return parcours ? parcours.epreuve : epreuveChoisie(); }
+
 export function rangEnCours(): number { return parcours ? parcours.rang : 0; }
 export function parcoursEnCours(): Readonly<Parcours> | null { return parcours; }
 
 /**
  * Une Legende neuve : le de roule pour le national et le mondial, et l'on
  * part de la plage. `depuis` : commencer plus loin — reserve au canal de test,
- * pour essayer une etape sans courir celles d'avant.
+ * pour essayer une etape sans courir celles d'avant. `epreuve` : la distance de toute la Legende.
  */
-export function commencerLaLegende(depuis = 0, alea: () => number = Math.random) {
+export function commencerLaLegende(depuis = 0, alea: () => number = Math.random, epreuve: Epreuve = epreuveChoisie()) {
   if (!LEGENDE_OUVERTE) return;
   // partir plus loin que la plage : canal de test seulement (ouverte a tous le 17/12/2026)
   const d = EST_TEST ? Math.max(0, Math.min(ETAPES.length - 1, Math.floor(depuis) || 0)) : 0;
-  parcours = { tirage: tirer(alea), rang: d, depuis: d, chronos: [],
+  parcours = { epreuve, tirage: tirer(alea), rang: d, depuis: d, chronos: [],
                id: nouveauParcours(), continues: 0, pubs: 0 };
 }
 
@@ -112,7 +121,7 @@ export function commencerLaLegende(depuis = 0, alea: () => number = Math.random)
  * pour la retenter.
  */
 export function recommencerLaLegende(alea: () => number = Math.random) {
-  commencerLaLegende(parcours ? parcours.depuis : 0, alea);
+  commencerLaLegende(parcours ? parcours.depuis : 0, alea, epreuveEnCours());
 }
 
 /** Ce parcours est-il un ESSAI (parti plus loin que la plage) ? Il ne compte pas. */
@@ -142,7 +151,7 @@ export function reprendreLEtape(parPub: boolean) {
 export const PLAN_DU_MONUMENT_S = 3.4;
 
 /**
- * Lancer l'etape en cours : un 100 m dans le stade de son lieu.
+ * Lancer l'etape en cours : la distance choisie, dans le stade de son lieu.
  * Rend false si le stade est introuvable (le moteur n'est pas la).
  */
 export function lancerLEtape(): boolean {
@@ -165,7 +174,7 @@ export function lancerLEtape(): boolean {
   G.lointainEvenement = monument;
   premierPlan = premierPlanDe(lieu.cle);
   G.premierPlanEvenement = premierPlan;
-  (SprinterApp as any).startOneShot(['100'], { levelIdx: idx, etiquette: 'legende' });
+  (SprinterApp as any).startOneShot([parcours.epreuve], { levelIdx: idx, etiquette: 'legende' });
   // LE BOSS ARRIVE AVANT SES BLOCS, A SA MANIERE (game/legende/entrees.ts) :
   // la camera va le chercher (entrerEnBoss, engine.ts), il fait son entree et
   // dit sa replique, puis le decompte part. APRES `startOneShot`, qui vient de
@@ -233,6 +242,7 @@ export function conclureLEtape(): Verdict {
   if (dernierVerdict && G && concluPour === G.runners) return dernierVerdict;
   const v = lireLArrivee();
   const m = memoire();
+  const epreuve = epreuveEnCours();
   let accomplie = false;
   // UN ESSAI NE COMPTE PAS (14/11/2026) : parti d'une etape choisie, il n'a
   // pas couru celles d'avant. Il montre le sacre, pour qu'on puisse le voir,
@@ -251,7 +261,7 @@ export function conclureLEtape(): Verdict {
     m.plusLoin = Math.max(m.plusLoin, v.rang + 1);
     if (v.rang === ETAPES.length - 1) { accomplie = true; m.accomplies += 1; }
   }
-  retenir(m);
+  retenir(m, epreuve);
   concluPour = G ? G.runners : null;
   dernierVerdict = { ...v, accomplie };
   return dernierVerdict;
@@ -270,7 +280,7 @@ function sonDeLArrivee(): string | null {
   return lireLArrivee().gagne ? 'fanfare' : 'dirge';
 }
 
-/** Ranger la Legende : rien ne doit suivre le joueur dans un 100 m ordinaire. */
+/** Ranger la Legende : rien ne doit suivre le joueur dans une course ordinaire. */
 /** Le dessin du monument pose dans le moteur pour l'etape en cours. */
 let monument: ReturnType<typeof lointainDe> = null;
 let premierPlan: ReturnType<typeof premierPlanDe> = null;
@@ -294,8 +304,9 @@ export function rangerLaLegende() {
  * cible x CONVERSION_ADVERSAIRES) : l'affiche annoncait 8,99 s a un boss qui
  * en courait 10,79. On applique ici la meme conversion, lue a la meme table.
  */
-export function chronoDuBoss(rang: number): number {
-  const base = DIFFICULTE[Math.max(0, Math.min(DIFFICULTE.length - 1, rang))].boss;
+export function chronoDuBoss(rang: number, epreuve: Epreuve = epreuveEnCours()): number {
+  const echelle = DIFFICULTE[epreuve];
+  const base = echelle[Math.max(0, Math.min(echelle.length - 1, rang))].boss;
   const table = SprinterCore ? SprinterCore.CONVERSION_ADVERSAIRES : null;
-  return base * ((table && table['100']) || 1);
+  return base * ((table && table[epreuve]) || 1);
 }

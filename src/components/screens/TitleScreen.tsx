@@ -100,6 +100,7 @@ import { MascotteAccueil, MASCOTTE_OUVERTE } from '@/components/MascotteFin';
 // Sans import lui-meme, et appele seulement derriere `LEGENDE_OUVERTE && ...` :
 // en production l'appel se replie et le bundler le retire.
 import { legendeAccessible, legendeDecouverte, marquerLegendeDecouverte, fissures, fissuresVues, type ChoixCarriere } from '@/game/legende/compte';
+import { epreuveChoisie } from '@/game/legende/epreuve';
 
 // LA CARRIERE CHOISIE POUR LA VISITE (canal de test). Hors du composant : elle
 // survit au retour a l'accueil apres une course — on ne redemande pas le mode
@@ -254,6 +255,7 @@ export function TitleScreen() {
   // carriere classique se fissure a chaque victoire (LegendeFissures.tsx) et
   // casse a la 30e ; la Legende prend alors sa place, puis le choix des deux
   // revient comme avant.
+  const [distanceLegende, setDistanceLegende] = useState(epreuveChoisie);   // le titre dit la distance du panneau
   const [decouverte, setDecouverte] = useState(() => LEGENDE_OUVERTE && legendeDecouverte());
   const [vientDeCasser, setVientDeCasser] = useState(false);
   const legendeMeritee_ = legendeOffre && legendeAccessible();
@@ -540,7 +542,7 @@ export function TitleScreen() {
                   ? (auChoix
                       ? <>{N.getLang() === 'en' ? 'CAREER — PICK YOUR MODE' : 'CARRIÈRE — CHOISIS TON MODE'}</>
                       : legendeChoisie
-                      ? <>{RACES['100'].label} &mdash; {N.getLang() === 'en' ? 'LEGEND' : 'LÉGENDE'}</>
+                      ? <>{RACES[distanceLegende].label} &mdash; {N.getLang() === 'en' ? 'LEGEND' : 'LÉGENDE'}</>
                       : athleteChoisie
                       ? <>{N.getLang() === 'en' ? 'ATHLETE CAREER' : 'CARRIÈRE D’ATHLÈTE'}</>
                       : <>{RACES[raceKey].label} &mdash; {N.t('six_stages_bare')}</>)
@@ -705,7 +707,7 @@ export function TitleScreen() {
                 la classique et la Legende — fermee, avec le compte des
                 carrieres gagnees, tant qu'il en manque. Toucher une carte
                 ouvre ce mode ; CHANGER ramene au choix (l'auteur, 07/10/2026).
-                Sprinter seulement : la Legende est un 100 m, Hurdlers garde
+                Sprinter seulement : la Legende se court en sprint, Hurdlers garde
                 la sienne. Canal de test seulement (LEGENDE_OUVERTE). */}
             {tab === 'career' && auChoix && (
               <Suspense fallback={null}>
@@ -730,7 +732,8 @@ export function TitleScreen() {
 
             {tab === 'career' && legendeChoisie && (
               <Suspense fallback={null}>
-                {vientDeCasser ? <ApparitionLegende><PanneauLegende /></ApparitionLegende> : <PanneauLegende />}
+                {vientDeCasser ? <ApparitionLegende><PanneauLegende onEpreuve={setDistanceLegende} /></ApparitionLegende>
+                               : <PanneauLegende onEpreuve={setDistanceLegende} />}
               </Suspense>
             )}
 

@@ -12,6 +12,7 @@
   // fait l'ecran Legende (lancerLEtape) et fait tourner la logique et le rendu 3D.
   //   npm run dev -- --mode test, puis /tools/apercu-legende-3d.html?rang=2&w=1280&h=720
   //   ?rang=0..5        l'etape (0 = la plage) ; ?graine=0..1 pour un autre tirage des lieux
+  //   ?epreuve=200      la distance : 100 (par defaut), 200 ou 400
   //   ?partir=1         presse le depart a la fin du decompte, pour voir la course
   // LA PAGE N'ENREGISTRE RIEN : une course finie part au serveur par G.onRaceRecorded,
   // coupe ici comme dans la galerie des stades.
@@ -27,7 +28,7 @@
   G.cv = cv; G.dpr = 1; G.VW = LW; G.VH = LH; G.portrait = LH > LW;
   SprinterApp.load();
   const g = +(P.get('graine') || 0);
-  L.commencerLaLegende(0, () => g);
+  L.commencerLaLegende(0, () => g, P.get('epreuve') || '100');
   for (let i = 0; i < +(P.get('rang') || 0); i++) L.parcoursEnCours() && (L.parcoursEnCours().rang = i + 1);
   const lieu = L.lieuDeLEtape(L.rangEnCours());
   const ok = L.lancerLEtape();
