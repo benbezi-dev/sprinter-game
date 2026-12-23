@@ -120,7 +120,7 @@ async function traiter(db, action, ep, name, key, body, test = false) {
       WHERE id = ? AND epreuve = ? AND name_key = ?`).bind(body.id, ep, key).first();
     if (!duel) return erreur(404);
     const cm = Math.max(...body.essais);
-    if (ep === 'hauteur' && cm && cm !== duel.cible + 1) return erreur(400);
+    if (ep === 'hauteur' && cm && cm !== Math.min(duel.cible + 1, maxCm(ep, test))) return erreur(400);
     // Requête rejouable après une coupure, sans pouvoir changer le résultat.
     const ops = [db.prepare(`UPDATE sauts_duels SET cm = ?
       WHERE id = ? AND epreuve = ? AND name_key = ? AND (cm IS NULL OR cm = ?)`)

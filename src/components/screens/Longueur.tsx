@@ -246,11 +246,12 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
   const rivalDepuis = useRef(0);
   /** Son meilleur saut jusqu'ici, en metres. */
   const teteRival = () => rivalMarques ? Math.max(0, ...rivalMarques.slice(0, rivalFait.current)) / 100 : 0;
+  const traceDuRival = (i: number) => jouable(fantome!.traces ? fantome!.traces[i]
+    : i === rivalMarques!.indexOf(Math.max(...rivalMarques!)) ? fantome!.trace : null);
   const auRival = (i: number) => {
     // Un defi d'avant n'a garde que le meilleur saut : il se rejoue a son rang,
     // les autres essais n'ont que leur marque.
-    const trace = jouable(fantome!.traces ? fantome!.traces[i]
-      : i === rivalMarques!.indexOf(Math.max(...rivalMarques!)) ? fantome!.trace : null);
+    const trace = traceDuRival(i);
     const lignes: { m: number; couleur: string; texte: string }[] = [];
     if (teteRival() > 0) lignes.push({ m: teteRival(), couleur: accent, texte: virgule(teteRival()) });
     const moi = meilleur(c.current.athletes[joueur]);
@@ -367,7 +368,7 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
 
   // Un essai du rival sans saut enregistre : sa marque reste le temps de la lire.
   useEffect(() => {
-    if (temps !== 'rival' || !rivalDit || etatSaut()?.phase === 'fantome') return;
+    if (temps !== 'rival' || !rivalDit || traceDuRival(rivalVus)) return;   // (enregistre : c'est la fin de son saut qui passe la main, `fantomeFin`)
     const id = setTimeout(() => rivalFini(rivalVus), 2200);
     return () => clearTimeout(id);
   }, [temps, rivalDit, rivalVus]);
@@ -630,9 +631,9 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
       <AnimatePresence>
         {temps === 'autres' && enSaut && (
           <motion.div key="vedette" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="absolute inset-0 flex flex-col items-center justify-end gap-1.5 pb-[max(env(safe-area-inset-bottom),1.5rem)] pointer-events-auto"
+            className="absolute inset-x-0 top-[22%] bottom-0 flex flex-col items-center justify-end gap-1.5 pb-[max(env(safe-area-inset-bottom),1.5rem)] pointer-events-auto"
             onPointerDown={() => finVedette(true)}>
-            {/* (en bas, comme le rival d'un defi : en haut, l'en-tete et le classement le couvraient) */}
+            {/* (sous l'en-tete : QUITTER doit rester touchable ; en bas, comme le rival d'un defi : en haut, l'en-tete et le classement le couvraient) */}
             <span className={`max-w-[88vw] truncate rounded-xl px-4 py-1.5 text-sm font-bold text-white ${VITRE}`}>
               {N.t('saut_saute', { n: file[vus]?.nom || '' })}
             </span>

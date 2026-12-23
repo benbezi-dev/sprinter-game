@@ -112,7 +112,8 @@ function Concours({ parcours, onReprendre, duel, etape, carriere, accent, memoir
 }) {
   const { N } = SprinterApp;
   const c = useRef<any>(nouveauConcours({ etape, noms: duel ? [] : nomsDe(etape), joueur: N.t('you'), records: SAUTS_RECORDS_DU_MONDE }));
-  if (duel) c.current.h = (duel.cible + 1) / 100;
+  // (un rival au record du monde : la barre reste au record, et le passer fait un nul ; la meme regle au serveur, sauts.js)
+  if (duel) c.current.h = Math.min(duel.cible + 1, SAUTS_RECORDS_DU_MONDE ? Math.round(RECORDS.hommes.m * 100) : Infinity) / 100;
   // La carte d'etape d'abord, comme dans Sprinter.
   const [temps, setTemps] = useState<Temps>('carte');
   const carte = useRef<null | { rival: string; annonce: string; lignes: string[] }>(null);
@@ -384,9 +385,9 @@ function Concours({ parcours, onReprendre, duel, etape, carriere, accent, memoir
       <AnimatePresence>
         {temps === 'autres' && enSaut && (
           <motion.div key="vedette" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="absolute inset-0 flex flex-col items-center justify-end gap-1.5 pb-[max(env(safe-area-inset-bottom),1.5rem)] pointer-events-auto"
+            className="absolute inset-x-0 top-[22%] bottom-0 flex flex-col items-center justify-end gap-1.5 pb-[max(env(safe-area-inset-bottom),1.5rem)] pointer-events-auto"
             onPointerDown={() => finVedette(true)}>
-            {/* (en bas : en haut, l'en-tete et le classement le couvraient) */}
+            {/* (sous l'en-tete : QUITTER doit rester touchable ; en bas : en haut, l'en-tete et le classement le couvraient) */}
             <span className={`max-w-[88vw] truncate rounded-xl px-4 py-1.5 text-sm font-bold text-white ${VITRE}`}>
               {file[vus] ? N.t('haut_saute', { n: file[vus].nom, h: hauteur(file[vus].h) }) : ''}
             </span>

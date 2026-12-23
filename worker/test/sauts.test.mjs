@@ -82,6 +82,12 @@ const defi = (await haut('defier', 'Max', { rival: barre.id, cible: 201 })).corp
 assert.equal((await haut('resultat', 'Max', { id: defi.id, essais: [0, 205, 0] })).status, 400);
 await haut('resultat', 'Max', { id: defi.id, essais: [0, 202, 0] });
 assert.equal((await haut('arene', 'Max', {})).corps.moi.victoires, 1);
+// Un rival au record du monde : la barre reste au record, et le passer fait un nul, pas un refus.
+await haut('record', 'Lucie', { cm: 245 });
+const auRecord = (await haut('defier', 'Max', { rival: barre.id, cible: 245 })).corps;
+assert.equal((await haut('resultat', 'Max', { id: auRecord.id, essais: [0, 246, 0] })).status, 400);
+assert.deepEqual((await haut('resultat', 'Max', { id: auRecord.id, essais: [245, 0, 0] })).corps, { cm: 245, cible: 245 });
+assert.equal((await haut('arene', 'Max', {})).corps.moi.victoires, 1);
 
 // LA RÈGLE DES RECORDS DU MONDE (16/12/2026), sur le canal de test.
 const test = (action, ep, nom, body) => sauts(DB, action, ep, nom, body, true);
