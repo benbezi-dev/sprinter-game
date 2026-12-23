@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { TenirDansLEcran } from '@/components/TenirDansLEcran';
 import { SprinterApp, useGameStore } from '@/game/engine';
 import { motion, AnimatePresence } from 'motion/react';
 import { VOILE, PANNEAU, RESSORT, TRANSITION } from '@/lib/mouvement';
@@ -138,9 +139,10 @@ export function RecordPopup() {
       <AnimatePresence>
         {open && (
           <motion.div
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 backdrop-blur-md pointer-events-auto px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)]"
+            className="fixed inset-0 z-[60] bg-black/85 backdrop-blur-md pointer-events-auto"
             {...VOILE}
           >
+            <TenirDansLEcran className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)] py-4 court:py-2">
             <motion.div
               {...PANNEAU}
               className="relative w-full max-w-sm rounded-3xl border-2 border-primary/60 bg-card/95 p-6 md:p-8 flex flex-col items-center gap-3 shadow-[0_0_60px_rgb(var(--primaire-rgb)/0.35)]"
@@ -246,6 +248,7 @@ export function RecordPopup() {
                 </div>
               )}
             </motion.div>
+            </TenirDansLEcran>
           </motion.div>
         )}
       </AnimatePresence>

@@ -8,7 +8,6 @@ import { prendreCleOfficielleDepuisUrl } from '@/game/tchat-officiel';
 import { brancherHauteurFigee } from '@/lib/hauteur-figee';
 import { restaurerIdentifiants } from '@/game/identifiants-natifs';
 import { brancherManette } from '@/game/manette';
-import { brancherSansDefiler } from '@/game/sans-defiler';
 import { SprinterApp } from '@/game/engine';
 
 import './index.css';
@@ -31,8 +30,6 @@ brancherHauteurFigee();
 // qu'aucune n'est branchee.
 brancherManette();
 
-// Un ecran qui depasse d'un cheveu se tasse pour tenir ; au-dela, il glisse au doigt (sans-defiler.ts).
-brancherSansDefiler();
 
 // La cle du compte SprinterGame dans le tchat du duel, si l'adresse la porte
 // (tchat-officiel.ts) : lue et retiree de l'adresse avant tout le reste.

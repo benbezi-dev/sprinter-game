@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { TenirDansLEcran } from '@/components/TenirDansLEcran';
 import { motion } from 'motion/react';
 import { MONTEE, TRANSITION } from '@/lib/mouvement';
 import { Flag, XCircle, Hand, Swords } from 'lucide-react';
@@ -269,8 +270,8 @@ export function Fin({ titre, rate, detail, temps, passes, place, onFermer, enfan
    */
   const film = useFilmDeLaCourse();
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-6 py-8
-                    overflow-y-auto bg-[#05070d]">
+    <div className="fixed inset-0 z-50 bg-[#05070d]">
+      <TenirDansLEcran className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain px-6 py-6 court:py-3">
       <motion.div {...MONTEE}
                   className="w-full max-w-sm flex flex-col items-center gap-4">
         {rate ? <XCircle className="w-7 h-7 text-destructive" />
@@ -354,10 +355,12 @@ export function Fin({ titre, rate, detail, temps, passes, place, onFermer, enfan
                      text-background bg-emerald-400 text-sm">
           {N.t('champ_continue')}
         </button>
-
-        {DUELS_OUVERTS && voirDuels && <DuelRanking onClose={() => setVoirDuels(false)}
-                                   epreuves={['100']} />}
       </motion.div>
+      </TenirDansLEcran>
+
+      {/* hors du cadre reduit : une page `fixed` y serait enfermee */}
+      {DUELS_OUVERTS && voirDuels && <DuelRanking onClose={() => setVoirDuels(false)}
+                                                 epreuves={['100']} />}
     </div>
   );
 }
