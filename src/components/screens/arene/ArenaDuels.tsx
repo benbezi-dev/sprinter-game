@@ -276,7 +276,7 @@ export function ArenaDuels({
     <button data-son="propre" onClick={() => surInviter ? void inviter(nom) : void defier(nom)}
             disabled={surInviter ? (!!invitEnCours || convies.includes(nom)) : !!defiEnCours}
             className={`w-full py-3 rounded-lg font-black font-display text-base md:text-lg tracking-widest ${clignote === nom ? 'clignote-arcade' : ''}
-                       text-background bg-primary hover:bg-primary/90 transition-all
+                       text-background bg-primary hover:bg-primary/90 transition-[background-color,opacity,transform]
                        border-b-4 border-[var(--primaire-fonce)] active:border-b-0 active:translate-y-1
                        disabled:opacity-60 flex items-center justify-center gap-2 min-w-0`}>
       {(defiEnCours === nom || invitEnCours === nom) && clignote !== nom
