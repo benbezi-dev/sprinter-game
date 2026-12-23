@@ -408,7 +408,7 @@
     os_tuto_go:      ['LANCER UN ONE SHOT', 'START A ONE SHOT'],
     // tutoriel — on montre le geste, on ne le raconte pas
     tuto_ask_t:      ['PREMIÈRE COURSE', 'FIRST RACE'],
-    tuto_ask_s:      ['le geste s’apprend en trente secondes', 'the gesture takes thirty seconds to learn'],
+    tuto_ask_s:      ['toutes les bases, en jouant', 'all the basics, by playing'],
     tuto_ask_yes:    ['APPRENDRE LE GESTE', 'LEARN THE GESTURE'],
     tuto_ask_no:     ['JE COURS TOUT DE SUITE', 'LET ME RUN'],
     tuto_watch:      ['REGARDE', 'WATCH'],
