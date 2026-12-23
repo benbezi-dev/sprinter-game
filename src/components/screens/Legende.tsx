@@ -248,7 +248,7 @@ function AfficheVS({ onPartir, onFermer }: { onPartir: () => void; onFermer: () 
                 style={{ background: `radial-gradient(130% 70% at 50% 42%, ${teinte}30, #07050F 72%), #07050F` }}>
       <TenirDansLEcran className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain py-6 court:py-3
                            px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)]">
-      <motion.div {...PANNEAU} className="w-full max-w-md flex flex-col items-center gap-4 text-center">
+      <motion.div {...PANNEAU} className="resultat-couche w-full max-w-md flex flex-col items-center gap-4 text-center">
         <span className="text-[10px] font-bold tracking-[0.28em]" style={{ color: teinte }}>
           {mot('etape', { n: rang + 1 })} · {dans(e.intitule).toUpperCase()}
         </span>
