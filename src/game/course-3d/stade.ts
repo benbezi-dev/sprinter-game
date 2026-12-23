@@ -1,3 +1,4 @@
+import { materiel } from '../materiel-3d';
 // LA COURSE EN VRAIE 3D — le stade de l'etape, aux couleurs du theme du jeu (decoupe de course-3d.ts, 11/11/2026).
 
 import { sponsorDeLaCourse } from '../panneaux';
@@ -212,6 +213,13 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
   const cdm = !!th.champDeMars;
   // LE STADE BERNARD AMSALEM (amsalem-3d.ts) : un lieu reel — sa tribune, sa halle, ses mats ; rien du stade generique
   const amsalem = !!th.amsalem;
+  if(!cdm && !palais && !th.neon){
+    // L'axe vertical de la course est Z. Le matériel reste sur la pelouse intérieure.
+    const bord=new THREE.Group();
+    bord.rotation.x=Math.PI/2;
+    stade.add(bord);
+    materiel(bord,'course');
+  }
   virageApresLigne = !cdm && !amsalem;
   amsalemActif = amsalem;
   // ... son EDITION CHAMPIONNAT DE FRANCE (THEMES.amsalemFrance) : panneaux LED, ecran geant, arche, mats allumes

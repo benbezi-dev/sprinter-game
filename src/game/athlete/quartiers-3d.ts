@@ -1,3 +1,4 @@
+import { devanture, type Devanture } from './rues-3d';
 import { prairie } from './prairie';
 import { finitions } from './finitions-quartiers';
 import * as T from 'three';
@@ -82,7 +83,7 @@ export function voieBlanche(d:Donnees, murs:Surface, ardoises:Surface, facades:F
   };
 }
 
-export function quartiers(monde:T.Group,d:Donnees,facades:Facade[],bloc:Bloc,repere:Repere,massifs:[number,number,number,number][]) {
+export function quartiers(monde:T.Group,d:Donnees,facades:Facade[],bloc:Bloc,repere:Repere,massifs:[number,number,number,number][],devantures:Devanture[]) {
   const {face,contact,terminer}=finitions(monde);
   const blanc='#fffcf2', gris='#394453', verre='#47677c';
   // Repères temporaires : seuls les volumes instanciés restent dans la scène.
@@ -303,5 +304,6 @@ export function quartiers(monde:T.Group,d:Donnees,facades:Facade[],bloc:Bloc,rep
       face(g,0,2.08,.137,1.23,.37,15);
     }
   }
+  for(const q of devantures) devanture(q,bloc,face,massifs);
   terminer();
 }

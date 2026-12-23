@@ -1,3 +1,5 @@
+import { secteur, SECTEURS } from './secteurs';
+import { toitAPans, type Devanture } from './rues-3d';
 import { mobilier } from './mobilier-quartiers';
 import { tourDuVoisin } from './vie-quartiers';
 import { voieBlanche, type Facade } from './quartiers-3d';
@@ -16,7 +18,7 @@ import { QUARTIER, VOISINS, type VoisinId } from './quartier';
 import { amenagerParc } from './parc-sports';
 import { cielVivant } from './ciel';
 import { chausserEnSeance } from '../course-3d/corps';
-import { balade, trajetVers } from './balades';
+import { BALADES, balade, trajetVers } from './balades';
 // LA VILLE DE LA CARRIERE D'ATHLETE : VAL-DE-REUIL, en vraie 3D.
 //
 // L'auteur, 25/10 : « une vraie ville avec des clubs, des deplacements…
@@ -1206,7 +1208,7 @@ export class Ville {
     const KX = Math.cos(lat0 * Math.PI / 180) * 111320, KZ = 110540;
     const xz = (ll: P2): P2 => [(ll[1] - lon0) * KX, -(ll[0] - lat0) * KZ];
     const g = this.monde;
-    const { terrain, positionInitiale, pietons, portes, entreesVille, arbres, bancs, lampes, garees } = planVille(d, !!this.o.adulte);
+    const { terrain, positionInitiale, pietons, portes, entreesVille, arbres, bancs, lampes, garees, reperes } = planVille(d, !!this.o.adulte);
     this.entreesVille=entreesVille;
     this.terrain = terrain;
     this.donneesEau = d.eau;
@@ -1428,6 +1430,10 @@ export class Ville {
     // les batiments : murs a fenetres teintes, toits plats ou de tuiles
     const bardages = new Tampon(), murs = new Tampon(), vitrines = new Tampon(), toits = new Tampon(), tuiles = new Tampon(), acroteres = new Tampon();
     const facades: Facade[] = [];
+    const devantures: Devanture[]=[];
+    const places:P2[]=[...Object.values(portes),...SECTEURS.map(({x,z}):P2=>[x,z])];
+    const promenades=Object.values(BALADES).flatMap(({via})=>via as P2[]);
+    const acces = Object.values(entreesVille);
     const crepi = new Tampon();
     const pavillon = voieBlanche(d, crepi, tuiles, facades);
     const seuils: [number,number,number,number][] = [];
@@ -1446,6 +1452,10 @@ export class Ville {
       }
       if(b.u==='Résidentiel' && (surDalle(...p[0]) || Math.hypot(p[0][0]+155,p[0][1]+48)<128))
         hab.mur=['#fdfbf4','#ece7dd','#f8f2e5','#dedfdc'][i%4];
+      const zone=secteur(...p[0]);
+      const habitation=maison || (!b.u && b.t==='yes' && h<9 && Math.abs(aire(p))<230) || b.u==='Résidentiel' || b.t==='apartments' ||
+        (b.u==='Indifférencié' && h<11 && Math.abs(aire(p))<295);
+      if(zone && habitation){hab.mur=zone.mur;hab.toit=zone.toit;}
       couleur.set(hab.mur);
       const commerce = b.u === 'Commercial et services' || b.t === 'retail' || b.t==='commercial';
       const niveaux = Math.max(1, Math.round(h / 3.1));
@@ -1456,12 +1466,13 @@ export class Ville {
         const [ax, az] = p[k], [bx, bz] = p[(k + 1) % p.length];
         const lg = Math.hypot(bx - ax, bz - az); if (lg < 0.05) continue;
         const n = [(bz - az) / lg * sens, 0, -(bx - ax) / lg * sens];
+        let porteIci=false;
         const maisonDepart = Math.hypot((ax+bx)/2+155.7, (az+bz)/2+35.1) < 1;
         if (!commerce && (maisonDepart || !entree) && lg > 5 && h >= 3) {
           const x = (ax+bx)/2, z = (az+bz)/2;
           if (terrain.libre(x+n[0],z+n[2])) {
             seuils.push([x,z,Math.atan2(n[0],n[2]),1]);
-            entree = true;
+            entree = porteIci = true;
           }
         }
         const pan = (t: Tampon, bas: number, haut: number, etages: number) => {
@@ -1475,8 +1486,21 @@ export class Ville {
             t.tri(A, Bh, Ah, n, [0, 0], [u, etages], [0, etages], couleur);
           }
         };
+        const x=(ax+bx)/2,z=(az+bz)/2;
+        // Réserver la géométrie fine aux fronts visibles depuis les places et parcours.
+        if(zone && (habitation || commerce) && lg>3.32 && lg<54 && h>=2.5 && h<=19 &&
+           (places.some(([u,v])=>(x-u)**2+(z-v)**2<45**2) ||
+            promenades.some(([u,v])=>(x-u)**2+(z-v)**2<21**2)) &&
+           terrain.libre(x+2*n[0],z+2*n[2]) &&
+           !acces.some(({mur})=>Math.hypot(mur[0]-x,mur[1]-z)<4)) {
+          pan(crepi,0,h,1);
+          devantures.push({x,z,angle:Math.atan2(n[0],n[2]),largeur:lg,hauteur:h,porte:porteIci,commerce,zone});
+          continue;
+        }
         const logement = b.u==='Résidentiel' && h>8 && (surDalle(ax,az) || Math.hypot(ax+155,az+48)<125);
-        if(logement && (lg<7 || k%3===0)) {
+        if(zone && habitation && (lg<3.33 || h<3 || b.u==='Annexe')){
+          pan(crepi,0,h,1);
+        } else if(logement && (lg<7 || k%3===0)) {
           pan(bardages,0,h,niveaux);
         } else if (commerce && lg >= 5) {
           pan(vitrines,0,h/niveaux,1);
@@ -1486,7 +1510,9 @@ export class Ville {
       gris.set(hab.toit);
       // Croupes sur les pavillons convexes, toits-terrasses ailleurs.
       const centre = p.reduce((c,q)=>[c[0]+q[0]/p.length,c[1]+q[1]/p.length] as P2,[0,0] as P2);
-      if (maison && p.length === 4 && dansPoly(p,...centre)) {
+      if(zone && habitation && h<=8.4 && p.length===4 && Math.abs(aire(p))<250 && dansPoly(p,...centre)){
+        toitAPans(p,h,couleur,gris,crepi,tuiles);
+      } else if (maison && p.length === 4 && dansPoly(p,...centre)) {
         const sommet = [centre[0],h+Math.min(2.5,Math.sqrt(Math.abs(aire(p)))*.21),centre[1]];
         for(let k=0;k<4;k++) {
           const a=p[k], b=p[(k+1)%4], A=[a[0],h,a[1]], B=[b[0],h,b[1]];
@@ -1498,7 +1524,6 @@ export class Ville {
       // l'acrotere : un liseré net qui dessine le haut des murs
       if (!maison && h >= 4) ruban(acroteres, [...p, p[0]], 0.45, h + 0.03);
     });
-    const acces = Object.values(entreesVille);
     const secondaires = seuils.filter(([x,z])=>!acces.some(({mur})=>Math.hypot(mur[0]-x,mur[1]-z)<3));
     entrees(g, secondaires);
     for (const [x,z,angle] of secondaires) this.solVille.marche(x,z,angle,SEUIL);
@@ -1541,7 +1566,7 @@ export class Ville {
     this.halos=mobilier(g,this.lampe);
     this.garer(garees);
     const massifs: [number,number,number,number][] = [];
-    this.affichage=architecture(g,d,!!this.o.regieLocale,entreesVille,portes,facades,massifs);
+    this.affichage=architecture(g,d,!!this.o.regieLocale,entreesVille,portes,facades,massifs,devantures,reperes);
     planter(g,arbres,bancs,massifs);
 
     this.pietons = pietons;
@@ -1657,14 +1682,38 @@ export class Ville {
    */
   private garer(garees: { x: number; z: number; a: number }[]) {
     if (!garees.length) return;
-    const caisse = new THREE.BoxGeometry(1.7, 0.7, 3.9).translate(0, 0.65, 0);
-    const vitres = new THREE.BoxGeometry(1.5, 0.6, 2).translate(0, 1.25, -0.2);
+    const caisse=mergeGeometries([
+      new THREE.BoxGeometry(1.7,.63,3.9).translate(0,.64,0),
+      new THREE.BoxGeometry(1.4,.08,1.72).translate(0,1.49,-.27),
+      ...[-1,1].map(s=>new THREE.BoxGeometry(.12,.59,.107).rotateZ(s*.17).translate(s*.76,1.2,-.37)),
+    ])!;
+    const vitres = new THREE.BoxGeometry(1.64,.55,2.72);
+    const points=vitres.attributes.position;
+    for(let i=0;i<points.count;i++)if(points.getY(i)>0)
+      points.setXYZ(i,points.getX(i)*.83,points.getY(i),points.getZ(i)*.62-.16);
+    vitres.computeVertexNormals();vitres.translate(0,1.19,-.11);
+    const accessoires:THREE.BufferGeometry[]=[];
+    const peindre=(g:THREE.BufferGeometry,hex:number)=>{
+      const teinte=new THREE.Color(hex),n=g.attributes.position.count;
+      const tons=new Float32Array(3*n);
+      for(let i=0;i<n;i++)teinte.toArray(tons,i*3);
+      g.setAttribute('color',new THREE.BufferAttribute(tons,3));accessoires.push(g);
+    };
+    for(const s of [-1,1]){
+      peindre(new THREE.BoxGeometry(1.73,.12,.12).translate(0,.395,1.93*s),0x293344);
+      peindre(new THREE.BoxGeometry(.5,.12,.025).translate(0,.582,1.955*s),0xf9f4db);
+      for(const t of [-1,1]){
+        peindre(new THREE.BoxGeometry(.423,.158,.08).translate(.6*t,.78,1.94*s),s>0?0xffffe2:0xde3b32);
+        peindre(new THREE.CylinderGeometry(.187,.187,.041,10).rotateZ(Math.PI/2).translate(.923*t,.33,s*1.2),0x9ca9b3);
+      }
+    }
     const roues = mergeGeometries([[-0.8, -1.2], [0.8, -1.2], [-0.8, 1.2], [0.8, 1.2]].map(([x, z]) =>
       new THREE.CylinderGeometry(0.33, 0.33, 0.25, 12).rotateZ(Math.PI / 2).translate(x, 0.33, z)))!;
     const lots: [THREE.BufferGeometry, THREE.Material, boolean][] = [
       [caisse, mat('#FFFFFF', { roughness: 0.35, metalness: 0.3 }), true],
       [vitres, mat('#2B3A4A', { roughness: 0.1, metalness: 0.4 }), false],
       [roues, mat('#1A1A1A'), false],
+      [mergeGeometries(accessoires)!,mat('#FFFFFF',{vertexColors:true}),false],
     ];
     const parTuile = new Map<string, number[]>();
     garees.forEach((c, i) => { const k = cleTuile(c.x, c.z); (parTuile.get(k) || parTuile.set(k, []).get(k)!).push(i); });

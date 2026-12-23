@@ -227,6 +227,19 @@ export function filmer(canvas: HTMLCanvasElement, mode: Vehicule, club: string, 
       for (let i = 0; i < 100; i++)
         bloc(g, 0x91d9d4, -60 + 1.6 * i, -2.09, -7 - ((i * 17) % 29), 1.2 + (i % 4), 0.02, 0.23);
       for (let i = 0; i < 42; i++) arbre(g, -70 + i * 5, -39, 6 + (i % 5), i);
+      // Berge opposée et petites coques sur l'eau, derrière le garde-corps.
+      bloc(g, nature(0x779549), 0, -1.34, -42, 212, 2.2, 15);
+      for (let j = 0; j < 46; j++) {
+        const x = 3.8 * j - 76;
+        bloc(g, nature(0x6d9049), x, -1.92, -34, 5, 1.45 + Math.sin(j), 3.6, boule);
+      }
+      for (const [x, z, ton] of [[-5, -24, menthe], [3, -26, jaune], [28, -21, rouge], [34, -23, blanc]]) {
+        bloc(g, ton, x, -2.02, z, 4.7, 0.62, 1.04, boule);
+        bloc(g, noir, x, -1.79, z, 1.18, 0.09, 0.6, boule);
+        bloc(g, bleu, x, -1.52, z, 0.45, 0.58, 0.46, boule);
+        bloc(g, 0xb7764e, x, -1.13, z, 0.26, 0.3, 0.25, boule);
+        bloc(g, blanc, x, -1.52, z + 0.3, 2.2, 0.063, 0.055, cube, 0.55);
+      }
       for (const y of [0.35, 1.08]) bloc(g, acier, 0, y, -4.55, 210, 0.12, 0.16);
       for (let i = -18; i < 26; i++) bloc(g, bleu, i * 4.5, 0.51, -4.55, 0.14, 1.12, 0.14);
       for (let i = -4; i < 8; i++) {
@@ -240,6 +253,17 @@ export function filmer(canvas: HTMLCanvasElement, mode: Vehicule, club: string, 
     bloc(g, nature(0x82b866), 0, -0.17, -10, 220, 0.3, 106);
     bloc(g, 0xcac7b7, 0, 0.063, -6.14, 210, 0.13, 4.27);
     if (index === 0) {
+      // Abribus en retrait du trottoir, à droite du panneau du parc.
+      bloc(g, acier, 7, 0.16, -4.1, 26, 0.1, 0.22);
+      bloc(g, bleu, 6, 2.94, -6.21, 5.35, 0.18, 2.17);
+      bloc(g, menthe, 6, 2.91, -5.11, 5.38, 0.09, 0.05);
+      for (const x of [3.6, 6, 8.4]) bloc(g, bleu, x, 1.5, -7, 0.1, 2.76, 0.1);
+      for (const x of [4.8, 7.2]) {
+        bloc(g, 0x7ca5b5, x, 1.58, -7, 2.29, 2.28, 0.045);
+        bloc(g, blanc, x, 1.43, -6.97, 2.29, 0.06, 0.02);
+        bloc(g, bleu, x, 0.37, -6.42, 0.13, 0.48, 0.49);
+      }
+      for (let i = 0; i < 3; i++) bloc(g, 0xc98b4d, 6, 0.64, -6.6 + i * 0.18, 3.4, 0.08, 0.15);
       // Depuis le parking au nord de l'anneau, hall à droite de la chaussée de desserte.
       bloc(g, 0x78797e, 0, 0.03, -16, 104, 0.09, 15.8);
       for (let j = -18; j < 19; j++) {
@@ -274,10 +298,25 @@ export function filmer(canvas: HTMLCanvasElement, mode: Vehicule, club: string, 
     for (let i = 0; i < 8; i++) bloc(g, blanc, 0, 0.128, -9 - i * 1.1, 81, 0.012, 0.058);
     for (let i = 0; i < 8; i++) {
       bloc(g, 0x8a9da0, 0, 0.41 + i * 0.52, -18 - i * 0.93, 48, 0.67, 1);
-      for (let j = 0; j < 57; j++)
-        bloc(g, (i + j) % 12 === 1 ? blanc : couleur, -23 + j * 0.82, 0.92 + i * 0.52, -18 - i * 0.93, 0.69, 0.4, 0.47);
+      const y = 0.92 + i * 0.52, z = -18 - i * 0.93;
+      for (let j = 0; j < 57; j++) {
+        const x = (j - 28) * 0.82;
+        if (j % 14 === 0) {
+          bloc(g, acier, x, y - 0.29, z + 0.23, 0.82, 0.26, 0.46);
+          continue;
+        }
+        bloc(g, (i + j) % 12 === 1 ? blanc : couleur, x, y, z, 0.69, 0.4, 0.47);
+        // Groupes assis, déterministes pour conserver les mêmes tribunes au retour.
+        if ((i * 13 + Math.floor(j / 3) * 7) % 11 > 4) continue;
+        const maillot = [bleu, menthe, jaune, blanc, rouge][(i * 7 + j) % 5];
+        bloc(g, maillot, x, y + 0.39, z + 0.11, 0.52, 0.61, 0.38, boule);
+        bloc(g, (i + j) % 3 ? 0xb47750 : 0x72432d, x, y + 0.8, z + 0.13, 0.29, 0.32, 0.29, boule);
+        bloc(g, noir, x, y + 0.91, z + 0.1, 0.31, 0.19, 0.32, boule);
+      }
     }
     bloc(g, blanc, 0, 7.36, -20, 50, 0.28, 11);
+    bloc(g, couleur, 0, 7.16, -14.55, 50, 0.32, 0.18);
+    for (let x = -24; x <= 24; x += 4) bloc(g, acier, x, 7.04, -20, 0.16, 0.36, 10.9);
     for (const s of [-1, 1]) {
       bloc(g, acier, 14 * s, 6, -14, 0.21, 12, 0.21);
       bloc(g, noir, 14 * s, 12, -14, 3.2, 1.55, 0.34);

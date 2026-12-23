@@ -1,6 +1,7 @@
+import { surTerrainSport, contraintesSport, PLATEAUX, pointLocal } from './secteurs';
 import { mobilierSurPlan } from './vie-quartiers';
 import { pointDuParc, bordTribune, bordEchauffement } from '../dimensions-amsalem';
-import { RETENUES, train } from './balades';
+import { BALADES, RETENUES, train } from './balades';
 import { aireDeJeu, jardin, obstaclesJardin } from './jardin';
 import { SORTIES, sortie, type Sortie } from './sorties';
 import {
@@ -455,6 +456,7 @@ export function planVille(d: Donnees, adulte: boolean) {
   // Façade de la galerie des Chalands.
   for(let i=-9;i<=9;i+=.45) terrain.obstacle(92 + .456*i,30+.89*i,1);
   obstaclesJardin(terrain);
+  contraintesSport(terrain);
   for (let x = -30; x <= 30; x += 0.6) terrain.obstacle(...train(x, 0), 1.65);
   for (const x of [-23, -17, -11, -5, 1]) terrain.obstacle(...train(x, -5.22), 0.78);
   for (const [x, z] of PROJECTEURS) terrain.obstacle(Math.round(x), Math.round(z), 0.5);
@@ -630,7 +632,7 @@ export function planVille(d: Donnees, adulte: boolean) {
   // Les éléments solides et les points d'arrivée sont identiques dans
   // les deux vues. Toujours laisser un passage libre devant les portes.
   const libre = (x: number, z: number) =>
-    !aireDeJeu(x, z) &&
+    !aireDeJeu(x, z) && !surTerrainSport(x,z) &&
     Object.values(entreesVille).every(({mur:[u,v]})=>Math.hypot(x-u,z-v)>3.2) &&
     terrain.praticable(x, z) &&
     SUPPORTS.every((s) => Math.hypot(s.x - x, s.z - z) > 4) &&
@@ -640,6 +642,21 @@ export function planVille(d: Donnees, adulte: boolean) {
   for (const x of [-47, -38, -30, -22, 12, 20, 32, 41, 52]) arbres.push(jardin(x, -13));
   for (const x of [-37, -30, -20, -8, 6, 12, 19, 30, 42]) arbres.push(jardin(x, 30));
   for (const z of [-4, 3, 17, 24]) arbres.push(jardin(-18, z), jardin(45, z));
+  // Les plantations et bancs partagent les mêmes exclusions que le mobilier existant.
+  for(const p of PLATEAUX)for(const s of [-1,1]){
+    for(const i of [-1,0,1])arbres.push(pointLocal(p,i*p.l*.48,s*(p.w/2+5.6)));
+    bancs.push([...pointLocal(p,3,s*(p.w/2+2.7)),p.a+(s>0?Math.PI:0),1]);
+    lampes.push(pointLocal(p,-5,s*(p.w/2+3.1)));
+  }
+  for(const q of [BALADES.noes,BALADES.coteaux,BALADES.centre,BALADES.tresorerie,BALADES.rivesSud,BALADES.moulinBachelet]){
+    q.via.forEach(([x,z],i)=>{
+      const [u,v]=q.via[(i+1)%q.via.length],a=Math.atan2(x-u,v-z),s=i%2?-1:1;
+      const cote=(m:number):P2=>[x+s*Math.cos(a)*m,z-s*Math.sin(a)*m];
+      arbres.push(cote(6.7));
+      if(i%3===0)bancs.push([...cote(4.6),a-s*Math.PI/2,1]);
+      else lampes.push(cote(4.1));
+    });
+  }
   const plantes = arbres.filter(([x, z]) => {
     // Garder le dégagement entre la pierre, le banc et le chemin.
     if (Math.hypot(x+232,z+212)<4.4 || Math.hypot(x+474,z+290)<4 || !libre(x, z) || terrain.voie(x, z)) return false;
@@ -725,6 +742,20 @@ export function planVille(d: Donnees, adulte: boolean) {
     for (const u of [-1, 0, 1]) terrain.obstacle(x + u * Math.sin(a), z + u * Math.cos(a), 1);
     return true;
   });
+  const reperes:{x:number;z:number;a:number;nom:string;famille:string}[]=[];
+  for(const id of Object.keys(SORTIES) as Sortie[]){
+    const [u,v]=portes[id];
+    for(let i=0;i<24;i++){
+      const a=i*Math.PI/6,r=i<12?4.8:7.6,x=u-r*Math.sin(a),z=v-r*Math.cos(a);
+      if(!libre(x,z)||terrain.voie(x,z)||!terrain.direct([u,v],[x,z])||
+        reperes.some(p=>Math.hypot(p.x-x,p.z-z)<9))continue;
+      if(![-.8,.8].every(b=>libre(x+b*Math.cos(a),z-b*Math.sin(a))))continue;
+      const {nom,famille}=SORTIES[id];
+      reperes.push({x,z,a,nom,famille});
+      for(const b of [-.65,0,.65])terrain.obstacle(Math.round(x+b*Math.cos(a)),Math.round(z-b*Math.sin(a)),.45);
+      break;
+    }
+  }
   function positionInitiale(depart: P2 | null, ancienPlan = false): P2 {
     if (!Array.isArray(depart) || !Number.isFinite(depart[0]) || !Number.isFinite(depart[1])) return portes.maison;
     if (ancienPlan) {
@@ -746,6 +777,7 @@ export function planVille(d: Donnees, adulte: boolean) {
     portes,
     entreesVille,
     pietons,
+    reperes,
     arbres: plantes,
     bancs: sieges,
     lampes: lampes.filter(([x, z]) => libre(x, z)),

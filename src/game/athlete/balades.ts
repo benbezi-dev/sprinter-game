@@ -28,6 +28,30 @@ export const BALADES = {
       [-202.2,-211.3], [-208.6,-211.4], [-235.2,-206.9],
     ],
   },
+  noes: {
+    nom:'Les Noés',vrai:'Place du Climat · Rue de la Biodiversité · Rue Écologique',
+    xz:[426,-564],via:[[418,-582],[442,-618],[470,-630],[502,-644],[528,-656],[542,-667],[552,-617],[510,-571],[487,-559],[460,-553],[414,-535],[379,-528],[369,-563],[404,-577],[411,-557]],
+  },
+  tresorerie: {
+    nom:'La Trésorerie',vrai:'Clos de la Trésorerie · Léon Blum · Impasse du Fisc',
+    xz:[-304,773],via:[[-320,795],[-320,826],[-301,851],[-213,871],[-129,836],[-87,819],[-74,759],[-118,783],[-185,773],[-195,766],[-250,755],[-279,760]],
+  },
+  coteaux: {
+    nom:'Les Coteaux',vrai:'Voie des Chœurs · Voie des Clos · Parc des sports',
+    xz:[-405,117],via:[[-446,141],[-546,210],[-679,227],[-733,161],[-783,167],[-730,99],[-639,55],[-545,-28],[-477,59]],
+  },
+  centre: {
+    nom:'Germe de ville',vrai:'Rue Grande · Chalands · Rue Musarde · Quatre Saisons',
+    xz:[128,-11],via:[[104,2],[80,11],[57,24],[96,42],[86,96],[67,139],[31,69],[-4,71],[-42,73],[-88,96],[-119,143],[-105,141],[-41,91],[16,61],[48,30],[104,2]],
+  },
+  moulinBachelet: {
+    nom:'Moulin Bachelet et le Parc',vrai:'Place des Arcanes · Rue de la Châtellenie · Rue de la Détente',
+    xz:[272,140],via:[[241,157],[247,187],[261,208],[279,245],[310,240],[321,274],[328,326],[352,376],[375,386],[426,360],[440,358],[414,295],[321,274],[311,255],[306,202],[321,174],[334,147]],
+  },
+  rivesSud: {
+    nom:'Les Rives de l’Eure',vrai:'Voie de la Solidarité · Rue des Rimes · Parc Sud',
+    xz:[606,499],via:[[631,490],[645,580],[688,592],[651,674],[615,827],[598,730],[558,615],[524,516],[571,511]],
+  },
   deuxRives: {
     nom: 'Les deux rives de l’Eure',
     vrai: 'Gare · Passerelle · Pont des Falaises',

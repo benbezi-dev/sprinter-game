@@ -6,6 +6,7 @@ const bundle = await build({
     contents: `export * from './src/game/dimensions-amsalem';
                export * from './src/game/athlete/plan-ville';
                export * from './src/game/athlete/balades';
+               export * from './src/game/athlete/secteurs';
                export * from './src/game/athlete/vie-quartiers';
                export * from './src/game/athlete/navigation';
                export * from './src/game/athlete/sol-ville'; export * from './src/game/athlete/jardin';`,
@@ -16,7 +17,7 @@ const bundle = await build({
   format: 'esm',
   platform: 'node',
 });
-const { TOURS, tourDuVoisin, PERRON, SEUIL, Terrain, cibleTribune, pointDuParc, proximiteTribune, reculVueParc, SolVille, planVille, sansDoublons, MONUMENTS, SUPPORTS, BALADES, RAME, trajetVers, jardin, longueur } = await import(
+const { RECUL_GRILLE, PLATEAUX, tennis, sk, surTerrainSport, pointLocal, TOURS, tourDuVoisin, PERRON, SEUIL, Terrain, cibleTribune, pointDuParc, proximiteTribune, reculVueParc, SolVille, planVille, sansDoublons, MONUMENTS, SUPPORTS, BALADES, RAME, trajetVers, jardin, longueur } = await import(
   'data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64')
 );
 const rive = new Terrain({
@@ -46,7 +47,28 @@ let n = 0,
   acces = 0;
 assert.equal(new Set(SUPPORTS.map((s) => s.id)).size, SUPPORTS.length);
 for (const adulte of [false, true]) {
-  const { terrain, portes, entreesVille, positionInitiale } = planVille(d, adulte);
+  const { terrain, portes, reperes, entreesVille, positionInitiale } = planVille(d, adulte);
+  assert.ok(reperes.length>0);
+  for(const r of reperes){
+    assert.ok(!surTerrainSport(r.x,r.z),r.nom+' hors des aires de jeu');
+    assert.ok(!terrain.libre(r.x,r.z),r.nom+' poteau');
+  }
+  for(const p of PLATEAUX){
+    assert.equal(sol.hauteur(p.x,p.z),.076);
+    assert.ok(terrain.direct(pointLocal(p,-p.l/2+1,0),pointLocal(p,p.l/2-1,0)),p.nom+' axe libre');
+    for(const s of [-1,1]){
+      assert.ok(!terrain.libre(...pointLocal(p,s*(p.l/2+RECUL_GRILLE),0)),p.nom+' panier');
+      assert.ok(!terrain.libre(...pointLocal(p,s*p.l/2,1.52)),p.nom+' cage');
+    }
+  }
+  assert.equal(sol.hauteur(sk.x,sk.z),.14);
+  for(const s of [-1,1]){
+    const filet=pointLocal(tennis,0,s*8.8);
+    assert.equal(sol.hauteur(...filet),.16);
+    assert.ok(!terrain.libre(...filet));
+    assert.ok(!terrain.libre(...pointLocal(sk,9*s,0)));
+  }
+  console.log(reperes.length,'repères physiques, poteaux et sols contrôlés');
   assert.deepEqual(positionInitiale(null), portes.maison);
   assert.deepEqual(positionInitiale([NaN, 1]), portes.maison);
   assert.deepEqual(positionInitiale([-155.37327,-47.94781],true), adulte ? portes.parents : portes.maison);
