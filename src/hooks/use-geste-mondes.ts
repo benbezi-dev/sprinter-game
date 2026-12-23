@@ -50,12 +50,12 @@ export function useGesteMondes(
 
     let x0 = 0, y0 = 0, suit = false, auBout = false;
 
-    const debut = (e: PointerEvent) => {
-      // Un ecran ouvert par-dessus l'accueil (la Treve de Noel) est range dedans : le doigt y tourne des pages, il
-      // ne change pas de jeu. Avant, le defilement du navigateur annulait le geste ; plus rien ne defile (22/12).
-      const dessus = e.target instanceof Element ? e.target.closest('.fixed') : null;
+    const debut = (cible: EventTarget | null, x: number, y: number) => {
+      // Un ecran ouvert par-dessus l'accueil (la Treve de Noel) est range dedans : le doigt y lit, il ne change pas
+      // de jeu.
+      const dessus = cible instanceof Element ? cible.closest('.fixed') : null;
       if (dessus && dessus !== el && el.contains(dessus)) { suit = false; return; }
-      x0 = e.clientX; y0 = e.clientY; suit = true;
+      x0 = x; y0 = y; suit = true;
       // On note si l'on part du bas : c'est la condition du geste vers les
       // haies, et elle se juge au DEBUT du geste. La juger a la fin laisserait
       // passer un defilement rapide qui atteint le bout en route.
@@ -63,10 +63,10 @@ export function useGesteMondes(
       auBout = r.scrollTop + r.clientHeight >= r.scrollHeight - BOUT;
     };
 
-    const fin = (e: PointerEvent) => {
+    const fin = (x: number, y: number) => {
       if (!suit) return;
       suit = false;
-      const dx = e.clientX - x0, dy = e.clientY - y0;
+      const dx = x - x0, dy = y - y0;
       const ax = Math.abs(dx), ay = Math.abs(dy);
 
       if (ax > SEUIL && ax > ay * FRANCHISE) {
@@ -81,12 +81,32 @@ export function useGesteMondes(
       if (auBout && dy < -SEUIL && ay > ax * FRANCHISE) fn.current('bas');
     };
 
-    el.addEventListener('pointerdown', debut);
-    el.addEventListener('pointerup', fin);
-    el.addEventListener('pointercancel', () => { suit = false; });
+    // LE DOIGT SE SUIT AUX EVENEMENTS `touch`, PAS AUX `pointer` (22/12/2026). Le menu est un cadre qui peut
+    // defiler : des que le doigt y glisse, le navigateur prend le geste et envoie `pointercancel`, meme quand il n'y a
+    // rien a defiler. Le geste ne marchait donc que pose sur les coureurs, jamais sur le menu qui remplit l'ecran.
+    // `touchend`, lui, arrive toujours. Un deuxieme doigt annule : c'est un pincement.
+    const poser = (e: TouchEvent) => {
+      if (e.touches.length > 1) { suit = false; return; }
+      debut(e.target, e.touches[0].clientX, e.touches[0].clientY);
+    };
+    const lever = (e: TouchEvent) => { const t = e.changedTouches[0]; if (t) fin(t.clientX, t.clientY); };
+    const annuler = () => { suit = false; };
+    // la souris et le stylet, eux, ne font pas defiler en glissant
+    const appuyer = (e: PointerEvent) => { if (e.pointerType !== 'touch') debut(e.target, e.clientX, e.clientY); };
+    const relacher = (e: PointerEvent) => { if (e.pointerType !== 'touch') fin(e.clientX, e.clientY); };
+
+    const passif = { passive: true } as const;
+    el.addEventListener('touchstart', poser, passif);
+    el.addEventListener('touchend', lever, passif);
+    el.addEventListener('touchcancel', annuler, passif);
+    el.addEventListener('pointerdown', appuyer);
+    el.addEventListener('pointerup', relacher);
     return () => {
-      el.removeEventListener('pointerdown', debut);
-      el.removeEventListener('pointerup', fin);
+      el.removeEventListener('touchstart', poser);
+      el.removeEventListener('touchend', lever);
+      el.removeEventListener('touchcancel', annuler);
+      el.removeEventListener('pointerdown', appuyer);
+      el.removeEventListener('pointerup', relacher);
     };
   }, [cible, actif, defilant]);
 }
