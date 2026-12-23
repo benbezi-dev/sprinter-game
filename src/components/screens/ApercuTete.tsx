@@ -7,9 +7,11 @@ import * as THREE from 'three';
 import { chargeurGLTF, brancherKTX2 } from '@/game/chargeur-gltf';
 import { habiller, cheminDe, corpsDuLook, preparerAuVisage, type TenueTripo } from '@/game/athlete/corps-gens';
 import { poseDe } from '@/game/visage/texture';
+import { liberer, mettre, type Pose } from '@/game/visage/poser';
 import type { Fiche } from '@/game/visage/etat';
 
-type Moteur = { R: THREE.WebGLRenderer; scene: THREE.Scene; cam: THREE.PerspectiveCamera; corps: THREE.Object3D | null; U: TenueTripo | null; nom: string; tete: number; vues: Set<THREE.Texture> };
+type Moteur = { R: THREE.WebGLRenderer; scene: THREE.Scene; cam: THREE.PerspectiveCamera; corps: THREE.Object3D | null; U: TenueTripo | null; nom: string; tete: number; vues: Set<THREE.Texture>; pose: Pose | null };
+const VIDE = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 
 const jeter = (o: THREE.Object3D) => o.traverse((x: any) => {
   if (!x.isMesh) return;
@@ -36,7 +38,7 @@ export function ApercuTete({ look, fiche }: { look: any; fiche: Pick<Fiche, 'pho
     const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(15, 1, 0.1, 12);
     scene.add(new THREE.HemisphereLight(0xffffff, 0xa8a095, 2.1));
     const s = new THREE.DirectionalLight(0xffffff, 1.7); s.position.set(3, 2.2, 1.2); scene.add(s);
-    const m: Moteur = { R, scene, cam, corps: null, U: null, nom: '', tete: 1.52, vues: new Set() }; mot.current = m;
+    const m: Moteur = { R, scene, cam, corps: null, U: null, nom: '', tete: 1.52, vues: new Set(), pose: null }; mot.current = m;
     const taille = () => { const l = Math.max(1, el.clientWidth), h = Math.max(1, el.clientHeight); R.setSize(l, h, false); cam.aspect = l / h; cam.updateProjectionMatrix(); };
     const ro = new ResizeObserver(taille); ro.observe(el); taille();
     let id = 0;
@@ -71,8 +73,8 @@ export function ApercuTete({ look, fiche }: { look: any; fiche: Pick<Fiche, 'pho
     const poser = async () => {
       const deja = m.nom === nom && m.corps;
       const [g, p] = await Promise.all([deja ? null : chargeurGLTF().loadAsync(((import.meta as any).env?.BASE_URL || '/') + chemin), fiche ? poseDe(fiche, nom, () => vivant) : null]);
-      if (!vivant || mot.current !== m) { p?.tex.dispose(); if (g) jeter(g.scene); return; }
-      const ancienne = m.U?.uVisage.value;
+      if (!vivant || mot.current !== m) { liberer(p); if (g) jeter(g.scene); return; }
+      const ancienne = m.pose;
       if (g) {
         const T = habiller(g.scene, { ...look, visage: 0 }), b = new THREE.Box3(), v = new THREE.Vector3();
         g.scene.traverse((o: any) => { if (o.name === 'head') { g.scene.updateMatrixWorld(true); b.expandByPoint(o.getWorldPosition(v)); } });
@@ -83,11 +85,9 @@ export function ApercuTete({ look, fiche }: { look: any; fiche: Pick<Fiche, 'pho
       const U = m.U; if (!U) throw new Error('matiere');
       if (p) {
         preparerAuVisage(U);
-        const [z0, z1, y0, y1] = p.cadre; p.tex.userData = { apercu: true }; m.tete = (y0 + y1) / 2 + 0.02;
-        U.uVisage.value = p.tex; U.uVisCadre.value.set(z1, y1, 1 / (z1 - z0), 1 / (y1 - y0)); U.uPeau.value.set(...p.teinte); U.uPeauRef.value.set(...p.ref);
+        m.tete = (p.cadre[2] + p.cadre[3]) / 2 + 0.02;
       }
-      U.uVisForce.value = p ? 1 : 0;
-      if (ancienne?.userData?.apercu && ancienne !== U.uVisage.value) ancienne.dispose();
+      mettre(U, p, VIDE); m.pose = p; liberer(ancienne);
       setEtat('vu');
     };
     const essayer = (n: number) => poser().catch((e) => {

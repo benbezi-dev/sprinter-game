@@ -5,6 +5,7 @@ import { chargeurGLTF, brancherKTX2 } from '../src/game/chargeur-gltf';
 import { ATHLETES_PRO } from '../src/game/athlete/athletes-pro';
 import { habiller, preparerAuVisage } from '../src/game/athlete/corps-gens';
 import { poseDe, pixelsDe, imageDe } from '../src/game/visage/texture';
+import { mettre } from '../src/game/visage/poser';
 import { lireReseau } from '../src/game/visage/reseau';
 import { trouverVisage } from '../src/game/visage/reperes';
 import urlDet from '../src/assets/visage/detecteur.bin?url';
@@ -40,8 +41,8 @@ for (const [i, a] of l.entries()) {
   s.add(g.scene); g.scene.updateMatrixWorld(true);
   const U = habiller(g.scene, { build: a.genre === 'female' ? 'f' : 'm', skin: a.peau, jersey: [248, 205, 74], shorts: [30, 32, 48] }).tripo!;
   if (fiche) {
-    const t0 = performance.now(), p = (await poseDe(fiche, String(a.corps)))!, [z0, z1, y0, y1] = p.cadre; if (!i) console.log('pose', Math.round(performance.now() - t0) + ' ms');
-    preparerAuVisage(U); U.uVisage.value = p.tex; U.uVisForce.value = 1; U.uVisCadre.value.set(z1, y1, 1 / (z1 - z0), 1 / (y1 - y0)); U.uPeau.value.set(...p.teinte); U.uPeauRef.value.set(...p.ref);
+    const t0 = performance.now(), p = (await poseDe(fiche, String(a.corps)))!; if (!i) console.log('pose', Math.round(performance.now() - t0) + ' ms');
+    preparerAuVisage(U); mettre(U, p, p.tex);
   }
   // la tete : la boite des sommets que porte l'os de la tete, au repos
   const b = new THREE.Box3(), v = new THREE.Vector3();
