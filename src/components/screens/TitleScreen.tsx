@@ -18,7 +18,7 @@ import { PoulsDuels } from './arene/PoulsDuels';
 import { Swords } from 'lucide-react';
 import { codeFromUrl } from '@/game/challenge';
 import { codeDirectUrl } from '@/game/live';
-import { salonCourant, demandeRejoindreEnAttente, surDemandePourAccueil, ongletDefiEnAttente } from '@/game/salon-direct';
+import { salonCourant, demandeRejoindreEnAttente, surDemandePourAccueil, ongletDefiEnAttente, pageChampionnatOuverte } from '@/game/salon-direct';
 import { tutoVu, marquerTutoVu } from './Tutorial';
 import { ouvrirLeTuto as ouvrirLeTutoSprint } from '@/game/sprint-tuto.js';
 import { tutoHaiesVu, marquerTutoHaiesVu } from './TutorialHaies';
@@ -282,7 +282,7 @@ export function TitleScreen() {
   // carriere, et il fallait savoir que la salle vivait encore un onglet plus
   // loin.
   const [tab, setTab] = useState<Tab>(() =>
-    (venuPourUnDuel || (DUELS_OUVERTS && (!!salonCourant() || demandeRejoindreEnAttente() || !!demandeDirect() || ongletDefiEnAttente()))
+    (venuPourUnDuel || (DUELS_OUVERTS && (!!salonCourant() || demandeRejoindreEnAttente() || !!demandeDirect() || ongletDefiEnAttente() || !!pageChampionnatOuverte()))
       ? 'versus' : 'career'));
   useEffect(() => surDemandePourAccueil(() => { if (DUELS_OUVERTS) { ongletDefiEnAttente(); setTab('versus'); } }), []);
   // UN LIEN ?fantome=CODE (le fantome d'un sauteur, envoye depuis le CODE DU DEFI de Jumper) :

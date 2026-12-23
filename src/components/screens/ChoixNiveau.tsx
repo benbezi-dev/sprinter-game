@@ -140,7 +140,7 @@ export function ChoixNiveau({ titre, valeur, rayons, onChoisir }: {
                 const avant = l.slice(0, k).reduce((n, x) => n + x.lieux.length, 0);
                 return (
                   <section key={r.titre} className="flex flex-col gap-2 court:gap-1.5">
-                    <div className="borne-rayon flex items-center gap-2">
+                    <div className="flex items-center gap-2">
                       <span className="borne-chevrons" aria-hidden><i>›</i><i>›</i><i>›</i></span>
                       <h3 className="shrink-0 font-display font-black italic uppercase text-[12.5px] leading-none tracking-[0.14em] text-foreground">{r.titre}</h3>
                       <span className="borne-damier" aria-hidden />

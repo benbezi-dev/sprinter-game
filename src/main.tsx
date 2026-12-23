@@ -31,8 +31,8 @@ brancherHauteurFigee();
 // qu'aucune n'est branchee.
 brancherManette();
 
-// Rien ne defile dans le jeu : ce qui deborde se resserre, ou se lit par pages (sans-defiler.ts).
-brancherSansDefiler(() => SprinterApp.N.getLang());
+// Un ecran qui depasse d'un cheveu se tasse pour tenir ; au-dela, il glisse au doigt (sans-defiler.ts).
+brancherSansDefiler();
 
 // La cle du compte SprinterGame dans le tchat du duel, si l'adresse la porte
 // (tchat-officiel.ts) : lue et retiree de l'adresse avant tout le reste.

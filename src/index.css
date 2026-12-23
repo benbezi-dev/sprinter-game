@@ -488,30 +488,6 @@
   }
 }
 
-/* ------------------------------------------------------- rien ne defile
-   Pose par game/sans-defiler.ts : un cadre qui deborde se lit par pages. */
-[data-pages] { overflow: hidden !important; touch-action: pan-x !important; }
-[data-pages-rel] { position: relative; }
-[data-hors-page], [data-hors-page] * { visibility: hidden !important; transition: none !important; }
-[data-barre-pages] { position: absolute; left: 0; right: 0; z-index: 30; pointer-events: none; }
-[data-barre-pages] [data-rang] {
-  width: max-content; height: 44px; margin: 4px auto 0; padding: 0 4px; pointer-events: auto;
-  display: flex; align-items: center; gap: 2px; border-radius: 14px;
-  background: #0B0F19; border: 1px solid rgb(var(--primaire-rgb) / 0.45);
-}
-[data-barre-pages] button {
-  width: 44px; height: 42px; border-radius: 11px; font-size: 26px; line-height: 1; font-weight: 800;
-  color: var(--primary); touch-action: manipulation;
-}
-[data-barre-pages] [data-fond] { position: absolute; left: 0; width: 1px; height: 1px; visibility: hidden; }
-[data-barre-pages] [data-ferme] { font-size: 16px; color: #EEF0F8; }
-[data-barre-pages] button:active { background: rgb(var(--primaire-rgb) / 0.18); }
-[data-barre-pages] button:disabled { opacity: 0.25; }
-[data-barre-pages] [data-num] {
-  min-width: 58px; text-align: center; font-size: 13px; font-weight: 800; color: #EEF0F8;
-  font-variant-numeric: tabular-nums;
-}
-
 /* ----------------------------------------------------------- Halloween
    Habillage saisonnier de l'accueil, et de l'accueil seulement.
 
