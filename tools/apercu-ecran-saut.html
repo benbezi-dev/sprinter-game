@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jumper — l'ecran du concours, joue tout seul</title>
+<link rel="stylesheet" href="/src/index.css">
+<style>html,body,#root{margin:0;height:100%;background:#060913;overflow:hidden}</style>
+<!--
+  L'ECRAN DU CONCOURS, TEL QUE LE JOUEUR LE VOIT (23/12/2026) : la vraie toile, le vrai habillage, sans l'accueil ni le
+  serveur. Les pouces sont tenus par la page ; elle passe les adversaires et s'arrete ou l'on veut regarder.
+
+  npm run dev, puis /tools/apercu-ecran-saut.html
+    ?epreuve=longueur|triple   &ecart=-0.04  ou poser le pied d'appel, en metres de la ligne (negatif : mordu)
+    &note=parfait|decale|tard|tot|sans   &v=10.4 la vitesse d'elan   &rendu=2d  la version du public
+    &gel=3.2  arrete le gros plan sur la planche a cet instant   &gelsable=0.5  arrete la reception a cet instant
+    &arret=beast:0.4|kick:0.4|appel:0.05  arrete tout, tant de secondes apres BEAST MODE, MONSTER KICK ou l'appel
+    &langue=en   &dpr=1  une toile plus petite, plus rapide
+  Rien ne part au serveur : tout appel hors de cette machine est refuse.
+-->
+<div id="root"></div>
+<script>
+  const vrai = window.fetch.bind(window);
+  window.fetch = (u, o) => {
+    const h = new URL(typeof u === 'string' ? u : (u.url || String(u)), location.href);
+    return /^(blob|data):$/.test(h.protocol) || h.hostname === 'localhost' ? vrai(u, o) : Promise.reject(new Error('apercu : hors ligne'));
+  };
+  { const d = new URLSearchParams(location.search).get('dpr'); if (d) Object.defineProperty(window, 'devicePixelRatio', { get: () => +d }); }   // (une toile plus petite : la 2D est lente hors telephone)
+  // L'HORLOGE DE LA PAGE : un soixantieme de seconde par image, quoi que dure l'image. Un onglet cache ne dessine que sept
+  // fois par seconde : l'angle de l'appel, compte sur l'horloge reelle, n'aurait plus rien eu du geste. (&horloge=reelle : sans)
+  if (new URLSearchParams(location.search).get('horloge') !== 'reelle') {
+    let sim = performance.now(), n = 0, file = [];
+    const c = new MessageChannel(), pause = window.setTimeout.bind(window);
+    performance.now = () => sim;
+    // (les fondus de l'interface passent sur cette horloge-la, pas sur celle du navigateur ; les toiles du mot d'impact aussi)
+    const animer = Element.prototype.animate, toiles = [];
+    delete Element.prototype.animate;
+    HTMLCanvasElement.prototype.animate = function (...a) { const x = animer.apply(this, a); x.pause(); toiles.push([x, sim]); return x; };
+    window.requestAnimationFrame = (f) => { file.push([++n, f]); return n; };
+    window.cancelAnimationFrame = (i) => { file = file.filter(x => x[0] !== i); };
+    c.port1.onmessage = () => {
+      sim += 1000 / 60;
+      for (const [x, t] of toiles) x.currentTime = sim - t;
+      const F = file; file = [];
+      for (const [, f] of F) { try { f(sim); } catch (e) { console.error(e); } }
+      if (window.__saut && window.__saut.stop) return;
+      if (window.__saut && window.__saut.gele) pause(() => c.port2.postMessage(0), 30); else c.port2.postMessage(0);
+    };
+    c.port2.postMessage(0);
+  }
+</script>
+<script type="module">
+  import React from 'react';
+  import { createRoot } from 'react-dom/client';
+  import { SprinterApp } from '/src/game/engine.ts';
+  import { GameCanvas } from '/src/components/GameCanvas.tsx';
+  import { Jumper } from '/src/components/screens/Jumper.tsx';
+  import { lancerSaut } from '/src/game/sauts-partie.ts';
+  import { piedMontre } from '/src/game/course-3d/planche-3d.ts';
+  const q = new URLSearchParams(location.search), { G } = SprinterApp, E = React.createElement;
+  const epreuve = q.get('epreuve') || 'longueur', note = q.get('note') || 'parfait';
+  const ECART = +(q.get('ecart') ?? 0.03), V = +(q.get('v') || (epreuve === 'triple' ? 9.9 : 10.4));
+  document.documentElement.classList.add('jumper');
+  createRoot(document.getElementById('root')).render(E('div', { className: 'relative w-full h-[100dvh] bg-[#060913] overflow-hidden font-sans text-foreground select-none touch-none' },
+    E(GameCanvas), E('div', { className: 'absolute inset-0 z-10 pointer-events-none flex flex-col' }, E(Jumper))));
+  await new Promise(r => setTimeout(r, 1200));
+  if (q.get('langue')) SprinterApp.N.setLang(q.get('langue'));
+  lancerSaut(+(q.get('etape') || 0), false, epreuve);
+  G.touches = G.touches || {};
+  const poser = (c) => { G.touches[c] = true; return G.appuiSaut(c); }, lever = (c) => { G.touches[c] = false; return G.relacheSaut(c); };
+  const ARRET = (q.get('arret') || '').split(':');
+  let tMot = 0, touche = 0, tAppel = 0, place = false, dernier = 0, vPrec = null;
+  const S = window.__saut = { etat: () => G.obstacles && G.obstacles.saut3D ? G.obstacles.saut3D.etat() : null, G };
+  const figer = (o, k, max) => { let x = o[k]; Object.defineProperty(o, k, { configurable: true, get: () => Math.min(x, max), set: (n) => { x = n; } }); };
+  function image() {
+    requestAnimationFrame(image);
+    const e = S.etat(), j = G.player, ici = performance.now();
+    if (!e || !j) return;
+    if (e !== vPrec) { vPrec = e; place = false; if (j) delete j.stepPlayer; }
+    if (e.pilote || e.phase === 'repos' || G.state !== 'race') {
+      // (les adversaires passent au toucher)
+      if (Date.now() - touche > 300) { touche = Date.now(); const m = document.elementFromPoint(innerWidth / 2, innerHeight * 0.55); if (m) for (const t of ['pointerdown', 'pointerup', 'click']) m.dispatchEvent(new PointerEvent(t, { bubbles: true, clientX: innerWidth / 2, clientY: innerHeight * 0.55 })); }
+      if (e.pilote) return;
+    }
+    // &pied=1 : a chaque image de l'appel, de combien la pointe MONTREE depasse la ligne (cm ; le jeu, lui, a juge -ecart)
+    if (q.get('pied') && (e.phase === 'appel' || (e.phase === 'vol' && e.t < 0.06) || (e.phase === 'elan' && e.ligne - e.dLocal < 1.6))) {
+      const b = piedMontre(j); if (b) (S.pied = S.pied || []).push([e.phase, Math.round(e.t * 1000), +((b.x1 - e.ligne) * 100).toFixed(1), +((b.x0 - e.ligne) * 100).toFixed(1), +(b.z * 100).toFixed(1), +((e.dLocal - e.ligne) * 100).toFixed(0)]);
+    }
+    if (e.verdict && q.get('gel') && !e.verdict.gele) { e.verdict.gele = S.gele = true; figer(e.verdict, 't', +q.get('gel')); }
+    if (e.reception && q.get('gelsable') && !e.reception.gele) { e.reception.gele = S.gele = true; figer(e.reception, 't', +q.get('gelsable')); }
+    // (l'horloge s'arrete pour de bon, tant de secondes apres le mot demande)
+    if (e.phase === 'elan' && ARRET[0] === 'beast' && e.dLocal > 14 && j.transGrade == null) j.transGrade = 2;
+    if (ARRET[0] === 'appel' && e.phase === 'appel') { tMot = tMot || ici; if (ici - tMot >= +ARRET[1] * 1000) S.stop = true; }
+    if (ARRET[0] === 'beast' ? j.transGrade === 2 : ARRET[0] === 'kick' && e.poussee) { tMot = tMot || ici; if (ici - tMot >= +ARRET[1] * 1000) S.stop = true; }
+    if (e.phase === 'attente') { if (ici - dernier > 900) { dernier = ici; poser('left'); lever('left'); } return; }
+    if (e.phase === 'elan') {
+      const cible = e.ligne - 0.35 - ECART, reste = cible - e.dLocal;
+      j.v = V * (1 - Math.exp(-e.t / 0.9));
+      if (place) { delete j.stepPlayer; poser('left'); tAppel = ici; }
+      else if (reste < 2.2 * j.v / 60) { const v = j.v; j.stepPlayer = function () { this.stride += (cible - this.d) * Math.PI / this.strideLength(); this.d = cible; this.v = v; }; place = true; }
+      return;
+    }
+    if (e.phase === 'appel') {
+      const vise = ((epreuve === 'triple' ? [15, 16, 20.5][e.bond] : 21.5) - 8) / 42;
+      if (ici - tAppel >= vise * 1000 - 8) lever(e.appel.cote);
+      return;
+    }
+    if (e.phase === 'vol') {
+      const v = e.vol, reste = v.duree - v.t;
+      if (v.pose) { if (v.tPose == null && reste <= 0.035) { G.touches.left = G.touches.right = false; poser(v.coteAttendu); tAppel = ici; } return; }
+      if (v.tRamene != null) return;
+      const avance = { parfait: 0.30, decale: 0.30, tard: 0.12, tot: 0.42, sans: -1 }[note];
+      if (note === 'decale' && !G.touches.left && reste <= avance + 0.14) { v.dernierCote = 'left'; poser('left'); }
+      if (reste <= avance) { if (!G.touches.left) { v.dernierCote = 'left'; poser('left'); } poser('right'); }
+    }
+  }
+  requestAnimationFrame(image);
+</script>
+</html>

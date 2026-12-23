@@ -18,6 +18,7 @@ import { planDeDanse, etroitesse, champDuPlan } from './plans-danse';
 import { couperLeHalo } from './rendu-final';
 import { planDuStarter } from './starter';
 import { cameraDuSpectacle } from './spectacle-3d';
+import { largeurDuPlan, centreDuPlan } from './planche-3d';
 
 // le champ du plan sur le starter (course-3d/starter.ts) ; 0 hors de ce plan
 let champStarter = 0, champOuverture = 0;
@@ -431,6 +432,22 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       const pr = 1 - k / 0.9, Dp = camera.aspect >= 1 ? 4.5 : 6.5;
       voulu.set(c[0] + (p[0] + Dp * ix - c[0]) * pr, -(c[1] + (p[1] + Dp * iy - c[1]) * pr), (camera.aspect >= 1 ? 1.5 : 1.9) - 0.2 * pr);
       vise.set(p[0] + (b[0] - p[0]) * k, -(p[1] + (b[1] - p[1]) * k), 0.9 + 0.5 * pres);
+    } else if (saut3D && !DOS && saut3D.verdict && !saut3D.verdict.fini) {
+      // LE GROS PLAN SUR LA PLANCHE (l'auteur, 23/12 : « un zoom sur la plasticine pour indiquer de combien de cm le
+      // saut est mordu ») : au ras du sol, cote pelouse, en coupe franche ; elle s'approche pendant que la regle avance.
+      const v = saut3D.verdict, Yp = saut3D.pisteY, portrait = camera.aspect < 1;
+      const w = (x: number, y: number) => { const [d, h] = sautoir3D.monde(x, y); return ici(T.posDemi(d, 0, h)); };
+      const o = w(saut3D.ligne, Yp), u1 = w(saut3D.ligne + 1, Yp), v1 = w(saut3D.ligne, Yp - 1);
+      const fx = u1[0] - o[0], fy = u1[1] - o[1];
+      const sg = ((v1[0] - o[0]) * ix + (v1[1] - o[1]) * iy) >= 0 ? -1 : 1, lx = (v1[0] - o[0]) * -sg, ly = (v1[1] - o[1]) * -sg;
+      v.cote3D = sg;                                                  // (la regle se trace du cote ou l'on regarde)
+      const champ = portrait ? 34 : 26;
+      const D = Math.max(0.8, largeurDuPlan(v) / (2 * Math.tan(champ * Math.PI / 360) * Math.min(1, camera.aspect)));
+      const c = w(saut3D.ligne + centreDuPlan(v), v.pied3D && v.pied3D.y != null ? v.pied3D.y : Yp);
+      const haut = v.sorte === 'mordu' ? 0.50 : 0.70, recul = 0.20, cote = Math.sqrt(1 - haut * haut - recul * recul);
+      voulu.set(c[0] + D * (cote * lx - recul * fx), -(c[1] + D * (cote * ly - recul * fy)), 0.02 + D * haut);
+      vise.set(c[0], -c[1], 0.02);
+      champSaut = champ; planSaut = 'planche'; coupeSaut = true;       // (elle est tenue a chaque image : rien ne la lisse)
     } else if (saut3D && !DOS && !PLANS_SAUT && sautoir3D.cadre && sautoir3D.cadre()) {
       // LE SUIVI DE LA 2D, EN 3D. Ni coupe ni plan fixe : une camera qui roule avec lui, de trois quarts arriere,
       // cote pelouse, en hauteur — l'angle de la vue de Sprinter. Ce qu'elle vise et a quelle distance, c'est la 2D
@@ -459,6 +476,16 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       // les yeux levent avec lui en l'air (la 2D vise plus haut dans le vol), et retombent sur le sable
       const hv = ph === 'vol' && saut3D.vol && saut3D.vol.hauteur ? Math.max(0, saut3D.vol.hauteur(saut3D.vol.t) - 0.9) : 0;
       vise.set(c[0], -c[1], 0.7 + 0.6 * hv);
+      // LA SEANCE DE COURSE D'ELAN (carriere, ElanAthlete.tsx) : entre deux essais, un panneau tient le bas de l'ecran.
+      // L'athlete attend a sa marque dans la part qui reste, la piste d'elan devant lui : on vise plus bas d'autant.
+      if (ph === 'repos' && G.reglagesSaut) {
+        // (presque dans l'axe : la piste file devant lui jusqu'au sable, et sa marque, le fanion, est dessus)
+        const R = portrait ? 5.4 : 4.8, a = w(K.x, Y), voile = portrait ? 0.46 : 0.06, cote = portrait ? -0.34 : -2.1;   // (en paysage, le panneau tient la droite)
+        voulu.set(a[0] - 0.97 * R * fx + 0.25 * R * lx, -(a[1] - 0.97 * R * fy + 0.25 * R * ly), 2.35);
+        vise.set(a[0] + 0.9 * fx + cote * lx, -(a[1] + 0.9 * fy + cote * ly), 0.95 - voile * R * Math.tan(camera.fov * Math.PI / 360));
+      }
+      // (elle revient de la planche en coupe franche, elle aussi)
+      if (planSaut === 'planche') { coupeSaut = true; camera.fov = portrait ? 50 : 40; }
       champSaut = 0; planSaut = '';
       sautSuivi = true;
     } else if (saut3D && !DOS) {
@@ -731,8 +758,8 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     etatVu = G.state;
     // LA SECOUSSE DU SAUT (la 2D : G.shake, l'appel et l'impact — longueur-sensations.js ; 1 = neuf pixels) :
     // la toile 2D tremble seule, la camera 3D tremble avec elle
-    if (sautSuivi && (G.shake || 0) > 0.01) {
-      const f = G.shake * 0.09;
+    if ((sautSuivi || planSaut === 'planche') && (G.shake || 0) > 0.01) {
+      const f = G.shake * (sautSuivi ? 0.09 : 0.03);   // (au ras de la planche, le moindre pas compte)
       camera.position.x += (Math.random() - 0.5) * f; camera.position.y += (Math.random() - 0.5) * f;
       camera.position.z += (Math.random() - 0.5) * f;
     }
@@ -781,7 +808,8 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     // 1. s'il s'approche du bord (le rail de la salle, en sortie de virage), la camera tourne vers lui, en douceur ;
     // 2. un mat, un arbre ou une cage d'Amsalem entre la camera et lui est masque le temps de passer.
     // (en course seulement : pendant le decompte, la presentation d'une vedette vise un autre coureur, voir viseCamera.cri)
-    if (fo === 0 && G.state === 'race' && !pov && !spectacle) {
+    // (ni au gros plan sur la planche : le corps du jeu est encore dans le sable, c'est son appel qu'on regarde)
+    if (fo === 0 && G.state === 'race' && !pov && !spectacle && planSaut !== 'planche') {
       _joueur.set(p[0], -p[1], 1);
       camera.updateMatrixWorld();
       let voulu = 0;

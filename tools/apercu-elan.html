@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Carriere — la course d'elan, jouee toute seule</title>
+<link rel="stylesheet" href="/src/index.css">
+<style>html,body,#root{margin:0;height:100%;background:#8fc9ff;overflow:hidden}</style>
+<!--
+  LA SEANCE « TA COURSE D'ELAN » (23/12/2026), telle que le joueur la voit : la vraie toile, l'ecran de la carriere, un
+  athlete d'essai, et des pouces tenus par la page. Rien ne se sauve, rien ne part au serveur.
+
+  npm run dev, puis /tools/apercu-elan.html
+    ?niveau=30   les qualites de l'athlete (0 a 100)   &corps=f|m   &lancement=arrete|marche|trottine   &appuis=14
+    &cadence=8.5  les appuis des pouces par seconde    &pouce=0.08  ou il pose le pied, avant la ligne (negatif : mordu)
+    &arret=reglage|course:3|essai:1|fin   s'arrete la : au reglage, a 3 appuis de la planche, apres le 1er essai, au bilan
+    &main=apres  a cet arret, la page lache les pouces au lieu de se figer : on continue soi-meme
+    &choix=1   l'ecran du vendredi (les deux seances)   &main=1  on joue soi-meme   &langue=en   &dpr=1   &rendu=2d
+-->
+<div id="root"></div>
+<script>
+  const vrai = window.fetch.bind(window);
+  window.fetch = (u, o) => {
+    const h = new URL(typeof u === 'string' ? u : (u.url || String(u)), location.href);
+    return /^(blob|data):$/.test(h.protocol) || h.hostname === 'localhost' ? vrai(u, o) : Promise.reject(new Error('apercu : hors ligne'));
+  };
+  { const d = new URLSearchParams(location.search).get('dpr'); if (d) Object.defineProperty(window, 'devicePixelRatio', { get: () => +d }); }   // (une toile plus petite : la 2D est lente hors telephone)
+  // L'HORLOGE DE LA PAGE : un soixantieme de seconde par image, quoi que dure l'image. Un onglet cache ne dessine que sept
+  // fois par seconde : l'angle de l'appel, compte sur l'horloge reelle, n'aurait plus rien eu du geste. (&horloge=reelle : sans)
+  if (new URLSearchParams(location.search).get('horloge') !== 'reelle') {
+    let sim = performance.now(), n = 0, file = [];
+    const c = new MessageChannel(), pause = window.setTimeout.bind(window);
+    performance.now = () => sim;
+    // (les fondus de l'interface passent sur cette horloge-la, pas sur celle du navigateur ; les toiles du mot d'impact aussi)
+    const animer = Element.prototype.animate, toiles = [];
+    delete Element.prototype.animate;
+    HTMLCanvasElement.prototype.animate = function (...a) { const x = animer.apply(this, a); x.pause(); toiles.push([x, sim]); return x; };
+    window.requestAnimationFrame = (f) => { file.push([++n, f]); return n; };
+    window.cancelAnimationFrame = (i) => { file = file.filter(x => x[0] !== i); };
+    c.port1.onmessage = () => {
+      sim += 1000 / 60;
+      for (const [x, t] of toiles) x.currentTime = sim - t;
+      const F = file; file = [];
+      for (const [, f] of F) { try { f(sim); } catch (e) { console.error(e); } }
+      if (window.__elan && window.__elan.stop) return;
+      if (window.__elan && window.__elan.gele) pause(() => c.port2.postMessage(0), 30); else c.port2.postMessage(0);
+    };
+    c.port2.postMessage(0);
+  }
+</script>
+<script type="module">
+  import React from 'react';
+  import { createRoot } from 'react-dom/client';
+  import { SprinterApp } from '/src/game/engine.ts';
+  import { GameCanvas } from '/src/components/GameCanvas.tsx';
+  import { TouchControls } from '/src/components/TouchControls.tsx';
+  import { ElanAthlete } from '/src/components/screens/ElanAthlete.tsx';
+  import { ChoixTechnique } from '/src/components/screens/ChoixTechnique.tsx';
+  import { nouvelAthlete, JOUR_DE } from '/src/game/athlete/regles.ts';
+  import { padPress, padRelease } from '/src/game/engine.ts';
+  const q = new URLSearchParams(location.search), { G } = SprinterApp, E = React.createElement, n = +(q.get('niveau') ?? 30);
+  const a = nouvelAthlete('NOVA', 'modeste', 'polyvalent', null, { corps: q.get('corps') === 'm' ? 'm' : 'f', peau: 'cacao', coiffure: 'braids', cheveux: 'noir', taille: 1.72, couleur: 1 });
+  a.stats = { vitesse: n, force: n, technique: n, endurance: n }; a.nee = +(q.get('nee') || 7); a.semaine = 6; a.jour = JOUR_DE.vendredi; a.club = 'quartier'; a.coach = 'dede';
+  if (q.get('lancement') || q.get('appuis')) a.elan = { lancement: q.get('lancement') || 'arrete', appuis: +(q.get('appuis') || 12), marques: {} };
+  const root = createRoot(document.getElementById('root')), monde = (...x) => root.render(E('div', { className: 'relative w-full h-[100dvh] overflow-hidden font-sans text-foreground select-none touch-none' }, E(GameCanvas), ...x));
+  const S = window.__elan = { a, G, fini: false, essais: [] };
+  if (q.get('choix')) root.render(E(ChoixTechnique, { a, jour: 'vendredi', onProgramme() { S.fini = 'programme'; }, onElan() { S.fini = 'elan'; }, onRetour() { S.fini = 'retour'; } }));
+  else {
+    monde(); await new Promise(r => setTimeout(r, 1200));
+    if (q.get('langue')) SprinterApp.N.setLang(q.get('langue'));   // (la toile, en se montant, remet la langue du joueur)
+    monde(E(TouchControls, { key: 't' }), E(ElanAthlete, { key: 'e', a, jour: 'vendredi', apercu: true, onFin: () => { S.fini = true; monde(); } }));
+  }
+  const [quand, combien] = (q.get('arret') || '').split(':'), CAD = +(q.get('cadence') || 8.5), POUCE = +(q.get('pouce') ?? 0.08);
+  let c = 'left', prochain = 0, tAppel = 0, essais = 0, attend = 0, vu = null;
+  const bouton = () => [...document.querySelectorAll('button')].find(b => b.style.background.includes('rgb(95, 255') || b.style.background.includes('rgb(95, 240'));
+  function image() {
+    requestAnimationFrame(image);
+    const e = G.obstacles && G.obstacles.saut3D ? G.obstacles.saut3D.etat() : null, j = G.player, ici = performance.now();
+    if (!e || !j || q.get('main') === '1' || S.stop || S.lache) return;
+    if (e.phase === 'repos') {
+      const b = bouton(); if (!b) return;
+      const fin = !!document.querySelector('.grid-cols-2') && essais > 0 && !document.querySelector('[aria-pressed]');
+      if ((quand === 'reglage' && !essais) || (quand === 'essai' && essais === +combien) || (quand === 'fin' && fin)) { attend = attend || ici; if (ici - attend > 2600) S[q.get('main') ? 'lache' : 'stop'] = true; return; }
+      attend = attend || ici; if (ici - attend > 1500) { attend = 0; b.click(); }
+      return;
+    }
+    attend = 0;
+    const el = e.elan;
+    if (el && el !== vu && el.delta != null) { vu = el; essais++; S.essais.push({ appuis: el.R.appuis, marque: el.R.marque, delta: el.delta, perte: el.perte }); }
+    if (quand === 'course' && el && el.R.appuis - el.contacts.length <= +combien) { S.stop = true; return; }
+    if (e.phase === 'attente') { if (ici > prochain) { prochain = ici + 1000 / CAD; padPress(c); padRelease(c); c = c === 'left' ? 'right' : 'left'; } return; }
+    if (e.phase === 'elan') {
+      const reste = e.ligne - (e.dLocal + 0.35);
+      if (reste <= POUCE + j.v / 60) { padPress(c); tAppel = ici; S.pave = c; return; }
+      // (dans le dernier metre, un appui est un appel : il se tait)
+      if (ici >= prochain && reste > 1.2 + j.v / 60) { prochain = ici + 1000 / CAD; padPress(c); padRelease(c); c = c === 'left' ? 'right' : 'left'; }
+      return;
+    }
+    if (e.phase === 'appel') { if (ici - tAppel >= (21.5 - 8) / 42 * 1000 - 8) padRelease(e.appel.cote); return; }
+    if (e.phase === 'vol' && e.vol.tRamene == null && e.vol.duree - e.vol.t <= 0.30) { padRelease('left'); padRelease('right'); e.vol.dernierCote = 'left'; padPress('left'); padPress('right'); }
+    if (e.phase === 'reception') { padRelease('left'); padRelease('right'); }
+  }
+  requestAnimationFrame(image);
+</script>
+</html>

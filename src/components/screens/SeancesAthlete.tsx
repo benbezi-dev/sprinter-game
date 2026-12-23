@@ -20,7 +20,8 @@ import { sauver as sauverAthlete, demanderReouverture } from '@/game/athlete/car
 import { demarrerSequence, pasDuTuto, rangerLeTuto, figerLaPiste } from '@/game/sprint-tuto.js';
 import { CLUB_PARTENAIRE, logoDuClub } from '@/game/athlete/partenaires';
 import { PENTE_BORD, creerSeance3D, type Pinceaux } from '@/game/athlete/seance-3d';
-import { EST_TEST } from '@/game/canal';
+import { ELAN_CARRIERE_OUVERT, EST_TEST } from '@/game/canal';
+import { ChoixTechnique } from './ChoixTechnique';
 
 /* ---------------------------------------------------------------------------
    LES SEANCES : UN MINI-JEU PAR VRAI EXERCICE, JOUE PAR L'ATHLETE
@@ -1237,7 +1238,7 @@ function Allure({ fini, couleur, scene, reps, duree, zones }: JeuProps & { reps:
 type Rendu = { attendu?:Cote; maintien?:string; haut?: React.ReactNode; grand?: React.ReactNode; petit?: React.ReactNode; couleur?: string; zone: (c: Cote) => object; libelles?: [string, string]; extra?: React.ReactNode };
 
 // les departs en blocs n'ont pas de jeu dessine : ils se font sur la piste du jeu (DepartsEnPiste)
-const JEUX: Record<Exclude<Exercice, 'departs'>, { decor: Decor; jeu: (p: JeuProps) => Rendu }> = {
+const JEUX: Record<Exclude<Exercice, 'departs' | 'elan'>, { decor: Decor; jeu: (p: JeuProps) => Rendu }> = {
   lancee: { decor: 'piste', jeu: Lancee },
   gammes: { decor: 'piste', jeu: Gammes },
   virage: { decor: 'virage', jeu: Virage },
@@ -1250,7 +1251,7 @@ const JEUX: Record<Exclude<Exercice, 'departs'>, { decor: Decor; jeu: (p: JeuPro
 };
 
 /** Le jeu en cours : la scene, le bandeau par-dessus, les zones dessous. */
-function EnJeu({ ex, fini, couleur, scene }: { ex: Exclude<Exercice, 'departs'> } & Omit<JeuProps, 'scene'> & { scene: React.MutableRefObject<EtatScene> }) {
+function EnJeu({ ex, fini, couleur, scene }: { ex: Exclude<Exercice, 'departs' | 'elan'> } & Omit<JeuProps, 'scene'> & { scene: React.MutableRefObject<EtatScene> }) {
   const r = JEUX[ex].jeu({ fini, couleur, scene });
   return (
     <>
@@ -1270,18 +1271,23 @@ function EnJeu({ ex, fini, couleur, scene }: { ex: Exclude<Exercice, 'departs'> 
 export function SeanceJeu(p: { jour: Jour; a: Athlete; onFin: () => void; exercice?: Exercice }) {
   // `exercice` : imposer l'exercice (l'apercu tools/apercu-seances.html) ; sinon, le programme du jour
   const ex = p.exercice || exerciceDuJour(p.a, p.jour);
+  // le vendredi, le sautoir est au choix : la course d'elan du saut en longueur (ElanAthlete.tsx, l'auteur, 23/12)
+  const [programme, setProgramme] = useState(!ELAN_CARRIERE_OUVERT || p.jour !== 'vendredi' || !!p.exercice || ex === 'elan');
+  if (!programme) return <ChoixTechnique a={p.a} jour={p.jour} onProgramme={() => setProgramme(true)} onRetour={p.onFin}
+    onElan={() => { p.onFin(); ouvrirLesDeparts(p.a, p.jour, 'elan'); }} />;
+  if (ex === 'elan') return <VersLaPiste {...p} ex="elan" />;
   // les departs, et le virage quand on a un club (sa piste) : sur le vrai stade du jeu
   return ex === 'departs' || (ex === 'virage' && p.a.club)
-    ? <VersLaPiste {...p} ex={ex} /> : <SeanceDessinee {...p} ex={ex as Exclude<Exercice, 'departs'>} />;
+    ? <VersLaPiste {...p} ex={ex} /> : <SeanceDessinee {...p} ex={ex as Exclude<Exercice, 'departs' | 'elan'>} />;
 }
 
 /** Les departs et le virage : la seance part sur la piste du jeu, et l'ecran de la carriere se referme. */
-function VersLaPiste({ jour, a, onFin, ex }: { jour: Jour; a: Athlete; onFin: () => void; ex: 'departs' | 'virage' }) {
+function VersLaPiste({ jour, a, onFin, ex }: { jour: Jour; a: Athlete; onFin: () => void; ex: 'departs' | 'virage' | 'elan' }) {
   useEffect(() => { onFin(); ouvrirLesDeparts(a, jour, ex); }, []);
   return null;
 }
 
-function SeanceDessinee({ jour, a, onFin, ex, exercice }: { exercice?: Exercice; jour: Jour; a: Athlete; onFin: () => void; ex: Exclude<Exercice, 'departs'> }) {
+function SeanceDessinee({ jour, a, onFin, ex, exercice }: { exercice?: Exercice; jour: Jour; a: Athlete; onFin: () => void; ex: Exclude<Exercice, 'departs' | 'elan'> }) {
   const e = EXOS[ex];
   // le lieu decide du decor : seul, les seances de piste se font au parc
   const decor: Decor = !a.club && JEUX[ex].decor === 'piste' ? 'parc' : !a.club && ex === 'muscu' ? 'tapis' : JEUX[ex].decor;

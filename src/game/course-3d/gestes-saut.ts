@@ -26,6 +26,8 @@ export function gestesDuSaut(e: any, r: any, cel: string | null = null): Geste[]
   // (la hauteur, qui a une barre : sa reception est toute dans sa posture, hauteur-rendu.js — couche, assis, releve.
   //  Le 8/12, la marche de sortie de fosse de la longueur s'y posait des 1,75 s : il « marchait » assis sur le tapis.)
   if (e.barre) return null;
+  // (le gros plan sur la planche rejoue l'appel : le corps est celui du film, sans clip par-dessus)
+  if (e.verdict && !e.verdict.fini) return null;
   // LES CLIPS SE CHARGENT PENDANT L'ELAN, pas a la sortie du sable (22/12) : la marche arrivait au beau milieu de son
   // entree, et le corps sautait de trente centimetres. S'ils tardent, l'entree attend qu'ils soient la.
   const la = !!sourceDe(SOURCE);

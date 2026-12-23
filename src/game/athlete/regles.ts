@@ -182,6 +182,10 @@ export type Athlete = {
   seancesClub?: number;
   metier?: number;
   echelons?: { club: number; metier: number };
+  /** LA COURSE D'ELAN du saut en longueur (sauts-elan.js) : le reglage garde, la marque trouvee pour chacun, le plus long
+   *  saut de l'entrainement (m), la semaine de la derniere seance. Absent tant qu'on n'est pas alle au sautoir. */
+  elan?: { lancement: 'arrete' | 'marche' | 'trottine'; appuis: number; marques: Record<string, number>;
+    /** ce que les essais ont mesure de la bonne marque : moyenne, nombre d'essais */ mesures?: Record<string, { m: number; n: number }>; saut?: number; semaine?: number };
   /** L'assiduite du cycle : seances proposees, seances faites. */
   assiduite: { proposees: number; faites: number };
   /** Les Grands Jeux courus (la semaine, l'epreuve, la place). */
@@ -286,7 +290,7 @@ export const SEANCES: Record<Jour, { stat: Stat; secondaire: Stat; fatigue: numb
 // musculation, au parc quand on s'entraine seul.
 export type Exercice =
   | 'departs' | 'lancee' | 'gammes' | 'virage' | 'cotes' | 'muscu'
-  | 'bonds' | 'gainage' | 'fractionne' | 'tempo';
+  | 'bonds' | 'gainage' | 'fractionne' | 'tempo' | 'elan';
 
 /** Le programme d'un entraineur : chaque jour tourne sur ses exercices, semaine apres semaine. */
 export const PROGRAMME: Record<Jour, Exercice[]> = {
@@ -299,6 +303,8 @@ export const PROGRAMME: Record<Jour, Exercice[]> = {
 export const SEUL: Record<Jour, Exercice> = { lundi: 'lancee', mercredi: 'cotes', vendredi: 'gammes', samedi: 'tempo' };
 
 export function exerciceDuJour(a: Athlete, j: Jour): Exercice {
+  // la course d'elan au sautoir, choisie a la place de la seance technique de la semaine (SeancesAthlete.tsx)
+  if (j === 'vendredi' && a.elan?.semaine === a.semaine) return 'elan';
   if (!a.coach) return SEUL[j];
   const l = PROGRAMME[j];
   return l[a.semaine % l.length];
@@ -1511,7 +1517,7 @@ export const BLESSURES: Record<TypeBlessure, { nom: [string, string]; semaines: 
 const USE: Record<Exercice | 'course', Partial<Record<Zone, number>>> = {
   departs: { ischio: 9, cheville: 2 }, lancee: { ischio: 10 }, virage: { ischio: 6, cheville: 4, periostite: 2 },
   cotes: { achille: 7, ischio: 4 }, muscu: { ischio: 3 }, bonds: { achille: 7, cheville: 5, periostite: 4 },
-  gammes: { periostite: 3 }, gainage: {}, fractionne: { ischio: 6, periostite: 4 }, tempo: { periostite: 5 },
+  gammes: { periostite: 3 }, elan: { cheville: 4, achille: 3, ischio: 3 }, gainage: {}, fractionne: { ischio: 6, periostite: 4 }, tempo: { periostite: 5 },
   course: { ischio: 12, achille: 3 },
 };
 

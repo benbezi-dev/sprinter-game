@@ -21,10 +21,13 @@ import { sourceDuCorps, modeleDe, _M, _T, _S, Qgl, type Corps } from './corps';
 const POUSS_DUREE = 0.85, SEUIL_CANON = 0.82, SEUIL_BON = 0.45;
 let poussT0 = -1, poussF = 0, poussEchos = false;
 let vuReaction = false, vuTrans = false, coureurVu: any = null;
+// (au sautoir, l'onde reste au pied de l'impulsion : [x, y] dans le monde ; le corps, lui, s'envole)
+let ancre: number[] | null = null, vuPoussee: any = null;
 let onde: THREE.Mesh, aura: THREE.Sprite;
 const echos: Corps[] = [];
 
 function armer(f: number, avecEchos: boolean) {
+  ancre = null;
   poussT0 = performance.now() / 1000; poussF = f; poussEchos = avecEchos;
 }
 function partPoussee() {
@@ -48,6 +51,15 @@ function guetterLesGestes(G: any, C: any) {
     if (p.transGrade === 2) armer(1, true);
     else if (p.transGrade === 1) armer(0.55, false);
   }
+}
+
+// LA POUSSEE PARFAITE DU SAUTEUR (23/12) : le MONSTER KICK de l'ecran s'allume ici comme le depart canon — l'onde doree
+// s'ouvre a la planche, sous le pied qui a pousse. Le jeu du saut la juge (e.poussee : longueur-course.js, hauteur-course.js).
+function guetterLaPoussee(G: any) {
+  const s = G.obstacles && G.obstacles.saut3D, e = s && s.etat();
+  const v = e && e.phase === 'vol' && e.poussee && !e.pilote ? e.vol : null;
+  if (v && v !== vuPoussee && !vuPoussee) { armer(1, false); ancre = ouCourt(G.track, G.player); }
+  vuPoussee = v;
 }
 
 export function initialiserLesEffets() {
@@ -87,6 +99,7 @@ function echoDe(k: number, p: any): (Corps & { echelle: number }) | null {
 export function dessinerLesEffets(App: any) {
   const { G, C } = App;
   guetterLesGestes(G, C);
+  guetterLaPoussee(G);
   const { f, age } = partPoussee();
   const p = G.player;
   for (const e of echos) if (e) e.m.racine.visible = false;
@@ -95,14 +108,14 @@ export function dessinerLesEffets(App: any) {
   const T = G.track, q = ouCourt(T, p);
   // l'onde s'ouvre sous ses appuis
   const r = 0.5 + 3.6 * age;
-  onde.position.set(q[0], q[1], 0.02); onde.scale.set(r, r, 1);
+  onde.position.set((ancre || q)[0], (ancre || q)[1], 0.03); onde.scale.set(r, r, 1);
   (onde.material as THREE.MeshBasicMaterial).opacity = f * 0.75 * (1 - age);
   onde.visible = true;
   // l'aura sur le buste
   const ra = (1.15 + 0.75 * f) * 1.6;
   aura.position.set(q[0], q[1], 1.05); aura.scale.set(ra, ra, 1);
   (aura.material as THREE.SpriteMaterial).opacity = f * 0.5;
-  aura.visible = true;
+  aura.visible = !ancre;   // (« les assets ont des halos de lumiere dans Jumper, retire-les », l'auteur, 9/12 : a la poussee, l'onde seule)
   // les copies derriere lui, de plus en plus pales
   if (!poussEchos || !p.squelette) return;
   const cap = capIci(T.heading(p.d, p.lane)) - virageApres(T, p.lane, p.d), lean = T.lean(p.d, p.lane, p.v);

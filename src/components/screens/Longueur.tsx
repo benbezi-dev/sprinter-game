@@ -19,6 +19,8 @@ import {
 } from './sauts-commun';
 import { Cartouche, Insigne, VITRE } from './sauts-habillage';
 import { DanseAuSautoir } from './RaceHUD';
+import { ImpactSaut, type CoupSaut } from './ImpactSaut';
+import { VerdictPlanche } from './VerdictPlanche';
 import {
   PLATEAU, nouveauConcours, avancerJusquAuJoueur, inscrire, classement, aQui, tirerVent,
   joueurEnLice, placeDuJoueur, meilleur, tours,
@@ -155,9 +157,11 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
   const vedetteVue = useRef(false);
   const [, rafraichir] = useState(0);
   const [annonce, setAnnonce] = useState<null | { sorte: string; texte: string; sous?: string; couleur: string; m?: number }>(null);
+  const [coup, setCoup] = useState<CoupSaut | null>(null);   // MONSTER KICK, BEAST MODE (ImpactSaut.tsx)
   const [live, setLive] = useState<{ phase: string; v: number; angle: number | null; horloge: number } | null>(null);
   // (la danse au sautoir, 8/12 : le gros plan ne se cache pas sous la marque ni sous le tableau ; `live` redessine l'ecran)
   const danse = temps === 'toi' && !!(SprinterApp.G.player && SprinterApp.G.player.danseFete);
+  const [planche, setPlanche] = useState(false);   // le gros plan sur la planche (VerdictPlanche.tsx)
   const [record, setRecord] = useState<null | { m: number; vent: number; ok: boolean; avant: number | null }>(null);
   const coupeVue = useRef(false);
   const quitte = useRef(false);
@@ -291,6 +295,7 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
         couleur: evt.bonPied ? c2 : '#f87171' });
     }
     if (evt.type === 'envol') {
+      if (evt.parfaite) setCoup({ type: 'depart', cle: performance.now() });   // MONSTER KICK
       const sous = `${N.t('saut_angle')} ${Math.round(evt.angle)}° · ${N.t('saut_elan')} ${evt.vElan.toFixed(1)} m/s`;
       setAnnonce(a => a ? { ...a, sous: a.sorte === 'appel' && a.sous ? `${a.sous} · ${sous}` : sous }
         : { sorte: 'envol', texte: '', sous, couleur: '#fff' });
@@ -348,6 +353,8 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
         }
       }
     }
+    if (evt.type === 'verdict') setPlanche(true);
+    if (evt.type === 'verdict_fin') setPlanche(false);
     if (evt.type === 'fin') {
       const r = evt.resultat as Essai;
       inscrire(c.current, {
@@ -363,7 +370,7 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
 
   /* --- les chiffres de l'essai en cours, a quinze images par seconde --- */
   useEffect(() => {
-    if (temps !== 'toi') { setLive(null); return; }
+    if (temps !== 'toi') { setLive(null); setCoup(null); return; }
     let id = 0, dernier = 0, transVue: unknown = null;
     const boucle = (t: number) => {
       if (t - dernier > 66) {
@@ -377,6 +384,7 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
         if (e && j && e.phase === 'elan' && j.transGrade != null && transVue !== j) {
           transVue = j;
           const g = j.transGrade as number;
+          if (g === 2) setCoup({ type: 'transition', cle: t });   // BEAST MODE, comme au 100 m
           setAnnonce({ sorte: 'transition', texte: SprinterApp.N.t(`trans_${g}`),
             couleur: g === 2 ? 'rgb(var(--primaire-rgb))' : g === 1 ? 'rgb(52,211,153)' : 'rgba(255,255,255,0.6)' });
         }
@@ -453,9 +461,9 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
               haut a droite, sous l'essai, sur un verre transparent a 80 % :
               a gauche, il couvrait le bac a sable — la ou le saut retombe. */}
           {temps !== 'fin' && (
-            // il s'efface pendant le gros plan du record, qu'il cacherait
-            <div className={`mt-1 transition-opacity duration-500
-                             ${temps === 'toi' && ((annonce?.sorte === 'marque' && record?.ok) || danse) ? 'opacity-0' : ''}`}>
+            // il s'efface pendant le gros plan du record, qu'il cacherait, et le temps d'un MONSTER KICK
+            <div className={`mt-1 transition-opacity duration-300
+                             ${temps === 'toi' && ((annonce?.sorte === 'marque' && record?.ok) || danse || planche || coup) ? 'opacity-0' : ''}`}>
               <Tableau lignes={cl} accent={accent} court />
             </div>
           )}
@@ -528,7 +536,7 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
       )}
 
       <AnimatePresence>
-        {temps === 'toi' && annonce && !danse && (
+        {temps === 'toi' && annonce && !danse && !planche && (
           <motion.div key={annonce.sorte + annonce.texte} initial={{ opacity: 0, scale: 0.94 }}
             animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}
             className={`absolute inset-x-0 ${annonce.sorte === 'marque' ? 'top-[13%]' : 'top-[30%]'} flex flex-col items-center gap-1`}>
@@ -594,6 +602,11 @@ function Concours({ epreuve, etape, carriere, accent, memoire, onMemoire, onSuiv
           </motion.div>
         )}
       </AnimatePresence>
+
+      {temps === 'toi' && !danse && <ImpactSaut coup={coup} onFin={() => setCoup(null)} />}
+
+      {/* LE GROS PLAN SUR LA PLANCHE : de combien c'est mordu, ou ce que l'appel loin a coute. */}
+      {temps === 'toi' && planche && <VerdictPlanche />}
 
       {/* LA COUPE, apres le troisieme essai. */}
       <AnimatePresence>

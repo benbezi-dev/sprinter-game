@@ -3,9 +3,12 @@
 // saut, le rendre a `poser` (vedette-3d.ts). La 2D ne passe pas par la : elle garde ses postures (longueur-rendu.js).
 // ?attitudes=0 rend l'ancien geste, pour comparer.
 import { Q } from './reglages';
-import { attitudeDe, attitudeHauteur, adoucirPlace, etatNeuf, avancer, X, Z, BASSIN, D1, D2, D3, TETE, ROULIS, LBAS, LHAUT, DOIGTS, JAMBES, BRAS, N } from '../sauts-attitudes.js';
+import { REJOUE } from '../sauts-verdict.js';
+import { instantDuFilm, decalageDuFilm } from './planche-3d';
+import type { Appui } from './appui-appel';
+import { attitudeDe, jambeDe, attitudeHauteur, adoucirPlace, etatNeuf, avancer, X, Z, BASSIN, D1, D2, D3, TETE, ROULIS, LBAS, LHAUT, DOIGTS, CAP, Y, JAMBES, BRAS, N } from '../sauts-attitudes.js';
 
-const ACTIF = Q.get('attitudes') !== '0';
+const ACTIF = Q.get('attitudes') !== '0', APPUI = Q.get('appui') !== '0';   // (?appui=0 : le pied du rig, sans appui-appel.ts, pour comparer)
 const etats = new WeakMap<object, any>();
 const M = new Float64Array(N);
 /** En combien de temps le sauteur en hauteur change d'allure en entrant dans chaque phase (secondes du jeu). */
@@ -21,6 +24,7 @@ function lire(sq: any, r: any, d: number, ech: number) {
     const i = BRAS[b.side > 0 ? 0 : 1];
     M[i] = b.a; M[i + 1] = b.f; M[i + 2] = b.rB; M[i + 3] = b.rAv; M[i + 4] = M[i + 5] = M[i + 6] = M[i + 7] = 0;
   }
+  M[CAP] = M[Y] = 0;
   return M;
 }
 
@@ -39,10 +43,67 @@ function ecrire(sq: any, r: any, V: Float64Array, d: number, ech: number) {
 }
 
 /**
+ * LE FILM DE L'APPEL (23/12/2026) : les poses montrees autour de l'instant ou le pied se pose, gardees telles quelles.
+ * Le gros plan sur la planche les rejoue au ralenti (sauts-verdict.js) — c'est bien ce pied-la, pas une reconstitution.
+ */
+type Image3D = { t: number; y: number; V: Float64Array };
+function filmer(S: any, V: Float64Array, y: number, e: any, dt: number) {
+  if (e.bond > 0 || (e.phase !== 'elan' && e.phase !== 'appel' && e.phase !== 'vol')) return;
+  const F: Image3D[] = S.film || (S.film = []);
+  S.filmT = (S.filmT || 0) + dt;
+  if (e.phase === 'appel' && S.filmAppel == null) { S.filmAppel = S.filmT; S.filmA = jambeDe(e); }
+  if (e.phase === 'vol' && S.filmAppel != null && S.filmVol == null) S.filmVol = S.filmT;
+  if (S.filmAppel != null && S.filmT > S.filmAppel + REJOUE.apres + 0.05) return;
+  if (dt < 1e-6 && F.length) return;
+  // (avant l'appel, on ne garde que ce qui servira ; les plus vieilles images resservent)
+  let im: Image3D | undefined;
+  while (S.filmAppel == null && F.length > 1 && F[1].t < S.filmT + 2 * REJOUE.avant) im = F.shift();
+  im = im || { t: 0, y: 0, V: new Float64Array(N) };
+  im.t = S.filmT; im.y = y; im.V.set(V); F.push(im);
+}
+const FILM = new Float64Array(N);
+/** Le film a l'instant `t` (secondes autour de l'appel) ; rend la place en travers, ou null s'il n'y a pas de film. */
+function projeter(S: any, t: number): number | null {
+  const F: Image3D[] = S.film;
+  if (!F || F.length < 2 || S.filmAppel == null) return null;
+  const x = S.filmAppel + t;
+  let k = 1; while (k < F.length - 1 && F[k].t < x) k++;
+  const a = F[k - 1], b = F[k], u = Math.max(0, Math.min(1, (x - a.t) / Math.max(1e-6, b.t - a.t)));
+  for (let i = 0; i < N; i++) {
+    let d = b.V[i] - a.V[i];
+    if (i > Z && i !== DOIGTS && i !== Y) d = Math.atan2(Math.sin(d), Math.cos(d));   // (au plus court)
+    FILM[i] = a.V[i] + d * u;
+  }
+  return a.y + (b.y - a.y) * u;
+}
+
+/** En combien de temps le pied se libere apres l'envol, et en combien il rejoint sa place avant un appui connu (secondes). */
+const LIBERE = 0.07, REJOINT = 0.06;
+const doux = (x: number) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
+/** CE QUE LE PIED TIENT SUR CETTE IMAGE (appui-appel.ts) : l'appel, les poses du triple ; null en course et en vol. */
+function appuiDe(S: any, e: any): Appui | null {
+  if (e.phase === 'appel' && e.appel) return (S.appui = { cote: jambeDe(e), x: e.appel.orteil, w: 1 });
+  if (e.phase === 'pose' && e.pose) return (S.appui = { cote: jambeDe(e), x: e.pose.orteil, w: 1 });
+  if (e.phase !== 'vol' || !e.vol) return null;
+  const v = e.vol;
+  if (S.appui && v.t < LIBERE) return { ...S.appui, w: 1 - doux(v.t / LIBERE) };
+  // (le triple sait ou il se posera : le pied y va, au lieu d'y sauter)
+  if (v.pose && v.orteilSuivant != null && v.duree - v.t < REJOINT) { const A = jambeDe(e); return { cote: v.bond === 0 ? A : 1 - A, x: v.orteilSuivant, w: doux(1 - (v.duree - v.t) / REJOINT) }; }
+  return null;
+}
+/** Le meme, dans le film de l'appel : `f` secondes autour de l'instant ou le pied se pose. */
+function appuiDuFilm(S: any, e: any, f: number): Appui | null {
+  const fin = S.filmVol != null ? S.filmVol - S.filmAppel : REJOUE.appui;
+  const w = f < 0 ? doux(1 + f / REJOINT) : f <= fin ? 1 : 1 - doux((f - fin) / LIBERE);
+  return w > 0 && S.filmA != null ? { cote: S.filmA, x: e.ligne - e.verdict.ecart, w } : null;
+}
+
+/**
  * Apres pose() : le corps de cette image. `S3` : G.obstacles.saut3D ; `ech` : metres du rig par metre.
  * Rend vrai si l'attitude a pris la main (le roulis du corps est alors dans r.roulis).
  */
 export function poserAttitude(S3: any, r: any, ech: number): boolean {
+  r.appuiMontre = null;
   if (!ACTIF || !r.squelette || !S3) return false;
   const e = S3.etat(), haut = !!S3.hauteur;
   if (!e || (haut ? !e.place : e.dLocal == null)) return false;
@@ -52,6 +113,14 @@ export function poserAttitude(S3: any, r: any, ech: number): boolean {
   // (avant l'elan, rien a poser ; et l'essai suivant repart d'un corps neuf, pas du sable)
   if (e.phase === 'attente' || e.phase === 'repos') { if (S) etats.delete(r); return false; }
   if (!S) { S = etatNeuf(); etats.set(r, S); }
+  // LE GROS PLAN SUR LA PLANCHE : son appel, rejoue la-bas ; l'horloge du geste, elle, ne bouge pas
+  if (!haut && e.verdict && !e.verdict.fini) {
+    // (le film se cale sur sa chaussure : la pointe s'arrete exactement ou le juge l'a vue — planche-3d.ts, calerLePied)
+    const f = instantDuFilm(e.verdict), y = projeter(S, f);
+    if (y != null) FILM[X] += decalageDuFilm(e.verdict, f);
+    if (y != null && APPUI) r.appuiMontre = appuiDuFilm(S, e, f);
+    if (y != null) { S.sol = { p: S3.monde(FILM[X], y + FILM[Y]), cap: FILM[CAP] }; ecrire(r.squelette, r, FILM, FILM[X], m); return true; }
+  }
   // l'horloge du geste : celle du jeu ; pendant l'impulsion, celle du pouce (l'arret sur image ne fige pas le melange)
   const h = e.horlogeT || 0, ici = performance.now();
   let dt = S.h ? h - S.h : 0;
@@ -73,11 +142,21 @@ export function poserAttitude(S3: any, r: any, ech: number): boolean {
       if (S.cle === 'sable' && S.dernier) { S.reste = S.dernier[X] - e.dLocal; S.dReste = e.dLocal; }
       const k = Math.max(0, 1 - Math.max(0, e.dLocal - S.dReste) / (1.2 + 2.2 * Math.abs(S.reste)));
       cible = moteur; cible[X] += S.reste * k * k * (3 - 2 * k);
-    } else S.reste = 0;
+      // IL EST SORTI DE COTE, et il garde sa place en travers : il se remet dans l'axe en marchant, sur un metre
+      if (S.cle === 'sable' && S.dernier) { S.capSort = S.dernier[CAP]; S.ySort = S.dernier[Y]; S.dSort = S.dMarche = e.dLocal; }
+      const u = Math.min(1, Math.max(0, e.dLocal - S.dSort) / 1.1), c = S.capSort * (1 - u * u * (3 - 2 * u));
+      S.ySort += Math.max(0, e.dLocal - S.dMarche) * Math.tan(c); S.dMarche = e.dLocal;
+      cible[CAP] = c; cible[Y] = S.ySort;
+    } else { S.reste = 0; S.ySort = S.capSort = 0; }
   }
   // l'appui se prend en un rien : le pied rejoint la planche, puis n'en bouge plus
+  if (!haut && APPUI) r.appuiMontre = appuiDe(S, e);
   const V = avancer(S, cible, cle, A ? A.fondu : 0.32, dt, A ? A.appuis : null, m, (A && A.prise) || 0.05, (A && A.sol) || null);
-  if (cle === 'moteur' && !S.attente && S.t >= S.duree && !S.reste) return false;   // (la foulee du moteur, telle quelle)
+  if (!haut) filmer(S, V, e.yLocal, e, dt);
+  if (cle === 'moteur' && !S.attente && S.t >= S.duree && !S.reste && !S.ySort) return false;   // (la foulee du moteur, telle quelle)
+  // DANS LE SABLE, le corps se tourne et s'ecarte : sa place et son cap sont ceux de l'attitude, plus ceux du coureur
+  S.sol = null;
+  if (!haut && S.sable && e.phase === 'reception') { S.sol = { p: S3.monde(V[X], e.yLocal + V[Y]), cap: V[CAP] }; ecrire(r.squelette, r, V, V[X], m); return true; }
   ecrire(r.squelette, r, V, d, m);
   return true;
 }
@@ -86,4 +165,10 @@ export function poserAttitude(S3: any, r: any, ech: number): boolean {
 export function placeMontree(r: any): [number, number] | null {
   const S = etats.get(r);
   return S && S.montree ? S.montree : null;
+}
+
+/** Dans le sable (longueur, triple) : ou montrer le sauteur, [d, demi], et de combien il s'est tourne ; null ailleurs. */
+export function placeAuSable(r: any): { p: [number, number]; cap: number } | null {
+  const S = etats.get(r);
+  return (S && S.sol) || null;
 }

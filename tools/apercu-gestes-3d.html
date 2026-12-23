@@ -8,7 +8,8 @@
   de la fluidite : l'acceleration de chaque articulation, image par image, et les plus grands a-coups.
 
   npm run dev, puis /tools/apercu-gestes-3d.html
-    ?epreuve=longueur|triple|hauteur   &note=parfait|decale|sans|tard|assis   &ciseau=0..3   &photo=<n>
+    ?ecart=-0.04  le pied d'appel, en metres de la ligne (negatif : mordu)
+    ?epreuve=longueur|triple|hauteur   &note=parfait|decale|sans|tard|tot|assis|main  &facon=0..2 (la reception, sauts-receptions.js)  &vue=jeu (la camera du jeu)   &ciseau=0..3   &photo=<n>
     &attitudes=0  l'ancien geste (la posture de la 2D)      &angle=180  profil (le sable est de ce cote), 90 de face   &corps=f  une sauteuse
     &adversaire=1  l'essai d'un adversaire      &danse=<clip>&fin=7  une danse apres l'essai
   Les planches partent au collecteur : node tools/collecteur.mjs <dossier> 5299 (n, n+1, n+2...).
@@ -29,7 +30,8 @@
   import * as L from '/src/game/longueur-course.js';
   import * as H from '/src/game/hauteur-course.js';
   import * as R from '/src/game/course-3d.ts';
-  import { corps } from '/src/game/course-3d/corps.ts';
+  import { corps, sommetsDesPieds } from '/src/game/course-3d/corps.ts';
+  import { repereDuSautoir } from '/src/game/course-3d/planche-3d.ts';
   const q = new URLSearchParams(location.search), { G } = SprinterApp;
   const cv = document.getElementById('c');
   cv.width = innerWidth; cv.height = innerHeight; G.cv = cv; G.dpr = 1; G.VW = cv.width; G.VH = cv.height; G.portrait = innerHeight > innerWidth;
@@ -58,11 +60,13 @@
   const D0 = 5, axeV = new THREE.Vector3(1, 0, 0), HAUT = new THREE.Vector3(0, 0, 1), p0 = new THREE.Vector3(), p1 = new THREE.Vector3(), p2 = new THREE.Vector3();
   let precedent = null;
   const toileJeu = () => document.querySelector('#hote canvas:not(#c)');
-  const tuile = 300, planches = {}, suivi = [];
+  const jeu = q.get('vue') === 'jeu', facon = q.get('facon');
+  const tuile = 300, tuileH = jeu ? Math.round(tuile * innerHeight / innerWidth) : tuile, planches = {}, suivi = [];
   const fenetre = (haut ? 3.4 : 2.7);
 
   /** Les pouces du joueur : la course, l'appel, le vol, aux instants demandes. */
-  let tAppel = 0, tPose = 0, pas_ = 0;
+  let tAppel = 0, tPose = 0, pas_ = 0, place = false;
+  const ECART = q.get('ecart') != null ? +q.get('ecart') : null;   // (la pointe a cette distance de la ligne, en metres ; negatif : mordu)
   function jouer(e, j) {
     if (danse && G.danseOuverte && !j.danseFete && !G.danseDemandee) G.danseDemandee = danse;
     if (e.pilote) return;
@@ -70,6 +74,11 @@
     if (e.phase === 'elan') {
       j.v = (haut ? 7.6 : epreuve === 'triple' ? 9.9 : 10.2) * (1 - Math.exp(-e.t / 0.9));
       if (haut) { if (e.avantAppel != null && e.avantAppel < 0.12) { poser('left'); if (etat().phase === 'appel') tAppel = sim; else lever('left'); } }
+      else if (ECART != null) {
+        // (la place du coureur est au moteur : un seul pas, regle pour finir pile ou l'on veut)
+        const reste = e.ligne - 0.35 - ECART - j.d;
+        if (place) { delete j.stepPlayer; poser('left'); tAppel = sim; } else if (reste < 1.6 * j.v * DT) { const x = e.ligne - 0.35 - ECART, v = j.v; j.stepPlayer = function () { this.stride += (x - this.d) * Math.PI / this.strideLength(); this.d = x; this.v = v; }; place = true; }
+      }
       else if (e.ligne - (j.d + 0.35) < 0.14) { poser('left'); tAppel = sim; }
       return;
     }
@@ -90,9 +99,9 @@
         return;
       }
       if (v.tRamene != null) return;
-      const avance = { parfait: 0.30, decale: 0.30, tard: 0.12, assis: 0.62, sans: -1 }[note], reste = v.duree - v.t;
+      const avance = { parfait: 0.30, decale: 0.30, tard: 0.12, tot: 0.42, assis: 0.62, main: 0.17, sans: -1 }[note], reste = v.duree - v.t;
       if (v.ciseaux < ciseau && v.t > 0.05 + 0.2 * v.ciseaux && reste > avance + 0.12) { const c = v.dernierCote === 'left' ? 'right' : 'left'; G.touches.left = G.touches.right = false; poser(c); lever(c); return; }
-      if (note === 'decale' && !G.touches.left && reste <= avance + 0.14) { v.dernierCote = 'left'; poser('left'); }
+      if ((note === 'decale' || note === 'main') && !G.touches.left && reste <= avance + 0.14) { v.dernierCote = 'left'; poser('left'); }
       if (reste <= avance) { if (!G.touches.left) { v.dernierCote = 'left'; poser('left'); } poser('right'); }
     }
   }
@@ -106,9 +115,9 @@
     const src = toileJeu(), cam = window.__cam, H_ = src.height;
     const pxm = H_ / (2 * D0 * Math.tan(cam.fov * Math.PI / 360)), c = fenetre * pxm;
     const P = planches[planche] || (planches[planche] = []);
-    const t = document.createElement('canvas'); t.width = t.height = tuile;
+    const t = document.createElement('canvas'); t.width = tuile; t.height = tuileH;
     const x = t.getContext('2d');
-    x.drawImage(src, src.width / 2 - c / 2, H_ / 2 - c * 0.56, c, c, 0, 0, tuile, tuile);
+    if (jeu) x.drawImage(src, 0, 0, tuile, tuileH); else x.drawImage(src, src.width / 2 - c / 2, H_ / 2 - c * 0.56, c, c, 0, 0, tuile, tuile);
     x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(0, 0, tuile, 20); x.fillStyle = '#fff'; x.font = '13px Menlo'; x.fillText(legende, 6, 14);
     P.push(t);
   }
@@ -121,6 +130,14 @@
     sim += DT * 1000;
     updateLogic(DT * (TEMPO ? tempoDuMonde() : 1));
     const e2 = etat(); if (!e2) break;
+    // LE GROS PLAN SUR LA PLANCHE (sauts-verdict.js) : sa planche a lui, avec la camera du jeu
+    if (e2.verdict && !e2.verdict.fini) {
+      R.rendre(SprinterApp, DT);
+      if (e2.verdict.t >= (window.__pv || 0)) { vignette('verdict', `${e2.verdict.sorte} ${e2.verdict.cm} cm  ${e2.verdict.t.toFixed(2)}`, window.__pied = e2.verdict.pied3D); window.__pv = e2.verdict.t + +(q.get('pasVerdict') || 0.2); }
+      if (q.get('gel') && e2.verdict.t >= +q.get('gel')) { window.__R = R; window.__App = SprinterApp; break; }   // (arret sur image, pour regarder de pres)
+      await souffler(); continue;
+    }
+    if (facon != null && e2.reception && e2.reception.facon == null) e2.reception.facon = +facon;
     const ph = e2.phase, loin = ph === 'elan' && (haut ? (e2.avantAppel ?? 99) > 2.2 : e2.ligne - j.d > 2.4);
     if (loin && !(haut ? (e2.avantAppel ?? 99) < 4 : e2.ligne - j.d < 5)) { if (i % 20 === 0) { R.rendre(SprinterApp, DT); await souffler(); } continue; }
     R.rendre(SprinterApp, DT);
@@ -131,10 +148,16 @@
     precedent = (precedent || new THREE.Vector3()).copy(p0);
     const im = { t: e2.horlogeT, ph, tp: ph === 'vol' ? e2.vol.t : ph === 'reception' ? e2.reception.t : e2.t, bond: e2.bond, os: {} };
     for (const n of OS) { const b = c.m.os.get(n); if (b) { p1.setFromMatrixPosition(b.matrixWorld); im.os[n] = [p1.x, p1.y, p1.z]; } }
+    // LE PIED QUI TIENT LE SOL : de combien sa pointe s'ecarte de sa marque, et sa semelle du sol (cm) — window.__gestes.appuis
+    if (j.appuiMontre && repereDuSautoir()) {
+      const A = j.appuiMontre, M = repereDuSautoir().matrixWorld.clone().invert(), v = new THREE.Vector3(); let x1 = -1e9, z = 1e9;
+      c.m.racine.traverseVisible(o => { if (o.isMesh) for (const i of sommetsDesPieds(o)[A.cote]) { o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld).applyMatrix4(M); x1 = Math.max(x1, v.x); z = Math.min(z, v.z); } });
+      im.appui = [ph, e2.bond | 0, +im.tp.toFixed(3), A.cote, +A.w.toFixed(2), +((x1 - A.x) * 100).toFixed(1), +(z * 100).toFixed(1)];
+    }
     if (j.squelette) im.sq = [j.squelette.hip[0], j.squelette.hip[2], j.roulis || 0, ...j.squelette.jambes.flatMap(b => [b.side, b.th, b.sk, b.ft])].map(x => +x.toFixed(3));
     suivi.push(im);
     if (!loin && im.t >= prochaine) {
-      cadrerDeProfil(); if (window.__cam) { window.__cam.near = D0 - 1.1; window.__cam.updateProjectionMatrix(); }   // (rien entre la camera et lui : ni juge, ni camera de tele)
+      if (!jeu) cadrerDeProfil(); if (!jeu && window.__cam) { window.__cam.near = D0 - 1.1; window.__cam.updateProjectionMatrix(); }   // (rien entre la camera et lui : ni juge, ni camera de tele)
       R.rendre(SprinterApp, 0.00001); window.__camFace = null;
       vignette(ph === 'reception' ? 'sable' : 'avant', `${ph}${e2.bond ? ' ' + (e2.bond + 1) : ''} ${im.tp.toFixed(2)}`);
       prochaine = im.t + (ph === 'reception' ? PAS.sable : PAS.avant);
@@ -158,13 +181,13 @@
     mesures[n] = { moyenne: Math.round(somme / Math.max(1, nb)), max: Math.round(max) };
   }
   pires.sort((a, b) => b.acc - a.acc);
-  window.__gestes = { suivi, mesures, pires: pires.slice(0, 40), resultat: etat() && etat().resultat };
+  window.__gestes = { appuis: suivi.filter(i => i.appui).map(i => i.appui.join(' ')), suivi, mesures, pires: pires.slice(0, 40), resultat: etat() && etat().resultat };
   const nom = q.get('photo');
   let k = 0;
   for (const p of Object.keys(planches)) {
     const P = planches[p], col = 6, lig = Math.ceil(P.length / col), x = document.createElement('canvas');
-    x.width = col * tuile; x.height = lig * tuile; const ctx = x.getContext('2d');
-    P.forEach((t, i) => ctx.drawImage(t, (i % col) * tuile, Math.floor(i / col) * tuile));
+    x.width = col * tuile; x.height = lig * tuileH; const ctx = x.getContext('2d');
+    P.forEach((t, i) => ctx.drawImage(t, (i % col) * tuile, Math.floor(i / col) * tuileH));
     if (nom) await fetch(`http://127.0.0.1:5299/f/${+nom + k++}`, { method: 'POST', body: x.toDataURL('image/png') });
   }
   document.title = 'pret'; window.__pret = true;

@@ -12,7 +12,8 @@ import { ici } from './repere';
 import { MONTANTS, BARRE, TAPIS } from '../hauteur.js';
 import { ecarterDuSautoir } from '../stades-classiques-3d';
 import { couleurs3D } from './couleurs-stade';
-import { poserLeDecor, cacherLeDecor, texSableRatisse, texTartan, texEmpreinte } from './sautoir-decor';
+import { poserLeDecor, cacherLeDecor, texSableRatisse, texTartan } from './sautoir-decor';
+import { poserLesEffetsDuSable, cacherLeSable } from './sable-3d';
 
 const LARGEUR_PISTE = 1.22;   // longueur.js, PISTE_ELAN.largeur
 const PLANCHE = 0.20;         // la planche d'appel, le long de l'elan
@@ -23,17 +24,12 @@ const DEGAGE = 4.6;
 
 type Piece = THREE.Mesh;
 let pieces: {
-  piste: Piece; lignes: Piece[]; planches: Piece[]; plasticines: Piece[]; sable: Piece; cadre: Piece[]; trace: Piece;
-  juge: Piece[]; hampe: Piece; drapeau: Piece; grains: THREE.InstancedMesh;
-  panneau: Piece;  nuage: THREE.InstancedMesh;
+  piste: Piece; lignes: Piece[]; planches: Piece[]; plasticines: Piece[]; sable: Piece; cadre: Piece[];
+  juge: Piece[]; hampe: Piece; drapeau: Piece;
+  panneau: Piece;
   arbitre: Arbitre;
 } | null = null;
 type Arbitre = { corps: THREE.Group; bras: THREE.Group; drapeau: THREE.Mesh };
-// (2/12) plus fins et plus nombreux : la gerbe de la reference est une vague de sable, pas des des
-const N_GRAINS = 170, N_NUAGE = 9;
-// un tirage fixe par grain : la gerbe a sa forme, toujours la meme, que la force etire
-const ALEA = Array.from({ length: N_GRAINS * 4 }, (_, i) => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); });
-const _g = new THREE.Matrix4(), _gp = new THREE.Vector3(), _gs = new THREE.Vector3(), _gq = new THREE.Quaternion();
 const _B = new THREE.Matrix4(), _P = new THREE.Matrix4(), _q = new THREE.Quaternion();
 const _f = new THREE.Vector3(), _l = new THREE.Vector3(), _u = new THREE.Vector3(0, 0, 1);
 const _v = new THREE.Vector3();
@@ -132,24 +128,10 @@ function creer() {
     plasticines: [bloc(0x7d8a6a), bloc(0x7d8a6a)],           // le temoin du mordu, juste apres la planche
     sable: (() => { const m = bloc(0xffffff); (m.material as THREE.MeshLambertMaterial).map = texSableRatisse(); return m; })(),
     cadre: [bloc(0xe9e6de), bloc(0xe9e6de), bloc(0xe9e6de), bloc(0xe9e6de)],
-    // (2/12) un creux ovale ; (22/12) peint : son fond, sa crete, ses grains
-    trace: (() => {
-      const m = bloc(0xb39463, false);
-      m.geometry.dispose(); m.geometry = new THREE.PlaneGeometry(1, 1).translate(0, 0, 0.5);
-      m.material = new THREE.MeshLambertMaterial({ map: texEmpreinte(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
-      return m;
-    })(),
     // le juge de la planche, cote piste : pantalon, veste, tete ; et son drapeau
     juge: [bloc(0x4a4f5a), bloc(0x1f2d55), bloc(0x8a5a3c)],
     hampe: bloc(0x2a2a2a),
     drapeau: bloc(0xffffff),
-    grains: (() => {
-      const m = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), N_GRAINS);
-      // trois teintes de sable, du clair au mouille
-      const teinte = new THREE.Color();
-      for (let i = 0; i < N_GRAINS; i++) m.setColorAt(i, teinte.setHex([0xe6cf9c, 0xd2b47a, 0xb8955c][i % 3]));
-      m.frustumCulled = false; m.count = 0; monde.add(m); return m;
-    })(),
     // le panneau : une face imprimee (celle qui regarde la camera), le reste noir ; et ses deux pieds
     panneau: (() => {
       const mats = Array.from({ length: 6 }, () => new THREE.MeshLambertMaterial({ color: 0x17181c }));
@@ -157,12 +139,6 @@ function creer() {
       m.matrixAutoUpdate = false; m.frustumCulled = false; monde.add(m); return m;
     })(),
     arbitre: creerArbitre(),
-    // LA POUSSIERE de l'impact : quelques bouffees qui gonflent et s'effacent
-    nuage: (() => {
-      const m = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1),
-        new THREE.MeshBasicMaterial({ color: 0xe9d9b4, transparent: true, opacity: 0.5, depthWrite: false }), N_NUAGE);
-      m.frustumCulled = false; m.count = 0; m.renderOrder = 2; monde.add(m); return m;
-    })(),
   };
 }
 
@@ -177,8 +153,9 @@ function themeDuDecor(th: any) {
 export function poserLeSautoir(G: any, T: any) {
   const s = G.obstacles && G.obstacles.saut3D;
   const e = s && s.etat();
-  if (!e || s.hauteur) { if (pieces) toutes(pieces).forEach(m => { m.visible = false; }); cacherRuban(); cacherLeDecor(); }
+  if (!e || s.hauteur) { if (pieces) toutes(pieces).forEach(m => { m.visible = false; }); cacherRuban(); cacherLeDecor(); cacherLeSable(); }
   if (!e) cacherEventail();
+  if ((!e || s.hauteur) && fanion) fanion.visible = false;
   if (!e || !s.hauteur) { if (hauteur) toutesH(hauteur).forEach(m => { m.visible = false; }); }
   if (!e || s.hauteur) ecarterDuSautoir(null);
   if (!e) return;
@@ -198,20 +175,20 @@ export function poserLeSautoir(G: any, T: any) {
     m.matrixWorldNeedsUpdate = true;
     m.visible = true;
   };
-  const F = s.fosse, y = e.pisteY;
+  const F = s.fosse, y = e.pisteY, debut = e.debutPiste ?? e.depart;
   const fin = e.fosseX + (F.fond - F.debut);
   // la zone du sautoir, dans le monde : la haie fleurie de la Riviera s'y efface (stades-classiques-3d.ts)
   {
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (const xs of [e.depart - 3 - DEGAGE, fin + CADRE + DEGAGE]) for (const ys of [y - DEGAGE, y + DEGAGE]) {
+    for (const xs of [debut - 3 - DEGAGE, fin + CADRE + DEGAGE]) for (const ys of [y - DEGAGE, y + DEGAGE]) {
       const [d, h] = s.monde(xs, ys), p = ici(T.posDemi(d, 0, h));
       x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]);
     }
     ecarterDuSautoir({ x0, x1, y0, y1 });
   }
   // la piste d'elan, de la marque de depart jusqu'au sable, et ses deux lignes blanches
-  pave(P.piste, e.depart - 3, e.fosseX, y, LARGEUR_PISTE, 0, 0.012);
-  P.lignes.forEach((m, i) => pave(m, e.depart - 3, e.fosseX, y + (i ? 1 : -1) * (LARGEUR_PISTE / 2 + 0.025), 0.05, 0, 0.014));
+  pave(P.piste, debut - 3, e.fosseX, y, LARGEUR_PISTE, 0, 0.012);
+  P.lignes.forEach((m, i) => pave(m, debut - 3, e.fosseX, y + (i ? 1 : -1) * (LARGEUR_PISTE / 2 + 0.025), 0.05, 0, 0.014));
   // les planches : on ne se sert que d'une, l'autre reste a sa place (longueur 1 m, triple plus loin)
   e.planches.forEach((pl: any, i: number) => {
     pave(P.planches[i], pl.x - PLANCHE, pl.x, y, LARGEUR_PISTE, 0, 0.016);
@@ -232,11 +209,6 @@ export function poserLeSautoir(G: any, T: any) {
     pave(P.panneau, x0, x1, yp, 0.06, 0.12, 0.12 + PANNEAU_H);
     // (ses pieds et son chapeau jaune : sautoir-decor.ts)
   }
-  // la trace du sauteur dans le sable : un creux plus sombre la ou les talons sont tombes
-  const t = e.empreinte;
-  if (t) pave(P.trace, t.x - 0.5, t.x + 0.75, t.y, 0.95, 0.02, 0.04);
-  else P.trace.visible = false;
-
   // LE JUGE, au bord de la fosse cote piste, face a la camera : il leve le drapeau BLANC quand l'essai est
   // bon, ROUGE quand il est nul (e.drapeau, longueur-course.js). Le bras monte en un quart de seconde. Pose
   // a la planche, il levait son drapeau hors du cadre : la camera est alors sur le sauteur, dans le sable.
@@ -256,45 +228,35 @@ export function poserLeSautoir(G: any, T: any) {
   {
     const o = s.monde(0, 0), u = s.monde(1, 0), p0 = ici(T.posDemi(o[0], 0, o[1])), p1 = ici(T.posDemi(u[0], 0, u[1]));
     _f.set(p1[0] - p0[0], p1[1] - p0[1], 0).normalize(); _l.crossVectors(_u, _f);
-    poserLeDecor({ depart: e.depart, fosseX: e.fosseX, fin, y, largeur: F.largeur, cadre: CADRE, piste: LARGEUR_PISTE, theme: themeDuDecor(e.theme) },
+    poserLeDecor({ depart: debut, fosseX: e.fosseX, fin, y, largeur: F.largeur, cadre: CADRE, piste: LARGEUR_PISTE, theme: themeDuDecor(e.theme) },
       _B.makeBasis(_f, _l, _u).setPosition(p0[0], p0[1], 0));
   }
 
   aidesDuSautoir(s, e, T, pave);
+  poserLaMarque(G, s, e, T);
 
-  // LA GERBE DE SABLE, a l'impact (e.gerbe, 0,7 s) : des grains projetes devant et sur les cotes, qui
-  // retombent ; la force vient de la vitesse du sauteur.
-  const g = e.gerbe;
-  if (g && g.t < 0.7) {
-    const k = g.force || 1, tt = g.t;
-    for (let i = 0; i < N_GRAINS; i++) {
-      const a = ALEA[i * 4], b = ALEA[i * 4 + 1], c = ALEA[i * 4 + 2], d = ALEA[i * 4 + 3];
-      const vx = k * (0.6 + 3.2 * a), vy = (b - 0.5) * 2.6 * k, vz = k * (0.9 + 2.6 * c);
-      const z = Math.max(0.02, 0.03 + vz * tt - 4.9 * tt * tt);
-      const [dd, hh] = s.monde(g.x + vx * tt, g.y + vy * tt);
-      const q = ici(T.posDemi(dd, 0, hh));
-      const taille = (0.010 + 0.018 * d) * Math.max(0, 1 - tt / 0.7);
-      _g.compose(_gp.set(q[0], q[1], z), _gq.identity(), _gs.set(taille, taille, taille));
-      P.grains.setMatrixAt(i, _g);
-    }
-    P.grains.count = N_GRAINS; P.grains.instanceMatrix.needsUpdate = true; P.grains.visible = true;
-  } else P.grains.count = 0;
-  // la poussiere : devant et autour des talons, elle monte un peu, gonfle et s'efface en une seconde
-  if (g && g.t < 1.1) {
-    const k = g.force || 1, tt = g.t, f = tt / 1.1;
-    for (let i = 0; i < N_NUAGE; i++) {
-      const a = ALEA[i * 7 % ALEA.length], b = ALEA[(i * 7 + 3) % ALEA.length];
-      const [dd, hh] = s.monde(g.x + 0.15 + (0.2 + 0.9 * a) * k * (0.4 + f), g.y + (b - 0.5) * 0.9 * k);
-      const q = ici(T.posDemi(dd, 0, hh));
-      const r = (0.10 + 0.16 * b) * k * (0.5 + 1.6 * f);
-      _g.compose(_gp.set(q[0], q[1], 0.05 + r * 0.6 + 0.25 * f), _gq.identity(), _gs.set(r, r, r * 0.7));
-      P.nuage.setMatrixAt(i, _g);
-    }
-    (P.nuage.material as THREE.MeshBasicMaterial).opacity = 0.55 * (1 - f) * (1 - f);
-    P.nuage.count = N_NUAGE; P.nuage.instanceMatrix.needsUpdate = true; P.nuage.visible = true;
-  } else P.nuage.count = 0;
+  // LE SABLE : les gerbes, les grains, l'onde, les empreintes, le decametre, les lignes de la television (sable-3d.ts)
+  poserLesEffetsDuSable(s, e, T, G.player);
 }
 
+
+// LA MARQUE DE L'ATHLETE (carriere, la course d'elan : sauts-elan.js) : un fanion cote herbe et un ruban au bord de la
+// piste, la ou commencent ses appuis. Elle recule et avance avec le reglage : on voit ce que l'on change.
+let fanion: THREE.Group | null = null;
+function poserLaMarque(G: any, s: any, e: any, T: any) {
+  const R = G.reglagesSaut;
+  if (!R || e.epreuve !== 'longueur') { if (fanion) fanion.visible = false; return; }
+  if (!fanion) {
+    fanion = new THREE.Group(); fanion.matrixAutoUpdate = false;
+    const orange = new THREE.MeshLambertMaterial({ color: 0xff9416, side: THREE.DoubleSide }), blanc = new THREE.MeshLambertMaterial({ color: 0xfffdf4 });
+    const mat = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.8, 8).rotateX(Math.PI / 2), blanc); mat.position.z = 0.4;
+    const toile = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.78, 0, 0, 0.46, 0, -0.42, 0.62], 3)), orange); toile.geometry.computeVertexNormals();
+    const ruban = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.5, 0.006), orange); ruban.position.set(0, 0.44, 0.019);
+    fanion.add(mat, toile, ruban);
+    monde.add(fanion);
+  }
+  poserGroupe(fanion, s, T, e.ligne - R.marque, e.pisteY - LARGEUR_PISTE / 2 - 0.16);
+}
 
 /* ------------------------------------------- les aides de la 2D, en 3D */
 
@@ -447,8 +409,7 @@ function aidesDuSautoir(s: any, e: any, T: any, pave: (m: Piece, x0: number, x1:
 }
 
 function toutes(P: NonNullable<typeof pieces>): THREE.Object3D[] {
-  return [P.piste, P.sable, P.trace, ...P.lignes, ...P.planches, ...P.plasticines, ...P.cadre, ...P.juge, P.hampe, P.drapeau, P.grains,
-    P.panneau, P.nuage, P.arbitre.corps];
+  return [P.piste, P.sable, ...P.lignes, ...P.planches, ...P.plasticines, ...P.cadre, ...P.juge, P.hampe, P.drapeau, P.panneau, P.arbitre.corps];
 }
 
 /* ------------------------------------------------------------ la hauteur */

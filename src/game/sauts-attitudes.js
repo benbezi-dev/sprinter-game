@@ -23,8 +23,9 @@
       vitesse — s'eteint en un a deux dixiemes (melanger) : c'est l'« inertialization »
       des jeux d'action.
    4. LE BASSIN NE S'ARRETE PAS A L'IMPACT. Il arrive a huit metres par seconde,
-      il freine dans le sable, passe par-dessus les talons, et le corps bascule
-      devant : genoux, mains, un pied, debout, dehors. Assis derriere ses talons,
+      il freine dans le sable, et l'elan emporte le corps au-dela des talons :
+      chaque note de ramene a sa facon de s'en sortir (sauts-receptions.js), et
+      deux sauts de suite ne finissent pas pareil. Assis derriere ses talons,
       c'est la marque d'un saut rate (`assis`), et elle seule.
 
    LES ANGLES sont ceux du rig (sprinter-core.js) : absolus, en radians ; un
@@ -37,6 +38,7 @@ import { ANGLE_MIN, ANGLE_VISE, VENT_PAR_MS } from './longueur-jeu.js';
 import { ANGLES_VISES } from './triple-jeu.js';
 import { ANGLE_MIN as HAUT_MIN, ANGLE_PAR_S as HAUT_PAR_S, CORPS, gestesA } from './hauteur-jeu.js';
 import { TAPIS } from './hauteur.js';
+import { faconSuivante, preparerReception, poseReception, sableDe } from './sauts-receptions.js';
 
 export const CUISSE = 0.392, JAMBE = 0.380, PIED_Z = 0.07, PIVOT = 0.02;
 export const BRAS_L = 0.270, AVANT_L = 0.235;      // epaule-coude, coude-poignet
@@ -50,13 +52,16 @@ const POINTE = 0.155;                               // de la cheville a l'avant 
 export const X = 0, Z = 1, BASSIN = 2, D1 = 3, D2 = 4, D3 = 5, TETE = 6, ROULIS = 7, LBAS = 8, LHAUT = 9, DOIGTS = 10;
 export const JAMBES = [11, 15];                     // cuisse, jambe, pied, ecart — index 0 : la gauche
 export const BRAS = [19, 27];                       // bras, avant-bras, roulis x2, lacet x2, epaule, main
-export const N = 35;
+// (23/12) le corps qui se tourne et s'ecarte dans le sable (sauts-receptions.js) : CAP, de combien il regarde a gauche de
+// la piste, en radians ; Y, de combien il s'est ecarte a gauche, en metres du sautoir. Zero partout ailleurs.
+export const CAP = 35, Y = 36;
+export const N = 37;
 const COTE = [1, -1];
 
-const borne = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
-const mix = (a, b, k) => a + (b - a) * k;
+export const borne = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
+export const mix = (a, b, k) => a + (b - a) * k;
 /** Une montee sans a-coup : vitesse et acceleration nulles aux deux bouts. */
-const doux = (x) => { x = borne(x); return x * x * x * (x * (6 * x - 15) + 10); };
+export const doux = (x) => { x = borne(x); return x * x * x * (x * (6 * x - 15) + 10); };
 const tourner = (a) => { const T = Math.PI * 2; return a - T * Math.round(a / T); };
 
 /**
@@ -130,16 +135,16 @@ export function centreDe(V) {
 
 /* ------------------------------------------------------------ ecrire une pose */
 
-const jambe = (V, i, th, sk, ft, ecart = 0.03) => { const j = JAMBES[i]; V[j] = th; V[j + 1] = sk; V[j + 2] = ft; V[j + 3] = ecart; };
+export const jambe = (V, i, th, sk, ft, ecart = 0.03) => { const j = JAMBES[i]; V[j] = th; V[j + 1] = sk; V[j + 2] = ft; V[j + 3] = ecart; };
 /** Un bras : son angle, celui de l'avant-bras, et de combien ils s'ecartent du corps (ou que pointe le bras). */
-function bras(V, i, a, f, ecart = 0.10, ecartAvant = ecart * 0.4, epaule = 0, main = 0) {
+export function bras(V, i, a, f, ecart = 0.10, ecartAvant = ecart * 0.4, epaule = 0, main = 0) {
   const b = BRAS[i], s = COTE[i];
   V[b] = a; V[b + 1] = f;
   V[b + 2] = s * ecart * Math.cos(a); V[b + 3] = s * ecartAvant * Math.cos(f);
   V[b + 4] = s * ecart * Math.sin(a); V[b + 5] = s * ecartAvant * Math.sin(f);
   V[b + 6] = epaule; V[b + 7] = main;
 }
-const tronc = (V, b, d1, d2, d3, tete) => { V[BASSIN] = b; V[D1] = d1; V[D2] = d2; V[D3] = d3; V[TETE] = tete; };
+export const tronc = (V, b, d1, d2, d3, tete) => { V[BASSIN] = b; V[D1] = d1; V[D2] = d2; V[D3] = d3; V[TETE] = tete; };
 /** L'epaule monte avec le bras : presque rien jusqu'a l'horizontale, tout au-dessus de la tete. */
 const leveeDe = (a) => 0.30 * ((1 - Math.cos(a)) / 2) ** 2;
 
@@ -344,40 +349,8 @@ function poseBond(V, v, A) {
 
 /* ------------------------------------------------------------- la reception */
 
-/** Ou le bassin vient se mettre a genoux, devant la marque des talons (m du rig), selon la reception. */
-const GENOUX_A = { avant: 0.30, decale: 0.30, cote: 0.26, main: 0.24, pieds: 0.44 };
-
-/**
- * LE CHEMIN DANS LE SABLE, prepare une fois, au contact : tout y est compte
- * depuis la marque des talons (m du rig), le temps depuis le contact.
- *   0 - 0,15 s     les talons plantes, les genoux plient, le bassin vient sur eux ;
- *   0,15 - 0,35    il passe par-dessus, les genoux vont au sable devant ;
- *   0,35 - 0,85    les mains au sable, le dos long : l'elan est mort ;
- *   0,85 - 1,20    un pied devant, il pousse sur les mains ;
- *   1,20 - 1,75    debout, et il sort droit devant.
- */
-function preparerGenoux(L, talon, v, variante) {
-  const x0 = L[X] - talon, z0 = L[Z], k = GENOUX_A[variante] ?? 0.30, course = Math.max(0.35, k - x0), tau = course / Math.max(3, v) * (variante === 'pieds' ? 2.0 : 1);
-  const T = [L[BASSIN], L[D1], L[D2], L[D3], L[TETE]];
-  const fA = L[JAMBES[0] + 2], fB = L[JAMBES[1] + 2], h = variante === 'pieds' ? 1 : 0;
-  return {
-    x: (t) => x0 + course * (1 - Math.exp(-t / tau)),
-    xSort: courbe([[0.50, 0], [0.85, 0.02], [1.10, 0.09], [1.35, 0.24], [1.60, 0.47], [1.75, 0.645]], { debut: [0], fin: [1.18] }),
-    k, course, tau,
-    // (pieds sous lui, il ne s'ecrase pas : il est deja plie, et il bascule)
-    z: courbe([[0, z0], [0.06 + 0.05 * h, mix(z0, 0.27 + 0.09 * h, 0.62)], [0.14 + 0.065 * h, 0.262 + 0.105 * h], [0.24 + 0.05 * h, 0.305 + 0.075 * h], [0.36, 0.372 + 0.02 * h], [0.46, 0.408], [0.62, 0.42], [0.85, 0.445], [1.10, 0.53], [1.35, 0.70], [1.58, 0.835], [1.75, 0.856]], { debut: [-1.6] }),
-    // les deux chevilles : x, z, pied. L'une reste derriere et passe en dernier, l'autre fait le pas.
-    a: courbe([[0, -0.03, 0.05, fA], [0.08, -0.03, 0.045, 0.45], [0.16, -0.03, 0.05, -0.02], [0.25, k - 0.27, 0.075, -0.62], [0.36, k - 0.24, 0.095, -1.12], [0.50, k - 0.22, 0.09, -1.34], [0.85, k - 0.22, 0.09, -1.30], [1.15, k - 0.21, 0.10, -1.12], [1.38, k - 0.12, 0.17, -1.05], [1.58, k + 0.28, 0.17, -0.70], [1.75, k + 0.72, 0.11, -0.05]]),
-    b: courbe([[0, -0.03, 0.05, fB], [0.08, -0.03, 0.045, 0.42], [0.17, -0.03, 0.05, -0.06], [0.27, k - 0.29, 0.075, -0.66], [0.38, k - 0.26, 0.095, -1.14], [0.52, k - 0.24, 0.09, -1.34], [0.72, k - 0.22, 0.10, -1.28], [0.90, k + 0.06, 0.16, -0.62], [1.07, k + 0.30, 0.075, 0.0], [1.40, k + 0.30, 0.072, 0.0], [1.60, k + 0.30, 0.085, -0.14], [1.75, k + 0.31, 0.12, -0.42]]),
-    tronc: courbe([[0, ...T], [0.09, -0.40, -0.62, -0.82, -0.96, -0.36], [0.19, -0.62, -0.84, -1.00, -1.12, -0.48], [0.32, -0.88, -1.00, -1.10, -1.18, -0.56], [0.46, -1.04, -1.12, -1.18, -1.20, -0.60], [0.70, -1.04, -1.12, -1.16, -1.16, -0.52], [0.95, -0.86, -0.92, -0.98, -1.02, -0.40], [1.20, -0.50, -0.58, -0.68, -0.74, -0.30], [1.45, -0.20, -0.24, -0.28, -0.32, -0.12], [1.75, -0.04, -0.04, -0.03, -0.01, 0.02]]),
-    // les bras libres : vers les pieds, puis ils s'ouvrent devant pour chercher le sable ; debout, le long du corps
-    bras: courbe([[0, L[BRAS[0]], L[BRAS[0] + 1]], [0.10, 1.08, 1.30], [0.22, 0.86, 1.18], [0.36, 0.80, 1.05], [0.60, 0.45, 0.62], [0.95, 0.25, 0.60], [1.20, 0.10, 0.62], [1.45, -0.06, 0.40], [1.75, 0.02, 0.36]]),
-    // les mains au sable : devant les epaules
-    main: [k + 0.48, k + 0.52], sable: [[0.27, 0.40, 0.92, 1.12], [0.30, 0.43, 1.00, 1.20]],
-  };
-}
-
-function poseGenoux(V, S, t, talon, A, o) {
+/** Le chemin d'une reception ratee, assise : x, z, chevilles, tronc, bras, tout depuis la marque des talons (m du rig). */
+function poseAssis(V, S, t, talon, A, o) {
   const B = 1 - A;
   V[X] = talon + S.x(t) + S.xSort(Math.max(0.5, t))[0]; V[Z] = S.z(t)[0];
   let q = S.tronc(t); tronc(V, q[0], q[1], q[2], q[3], q[4]);
@@ -442,6 +415,7 @@ function talonPrevu(e, v) {
  */
 export function attitudeDe(e, d, ech, S) {
   const V = _V, triple = e.epreuve === 'triple';
+  V[CAP] = V[Y] = 0;
   if (e.phase === 'appel' || e.phase === 'pose') {
     const A = jambeDe(e), attend = e.phase === 'pose', a = attend ? e.pose : e.appel;
     const bond = attend ? Math.min(2, (e.bond | 0) + 1) : e.bond | 0;
@@ -520,18 +494,19 @@ export function attitudeDe(e, d, ech, S) {
       S.assis = c.variante === 'assis';
       const franc = S.plie != null ? S.plie : c.variante === 'avant' || c.variante === 'decale' ? 1 : S.assis ? 0.55 : c.variante === 'pieds' ? 0.45 : 0.8;
       poseContact(L, { cmx: c.x * ech, cmz: v ? v.hauteur(v.duree) * ech : 0.52, talon: c.talonX * ech, devant: dv, avance: S.avance, plie: franc });
-      S.chemin = (S.assis ? preparerAssis : preparerGenoux)(L, c.talonX * ech, (v ? v.vx : 8) * ech, c.variante);
+      // (`facon` : deux sauts de suite, deux facons d'en sortir ; elle tient a l'essai, son rejeu montrera la meme)
+      if (c.facon == null) c.facon = faconSuivante(c.variante);
+      const vx = (v ? v.vx : 8) * ech;
+      S.chemin = S.assis ? preparerAssis(L, c.talonX * ech, vx)
+        : preparerReception(L, c.talonX * ech, vx, { variante: c.variante, facon: c.facon, A, devant: dv, main: c.main ? (c.main.x - c.talonX) * ech : null });
+      // (le sable part quand ce corps-la le touche, pas aux instants de la 2D : longueur-course.js)
+      if (!S.assis) c.sable3D = sableDe(S.chemin, c.talonX, ech);
     }
     const talon = c.talonX * ech;
-    const appuis = poseGenoux(V, S.chemin, c.t, talon, A, { devant: S.devant, avance: S.avance });
-    // LA CHUTE DE COTE : le corps roule, une main part chercher le sable derriere les talons — c'est la marque
-    if (c.variante === 'main' && c.main && S.devant >= 0) {
-      const De = RAMENE.posture.desequilibre, i = 1 - S.devant, w = doux((c.t - 0.05) / 0.22) * (1 - doux((c.t - 0.50) / 0.30));
-      V[ROULIS] = -(S.devant === 0 ? -1 : 1) * De.roulis * 0.75 * w;
-      const m = appuis.mains[i], b = BRAS[i] + 7;
-      if (w > 0) { V[b] = mix(V[b], -0.9, w); appuis.mains[i] = { x: m ? mix(m.x, c.main.x * ech, w) : c.main.x * ech, z: 0.05, w: m ? Math.max(m.w, w) : w }; }
-    } else if (c.variante === 'cote') V[ROULIS] = 0.16 * doux(c.t / 0.25) * (1 - doux((c.t - 0.5) / 0.4));
-    V[X] /= ech;
+    V[CAP] = V[Y] = 0;
+    const appuis = S.assis ? poseAssis(V, S.chemin, c.t, talon, A, { devant: S.devant, avance: S.avance })
+      : poseReception(V, S.chemin, c.t, talon, S.devant, S.avance);
+    V[X] /= ech; V[Y] /= ech;
     // (les pieds sous lui, jambes deja pliees : ils se calent dans le sable en cinq centiemes, sans claquer)
     return { cle: 'sable', V, appuis, fondu: 0.085, prise: c.variante === 'pieds' ? 0.044 : 0.03 };
   }
@@ -566,7 +541,7 @@ export const jambeAuSol = (phase) => (Math.cos(phase - POSE_GAUCHE - 0.35) >= 0 
  * La jambe d'appel montree : celle que la foulee a posee sur la planche. Quand le pouce en a designe l'autre (`miroir`,
  * longueur-course.js), tout le saut se joue de l'autre cote — les trois bonds du triple gardent leur ordre.
  */
-const jambeDe = (e) => { const j = e.jambeAppel || 0; return e.miroir ? 1 - j : j; };
+export const jambeDe = (e) => { const j = e.jambeAppel || 0; return e.miroir ? 1 - j : j; };
 
 /* ------------------------------------------------------ le saut en hauteur */
 

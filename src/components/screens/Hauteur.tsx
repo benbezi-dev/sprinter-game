@@ -12,6 +12,7 @@ import {
 } from './sauts-commun';
 import { RECORDS, lireHauteur, cm } from '@/game/hauteur.js';
 import { DanseAuSautoir } from './RaceHUD';
+import { ImpactSaut, type CoupSaut } from './ImpactSaut';
 import {
   PLATEAU, nouveauConcours, avancerJusquAuJoueur, aQui, classement, joueurEnLice,
   placeDuJoueur, meilleur, aLaBarre, inscrire, inscrireJoueur, deciderPartage, choisirBarre, arreter,
@@ -117,6 +118,7 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
   const vedetteVue = useRef(false);
   const [, rafraichir] = useState(0);
   const [annonce, setAnnonce] = useState<Annonce | null>(null);
+  const [coup, setCoup] = useState<CoupSaut | null>(null);   // MONSTER KICK, BEAST MODE (ImpactSaut.tsx)
   const [live, setLive] = useState<{ phase: string; v: number; horloge: number } | null>(null);
   // (la danse sur le tapis, 8/12 : le gros plan ne se cache pas sous l'annonce ni sous le tableau ; `live` redessine l'ecran)
   const danse = temps === 'toi' && !!(SprinterApp.G.player && SprinterApp.G.player.danseFete);
@@ -235,6 +237,7 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
         couleur });
     }
     if (evt.type === 'envol') {
+      if (evt.parfaite) setCoup({ type: 'depart', cle: performance.now() });   // MONSTER KICK
       setAnnonce(a => a ? { ...a, sous: `${a.sous || ''} · ${N.t('saut_angle')} ${Math.round(evt.angle)}° (${N.t('haut_vise', { a: String(Math.round(evt.vise)) })})` } : a);
     }
     if (evt.type === 'marque') {
@@ -265,7 +268,7 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
 
   /* --- les chiffres de l'essai en cours --- */
   useEffect(() => {
-    if (temps !== 'toi') { setLive(null); return; }
+    if (temps !== 'toi') { setLive(null); setCoup(null); return; }
     let id = 0, dernier = 0;
     const boucle = (t: number) => {
       if (t - dernier > 66) {
@@ -344,7 +347,7 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
               haut a droite, sous l'en-tete, sur un verre transparent a 80 %,
               comme a la longueur : a gauche, il couvrait le sautoir. */}
           {temps !== 'fin' && (
-            <div className={`mt-1 transition-opacity duration-500 ${danse ? 'opacity-0' : ''}`}>
+            <div className={`mt-1 transition-opacity duration-300 ${danse || (temps === 'toi' && coup) ? 'opacity-0' : ''}`}>
               <Tableau lignes={cl} accent={accent} h={C.h} court />
             </div>
           )}
@@ -531,6 +534,8 @@ function Concours({ etape, carriere, accent, memoire, onMemoire, onSuivant, onRe
           </motion.div>
         )}
       </AnimatePresence>
+
+      {temps === 'toi' && !danse && <ImpactSaut coup={coup} onFin={() => setCoup(null)} />}
 
       {/* DANSER (8/12) : assis sur le tapis apres une barre franchie, la roue des danses de la piste (RaceHUD.tsx). */}
       {temps === 'toi' && <DanseAuSautoir />}

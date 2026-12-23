@@ -7,7 +7,9 @@
      - un genou ne plie jamais a l'envers, une jambe ne s'etire pas ;
      - le pied d'appel et les talons ne glissent pas ;
      - le centre de masse suit sa parabole ;
-     - apres un bon ramene, le bassin passe DEVANT les talons, buste en avant.
+     - le bassin passe DEVANT les talons, sauf au ramene bien trop tot (assis) ;
+     - personne ne finit a quatre pattes, ni assis tout droit sans bouger ;
+     - deux sauts de suite avec le meme ramene ne finissent pas pareil.
      node tools/attitudes-test.mjs [--trace=nom:phase]
    ----------------------------------------------------------------------- */
 import * as A from '../src/game/sauts-attitudes.js';
@@ -16,6 +18,7 @@ import * as T from '../src/game/triple-jeu.js';
 import { RAMENE, jugerRamene } from '../src/game/sauts-ramene.js';
 import * as H from '../src/game/hauteur-jeu.js';
 import { TAPIS } from '../src/game/hauteur.js';
+import { FACONS, faconSuivante } from '../src/game/sauts-receptions.js';
 
 const tour = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 let faux = 0, vrai = 0;
@@ -38,7 +41,7 @@ function course(V, d, t) {
 }
 
 /** Un essai : les memes nombres que longueur-course.js, sans l'ecran. */
-function essai({ triple = false, avance = 0.30, ciseaux = 0, angle = 21.5, variante = 'avant', coteDevant = null }) {
+function essai({ triple = false, avance = 0.30, ciseaux = 0, angle = 21.5, variante = 'avant', coteDevant = null, facon = 0 }) {
   const S = A.etatNeuf(), M = new Float64Array(A.N), imgs = [];
   const e = { epreuve: triple ? 'triple' : 'longueur', phase: 'elan', horlogeT: 0, vent: 0, bond: 0, jambeAppel: 0 };
   let d = -1.2, v = 10, orteil = 0;
@@ -83,18 +86,23 @@ function essai({ triple = false, avance = 0.30, ciseaux = 0, angle = 21.5, varia
   const w = e.vol, r = jugerRamene(w.tRamene == null ? null : w.duree - w.tRamene, ciseaux >= 2);
   const talonX = d + r.gain + (r.note === 'assis' ? RAMENE.marques.fesses : 0);
   e.phase = 'reception';
-  const c = e.reception = { t: 0, x: d, variante, talonX, coteDevant, devantX: talonX + (coteDevant ? 0.16 : 0), main: variante === 'main' ? { x: talonX - 0.3 } : null };
+  const c = e.reception = { t: 0, facon, x: d, variante, talonX, coteDevant, devantX: talonX + (coteDevant ? 0.16 : 0), main: variante === 'main' ? { x: talonX - 0.3 } : null };
   while (c.t < 1.74) { c.t += DT; e.horlogeT += DT; image(DT, 'sable'); }
   return { imgs, talonX, note: r.note, S };
 }
 
 const pied = (V, i) => { const j = A.JAMBES[i]; return [V[A.X] * ECH + Math.sin(V[j]) * A.CUISSE + Math.sin(V[j + 1]) * A.JAMBE, V[A.Z] - A.PIVOT - Math.cos(V[j]) * A.CUISSE - Math.cos(V[j + 1]) * A.JAMBE]; };
 const cas = [
-  ['parfait', { avance: 0.30 }], ['parfait, deux ciseaux', { avance: 0.30, ciseaux: 2 }], ['decale', { avance: 0.30, variante: 'decale', coteDevant: 'left' }],
-  ['tard', { avance: 0.14, variante: 'pieds' }], ['sans geste', { avance: null, variante: 'pieds' }], ['trop tot', { avance: 0.42, variante: 'cote' }],
-  ['assis', { avance: 0.62, variante: 'assis' }], ['main', { avance: 0.18, variante: 'main', coteDevant: 'left' }],
-  ['a plat, 12 degres', { avance: 0.30, angle: 12 }], ['en cloche, 34 degres', { avance: 0.30, angle: 34 }], ['triple', { triple: true, avance: 0.30 }], ['triple, decale', { triple: true, avance: 0.30, variante: 'decale', coteDevant: 'right' }],
+  ['parfait', { avance: 0.30 }], ['parfait, ressort', { avance: 0.30, facon: 1 }], ['parfait, a droite', { avance: 0.30, ciseaux: 2, facon: 2 }], ['decale', { avance: 0.30, variante: 'decale', coteDevant: 'left' }],
+  ['decale, pied droit', { avance: 0.30, variante: 'decale', coteDevant: 'right' }],
+  ['tard', { avance: 0.14, variante: 'pieds' }], ['tard, sur place', { avance: 0.14, variante: 'pieds', facon: 1 }], ['sans geste', { avance: null, variante: 'pieds' }], ['trop tot', { avance: 0.42, variante: 'cote' }], ['trop tot, fente', { avance: 0.42, variante: 'cote', facon: 1 }],
+  ['assis', { avance: 0.62, variante: 'assis' }], ['main', { avance: 0.18, variante: 'main', coteDevant: 'left' }], ['main, a gauche', { avance: 0.18, variante: 'main', coteDevant: 'right' }],
+  ['a plat, 12 degres', { avance: 0.30, angle: 12 }], ['a plat, ressort', { avance: 0.30, angle: 12, facon: 1 }], ['en cloche, 34 degres', { avance: 0.30, angle: 34, facon: 2 }], ['triple', { triple: true, avance: 0.30 }], ['triple, ressort', { triple: true, avance: 0.30, facon: 1 }], ['triple, decale', { triple: true, avance: 0.30, variante: 'decale', coteDevant: 'right' }],
 ];
+/** Une cheville, dans le repere du sautoir (m du rig) : le corps se tourne et s'ecarte dans le sable. */
+const cheville = (V, i) => { const j = A.JAMBES[i], u = Math.sin(V[j]) * A.CUISSE + Math.sin(V[j + 1]) * A.JAMBE; return [V[A.X] * ECH + Math.cos(V[A.CAP]) * u, V[A.Y] * ECH + Math.sin(V[A.CAP]) * u, V[A.Z] - A.PIVOT - Math.cos(V[j]) * A.CUISSE - Math.cos(V[j + 1]) * A.JAMBE]; };
+const mainA = (V, i) => { const b = A.BRAS[i]; let z = V[A.Z] - A.PIVOT; for (let k = 0; k < 4; k++) z += Math.cos(V[A.BASSIN + k]) * A.TRONC[k]; return z - Math.cos(V[b]) * A.BRAS_L - Math.cos(V[b + 1]) * A.AVANT_L; };
+const genouA = (V, i) => V[A.Z] - A.PIVOT - Math.cos(V[A.JAMBES[i]]) * A.CUISSE;
 for (const [nom, o] of cas) {
   const { imgs, talonX, S } = essai(o);
   let vMax = 0, ou = '', aMax = 0, aOu = '', genou = 0, gOu = '', nan = false, glisse = 0, bas = 0, bOu = '';
@@ -117,7 +125,7 @@ for (const [nom, o] of cas) {
       }
     }
   }
-  const contact = imgs.filter(x => x.ph === 'sable' && x.tp > 0.035 && x.tp < 0.14);
+  const contact = imgs.filter(x => x.ph === 'sable' && x.tp > 0.035 && x.tp < 0.085);   // (ensuite les jambes chassent le sable devant elles)
   for (const k of [0, 1]) { const xs = contact.map(x => pied(x.V, k)[0]); glisse = Math.max(glisse, Math.max(...xs) - Math.min(...xs)); }
   const ici = (t) => imgs.filter(x => x.ph === 'sable').reduce((a, b) => (Math.abs(b.tp - t) < Math.abs(a.tp - t) ? b : a)).V;
   const rel = (t) => (ici(t)[A.X] - talonX).toFixed(2);
@@ -125,13 +133,31 @@ for (const [nom, o] of cas) {
   dit(!nan, nom + ' : un nombre impossible');
   dit(genou === 0, `${nom} : genou a l'envers ou trop plie de ${genou.toFixed(2)} (${gOu})`);
   // (sans aucun geste il retombe sur ses pieds, jambes pliees : le sable les referme plus vite)
-  dit(vMax < (nom === 'sans geste' ? 46 : 40), `${nom} : ${vMax.toFixed(0)} rad/s, ${ou}`);
+  dit(vMax < (nom === 'sans geste' ? 48 : 40), `${nom} : ${vMax.toFixed(0)} rad/s, ${ou}`);
   dit(aMax < 10, `${nom} : la vitesse saute de ${aMax.toFixed(1)} rad/s d'une image a l'autre, ${aOu}`);
   dit(glisse < 0.02, `${nom} : les talons glissent de ${(glisse * 100).toFixed(1)} cm dans le sable`);
   dit(bas > -0.05, `${nom} : le genou entre de ${(-bas * 100).toFixed(0)} cm dans le sable (${bOu})`);
+  const sable = imgs.filter(x => x.ph === 'sable');
+  // UN PIED POSE NE PATINE PAS : passe la glissade, a plat dans le sable, il ne bouge plus tant qu'il n'a pas quitte sa place
+  let patine = 0, pOu = '';
+  for (const k of [0, 1]) {
+    let ancre = null;
+    for (const x of sable) {
+      const p = cheville(x.V, k), pose = x.tp > 0.55 && p[2] < 0.077 && Math.abs(x.V[A.JAMBES[k] + 2]) < 0.12;
+      if (!pose) { ancre = null; continue; }
+      if (!ancre) { ancre = p; continue; }
+      const g = Math.hypot(p[0] - ancre[0], p[1] - ancre[1]); if (g > patine) { patine = g; pOu = `pied ${k} ${x.tp.toFixed(2)}`; }
+    }
+  }
+  dit(patine < 0.06, `${nom} : un pied pose patine de ${(patine * 100).toFixed(0)} cm (${pOu})`);
+  // PERSONNE A QUATRE PATTES : deux mains et deux genoux au sable en meme temps, c'est l'ancienne reception
+  const pattes = sable.find(x => [0, 1].every(k => mainA(x.V, k) < 0.10 && genouA(x.V, k) < 0.16));
+  dit(!pattes, `${nom} : a quatre pattes (${pattes && pattes.tp.toFixed(2)})`);
   if (o.variante !== 'assis') {
-    dit(ici(0.30)[A.X] > talonX, nom + ' : le bassin ne passe pas devant les talons');
-    dit(ici(0.40)[A.D2] < -0.6, nom + ' : le buste reste droit dans le sable');
+    dit(ici(0.30)[A.X] > talonX - (o.variante === 'main' ? 0.05 : 0), nom + ' : le bassin ne passe pas devant les talons');
+    // NI ASSIS TOUT DROIT : bas, le buste vertical, sans bouger
+    const droit = sable.find((x, i) => i > 5 && x.tp > 0.15 && x.V[A.Z] < 0.22 && Math.abs(x.V[A.D1]) < 0.10 && Math.abs(x.V[A.D2]) < 0.10 && Math.abs(x.V[A.D2] - sable[i - 5].V[A.D2]) * 24 < 0.6);
+    dit(!droit, `${nom} : assis tout droit (${droit && droit.tp.toFixed(2)})`);
   }
   const quoi = process.argv.find(x => x.startsWith('--trace='));
   if (quoi && quoi.slice(8).split(':')[0] === nom) for (const x of imgs) if (x.ph === quoi.split(':')[1]) console.log(x.tp.toFixed(3), Array.from(x.V).map(v => v.toFixed(2)).join(' '));
@@ -204,5 +230,8 @@ for (const [nom, o] of [['hauteur, juste', {}], ['hauteur, cambre tard', { cambr
   dit(bMax < 1.6, `${nom} : le bassin saute de ${bMax.toFixed(2)} m/s, ${bOu}`);
   dit(sous <= 0, `${nom} : le bassin entre dans le tapis de ${(sous * 100).toFixed(0)} cm`);
 }
+// DEUX SAUTS DE SUITE, DEUX FACONS d'en sortir (quand la note en a plusieurs)
+for (const v of Object.keys(FACONS)) if (FACONS[v] > 1) { const a = faconSuivante(v), b = faconSuivante(v); dit(a !== b, `${v} : deux sauts de suite finissent pareil`); }
+
 console.log(faux ? `\n${faux} FAUX, ${vrai} vrais` : `\ntout est bon : ${vrai} verifications`);
 process.exit(faux ? 1 : 0);

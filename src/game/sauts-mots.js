@@ -25,6 +25,7 @@ export const MOTS_SAUTS = {
   // « Ramené » est celui des entraineurs — les jambes qu'on ramene devant
   // avant de toucher le sable.
   saut_c_partir:   ['ALTERNE POUR T’ÉLANCER', 'ALTERNATE TO RUN UP'],
+  elan_c_marque:   ['ATTENDS TA MARQUE…', 'WAIT FOR YOUR MARK…'],
   saut_c_appel:    ['APPUIE SUR LA PLANCHE', 'HIT THE BOARD'],
   saut_c_angle:    ['TIENS… RELÂCHE POUR T’ENVOLER', 'HOLD… RELEASE TO TAKE OFF'],
   saut_c_ramene:   ['LES DEUX POUCES : JAMBES DEVANT', 'BOTH THUMBS: LEGS FORWARD'],
@@ -82,6 +83,20 @@ export const MOTS_SAUTS = {
   saut_appel_parfait: ['APPEL PARFAIT', 'PERFECT TAKE-OFF'],
   saut_appel_bon:     ['BON APPEL', 'GOOD TAKE-OFF'],
   saut_appel_loin:    ['APPEL LOIN', 'EARLY TAKE-OFF'],
+  // Le gros plan sur la planche (VerdictPlanche.tsx) : de combien, en combien de temps, et comment se corriger.
+  planche_ralenti:    ['RALENTI', 'SLOW MOTION'],
+  planche_apres:      ['APRÈS LA LIGNE', 'PAST THE LINE'],
+  planche_avant:      ['AVANT LA LIGNE', 'BEFORE THE LINE'],
+  planche_ms:         ['{n} millièmes de seconde', '{n} thousandths of a second'],
+  planche_ms_1:       ['un millième de seconde', 'one thousandth of a second'],
+  planche_ms_0:       ['moins d’un millième de seconde', 'less than a thousandth of a second'],
+  planche_tard:       ['{n} trop tard', '{n} too late'],
+  planche_tot:        ['{n} trop tôt', '{n} too early'],
+  planche_valait_mordu: ['ce saut, le pied juste sur la ligne', 'this jump, with your foot right on the line'],
+  planche_valait_loin:  ['le même saut, le pied juste sur la ligne', 'the same jump, with your foot right on the line'],
+  planche_c_presque:  ['Tu y étais presque ! Garde cet élan, appuie un souffle plus tôt.', 'So close! Keep that run-up, press a touch earlier.'],
+  planche_c_mordu:    ['Appuie plus tôt : vise le blanc de la planche, pas la ligne.', 'Press earlier: aim for the white of the board, not the line.'],
+  planche_c_loin:     ['Laisse venir la planche : appuie un peu plus tard.', 'Let the board come to you: press a little later.'],
   // Le record personnel battu : de combien, en metres.
   saut_pb_gain:       ['{n} m de mieux que ton record', '{n} m over your best'],
   saut_record:     ['record du monde {m} m — {n}, {a}', 'world record {m} m — {n}, {a}'],

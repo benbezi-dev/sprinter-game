@@ -465,7 +465,8 @@ export function GameCanvas() {
             if (G.player && !G.player.adversaire && rendu3D.ecranDe) {
               // juste au-dessus de la tete : plus haut, de loin, il semblait pose sur le coureur du fond
               const e = rendu3D.ecranDe(SprinterApp, G.player, 1.1);
-              if (e) marquerLeJoueur(ctx, e);
+              // (seul au sautoir, a regler son elan : personne avec qui le confondre, et le titre est la)
+              if (e && !G.reglagesSaut) marquerLeJoueur(ctx, e);
             }
             const fantome = G.ghost && G.ghost.runner;
             if (fantome && fantome.repere && fantome.repere.nom && !G.champDirect && !G.rejeu && !G.echauffementChamp
