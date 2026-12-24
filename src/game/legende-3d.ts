@@ -119,6 +119,7 @@ function texture(im: CanvasImageSource): THREE.Texture {
   return t;
 }
 
+export const COLOSSE = 'colosse';
 /** Une decoupe debout, tournee vers la camera, le pied (ax, ay) au point donne. */
 function decoupe(im: { im: CanvasImageSource; w: number; h: number; ax: number; ay: number }, largeur: number,
                  x: number, y: number, z: number, voile = 1, brume = true) {
@@ -199,7 +200,8 @@ export function construireLegende(o: ContexteLegende): number {
       const im = imgs && imgs.image(d.url);
       if (!im) { manque++; return; }
       const [dx, y] = places[i % places.length];
-      ajoute(decoupe({ im, w: d.p.w, h: d.p.h, ax: d.p.ax, ay: d.p.ay }, 210, D1 + dx, W / 2 + y, 0, 0.82, false));
+      // (`name` : ils s'effacent pendant que le projecteur est sur un autre — course-3d/entree-boss.ts)
+      ajoute(decoupe({ im, w: d.p.w, h: d.p.h, ax: d.p.ax, ay: d.p.ay }, 210, D1 + dx, W / 2 + y, 0, 0.82, false)).name = COLOSSE;
     });
   }
 

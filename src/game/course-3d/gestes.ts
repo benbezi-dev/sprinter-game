@@ -14,7 +14,7 @@
 //     K = (A · G · R_clip)⁻¹ · R_jeu
 // Un os sans enfant suivi (le pied, une torsion) prend le A de son parent ; la tete prend A = 1 (le regard du clip).
 import * as THREE from 'three';
-import { chargeurGLTF } from '../chargeur-gltf';
+import { chargeurGLTF, fichierEnRoute } from '../chargeur-gltf';
 import type { Modele } from '../vedette-3d';
 
 /** Ce que l'athlete joue : `nom` du clip, `t` en secondes dans le clip, `w` son poids (0..1).
@@ -83,7 +83,8 @@ export function sourceDe(url: string): Source | null | false {
     // (« chemin#lisse » : les clips du fichier, lisses dans le temps — voir lisserClip ; « chemin#sg » : filtre de
     // Savitzky-Golay, qui garde les coups secs des danses — voir filtrerClipSG)
     const [chemin, frag] = url.split('#');
-    chargeurGLTF().loadAsync(base + chemin.replace(/^\//, ''))
+    const adresse = base + chemin.replace(/^\//, '');
+    fichierEnRoute(adresse).then(() => chargeurGLTF().loadAsync(adresse))
       .then((g) => sources.set(url, lireSource(g.scene, frag === 'lisse' ? g.animations.map((a) => lisserClip(a, 0.07))
         : frag === 'sg' ? g.animations.map((a) => filtrerClipSG(a, 4)) : g.animations)))
       .catch(() => sources.set(url, false));
