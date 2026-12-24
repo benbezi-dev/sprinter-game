@@ -118,11 +118,13 @@ if (quoi === 'accueil') {
   }
 }
 // LE VRAI JEU, PAR SA VRAIE PORTE : l'onglet dans le menu, puis (piste) cinq departs en blocs sur la vraie piste
+// (sixieme argument « virage » : le virage avec un club, sur la meme piste, sans faux depart voulu)
+const virage = seulement === 'virage', essais = virage ? 4 : 5;
 if (quoi === 'menu' || quoi === 'piste') {
   const n = await ouvrir({ w: +W, h: +H, url: 'about:blank', dossier });
   // la porte de la version de test, en local seulement : meme methode que tools/musique-accueil-test.mjs (le serveur n'est jamais joint)
-  const stock = { sprinter_athlete_v1: JSON.stringify(vecue()), sprinter_athlete_leger: '1', sprinter_acces_test: 'LOCAL', sprinter_premiers_pas: 'fait', sprinter_legende_decouverte_v1: '1', sprinter_lang: langue };
-  await n.cmd('Page.addScriptToEvaluateOnNewDocument', { source: `if(location.protocol==='http:'){const brut=window.fetch;window.fetch=(e,i)=>String(e&&e.url||e).includes('/test/entrer')?Promise.resolve(new Response(JSON.stringify({ok:true,nom:'Local'}),{status:200,headers:{'Content-Type':'application/json'}})):brut(e,i);if(!sessionStorage.__fait2){sessionStorage.__fait2=1;for(const [k,v] of Object.entries(${JSON.stringify(stock)}))localStorage.setItem(k,v)}}` });
+  const stock = { sprinter_athlete_v1: JSON.stringify(vecue()), sprinter_athlete_leger: '1', sprinter_acces_test: 'LOCAL', sprinter_premiers_pas: 'fait', sprinter_legende_decouverte_v1: '1' };
+  await n.cmd('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(navigator,'languages',{get:()=>['${langue}']});if(location.protocol==='http:'){const brut=window.fetch;window.fetch=(e,i)=>String(e&&e.url||e).includes('/test/entrer')?Promise.resolve(new Response(JSON.stringify({ok:true,nom:'Local'}),{status:200,headers:{'Content-Type':'application/json'}})):brut(e,i);if(!sessionStorage.__fait2){sessionStorage.__fait2=1;for(const [k,v] of Object.entries(${JSON.stringify(stock)}))localStorage.setItem(k,v)}}` });
   await n.aller(`http://localhost:${port}/`);
   await n.attendre(`document.querySelectorAll('button').length>3`, 60000); await dors(4000); await n.photo(`${quoi}-0`);
   if (quoi === 'menu') {
@@ -131,15 +133,15 @@ if (quoi === 'menu' || quoi === 'piste') {
     await controle(n, 'onglet dans le menu', '.carriere-clair + .carriere-clair');
   } else {
     await n.clic(t('Carrière d’athlète', 'Athlete career')); await dors(1200);
-    await n.js(`import('/src/game/athlete/departs.ts').then(async d=>{const c=await import('/src/game/athlete/carriere.ts');d.ouvrirLesDeparts(c.charger(),'lundi','departs')})`);
+    await n.js(`import('/src/game/athlete/departs.ts').then(async d=>{const c=await import('/src/game/athlete/carriere.ts');d.ouvrirLesDeparts(c.charger(),${virage ? "'vendredi','virage'" : "'lundi','departs'"})})`);
     await n.attendre(`document.querySelector('[data-seance]')`, 40000); await dors(3500); await n.photo('piste-1-attente'); await controle(n, 'departs, attente', '[data-seance]');
-    const fin = Date.now() + 70000; let k = 0, vu = 0;
+    const fin = Date.now() + (virage ? 110000 : 70000); let k = 0, vu = 0;
     await n.js(`import('/src/game/engine.ts').then(m=>{window.__feu=()=>m.SprinterApp.G.state==='race'})`);
     while (Date.now() < fin && !(await n.js(`!!document.querySelector('[data-seance] .cc-go')`))) {
       // attendre le coup de feu, sauf au 2e essai : un faux depart, pour voir ce que l'ecran en dit
-      const e = await n.js(`(()=>{const m=document.querySelector('[data-seance]').innerText.match(/(\\d) \\/ 5/);return {n:m?+m[1]:0,feu:window.__feu?window.__feu():false,over:/RECOMMENCER|TRY AGAIN|PLAY AGAIN/i.test(document.body.innerText)}})()`);
+      const e = await n.js(`(()=>{const m=document.querySelector('[data-seance]').innerText.match(/(\\d) \\/ ${essais}/);return {n:m?+m[1]:0,feu:window.__feu?window.__feu():false,over:/RECOMMENCER|TRY AGAIN|PLAY AGAIN/i.test(document.body.innerText)}})()`);
       if (e.over) { rates++; console.log('RATE  « Recommencer ? » pendant la seance'); }
-      if (e.feu || e.n === 2) await n.tap(+W * (k++ % 2 ? .75 : .25), +H * .85);
+      if (e.feu || (e.n === 2 && !virage)) await n.tap(+W * (k++ % 2 ? .75 : .25), +H * .85);
       if (e.n !== vu) { vu = e.n; if (vu === 2 || vu === 3) await n.photo(`piste-2-essai-${vu}`); }
       await dors(110);
     }

@@ -1525,11 +1525,11 @@ export function DepartsEnPiste({ a, jour, onFin, ex = 'departs', apercu = false 
   return (
     <div data-seance className="carriere-clair fixed inset-0 z-[60] flex flex-col items-center pointer-events-none
                     pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)] px-4">
-      {/* sous le bandeau de course et la reaction du jeu, qui tiennent le haut de l'ecran */}
-      <span className="cc-note grande mt-[min(18.5rem,36dvh)] landscape:mt-[5.5rem]"><i className="w-3 h-3 rounded-full" style={{ background: COULEUR[SEANCES[jour].stat] }} />
+      {/* sous le bandeau de course et la reaction du jeu, qui tiennent le haut de l'ecran ; couche, a droite : au milieu, le decompte */}
+      <span className="cc-note grande mt-[17.5rem] landscape:self-end landscape:mt-[3rem]"><i className="w-3 h-3 rounded-full" style={{ background: COULEUR[SEANCES[jour].stat] }} />
         {dans(EXOS[ex].nom)} · {dans(['Essai', 'Attempt'])} {Math.min(ESSAIS, essai + 1)} / {ESSAIS}
       </span>
-      {dernier && <span key={essai} className="cc-titre cc-tombe text-[34px] mt-3 text-center">{dernier}</span>}
+      {dernier && <span key={essai} className="cc-titre cc-tombe text-[34px] mt-3 text-center landscape:self-end landscape:text-[26px]">{dernier}</span>}
       {/* la carriere se rouvre a l'accueil, la ou on l'a laissee */}
       {res && <FinEnPiste a={a} jour={jour} ex={ex} essais={ESSAIS} res={res} onFin={() => { if (!apercu) demanderReouverture(); onFin(); }} />}
     </div>
