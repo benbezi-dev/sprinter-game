@@ -16,7 +16,7 @@
    respire en CSS. Le verre lui-meme est dans `vitre.ts`.
    =========================================================================== */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CARRIERES_REQUISES, retenirFissuresVues } from '@/game/legende/compte';
+import { CARRIERES_REQUISES, marquerLegendeDecouverte, retenirFissuresVues } from '@/game/legende/compte';
 import { SprinterApp } from '@/game/engine';
 import { vibrationActive } from '@/game/reglages';
 import { ECONOME, Vitre, borne, mele, photographier, tailler, tirage, tracer } from './vitre';
@@ -252,13 +252,15 @@ export default function LegendeFissures({ n, vues, casser, onCasse, children }:
       suite.current();
     };
 
+    // UNE SEULE FOIS (l'auteur, 24/12/2026) : retenue des que la vitre commence a ceder, pas a la fin. Quitter en
+    // plein eclat ne le fait pas recommencer : la Legende est la, directement, la fois d'apres.
     const laCasse = async () => {
       void import('@/components/screens/Legende').catch(() => {});  // prete avant l'eclat
       const v = reduit ? null : await poser();
       if (arrete || fini) return;
       cancelAnimationFrame(image); image = 0;
       /** Moins d'animations, ou pas de carte graphique : la vitre felee se laisse voir, puis cede d'un bloc. */
-      const sobre = () => { enVol = false; apres(900, () => { jouer('eclat', 1); vibrer([140, 30, 50]); finir(); }); };
+      const sobre = () => { enVol = false; marquerLegendeDecouverte(); apres(900, () => { jouer('eclat', 1); vibrer([140, 30, 50]); finir(); }); };
       if (!v || !boite.current) { sobre(); return; }
       enVol = true; clearTimeout(repos);
       let pret = false;
@@ -270,7 +272,7 @@ export default function LegendeFissures({ n, vues, casser, onCasse, children }:
             return boite.current ? cadrer(boite.current) : null;
           },
           quand: quoi => {
-            if (quoi === 'crepite') { jouer('crepite', 0.85); vibrer([12, 40, 14, 60, 18, 50, 24, 40, 30, 30, 40]); }
+            if (quoi === 'crepite') { marquerLegendeDecouverte(); jouer('crepite', 0.85); vibrer([12, 40, 14, 60, 18, 50, 24, 40, 30, 30, 40]); }
             else if (quoi === 'souffle') jouer('souffle', 0.7);
             else { jouer('eclat', 1); vibrer([140, 30, 50]); finir(); }
           },
