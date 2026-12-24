@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { TenirDansLEcran } from '@/components/TenirDansLEcran';
 import { motion, AnimatePresence } from 'motion/react';
 import { Trophy } from 'lucide-react';
 import { RESSORT, SURGISSEMENT, useAnimationsReduites } from '@/lib/mouvement';
@@ -818,8 +819,8 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
       <AnimatePresence>
         {temps === 'fin' && (
           <motion.div key="fin" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-            className="absolute inset-0 flex justify-center overflow-y-auto overscroll-contain py-3 pointer-events-auto bg-black/40">
-            <div className="my-auto">
+            className="absolute inset-0 pointer-events-auto bg-black/40">
+            <TenirDansLEcran className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain py-3">
             {duel ? <FinDuel duel={duel} epreuve={epreuve} quitter={quitter} essais={marquesFin}>
                  <EnvoiFantomeConcours epreuve={epreuve} essais={marquesFin} trace={meilleureTrace.current} traces={traces.current} rival={duel.rival} />
                </FinDuel> : <Fin C={C} parcours={parcours} onBonus={sauterBonus} epreuve={epreuve} etape={etape} carriere={carriere} accent={accent}
@@ -828,7 +829,7 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
                  onSuivant={() => { quitte.current = true; onSuivant(); }}
                  onCarriere={() => { quitte.current = true; onCarriere(); }}
                  onQuitter={quitter} />}
-            </div>
+            </TenirDansLEcran>
           </motion.div>
         )}
       </AnimatePresence>

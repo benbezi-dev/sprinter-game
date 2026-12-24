@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { TenirDansLEcran } from '@/components/TenirDansLEcran';
 import { motion, AnimatePresence } from 'motion/react';
 import { MascotteFin } from '@/components/MascotteFin';
 import { publierSaut, type DuelSaut } from '@/game/sauts-classement';
@@ -570,13 +571,15 @@ function Concours({ parcours, onReprendre, duel, etape, carriere, accent, memoir
       <AnimatePresence>
         {temps === 'fin' && (
           <motion.div key="fin" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-            className="absolute inset-0 flex items-center justify-center pointer-events-auto bg-black/40">
+            className="absolute inset-0 pointer-events-auto bg-black/40">
+            <TenirDansLEcran className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain py-3">
             {duel ? <FinDuel duel={duel} epreuve="hauteur" quitter={quitter}
                  essais={[0, 1, 2].map(i => aMaBarre[i] === 'o' ? cm(C.h) : 0)} /> : <Fin C={C} parcours={parcours} onReprendre={() => { quitte.current = true; onReprendre(); }} etape={etape} carriere={carriere} accent={accent}
                  onRejouer={() => { quitte.current = true; onRejouer(); }}
                  onSuivant={() => { quitte.current = true; onSuivant(); }}
                  onCarriere={() => { quitte.current = true; onCarriere(); }}
                  onQuitter={quitter} />}
+            </TenirDansLEcran>
           </motion.div>
         )}
       </AnimatePresence>

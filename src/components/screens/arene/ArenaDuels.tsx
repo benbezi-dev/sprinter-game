@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRangee } from '@/hooks/use-rangee';
 import { motion, AnimatePresence, LayoutGroup } from 'motion/react';
 import {
   Swords, ChevronUp, ChevronDown, Loader2, Radio, Check, ArrowUp, ArrowDown, RotateCcw, Crosshair, X,
@@ -86,6 +87,7 @@ export function ArenaDuels({
     return e.length ? e : [RACE_KEYS[0]];
   });
   const discipline = cleDiscipline(choix);
+  const distances = useRangee(discipline);
   /** Sens du glissement quand on change de distance : vers la droite si on avance dans le programme. */
   const [sens, setSens] = useState(1);
   const choisir = (k: string[]) => {
@@ -327,7 +329,7 @@ export function ArenaDuels({
     <button data-son="propre" onClick={() => surInviter ? void inviter(nom) : void defier(nom)}
             disabled={surInviter ? (!!invitEnCours || convies.includes(nom)) : !!defiEnCours}
             className={`w-full py-3 rounded-lg font-black font-display text-base md:text-lg tracking-widest ${clignote === nom ? 'clignote-arcade' : ''}
-                       text-background bg-primary hover:bg-primary/90 transition-all
+                       text-background bg-primary hover:bg-primary/90 transition-[background-color,opacity,transform]
                        border-b-4 border-[var(--primaire-fonce)] active:border-b-0 active:translate-y-1
                        disabled:opacity-60 flex items-center justify-center gap-2 min-w-0`}>
       {(defiEnCours === nom || invitEnCours === nom) && clignote !== nom
@@ -393,12 +395,13 @@ export function ArenaDuels({
             {N.t('duel_sur')}
           </span>
           <LayoutGroup id="arene-distance">
-            <div className="flex flex-wrap gap-1 p-1 rounded-lg bg-card/70 border border-white/10" role="tablist">
+            <div ref={distances} className="flex gap-1 p-1 rounded-lg bg-card/70 border border-white/10 overflow-x-auto
+                            [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist">
               {RACE_KEYS.map(k => {
                 const actif = choix.length === 1 ? choix[0] === k : choix.includes(k);
                 return (
                   <button key={k} role="tab" aria-selected={actif} onClick={() => choisir([k])}
-                          className={`relative shrink-0 md:shrink md:flex-1 px-2 md:px-3 py-2 rounded-md font-bold tracking-wide md:tracking-wider text-[13px] md:text-base whitespace-nowrap
+                          className={`relative shrink-0 md:shrink md:flex-1 px-3 py-2 rounded-md font-bold tracking-wider text-sm md:text-base whitespace-nowrap
                                       transition-colors duration-150 ${actif ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}>
                     {actif && (
                       <motion.span layoutId="arene-distance-curseur" aria-hidden
@@ -889,7 +892,7 @@ function Fil({ signaux: liste, reduit }: { signaux: Signal[]; reduit: boolean })
         </span>
         {N.t('arene_ca_bouge')}
       </span>
-      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+      <div className="flex items-center gap-1.5 overflow-x-auto min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <AnimatePresence initial={false}>
           {liste.map(s => {
             const k = s.type + ('nom' in s ? cle(s.nom) : '') + ('at' in s ? s.at : '');
@@ -999,7 +1002,7 @@ function Filtres({ filtres, actif, comptes, surChoix, reduit }: {
   return (
     <LayoutGroup id="arene-filtres">
       <div role="group" aria-label={N.t('arene_filtres_a11y')}
-           className="flex flex-wrap gap-1">
+           className="flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {filtres.map(f => {
           const on = f === actif;
           const vide = comptes[f] === 0 && f !== 'tous';

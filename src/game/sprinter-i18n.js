@@ -991,6 +991,8 @@
     champ_rv_reveal: ['RÉVÉLATION DES REPÊCHÉS', 'FASTEST LOSERS REVEALED'],
     champ_rv_sacre:  ['CÉRÉMONIE', 'CEREMONY'],
     champ_quitter:   ['quitter le championnat', 'leave the championship'],
+    champ_carte:     ['Titre : {n} · toucher pour tous les résultats', 'Title: {n} · tap for all results'],
+    champ_toutes:    ['TOUTES LES COURSES ({n})', 'ALL RACES ({n})'],
 
     // la sélection : la banderole de l'accueil, puis la scène au gel.
     //

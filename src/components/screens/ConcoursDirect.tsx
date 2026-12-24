@@ -160,7 +160,7 @@ export default function ConcoursDirect({ onQuitter }: { onQuitter: () => void })
   });
   useEffect(() => { if (s) choisirEpreuveSaut(s.epreuve); }, [s?.epreuve]);
   const retour = () => entree ? entrer(null) : onQuitter();
-  const page = (contenu: React.ReactNode) => <PagePleinEcran ouverte titre={N.t('sj_titre')}
+  const page = (contenu: React.ReactNode, tenir = false) => <PagePleinEcran ouverte tenir={tenir} titre={N.t('sj_titre')}
     couleur="text-primary" icone={<Radio size={17} />} onRetour={retour}>{contenu}</PagePleinEcran>;
   if (!entree) return page(<Configuration entrer={entrer} />);
   if (erreur) return page(<p role="alert" className="text-sm text-center text-red-300">{N.t(erreur)}</p>);
@@ -263,5 +263,5 @@ export default function ConcoursDirect({ onQuitter }: { onQuitter: () => void })
         signaler(nom);
         return false;
       }} />}
-  </>);
+  </>, fin);
 }

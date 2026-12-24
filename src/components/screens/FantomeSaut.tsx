@@ -153,7 +153,7 @@ export default function FantomeSaut({ onQuitter }: { onQuitter: () => void }) {
   // La fin du duel, celle de Sprinter (FinDuelFantome).
   if (DUEL_SAUT_ALTERNE && defi && !defi.createur && resultat && !attente) {
     const miens = sauts?.code === defi.code ? sauts : null;
-    return <PagePleinEcran ouverte titre={N.t('saut_duel')} couleur="text-primary" icone={<Swords size={18} />} onRetour={retour}>
+    return <PagePleinEcran ouverte tenir titre={N.t('saut_duel')} couleur="text-primary" icone={<Swords size={18} />} onRetour={retour}>
       <FinDuelFantome key={String(miens?.faits.essais) + miens?.reprise} defi={defi} officiel={resultat.cm}
         sauts={miens?.faits ?? null} reprise={miens?.reprise ?? false} record={miens ? record : undefined} metres={metres}
         tableau={m => <Essais marques={m} />} onRejouer={() => void ressauter()} onQuitter={onQuitter} />

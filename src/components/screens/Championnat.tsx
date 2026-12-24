@@ -2,7 +2,7 @@ import { nomCourt, nomEnLigne } from '@/game/jeux';
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { MONTEE, FONDU, SURGISSEMENT, RESSORT } from '@/lib/mouvement';
-import { Trophy, Loader2, Timer, Flag, Sparkles, Medal, Crown, Play } from 'lucide-react';
+import { Trophy, Loader2, Timer, Flag, Sparkles, Medal, Crown, Play, ChevronRight } from 'lucide-react';
 import { SprinterApp, buzz } from '@/game/engine';
 import {
   lancerCeremonie, useCeremonieChampionnat, ceremonieSurLaPiste,
@@ -17,6 +17,9 @@ import { useFilmDeLaCourse, partagerLeFilm } from '@/game/film-course';
 import { CartePhotoFinish } from './PhotoFinish';
 import { EPREUVE } from '@/game/trace-affiche';
 import { ReviewVideo } from './ReviewVideo';
+import { CartePage, PagePleinEcran } from './Repliable';
+import { usePiste } from '@/game/piste';
+import { pageChampionnatOuverte, poserPageChampionnat } from '@/game/salon-direct';
 import { CarteDefiDemie } from './DefiDemie';
 import { CeremonieNeon, prechargerLeSacre } from './CeremonieNeon';
 import {
@@ -56,21 +59,26 @@ const chrono = (ms: number | null) => ms == null ? '—'
 
 /* ------------------------------------------------------------------ phases */
 
-function FilDesPhases({ e }: { e: Edition }) {
+/** Le fil des phases. Dans la page des resultats (`onVoir`), une phase courue se touche pour lire ses courses. */
+function FilDesPhases({ e, vue, onVoir }: { e: Edition; vue?: string; onVoir?: (cle: string) => void }) {
   return (
     <div className="flex items-center gap-1.5 justify-center">
       {e.phases.map((p, i) => {
         const passee = i < e.phaseIndex || e.etat === 'terminee';
-        const active = i === e.phaseIndex && e.etat !== 'terminee';
+        const courante = i === e.phaseIndex && e.etat !== 'terminee';
+        const active = onVoir ? p.cle === vue : courante;
+        const Pastille = onVoir && (passee || courante) ? 'button' : 'span';
         return (
           <React.Fragment key={p.cle}>
             {i > 0 && <span className={`h-px w-4 ${passee ? 'bg-primary/60' : 'bg-white/12'}`} />}
-            <span className={`px-2.5 py-1 rounded-full text-[9px] font-bold tracking-widest border
+            <Pastille {...(Pastille === 'button' ? { onClick: () => onVoir!(p.cle), 'aria-pressed': active } : {})}
+              className={`rounded-full font-bold tracking-widest border
+              ${onVoir ? 'px-3 py-2 text-[10px]' : 'px-2.5 py-1 text-[9px]'}
               ${active ? 'bg-primary/20 text-primary border-primary/50'
                 : passee ? 'text-primary/70 border-primary/25'
                 : 'text-muted-foreground/50 border-white/8'}`}>
               {SprinterApp.N.phaseNom(p.cle, p.nom)}
-            </span>
+            </Pastille>
           </React.Fragment>
         );
       })}
@@ -108,7 +116,7 @@ function Couloir({ p, couloir, place, ms, direct, motif }: {
           perdue — « qui etait dans le 5 » n'a plus de reponse, ni ici ni sur
           le rejeu. On l'ecrit donc, et seulement une fois la course courue :
           avant, ce serait un chiffre de plus qui repete la position. */}
-      {couru && (
+      {couru && couloir !== undefined && (
         <span className="font-mono text-[9px] w-4 h-4 shrink-0 grid place-items-center
                          rounded border border-white/12 bg-white/[0.04]
                          text-muted-foreground/70 tabular-nums leading-none">
@@ -149,12 +157,50 @@ function Couloir({ p, couloir, place, ms, direct, motif }: {
   );
 }
 
-function Grille({ e }: { e: Edition }) {
+/**
+ * UNE PHASE DEJA PASSEE, relue dans la page des resultats : ses courses, leurs arrivees. Le serveur ne garde pour
+ * chaque coureur que sa derniere phase ; ce qui reste de celles d'avant, ce sont les lignes d'arrivee. Sans la grille
+ * de depart, le couloir ne se derive plus a coup sur : on ne l'ecrit pas, plutot que d'en ecrire un faux.
+ */
+function PhasePassee({ e, cle }: { e: Edition; cle: string }) {
+  const phase = e.phases.find(p => p.cle === cle);
+  const numeros = [...new Set((e.resultats || []).filter(r => r.phase === cle).map(r => r.course))].sort((a, b) => a - b);
+  if (!phase || !numeros.length) return null;
+  return (
+    <div className="flex flex-col gap-3">
+      {numeros.map(n => (
+        <div key={n} className="flex flex-col gap-1.5">
+          <span className="px-1 text-[10px] font-bold tracking-widest text-muted-foreground">
+            {SprinterApp.N.courseNom(cle, n, phase.courses, phase.nom)}
+          </span>
+          {arrivee(e, cle, n).map((r, i) => {
+            const p = e.partants.find(x => x.name_key === r.name_key);
+            return <Couloir key={r.name_key} p={p || ({ name_key: r.name_key, nom: r.nom } as Partant)}
+                            place={i + 1} ms={r.ms} motif={r.motif} direct={false} />;
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * LES COURSES DE LA PHASE. Sur l'accueil (`uneSeule`), on n'en montre qu'une : la mienne tant que je ne l'ai pas
+ * courue, sinon la prochaine a partir. Quatre series de huit, c'est trente-deux lignes : elles s'ouvrent en page, au
+ * toucher (l'auteur, 22/12/2026 : « tu appuies sur quelque chose et ca te sort tous les autres resultats »).
+ */
+function Grille({ e, uneSeule, onToutes }: { e: Edition; uneSeule?: boolean; onToutes?: () => void }) {
   // Dans l'ordre des heures : les repechages du 26/09 (series 5 a 7) ne
   // courent pas dans l'ordre de leurs numeros.
   const heure = (n: number) => (e.calendrier || []).find(r => r.phase === e.phase && r.course === n)?.at ?? 0;
-  const courses = grille(e).sort((a, b) => heure(a.course) - heure(b.course));
-  if (!courses.length) return null;
+  const toutes = grille(e).sort((a, b) => heure(a.course) - heure(b.course));
+  if (!toutes.length) return null;
+  const moi = (getSavedName() || '').trim().toLowerCase();
+  const mienne = (c: typeof toutes[number]) => c.couloirs.some(p => p.name_key === moi);
+  const aVenir = toutes.filter(c => !arrivee(e, e.phase, c.course).length);
+  const courses = uneSeule
+    ? [aVenir.find(mienne) || aVenir[0] || toutes.find(mienne) || toutes[toutes.length - 1]]
+    : toutes;
   // Les bulles de presentation de la phase (demi-finales et finale), par cle
   // de joueur : le rejeu les remet au-dessus des memes tetes.
   const bulles = new Map((e.bulles || []).filter(b => b.phase === e.phase).map(b => [b.name_key, b.texte]));
@@ -204,7 +250,7 @@ function Grille({ e }: { e: Edition }) {
               const r = places.get(p.name_key);
               return (
                 <Couloir key={p.name_key} p={p}
-                         couloir={couloirDe.get(p.name_key)}
+                         couloir={couloirDe.get(p.name_key) ?? null}
                          place={r?.place} ms={r?.ms} motif={r?.motif}
                          direct={!!r && r.ms != null && r.place <= e.directsParCourse && course <= e.courses} />
               );
@@ -240,6 +286,14 @@ function Grille({ e }: { e: Edition }) {
           </div>
         );
       })}
+      {uneSeule && toutes.length > 1 && onToutes && (
+        <button onClick={onToutes} aria-haspopup="dialog"
+                className="self-center flex items-center gap-1.5 px-4 py-2 rounded-full border border-primary/40 bg-primary/10
+                           text-primary text-[10px] font-bold tracking-widest active:scale-95 transition">
+          {SprinterApp.N.t('champ_toutes', { n: toutes.length })}
+          <ChevronRight className="w-3.5 h-3.5" />
+        </button>
+      )}
     </div>
   );
 }
@@ -350,7 +404,7 @@ function CartePetiteFinale({ e, maintenant }: { e: Edition; maintenant: number }
         <>
           {pf.arrivee.map(r => (
             <Couloir key={r.name_key} p={ligne(r.name_key, r.nom)}
-                     couloir={pf.partants.find(p => p.name_key === r.name_key)?.couloir}
+                     couloir={pf.partants.find(p => p.name_key === r.name_key)?.couloir ?? null}
                      place={r.place} ms={r.ms} motif={r.motif} direct={r.place === 1 && r.ms != null} />
           ))}
           <span className="px-1 text-[10px] leading-snug text-muted-foreground">
@@ -1268,6 +1322,11 @@ export function Championnat({ edition, onQuitter }: {
   edition: string; onQuitter?: () => void;
 }) {
   const { N } = SprinterApp;
+  // La page de tous les resultats ; retenue hors d'ici, un rejeu demonte ce panneau (game/salon-direct.ts).
+  const [page, setPage] = useState(pageChampionnatOuverte() === edition);
+  const ouvrirPage = () => { poserPageChampionnat(edition); setPage(true); };
+  const fermerPage = () => { poserPageChampionnat(null); setPage(false); };
+  const [phaseLue, setPhaseLue] = useState<string | null>(null);
   const [e, setE] = useState<Edition | null>(null);
   const [fil, setFil] = useState<Annonce[]>([]);
   const [revelation, setRevelation] = useState<Annonce | null>(null);
@@ -1391,6 +1450,9 @@ export function Championnat({ edition, onQuitter }: {
     });
   }, [e, boss, revelation, podium]);
 
+  // Une course commence, une revelation, le podium : la page s'efface devant, et revient apres.
+  const devant = !!usePiste() || boss || !!revelation || podium;
+
   if (!e) {
     return (
       <div className="bg-card/70 border border-white/10 rounded-2xl p-6 flex justify-center">
@@ -1400,6 +1462,40 @@ export function Championnat({ edition, onQuitter }: {
   }
 
   const rv = prochain(e.calendrier, maintenant);
+  const fini = e.etat === 'terminee';
+  const vue = phaseLue ?? e.phase;
+  /**
+   * FINI, LE CHAMPIONNAT TIENT EN UNE CARTE (l'auteur, 22/12/2026, devant le tableau de la finale etale sur l'accueil :
+   * « ou sinon tu appuies sur quelque chose et ca te sort tous les autres resultats »). Tant qu'il se joue, il reste
+   * deplie : le compte a rebours et le bouton pour entrer dans sa course ne se cachent pas. La course pour la 3e place
+   * se court sur un championnat termine : elle le garde deplie jusqu'a son arrivee.
+   */
+  const enCarte = fini && (!e.petiteFinale || e.petiteFinale.courue);
+  const titre = N.titreEdition(e).toUpperCase() + ' · ' + nomCourt(e.epreuve);
+
+  const lePodium = fini && e.champion && (
+    <button onClick={() => setPodium(true)}
+            className="text-[11px] font-bold tracking-wide text-primary underline-offset-2 hover:underline">
+      {N.t('champ_sacre', { n: e.champion })}
+    </button>
+  );
+  const leFilm = film.genre === 'direct' && (film.phase === 'prete' || film.phase === 'expiree') && (
+    <ReviewVideo etat={film} onPartager={partagerLeFilm} />
+  );
+  /* Le fil, en petit : ce qui vient de se passer, dans l'ordre inverse. */
+  const leFil = fil.length > 0 && (
+    <div className="flex flex-col gap-1 pt-1 border-t border-white/8">
+      {fil.slice(0, 4).map(a => (
+        <div key={a.id} className="flex items-baseline gap-2">
+          <Flag className="w-2.5 h-2.5 shrink-0 mt-1" style={{ color: OR, opacity: 0.7 }} />
+          <span className="text-[10px] text-muted-foreground leading-snug">
+            <span className="text-foreground/80 font-bold">{a.titre}</span>
+            {a.texte ? ' — ' + a.texte : ''}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <>
@@ -1418,7 +1514,27 @@ export function Championnat({ edition, onQuitter }: {
         )}
       </AnimatePresence>
 
-      <motion.div
+      {enCarte && (
+        <CartePage titre={titre} sous={e.champion ? N.t('champ_carte', { n: e.champion }) : undefined}
+                   icone={<Trophy className="w-4 h-4" />} couleur="text-[#F8CD4A]" cadre="border-[#F8CD4A]/30"
+                   ouverte={page} onOuvrir={ouvrirPage} />
+      )}
+
+      <PagePleinEcran ouverte={page && !devant} titre={titre} icone={<Trophy className="w-4 h-4" />} couleur="text-[#F8CD4A]"
+                      onRetour={fermerPage}>
+        <div className="flex flex-col items-center gap-3">
+          {lePodium}
+          <FilDesPhases e={e} vue={vue} onVoir={setPhaseLue} />
+        </div>
+        {leFilm}
+        {vue === e.phase ? <>
+          <Grille e={e} />
+          {fini && <CartePetiteFinale e={e} maintenant={maintenant} />}
+        </> : <PhasePassee e={e} cle={vue} />}
+        {enCarte && leFil}
+      </PagePleinEcran>
+
+      {!enCarte && <motion.div
         {...MONTEE}
         className="bg-card/70 backdrop-blur-xl border rounded-2xl p-4 md:p-5 shadow-2xl
                    flex flex-col gap-4"
@@ -1438,12 +1554,7 @@ export function Championnat({ edition, onQuitter }: {
               {nomCourt(e.epreuve)}
             </span>
           </div>
-          {e.etat === 'terminee' && e.champion && (
-            <button onClick={() => setPodium(true)}
-                    className="text-[11px] font-bold tracking-wide text-primary underline-offset-2 hover:underline">
-              {N.t('champ_sacre', { n: e.champion })}
-            </button>
-          )}
+          {lePodium}
           {/* Le tenant du titre, tant que l'edition court.
               La cinematique ne passe qu'une fois, a la cloture : celui qui
               ouvre l'ecran le dimanche matin ne l'a jamais vue, et c'est
@@ -1486,28 +1597,13 @@ export function Championnat({ edition, onQuitter }: {
             pas la deuxieme. Il ne rend rien hors de cette fenetre. */}
         <CarteDefiDemie e={e} />
 
-        {film.genre === 'direct' && (film.phase === 'prete' || film.phase === 'expiree') && (
-          <ReviewVideo etat={film} onPartager={partagerLeFilm} />
-        )}
+        {leFilm}
 
-        {e.etat === 'terminee' && <CartePetiteFinale e={e} maintenant={maintenant} />}
+        {fini && <CartePetiteFinale e={e} maintenant={maintenant} />}
 
-        <Grille e={e} />
+        <Grille e={e} uneSeule onToutes={ouvrirPage} />
 
-        {/* Le fil, en petit : ce qui vient de se passer, dans l'ordre inverse. */}
-        {fil.length > 0 && (
-          <div className="flex flex-col gap-1 pt-1 border-t border-white/8">
-            {fil.slice(0, 4).map(a => (
-              <div key={a.id} className="flex items-baseline gap-2">
-                <Flag className="w-2.5 h-2.5 shrink-0 mt-1" style={{ color: OR, opacity: 0.7 }} />
-                <span className="text-[10px] text-muted-foreground leading-snug">
-                  <span className="text-foreground/80 font-bold">{a.titre}</span>
-                  {a.texte ? ' — ' + a.texte : ''}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
+        {leFil}
 
         {onQuitter && (
           <button onClick={onQuitter}
@@ -1515,7 +1611,7 @@ export function Championnat({ edition, onQuitter }: {
             {N.t('champ_quitter')}
           </button>
         )}
-      </motion.div>
+      </motion.div>}
     </>
   );
 }

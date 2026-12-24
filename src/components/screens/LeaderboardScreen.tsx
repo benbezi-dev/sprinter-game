@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useRangee } from '@/hooks/use-rangee';
 import { PastilleFFA } from '@/components/NiveauFFA';
 import { Swords , Instagram } from 'lucide-react';
 import { SprinterApp } from '@/game/engine';
@@ -32,7 +33,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
 // La cinquieme : les RECORDS du monde, des continents, des pays et des stades (records-monde.ts).
 type Cat = 'race' | 'run' | 'mine' | 'nations' | 'records';
 
-const PUCE = 'shrink-0 min-w-[3.5rem] flex-auto px-2 md:px-3 py-2 rounded-xl font-bold tracking-wider whitespace-nowrap transition-all flex flex-col items-center justify-center leading-tight';
+const PUCE = 'shrink-0 min-w-[3.75rem] flex-1 px-3 py-2 rounded-xl font-bold tracking-wider whitespace-nowrap transition-all flex flex-col items-center justify-center leading-tight';
 const PUCE_ON = 'bg-primary text-background shadow-[0_0_15px_rgb(var(--primaire-rgb)/0.25)]';
 const PUCE_OFF = 'text-muted-foreground hover:text-foreground hover:bg-white/5';
 
@@ -58,6 +59,7 @@ export function LeaderboardScreen({ initialRace, onClose }: { initialRace: RaceK
   // Sauf dans Hurdlers : le cumul du serveur est celui des trois distances de
   // sprint, et on ne le presente pas comme celui des haies.
   const [toutesDistances, setToutesDistances] = useState(!haies);
+  const rangee = useRangee(race);
   const [raw, setRaw] = useState<LeaderboardEntry[] | null>(null);
   const [mySplit, setMySplit] = useState<number | null>(null);
   const [error, setError] = useState(false);
@@ -129,9 +131,9 @@ export function LeaderboardScreen({ initialRace, onClose }: { initialRace: RaceK
           </button>
         </div>
 
-        {/* Les epreuves passent a la ligne plutot que de defiler de cote (22/12, l'auteur : rien ne
-            defile). Chacune garde sa largeur : « 200 M EN SALLE » ne se replie pas (09/11). */}
-        <div className="flex flex-wrap gap-1 p-1 w-full rounded-2xl bg-black/30 border border-white/10">
+        {/* Les epreuves sur une seule ligne qui defile : « 200 M EN SALLE »
+            s'ecrivait sur trois lignes et rendait la rangee inegale (09/11). */}
+        <div ref={rangee} className="flex gap-1 p-1 w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-2xl bg-black/30 border border-white/10">
           {/* TOUTES n'existe que pour les nations, et pour une raison de fond :
               un palmares se lit d'abord en entier. Les trois autres categories
               classent des chronos, qui ne s'additionnent pas d'une distance a
@@ -150,7 +152,7 @@ export function LeaderboardScreen({ initialRace, onClose }: { initialRace: RaceK
               <button
                 key={k}
                 onClick={() => { setRace(k); setToutesDistances(false); }}
-                className={`${PUCE} ${actif ? PUCE_ON : PUCE_OFF}`}
+                aria-pressed={actif} className={`${PUCE} ${actif ? PUCE_ON : PUCE_OFF}`}
               >
                 {(() => {
                   const salle = /^\d+s$/.test(k); // 200s, 400s : la salle passe sur une 2e ligne
