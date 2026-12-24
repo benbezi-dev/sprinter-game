@@ -16,12 +16,12 @@ import {
 export function Voisinage({ a, ouvrir }: { a: Athlete; ouvrir: (id: VoisinId) => void }) {
   const connus = QUARTIER.filter((id) => relation(a, id).rencontres);
   return (
-    <section className="p-3 text-white">
-      <h3 className="text-xs uppercase font-bold tracking-widest">
+    <section className="cc-carte mx-3 mb-2 p-3 text-white">
+      <h3 className="cc-etiquette">
         {dans(['Mon quartier', 'My neighbourhood'])} · {connus.length}/{QUARTIER.length}
       </h3>
       {!connus.length && (
-        <p className="text-xs mt-1 text-white/65">
+        <p className="text-[13.5px] font-medium leading-snug mt-1 text-white/65">
           {dans(['Parle aux passants dans la rue pour garder le contact.', 'Talk to people in town to stay in touch.'])}
         </p>
       )}
@@ -29,14 +29,14 @@ export function Voisinage({ a, ouvrir }: { a: Athlete; ouvrir: (id: VoisinId) =>
         <button
           key={id}
           onClick={() => ouvrir(id)}
-          className="w-full py-3 flex items-center justify-between text-left text-xs border-b border-white/10"
+          className="w-full py-2.5 flex items-center justify-between text-left text-[13.5px] leading-snug border-b border-white/10 last:border-0"
         >
           <span>
             <b>{VOISINS[id].nom}</b> · {dans(VOISINS[id].metier)}
             <br />
             {dans(lienQuartier(a, id))}
           </span>
-          <b className="text-[#63e7a5]">{relation(a, id).affinite} ›</b>
+          <b className="font-black text-[var(--vert-texte,#63e7a5)]">{relation(a, id).affinite} ›</b>
         </button>
       ))}
     </section>

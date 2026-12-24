@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sprinter · Entrées des légendes</title>
+<style>
+  *{box-sizing:border-box}body{margin:0;color:#f1f3eb;background:#111719;font:15px system-ui;overflow:hidden}
+  header,footer{position:fixed;z-index:2;left:5%;right:5%;display:flex;align-items:center;gap:12px}
+  header{top:4%;justify-content:space-between}footer{bottom:4%;flex-wrap:wrap}
+  small{display:block;color:#cefa58;text-transform:uppercase;letter-spacing:2px;font:bold 11px system-ui}
+  h1{font-size:clamp(21px,4.7vw,34px);letter-spacing:-.04em;margin:4px 0}
+  select,button{font:inherit;background:#182529;color:inherit;padding:9px 10px;border:1px solid #536367;border-radius:6px;cursor:pointer}
+  input{flex:1;min-width:100px;accent-color:#cefa58}
+  output{font-variant-numeric:tabular-nums}#nom{max-width:45vw}
+  @media(max-width:540px){footer{gap:7px}input{flex-basis:100%;order:-1}select,button{font-size:14px}}
+</style>
+<header><div><small id="rang">Carrière des légendes</small><h1 id="titre">Chargement…</h1></div><select id="nom" aria-label="Athlète"></select></header>
+<footer>
+  <button id="pause">Pause</button>
+  <input type="range" id="temps" aria-label="Instant" min="0" max="8" value="0" step=".001">
+  <output id="chrono">0,0 s</output>
+  <select id="angle" aria-label="Caméra"><option value="0">Face</option><option value="0.62" selected>Trois quarts</option><option value="1.57">Profil</option><option value="3.14">Dos</option></select>
+  <select id="vitesse" aria-label="Vitesse"><option value="1">× 1</option><option value=".5">× 0,5</option><option value=".25">× 0,25</option></select>
+</footer>
+<canvas id="cv" hidden></canvas>
+<script type="module">
+  // Banc local (VITE_CANAL=test). Même coureur, pose et maillage qu'en course.
+  import * as THREE from 'three';
+  import { SprinterApp as app } from '/src/game/engine.ts';
+  import { ETAPES } from '/src/game/legende/etapes.ts';
+  import { dureeDeLEntree } from '/src/game/legende/entrees.ts';
+  import * as L from '/src/game/legende/legende.ts';
+  import * as S from '/src/game/course-3d/scene.ts';
+  import { chargerLeCorps, corps, poserLeCorps } from '/src/game/course-3d/corps.ts';
+  import { sourceDe } from '/src/game/course-3d/gestes.ts';
+  const $ = id => document.getElementById(id);
+  const liste = ETAPES.flatMap(e => e.lieux.map((lieu,i) => ({lieu, rang:e.rang, graine:(i+.5)/e.lieux.length})));
+  for (const {lieu} of liste) $('nom').add(new Option(lieu.boss, lieu.entree));
+  const P = new URLSearchParams(location.search);
+  const index = Math.max(0, liste.findIndex(x => x.lieu.entree === P.get('boss')));
+  const {lieu, rang, graine} = liste[index];
+  $('nom').selectedIndex = index;
+  $('nom').onchange = () => {P.set('boss',$('nom').value); location.search=P};
+  $('rang').textContent = 'Légendes   /   '+String(index+1).padStart(2,'0')+'   ·   15';
+  const {G,C} = app;
+  Object.assign(G,{cv:$('cv'),VW:innerWidth,VH:innerHeight,dpr:1,portrait:innerHeight>innerWidth,onRaceRecorded(){}});
+  app.load();
+  L.commencerLaLegende(0,()=>graine);
+  L.parcoursEnCours().rang = rang;
+  if (!L.lancerLEtape()) throw Error('Lancer Vite avec VITE_CANAL=test');
+  const r = G.runners.find(x=>x.name===lieu.boss);
+  const entree = G.avantDepart.entree;
+  entree.attente = 0;
+  const duree = dureeDeLEntree(lieu.entree);
+  $('temps').max = duree;
+  S.initialiser(8,G.cv);
+  chargerLeCorps();
+  S.troncs.visible = S.joints.visible = false;
+  S.toile.style.display='block';
+  S.scene.background=new THREE.Color(0x152125);
+  S.hemi.color.set(0xedf6ff); S.hemi.groundColor.set(0xb69b87); S.hemi.intensity=2.1;
+  S.soleil.position.set(4,-3,6); S.soleil.intensity=2.8;
+  const rim = new THREE.DirectionalLight(0xb7eaff,3.8);
+  rim.position.set(-4,-2,3); S.scene.add(rim);
+  const sol=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshStandardMaterial({color:0x26373e,roughness:1}));
+  sol.receiveShadow=true; S.scene.add(sol);
+  S.scene.fog = new THREE.Fog(0x152125,4,12);
+  S.soleil.shadow.camera.left=S.soleil.shadow.camera.bottom=-2.5;
+  S.soleil.shadow.camera.right=S.soleil.shadow.camera.top=2.5;
+  S.soleil.shadow.camera.updateProjectionMatrix();
+  const k = (r.look.h || C.MODEL_H)/C.MODEL_H;
+  let t=0, lecture=!P.has('pause'), pret=false, avant=performance.now();
+  function dessiner(instant, angle=+$('angle').value, mesure=false) {
+    t=instant;
+    entree.jouer(r,{t},1/60);
+    app.phaseBlocs(r);
+    r.squelette3D = true;
+    app.poseDuCoureur(r,1);
+    // Caméra solidaire du déplacement le long du couloir. Conserver le pivot de Kouassi.
+    const cap = lieu.entree==='crabe' ? r.cap : 0;
+    if (!poserLeCorps(app,r,[0,0],cap,0,k)) return false;
+    const c=corps.get(r);
+    if (mesure) { c.m.racine.updateMatrixWorld(true); return true; }
+    const h = Math.max(0,(r.posture?.leve || 0)*k);
+    const vise = 1.01*k+h, d = Math.max(3.35,1.95/S.camera.aspect)*k;
+    S.camera.fov=43; S.camera.updateProjectionMatrix();
+    S.camera.position.set(d*Math.cos(angle),d*Math.sin(angle),1.1*k+h*.85);
+    S.camera.lookAt(0,0,vise);
+    S.renderer.render(S.scene,S.camera);
+    $('temps').value=t;
+    $('chrono').value=t.toFixed(2).replace('.',',')+' s';
+    return !c.aChausser;
+  }
+  function jouer(actif){lecture=actif;$('pause').textContent=actif?'Pause':'Lire'}
+  $('temps').oninput=()=>{jouer(false);dessiner(+$('temps').value)};
+  $('angle').onchange=()=>dessiner(t);
+  $('pause').onclick=()=>jouer(!lecture);
+  jouer(lecture);
+  function boucle(now) {
+    const dt = Math.min(.09,(now-avant)/1000);
+    avant=now;
+    if(!pret){
+      const source=sourceDe(entree.sourceGestes);
+      if(source===false) throw Error('Mixamo indisponible');
+      if(dessiner(0)&&source){
+        pret=true;
+        $('titre').textContent=lieu.surnom[0];
+        window.banc={dessiner,r,etat:G.state,modele:corps.get(r).m,duree,lieu,toile:S.toile};
+      }
+    } else if(lecture) dessiner((t+dt*Number($('vitesse').value))%duree);
+    requestAnimationFrame(boucle);
+  }
+  requestAnimationFrame(boucle);
+</script>
+</html>

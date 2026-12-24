@@ -200,7 +200,7 @@ export const EXOS: Record<Exercice, { nom: [string, string]; serie: [string, str
     serie: ['5 squats avec barre', '5 barbell squats'],
     // sans club, pas de salle ni de barre : des pompes dans la chambre (le mini-jeu suit, SeancesAthlete.tsx)
     seul: ['5 pompes dans ta chambre', '5 push-ups in your bedroom'],
-    jeu: ['Maintiens pour descendre. Relâche quand le trait blanc entre dans le vert, puis attends la remontée.', 'Hold to squat. Release when the white line reaches green, then wait until you stand up.'],
+    jeu: ['Maintiens pour descendre. Relâche quand le trait bleu entre dans le vert, puis attends la remontée.', 'Hold to squat. Release when the blue line reaches green, then wait until you stand up.'],
     jeuSeul: ['Maintiens pour descendre. Relâche dans le vert pour remonter.', 'Hold to lower your chest. Release in green to push back up.'],
   },
   bonds: {
@@ -213,7 +213,7 @@ export const EXOS: Record<Exercice, { nom: [string, string]; serie: [string, str
     nom: ['Gainage', 'Core'],
     serie: ['Planche sur les avant-bras · 20 s', 'Forearm plank · 20 s'],
     seul: ['Planche dans ta chambre · 20 s', 'Bedroom plank · 20 s'],
-    jeu: ['Garde le point dans le vert. Si le point part à gauche, tape à droite, et inversement.', 'Keep the dot in green. Tap right if it drifts left and left if it drifts right.'],
+    jeu: ['Garde le trait dans le vert. S’il part à gauche, tape à droite, et inversement.', 'Keep the line in green. Tap right if it drifts left and left if it drifts right.'],
   },
   elan: {
     nom: ['Course d’élan', 'Run-up'],

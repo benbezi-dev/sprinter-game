@@ -16,7 +16,7 @@ import React, { useEffect, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import {
-  ArrowLeft, Cake, LogOut, Settings, Shirt, Sun, Moon, SlidersHorizontal, ArrowUp, BusFront, Car, TrainFront, Footprints, ChevronRight, ChevronLeft, X, Trophy, Wallet, HeartPulse, BatteryMedium,
+  ArrowLeft, Cake, LogOut, Settings, Shirt, Sun, Moon, SlidersHorizontal, ArrowUp, BusFront, Car, TrainFront, ChevronRight, X, Trophy, Wallet, HeartPulse, BatteryMedium,
   Briefcase, ShoppingBag, Users, BookOpen, Flag, Star, Smartphone, MapPin, RotateCcw, RotateCw,
   Zap, Utensils, ShowerHead, MessageCircle, Smile, Pause, Check, Navigation, Flame, Snowflake, ListOrdered,
 } from 'lucide-react';
@@ -53,7 +53,7 @@ import { type Personne, GENS, PERSONNES, ouEst, lienDe, etiquette, interactionsA
 import { Ville, LIEUX, type Lieu, type VueVille } from '@/game/athlete/ville';
 import { GraphismesCarriere } from './GraphismesCarriere';
 import { choisirGraphismes, lireGraphismes } from '@/game/athlete/graphismes';
-import { VilleLegere, vueLegere, choisirVueLegere } from '@/game/athlete/ville-legere';
+import { VilleLegere, vueLegere, cameraSuit, choisirCameraSuit, choisirVueLegere } from '@/game/athlete/ville-legere';
 import { Interieur, AMENAGEMENT, actionsDuMeuble, type Meuble } from '@/game/athlete/interieur';
 import { phraseDuJour, athletesPresents, COINS } from '@/game/athlete/lieux';
 import { Telephone, CarteApp, type App } from './TelephoneAthlete';
@@ -118,21 +118,22 @@ if (typeof window !== 'undefined') window.addEventListener(ATHLETE_RELU, () => {
    DANS L'ONGLET CARRIERE
    =========================================================================== */
 
-/** La troisieme carte du choix de l'onglet CARRIERE. */
+const NOM_DU_MODE: [string, string] = ['Carrière d’athlète', 'Athlete career'];
+/** Le ciel et les tribunes du stade peint derriere un bandeau de l'onglet, un peu assombris du cote du texte. */
+const FondDuStade = () => <span aria-hidden className="absolute inset-0 [&>img]:!object-[50%_30%]"><DecorStade /><span className="absolute inset-0 bg-gradient-to-r from-[#0B2250]/55 via-[#0B2250]/25 to-transparent" /></span>;
+
+/** La troisieme carte du choix de l'onglet CARRIERE : une fenetre sur le stade, au milieu du menu sombre. */
 export function CarteAthlete({ onChoisir }: { onChoisir: () => void }) {
   return (
     <button onClick={onChoisir}
-            className="w-full rounded-2xl border-2 px-4 py-4 md:py-5 flex items-center gap-3 text-left shadow-2xl
-                       hover:brightness-125 transition-[filter]"
-            style={{ borderColor: VERT, background: 'linear-gradient(160deg, #0F2A1EF2, #0A1410E6)', boxShadow: `0 0 22px ${VERT}26` }}>
-      <Footprints size={26} color={VERT} className="shrink-0" />
-      <span className="flex-1 min-w-0 flex flex-col">
-        <span className="font-black font-display text-xl md:text-2xl tracking-wide leading-tight" style={{ color: VERT_T }}>
-          {mot('titre')}
-        </span>
-        <span className="text-[11px] md:text-sm text-foreground/65 leading-snug">{mot('sous')}</span>
+            className="carriere-clair relative isolate overflow-hidden w-full rounded-[22px] px-3 py-3 md:py-4 flex items-center gap-3 text-left shadow-2xl transition-transform active:scale-[.98]">
+      <FondDuStade />
+      <img src={icAthlete} alt="" className="relative size-16 shrink-0 drop-shadow-[0_4px_6px_#0b225080]" />
+      <span className="relative flex-1 min-w-0 flex flex-col gap-1">
+        <span className="cc-titre text-[23px] md:text-[27px]">{dans(NOM_DU_MODE)}</span>
+        <span className="cc-sous text-[13px] md:text-[15px] leading-snug">{mot('sous')}</span>
       </span>
-      <ChevronRight size={20} color={VERT} className="shrink-0" />
+      <span className="cc-rond relative"><ChevronRight size={22} strokeWidth={3} /></span>
     </button>
   );
 }
@@ -140,13 +141,10 @@ export function CarteAthlete({ onChoisir }: { onChoisir: () => void }) {
 /** En tete du mode : revenir aux cartes. */
 export function RetourAthlete({ onRetour }: { onRetour: () => void }) {
   return (
-    <button onClick={onRetour}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl bg-black/60 backdrop-blur-md border border-white/10
-                       hover:bg-white/10 transition-colors text-left">
-      <ChevronLeft size={16} className="shrink-0 text-foreground/70" />
-      <span className="flex-1 min-w-0 text-right text-[10px] md:text-xs font-black tracking-widest truncate" style={{ color: VERT_T }}>
-        {mot('titre')}
-      </span>
+    <button onClick={onRetour} aria-label={`${dans(['Changer de carrière', 'Change career'])} · ${dans(NOM_DU_MODE)}`}
+            className="carriere-clair cc-pilule !flex w-full !min-h-11">
+      <ArrowLeft size={19} strokeWidth={3} className="shrink-0" />
+      <span className="truncate">{dans(NOM_DU_MODE)}</span>
     </button>
   );
 }
@@ -170,30 +168,32 @@ export function PanneauAthlete() {
   // les animations suivent le reglage « reduire les animations » du telephone (portails compris : le contexte React les suit)
   return (
     <MotionConfig reducedMotion="user">
-      <div className="rounded-2xl p-3 md:p-5 shadow-2xl flex flex-col gap-2 md:gap-3 border"
-           style={{ borderColor: `${VERT}80`, background: 'linear-gradient(160deg, #0F2A1EF2, #0A1410E6)' }}>
-        {a ? (
-          <>
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="font-black font-display text-lg tracking-wide truncate" style={{ color: VERT_T }}>{a.nom}</span>
-              <span className="text-[10px] font-bold tracking-widest text-white/60">{mot('semaine', { n: a.semaine })}</span>
-            </div>
-            <div className="text-xs text-white/70">
-              {mot(COMPETITIONS[a.niveau].cle)} · {mot('argent', { n: a.argent })}
-              {a.club ? ` · ${nomDuClub(a.club, mot(a.club))}` : ''}
-            </div>
-            <Barres a={a} compact />
-          </>
-        ) : (
-          <p className="text-xs md:text-sm text-white/70 leading-snug">{mot('sous')}</p>
-        )}
+      <div className="carriere-clair relative isolate overflow-hidden rounded-[26px] shadow-2xl bg-[#EAF4FF]">
+        <div className="relative isolate overflow-hidden px-4 pt-3 pb-9 flex items-center gap-3">
+          <FondDuStade />
+          <div className="relative flex-1 min-w-0">
+            <p className={`cc-titre truncate pr-1 pb-0.5 ${a ? 'text-[30px]' : 'text-[24px]'}`}>{a ? a.nom : dans(NOM_DU_MODE)}</p>
+            <p className="cc-sous text-[13px] md:text-[15px] leading-snug">{a
+              ? <>{dans([`Semaine ${a.semaine}`, `Week ${a.semaine}`])} · {mot(COMPETITIONS[a.niveau].cle)}{a.club ? <><br />{nomDuClub(a.club, mot(a.club))}</> : ''}</>
+              : mot('sous')}</p>
+          </div>
+          <img src={icAthlete} alt="" className="relative size-[72px] shrink-0 drop-shadow-[0_4px_6px_#0b225080]" />
+        </div>
+        <div className="relative -mt-6 rounded-t-[24px] bg-gradient-to-b from-[#EAF4FF] to-[#CFE6FF] p-3 flex flex-col gap-3">
+          {a && <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 px-1">
+            {STATS.map(s => (
+              <div key={s} className="min-w-0">
+                <span className="flex justify-between items-baseline text-[13px] font-bold leading-tight"><span>{mot(s)}</span><b className="font-black text-[15px] tabular-nums">{Math.floor(a.stats[s])}</b></span>
+                <div className="cc-barre" style={{ ['--c' as any]: COULEUR_CLAIRE[s] }}><u style={{ width: `${Math.min(100, a.stats[s])}%` }} /></div>
+              </div>
+            ))}
+          </div>}
+          <button onClick={() => (a ? setOuvert(true) : setCreation(true))} className="cc-go">
+            <span className="texte"><span>{a ? dans(['Ouvrir ma carrière', 'Open my career']) : dans(['Créer mon athlète', 'Create my athlete'])}</span></span>
+            <span className="rond"><ChevronRight size={24} strokeWidth={3} /></span>
+          </button>
+        </div>
       </div>
-      <button onClick={() => (a ? setOuvert(true) : setCreation(true))}
-              className="w-full rounded-2xl py-4 font-black font-display text-xl tracking-wider text-black shadow-2xl
-                         hover:brightness-110 transition-[filter]"
-              style={{ background: VERT, boxShadow: `0 0 30px ${VERT}55` }}>
-        {a ? mot('ouvrir') : mot('creer')}
-      </button>
       {creation && <Creation onFini={cree} onFermer={() => setCreation(false)} />}
       {ouvert && a && <TableauDeBord a={a} onFermer={() => setOuvert(false)} onEffacer={efface} />}
     </MotionConfig>
@@ -900,40 +900,48 @@ function Mesure({ ville }: { ville: React.MutableRefObject<Ville | null> }) {
 }
 
 /**
- * LE JOYSTICK (25/10, d'apres Lagos Life). Un disque sous le pouce : la direction fait marcher
- * dans la ville (comme les flèches), pousser au bord fait courir. Le bouton
- * revient au centre en ressort quand on lache.
+ * LE JOYSTICK (25/10, d'apres Lagos Life ; refait le 24/12/2026). Il se voit au repos, se pose la ou le pouce touche, et
+ * suit le pouce qui deborde : on ne le perd jamais. Un peu : on marche ; plus loin : on court. L'autre pouce tourne la camera.
  */
 function Joystick({ surDirection }: { surDirection: (x: number, y: number) => void }) {
   const R = 46;
-  const [pos, setPos] = useState({ x: 0, y: 0 });
+  const [pouce, setPouce] = useState<{ cx: number; cy: number; x: number; y: number } | null>(null);
   const arreter = useRef(surDirection);
   arreter.current = surDirection;
-  useEffect(() => () => { if (centre.current) arreter.current(0,0); }, []);
-  const centre = useRef<{ x: number; y: number } | null>(null);
+  const doigt = useRef<{ id: number; cx: number; cy: number } | null>(null);
+  useEffect(() => () => { if (doigt.current) arreter.current(0, 0); }, []);
   const bouger = (e: React.PointerEvent) => {
-    if (!centre.current) return;
-    let dx = e.clientX - centre.current.x, dy = e.clientY - centre.current.y;
-    const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; }
-    setPos({ x: dx, y: dy });
+    const o = doigt.current;
+    if (!o || o.id !== e.pointerId) return;
+    let dx = e.clientX - o.cx, dy = e.clientY - o.cy;
+    const d = Math.hypot(dx, dy);
+    if (d > R) {   // le socle suit le pouce
+      o.cx += dx * (1 - R / d); o.cy += dy * (1 - R / d);
+      dx *= R / d; dy *= R / d;
+    }
+    const z = e.currentTarget.getBoundingClientRect();
+    setPouce({ cx: o.cx - z.left, cy: o.cy - z.top, x: dx, y: dy });
     surDirection(dx / R, -dy / R);
   };
-  const lacher = () => { centre.current = null; setPos({ x: 0, y: 0 }); surDirection(0, 0); };
-  const fort = Math.hypot(pos.x, pos.y) / R > 0.85;
+  const lacher = (e: React.PointerEvent) => {
+    if (doigt.current?.id !== e.pointerId) return;
+    doigt.current = null; setPouce(null); surDirection(0, 0);
+  };
+  const fort = !!pouce && Math.hypot(pouce.x, pouce.y) / R > 0.82;
   return (
-    <div className="cc-joystick absolute z-[3] w-32 h-32 rounded-full bg-[rgba(8,18,14,0.45)] border border-white/20 backdrop-blur-sm touch-none select-none"
-         style={{opacity: centre.current ? 1 : .09, transition: 'opacity 140ms'}}
-         onPointerDown={e => { const r = e.currentTarget.getBoundingClientRect(); centre.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; e.currentTarget.setPointerCapture(e.pointerId); bouger(e); }}
-         onPointerMove={bouger} onPointerUp={lacher} onPointerCancel={lacher} onLostPointerCapture={() => { if (centre.current) lacher(); }}
-         role="application" aria-label={dans(['Joystick : glisser pour marcher, au bord pour courir', 'Joystick: drag to walk, push to the edge to run'])}>
-      <motion.div className="absolute left-1/2 top-1/2 -ml-7 -mt-7 w-14 h-14 rounded-full shadow-xl flex items-center justify-center"
-                  animate={{ x: pos.x, y: pos.y, scale: fort ? 1.08 : 1 }} transition={centre.current ? { duration: 0 } : RESSORT.trophee}
-                  style={{ background: fort ? '#F5C542' : 'rgba(255,255,255,0.92)' }}>
-        <AnimatePresence>{fort && (
-          <motion.span initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.6 }}
-                       className="text-[9px] font-black text-black">{dans(['COURS', 'RUN'])}</motion.span>
-        )}</AnimatePresence>
-      </motion.div>
+    <div className="cc-joystick absolute z-[3] touch-none select-none"
+         onPointerDown={e => {
+           if (doigt.current) return;
+           doigt.current = { id: e.pointerId, cx: e.clientX, cy: e.clientY };
+           e.currentTarget.setPointerCapture(e.pointerId); bouger(e);
+         }}
+         onPointerMove={bouger} onPointerUp={lacher} onPointerCancel={lacher} onLostPointerCapture={lacher}
+         role="application" aria-label={dans(['Joystick : glisser pour marcher, plus loin pour courir', 'Joystick: drag to walk, further to run'])}>
+      <div className={`cc-socle${pouce ? ' cc-tenu' : ''}`} style={pouce ? { left: pouce.cx, top: pouce.cy } : undefined}>
+        <div className={`cc-manche${fort ? ' cc-court' : ''}`} style={{ transform: `translate(${pouce?.x ?? 0}px,${pouce?.y ?? 0}px)` }}>
+          {fort && dans(['COURS', 'RUN'])}
+        </div>
+      </div>
     </div>
   );
 }
@@ -1244,6 +1252,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   const [course, setCourse] = useState(false);
   // La vue de rue conserve le joystick et la rotation libre.
   const [vue, setVue] = useState<'dessus' | 'derriere' | 'rue'>('derriere');
+  const [suivi, setSuivi] = useState(cameraSuit);
   const hote = useRef<HTMLDivElement>(null);
   const ville = useRef<VueVille | null>(null);
   const instant=calendrier(a);
@@ -1320,6 +1329,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   }, [a, essai, leger, adulte]);
   useEffect(() => { if (pret) ville.current?.courir(course); }, [pret, course]);
   useEffect(() => { if (pret) ville.current?.changerDeVue(vue); }, [pret, vue]);
+  useEffect(() => { if (pret) ville.current?.suivreCamera(suivi); }, [pret, suivi]);
   useEffect(() => {
     if (!pret || graphismes) return;
     if (retrouverVue.current && ville.current instanceof Ville) retrouverVue.current(ville.current);
@@ -1467,12 +1477,12 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   return createPortal(
     <div className="cc-ville fixed inset-0 z-[70] bg-[#A9D3F0] text-foreground select-none">
       <div ref={hote} className={'cc-vue absolute overflow-hidden isolate '+(panorama!==null || defi ? '[&>*:nth-child(n+3)]:!hidden' : '')} />
-      {panorama!==null && <div className="absolute inset-0 z-30 flex flex-col items-center justify-between p-5 text-white">
-        <h3 className="bg-black/70 rounded-full px-5 py-2 font-bold">Parc des sports · Val-de-Reuil</h3>
-        <div className="flex items-center gap-3 bg-[#091c18]/95 p-2 rounded-xl">
-          <Bouton onClick={()=>setPanorama(panorama-.55)}>↶</Bouton>
+      {panorama!==null && <div className="absolute inset-0 z-30 flex flex-col items-center justify-between p-5 carriere-clair">
+        <h3 className="cc-pilule">Parc des sports · Val-de-Reuil</h3>
+        <div className="cc-carte flex items-center gap-3 p-2">
+          <button className="cc-rond" aria-label={dans(['Tourner à gauche','Turn left'])} onClick={()=>setPanorama(panorama-.55)}><RotateCcw size={20} strokeWidth={3}/></button>
           <Bouton plein onClick={()=>{setPanorama(null);setLieu(null)}}>{dans(['Retour en ville','Back to town'])}</Bouton>
-          <Bouton onClick={()=>setPanorama(panorama+.55)}>↷</Bouton>
+          <button className="cc-rond" aria-label={dans(['Tourner à droite','Turn right'])} onClick={()=>setPanorama(panorama+.55)}><RotateCw size={20} strokeWidth={3}/></button>
         </div>
       </div>}
       {/* la vue legere : la carte du telephone est la ville */}
@@ -1559,10 +1569,11 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
           <Reglage titre={dans(['Vitesse du temps', 'Time speed'])} choix={[[0, 'Pause'], [1, '×1'], [3, '×3'], [10, '×10']]} v={vitesse} changer={setVitesse} />
           {!leger && <>
             <Reglage titre={dans(['Caméra', 'Camera'])} choix={[['derriere', dans(['Derrière', 'Behind'])], ['rue', dans(['Rue', 'Street'])], ['dessus', dans(['Dessus', 'Above'])]]} v={vue} changer={setVue} />
-            <div className="flex gap-2">
+            {vue !== 'dessus' ? <Reglage titre={dans(['Quand tu avances, la caméra', 'When you move, the camera'])} choix={[[true, dans(['Te suit', 'Follows you'])], [false, dans(['Reste libre', 'Stays free'])]]} v={suivi} changer={v => { choisirCameraSuit(v); setSuivi(v); }} />
+            : <div className="flex gap-2">
               <Bouton className="flex-1 min-h-11 flex items-center justify-center gap-2" onClick={() => ville.current?.tourner(-1)}><RotateCcw size={16}/>{dans(['Tourner', 'Rotate'])}</Bouton>
               <Bouton className="flex-1 min-h-11 flex items-center justify-center gap-2" onClick={() => ville.current?.tourner(1)}>{dans(['Tourner', 'Rotate'])}<RotateCw size={16}/></Bouton>
-            </div>
+            </div>}
             <Reglage titre={dans(['Déplacement', 'Movement'])} choix={[[false, dans(['Marcher', 'Walk'])], [true, dans(['Courir', 'Run'])]]} v={course} changer={setCourse} />
           </>}
           {/* 3D ou vue legere : le meme jeu, deux facons de le voir */}
@@ -1600,7 +1611,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
 
       {/* le telephone : messages, agenda, carriere, classement, banque, contacts, carte */}
       {tel && (
-        <Telephone a={a} attente={a.activite ? `${titreActivite(a.activite.id,a)} · ${compte} s` : undefined} ouvrirVoisin={id=>{setTel(null);setPersonne(id)}} ville={ville.current} depart={tel} nom={l => nomLieu(l, a)} changer={changer}
+        <Telephone a={a} look={lookPose} secours={<Apercu ap={apparenceDe(a)} haut={Math.round(window.innerHeight * 0.36)} />} attente={a.activite ? `${titreActivite(a.activite.id,a)} · ${compte} s` : undefined} ouvrirVoisin={id=>{setTel(null);setPersonne(id)}} ville={ville.current} depart={tel} nom={l => nomLieu(l, a)} changer={changer}
                    onFermer={() => { sauver(a); setTel(null); }} aller={aller} />
       )}
 
@@ -1794,7 +1805,7 @@ function Piece({ figee, lieu, titre, look, nuit, gens, ouvrir, parler, sortir }:
   const habit = JSON.stringify(look);
   useEffect(() => { piece.current?.habiller(look); }, [habit]);
   return (
-    <div className="absolute inset-0 z-[5] bg-[#0A1410]">
+    <div className="absolute inset-0 z-[5] bg-[#CFE6FF]">
       <div ref={hote} className="absolute inset-0 overflow-hidden isolate" />
       <div className="absolute inset-x-0 top-0 flex items-center justify-between gap-2 p-3 pt-[max(env(safe-area-inset-top),0.75rem)] pointer-events-none">
         <span className="cc-pilule min-w-0"><span className="truncate">{titre}</span></span>

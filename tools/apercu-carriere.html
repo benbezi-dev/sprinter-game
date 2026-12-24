@@ -8,6 +8,7 @@
 <!--
   LA CARRIERE D'ATHLETE SANS PASSER PAR L'ACCUEIL (24/12/2026) : le vrai panneau de l'onglet, la vraie sauvegarde locale.
   VITE_CANAL=test npx vite --port 5573, puis /tools/apercu-carriere.html    ?langue=en : en anglais
+  ?accueil=1 : les morceaux de l'onglet (la carte du choix, le retour, le panneau)
   Photographier tous les ecrans : node tools/carriere-ecrans.mjs <dossier>
 -->
 <div id="root"></div>
@@ -15,10 +16,13 @@
   import React from 'react';
   import { createRoot } from 'react-dom/client';
   import { SprinterApp } from '/src/game/engine.ts';
-  import { PanneauAthlete } from '/src/components/screens/CarriereAthlete.tsx';
+  import { CarteAthlete, PanneauAthlete, RetourAthlete } from '/src/components/screens/CarriereAthlete.tsx';
   const l = new URLSearchParams(location.search).get('langue');
   if (l) globalThis.SprinterI18N.setLang(l);
   void SprinterApp;
-  createRoot(document.getElementById('root')).render(React.createElement(PanneauAthlete));
+  const E = React.createElement, rien = () => {};
+  createRoot(document.getElementById('root')).render(new URLSearchParams(location.search).get('accueil')
+    ? E('div', { style: { display: 'grid', gap: 12, padding: 14, maxWidth: 520, margin: '0 auto' } }, E(CarteAthlete, { onChoisir: rien }), E(RetourAthlete, { onRetour: rien }), E(PanneauAthlete))
+    : E(PanneauAthlete));
 </script>
 </html>

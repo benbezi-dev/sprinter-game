@@ -106,7 +106,7 @@ export function EcranResultat({ b, look, secours, suite, plusTard }: {
  * La camera pour que le corps tienne entre `haut` et `bas` (parts de la hauteur de l'ecran). Un corps fait 1,8 m, 2,25 m
  * bras leves. Quand la place manque, les jambes passent derriere le panneau : le visage ne rapetisse pas davantage.
  */
-function cadrer(haut: number, bas: number, bras: boolean) {
+export function cadrer(haut: number, bas: number, bras: boolean) {
   const taille = bras ? 2.3 : 1.9, marge = 0.02, place = Math.max(0.2, bas - haut - 2 * marge);
   const vus = 2 * Math.tan((25 * Math.PI) / 360);                    // hauteur vue a 1 m, champ de 25 degres
   const part = Math.min(0.62, Math.max(place, bras ? 0.5 : 0.42));   // part de l'ecran prise par le corps
