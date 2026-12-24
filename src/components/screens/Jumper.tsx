@@ -28,12 +28,10 @@ function FondJumper() {
   return null;
 }
 
-// L'ECRAN DU SAUT EN HAUTEUR, A LA DEMANDE. La longueur et le triple sont
-// ouverts a tout le monde depuis le 2/12/2026, et ce morceau part donc en
-// production ; la hauteur, elle, reste fermee (canal.ts, HAUTEUR_OUVERTE).
-// Importe en dur, son ecran, son jeu et son rendu seraient partis avec.
-// Derriere le drapeau et `@__PURE__`, comme Jumper dans Mondes.tsx, ils
-// sortent du build public.
+// L'ECRAN DU SAUT EN HAUTEUR, A LA DEMANDE : son propre morceau, charge quand
+// on y joue (ouverte a tout le monde depuis le 23/12/2026 ; canal.ts,
+// HAUTEUR_OUVERTE). Derriere le drapeau et `@__PURE__`, comme Jumper dans
+// Mondes.tsx, il sort du build public si on la referme.
 const Hauteur = HAUTEUR_OUVERTE
   ? /* @__PURE__ */ lazy(() => import('./Hauteur').then(m => ({ default: m.Hauteur })))
   : null;

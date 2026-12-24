@@ -2,9 +2,10 @@
 // ni des coureurs physiques, ni des concurrents contrôlés par le jeu.
 import { postureDe } from './longueur-rendu.js';
 
-/** @param {number[][] | null} lecture */
-export function traceSaut(lecture = null) {
-  return { lecture, images: [], t: 0, index: 0, prochain: 0 };
+/** `nom` : a qui est la trace qu'on relit, ecrit au-dessus du fantome en 3D.
+ *  @param {number[][] | null} lecture @param {string} nom */
+export function traceSaut(lecture = null, nom = '') {
+  return { lecture, nom, images: [], t: 0, index: 0, prochain: 0 };
 }
 
 export function suivreSaut(f, e, j, dt, taille) {
@@ -15,7 +16,8 @@ export function suivreSaut(f, e, j, dt, taille) {
   // 30 secondes, réduire la fréquence au lieu de perdre la réception.
   if (f.images.length >= 600) f.images = f.images.filter((_, i) => !(i % 2));
   f.prochain = f.t + (f.t > 29 ? 0.1 : 0.05) - 0.0001;
-  const p = postureDe(e, j, taille / j.look.h);
+  // (sur l'avant-dernier appui, la posture n'abaisse que le bassin : la foulee, libre, se relit par sa cadence)
+  const vue = postureDe(e, j, taille / j.look.h), p = vue && vue.jambes ? vue : null;
   const a = p ? [...p.jambes[0], ...p.jambes[1], ...p.bras[0], ...p.bras[1]] : Array(10).fill(0);
   f.images.push([f.t, j.d - e.depart, j.v, j.stride, j.drivePitch, j.tete,
     p?.w, p?.buste, p?.leve, p?.hanche, j.roulis, ...a].map(v => Math.round((v || 0) * 1000)));

@@ -12,7 +12,7 @@ import {
 } from './mot.js';
 import { nettoyerInsta } from './insta.js';
 import { fantomeSauts } from './fantome-sauts.js';
-import { reglerDuelSaut, lireDuelSaut, annoncesSauts, accuserSauts, codeDuelSaut } from './duel-sauts.js';
+import { reglerDuelSaut, lireDuelSaut, annoncesSauts, accuserSauts, codeDuelSaut, DUEL_SAUT_PUBLIC } from './duel-sauts.js';
 export { SalleSauts } from './salle-sauts.js';
 export { SalleDirecte } from './salle.js';
 export { SalleRelais } from './salle-relais.js';
@@ -2506,11 +2506,11 @@ async function servir(request, env, ctx, porteur) {
             .map(d => sonnerEtPush(env, d, 'defi_saut', canal.test))));
         }
       }
-      // LE DUEL DE SAUT SE REGLE COMME UN DUEL DE COURSE (22/12/2026, canal de
-      // test) : les points, la serie, la piece du vainqueur, et la sonnerie
+      // LE DUEL DE SAUT SE REGLE COMME UN DUEL DE COURSE (22/12/2026 ; pour tous
+      // le 23/12) : les points, la serie, la piece du vainqueur, et la sonnerie
       // chez celui qui a lance. Voir duel-sauts.js. Un echec ici ne perd pas la
       // reponse : elle est deja ecrite, et la rejouer reglera le duel.
-      if (action === 'fantome' && status === 200 && canal.test && !corps.createur && Array.isArray(corps.resultats)) {
+      if (action === 'fantome' && status === 200 && (DUEL_SAUT_PUBLIC || canal.test) && !corps.createur && Array.isArray(corps.resultats)) {
         try {
           if (body.operation === 'lire') corps.duel = corps.resultats.length ? await lireDuelSaut(env.DB, corps.code, name) : null;
           else if (body.operation === 'repondre') {
