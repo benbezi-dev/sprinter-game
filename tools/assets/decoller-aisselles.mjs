@@ -6,7 +6,8 @@
 //   3. chaque cote se referme par une piece — la peau du bras, le tissu du flanc —, invisible bras baisses ;
 //   4. le flanc suit la colonne, le bras suit l'humerus ; les deux se rejoignent en douceur dans le creux.
 // Le reste du corps (geometrie, textures, squelette) ne change pas.
-//   node tools/assets/decoller-aisselles.mjs entree.glb sortie.glb [--garde 0.028]
+//   node tools/assets/decoller-aisselles.mjs entree.glb sortie.glb [--garde 0.028] [--manche]
+// `--manche` : le bras est couvert a cet endroit (Kouassi), sa piece prend le tissu du flanc et non la peau.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,7 +18,8 @@ import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
 
 const args = process.argv.slice(2), option = (n, d) => { const i = args.indexOf(n); return i < 0 ? d : +args.splice(i, 2)[1]; };
-const GARDE = option('--garde', 0.028), [entree, sortie] = args;
+const GARDE = option('--garde', 0.028), iManche = args.indexOf('--manche'), MANCHE = iManche >= 0 && !!args.splice(iManche, 1);
+const [entree, sortie] = args;
 if (!entree || !sortie) { console.error('usage : decoller-aisselles.mjs entree.glb sortie.glb [--garde m]'); process.exit(2); }
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
@@ -104,7 +106,7 @@ for (const cote of ['l', 'r']) {
   const COL = 6, axe = [0, 0, sens];
   for (const bras of [true, false]) {
     // les deux montants, du bas vers le haut, reechantillonnes a la meme hauteur ; les bords gardent les vrais points
-    const A = chemin.slice(0, iBas + 1).reverse(), B = chemin.slice(iBas), uv = uni(voisins(bras)), dehors = bras ? V.f(axe, -1) : axe;
+    const A = chemin.slice(0, iBas + 1).reverse(), B = chemin.slice(iBas), uv = uni(voisins(bras && !MANCHE)), dehors = bras ? V.f(axe, -1) : axe;
     const neuf = (p, m) => { P.push(p); N.push([0, 0, 0]); U.push([...uv]); J.push([0, 0, 0, 0]); W.push([1, 0, 0, 0]); ecrire(P.length - 1, m); return P.length - 1; };
     const poids = i => new Map(J[i].map((j, k) => [j, W[i][k]]).filter(x => x[1] > 0));
     const bordA = A.map(x => { const i = prem(x, bras) ?? prem(x, !bras); return neuf([...pos[x]], poids(i)); }), bordB = B.map(x => { const i = prem(x, bras) ?? prem(x, !bras); return neuf([...pos[x]], poids(i)); });

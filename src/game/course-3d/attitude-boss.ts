@@ -118,17 +118,17 @@ export function appliquerAttitudeBoss(m: Modele, cle: string, t: number, phase: 
   let regard = 0, menton = 0, penche = 0;
   switch (cle) {
     case 'crabe': { // Kouassi remonte une pince puis l'autre, tourne la tête avant de pivoter.
-      const guet = tenir(0, 0.3, 1.1, 1.5), defi = tenir(6.75, 7.1, 7.55, 7.9);
-      // La danse vient d'un vrai danseur : rien ne s'ajoute par-dessus.
-      libreG = libreD = 1 - tenir(1.3, 1.65, 6.75, 7.15);
+      const guet = tenir(0, 0.3, 0.85, 1.2);
+      // La danse est posée sur son squelette, mains et paumes comprises : rien ne s'ajoute par-dessus.
+      libreG = libreD = 1 - tenir(1.2, 1.45, 8, 8.3);
       gauche = 7 * guet + 10 * pas;
-      droite = 7 * guet - 10 * pas + 6 * defi;
-      avanceG = 5 * retour - 5 * defi;
-      avanceD = -5 * retour + 5 * defi;
+      droite = 7 * guet - 10 * pas;
+      avanceG = 5 * retour;
+      avanceD = -5 * retour;
       hanchement = 5 * retour;
-      torsion = 7 * pas + 7 * defi;
-      regard = 22 * tenir(0.6, 1, 1.1, 1.5) - 12 * accent(7.35, 0.3, 0.35);
-      penche = -6 * pas + 7 * defi;
+      torsion = 7 * pas;
+      regard = 22 * tenir(0.45, 0.8, 0.85, 1.2);
+      penche = -6 * pas;
       break;
     }
     case 'reverence': { // Sora rassemble ses pieds et déplie les mains avant le rei.

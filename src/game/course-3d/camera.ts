@@ -602,7 +602,11 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     // (24/10) la presentation de celui qui crie commence avec sa sequence d'avant-depart, pas au
     // moment ou le moteur pose sa camera (0,6 s plus tard) : on le voit plus longtemps
     const criEnCours = G.state === 'count' && !!(G.avantDepart && G.avantDepart.cri && G.avantDepart.reste > 0);
-    const entree = G.state === 'count' && (typeof G.viseCamera === 'function' || criEnCours) && !nuitDuMolosse;
+    // (le boss de la Legende qui rend la main est deja debout sur sa ligne : le moteur tient sa camera une image de trop)
+    const avB = G.avantDepart, bossParti = !!(avB && avB.entree && avB.entree.jouer && avB.reste <= 0);
+    // (celui qui tient sa pose jusqu'au bout se releve hors du cadre : une coupe franche, pas le glissement)
+    if (bossParti && avB.entree.coupe) { avB.entree.coupe = false; camPret = false; }
+    const entree = G.state === 'count' && (typeof G.viseCamera === 'function' || criEnCours) && !nuitDuMolosse && !bossParti;
     // UN BOSS DE LA LEGENDE A SON PLAN A LUI, sous le projecteur (entree-boss.ts) ; on y entre et on en sort en coupe franche
     const planB = entree ? planDuBoss(G, T, dt || 0.016) : null;
     champBoss = 0;

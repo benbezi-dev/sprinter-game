@@ -134,8 +134,9 @@ function trapeze(u: number, a = 0.2): number {
    --------------------------------------------------------------------------- */
 
 export const CLIPS = 'modeles/legende/entrees-mixamo.glb';
-/** La danse de Kouassi (24/12) : la phrase d'un reel choisi par l'auteur, reconstruite en novembre pour la mascotte
- * (assets-sources/mascotte-reference-pantalon-blanc/reconstruction). 125 BPM a l'origine ; jouee a 1,2 sur Menole, 150 BPM. */
+/** La danse de Kouassi (24/12, l'auteur : « une vraie danse coupé-décalé ») : couper-décaler des deux côtés, Kpankaka, puis
+ * « C'est moi », lus image par image sur des danseurs et posés sur son squelette, un temps = 0,4 s (Menole, 150 BPM).
+ * Sources, partition et générateur : assets-sources/legende/danse-coupe-decale-kouassi. */
 export const DANSE_KOUASSI = 'modeles/legende/danse-kouassi.glb';
 
 // Mesures sur les FBX Mixamo. Le swagger couvre deux cycles gauche/droite.
@@ -164,33 +165,44 @@ type Demarche = {
 /** Un clip d'une arrivee : `nom` a partir de l'instant `d` de l'entree, lu depuis `t0` dans le clip, a la vitesse
  * `v` ; `boucle` le fait tourner ; `bassin` : la hauteur du bassin prise au clip (1 a terre, 0 en l'air, ou la
  * posture `leve` porte le corps) ; `f` : la duree du fondu depuis le plan precedent (FONDU sinon). `nom: null` rend
- * la main a la posture. */
+ * la main a la posture. `temps` : la duree d'un temps de la musique du lieu — le clip, dont
+ * un temps tombe a `t0`, se cale dessus (`ecartAuTemps`). */
 type Plan = { d: number; nom: string | null; t0?: number; v?: number; boucle?: number; bassin?: number; f?: number; masque?: 'haut';
-  source?: string; lateral?: boolean };
+  source?: string; lateral?: boolean; temps?: number };
 
 const FONDU = 0.3;
-function lirePlan(nom: string, p: Plan, t: number, w: number): Geste {
-  let tc = (p.t0 || 0) + (t - p.d) * (p.v || 1);
+function lirePlan(nom: string, p: Plan, t: number, w: number, cale = 0): Geste {
+  let tc = (p.t0 || 0) + (t - p.d) * (p.v || 1) + (p.temps ? cale : 0);
   if (p.boucle) tc = ((tc % p.boucle) + p.boucle) % p.boucle;
   return { source: p.source || CLIPS, nom, t: Math.max(0, tc), w, bassin: p.bassin ?? 1, doigts: true, masque: p.masque, lateral: p.lateral };
 }
 /** Les gestes de la suite `plans` a l'instant t : le plan en cours, et le precedent tant que le fondu dure. */
-function suite(plans: Plan[], t: number): Geste[] {
+function suite(plans: Plan[], t: number, cale = 0): Geste[] {
   let i = -1;
   for (let k = 0; k < plans.length; k++) if (t >= plans[k].d) i = k;
   if (i < 0) return [];
   const out: Geste[] = [];
   const cur = plans[i], prev = plans[i - 1];
   const u = prev ? doux((t - cur.d) / (cur.f || FONDU)) : 1;
-  if (prev && prev.nom && u < 1) out.push(lirePlan(prev.nom, prev, t, 1));
+  if (prev && prev.nom && u < 1) out.push(lirePlan(prev.nom, prev, t, 1, cale));
   if (cur.nom) {
     // Les rotations se fondent successivement, les décalages de hauteur s'ajoutent.
     // Réduire celui qui sort évite de cumuler les deux flexions à la réception.
     if (out.length) out[0].bassin = (prev.bassin ?? 1) * (1 - u);
-    out.push(lirePlan(cur.nom, cur, t, u));
+    out.push(lirePlan(cur.nom, cur, t, u, cale));
   }
   else if (out.length) out[0].w = 1 - u;      // (le dernier clip s'efface sur la posture)
   return out;
+}
+
+/** Ce qui manque a la danse, lue a l'instant `tc`, pour tomber sur les temps de la musique ENTENDUE (s, au plus un
+ * demi-temps en plus ou en moins). Le morceau part pendant le chargement : l'ecart change a chaque partie. `null` sans
+ * le son, ou quand un autre morceau que celui du lieu joue. */
+function ecartAuTemps(cle: string, temps: number, tc: number): number | null {
+  const A = (SprinterApp as any).Audio_;
+  if (!A || !A.on || !A.src || !A.ctx || A.ctx.state !== 'running' || A.cur !== 'legende_' + cle) return null;
+  const e = (A.ctx.currentTime - (A.ctx.outputLatency || 0) - A.depuis - tc) / temps;
+  return (e - Math.round(e)) * temps;
 }
 
 /**
@@ -234,6 +246,8 @@ type Choregraphie = {
   demarche?: Demarche;
   /** son arrivee en clips Mixamo (les dieux) */
   plans?: Plan[];
+  /** il tient sa derniere pose : la camera le quitte en coupe franche (course-3d/camera.ts) */
+  coupe?: boolean;
 };
 
 /** Le geste d'Aurel, en posture : le bras droit tendu vers l'arrivee. */
@@ -252,13 +266,12 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
 
   // KOUASSI « LE CRABE » — San-Pedro. Il arrive de cote, accroupi, les deux
   // bras en pinces qui claquent, en petits pas chasses : le crabe de la plage.
-  // A la ligne il se tourne vers nous et DANSE (24/12, l'auteur : « des vrais mouvements »), puis montre l'arrivee.
+  // A la ligne il se tourne vers nous et DANSE le coupe-decale (24/12), jusqu'a « C'est moi », la main sur le coeur.
   crabe: {
-    duree: 8, bulle: [5.8, 8], demarche: { nom: 'side-step', fin: 1.5, bas: true },
+    duree: 8, bulle: [5.9, 8], coupe: true, demarche: { nom: 'side-step', fin: 1.2, bas: true },
     plans: [
       { d: 0, nom: null },   // (le crabe d'abord : la danse entre en fondu)
-      { d: 1.3, nom: 'reference_reconstruction', source: DANSE_KOUASSI, t0: 0.85, v: 1.2, lateral: true, f: 0.35 },
-      { d: 6.75, nom: null, f: 0.4 },
+      { d: 1.2, nom: 'coupe_decale', source: DANSE_KOUASSI, t0: 0.2, lateral: true, f: 0.25, temps: 0.4 },   // (sa pose de fin tient jusqu'a la coupe de la camera)
     ],
     jouer(r, t, dt) {
       const pince = (u: number): Posture => {
@@ -271,15 +284,14 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
         });
       };
       const cles: Cle[] = [
-        { t: 0, p: pince }, { t: 1.5, p: pince }, { t: 1.8, p: DEBOUT },
-        { t: 6.75, p: DEBOUT }, { t: 7.1, p: POINTE }, { t: 7.6, p: POINTE }, { t: 7.95, p: DEBOUT },
+        { t: 0, p: pince }, { t: 1.45, p: pince }, { t: 1.75, p: DEBOUT },   // (les pinces passent aux coupes sans que les bras retombent)
       ];
-      // en travers du couloir, face a la camera, de -1,5 m jusqu'a la ligne (6/12 : plus court et plus lent
+      // en travers du couloir, face a la camera, de -1,2 m jusqu'a la ligne (6/12 : plus court et plus lent
       // qu'avant, -5 m en 2,6 s : le pas chasse Mixamo avance de 0,6 m/s, il aurait mouline)
-      const u = Math.max(0, Math.min(1, t / 1.5));
-      r.d = mel(-1.5, 0, trapeze(u));
+      const u = Math.max(0, Math.min(1, t / 1.2));
+      r.d = mel(-1.2, 0, trapeze(u));
       r.demi = 0;
-      r.cap = mel(-1.30, 0, doux((t - 1.2) / 0.5));
+      r.cap = mel(-1.30, -0.36, doux((t - 0.85) / 0.4));   // (il danse face a la camera)
       poser(r, entre(cles, t), 1);
     },
   },
@@ -706,7 +718,7 @@ export function entreeDe(l: Lieu): any {
   const ch = CHOREGRAPHIES[l.entree];
   if (!ch) return { depuis: -6.2, coureur: l.boss };       // l'entree d'Aurel, a defaut
   // (`t`, `duree` : ou en est sa choregraphie, negatif pendant le plan du monument — course-3d/entree-boss.ts)
-  const E: any = { coureur: l.boss, plan: ch.plan, visee: ch.visee, cle: l.entree, t: -Infinity, duree: ch.duree,
+  const E: any = { coureur: l.boss, plan: ch.plan, visee: ch.visee, cle: l.entree, t: -Infinity, duree: ch.duree, coupe: !!ch.coupe,
                    clips: CLIPS, sourceGestes: [CLIPS, ...new Set((ch.plans || []).flatMap(p => p.source || []))] };
   let bullePosee = false;
   E.jouer = (r: any, avD: any, dt: number) => {
@@ -755,7 +767,16 @@ export function entreeDe(l: Lieu): any {
       }
     }
     r.attitudeBoss = { cle: l.entree, t, phase, marche, duree: ch.duree, danse: false };
-    if (ch.plans) gestes.push(...suite(ch.plans, t));
+    const rythme = ch.plans?.find(p => p.temps && t >= p.d);
+    if (rythme) {
+      // (calee d'un coup pendant son fondu d'entree, puis suivie en douceur, rien ne saute a l'oeil : 5 % de vitesse au
+      // plus, 15 % quand le morceau est arrive en retard et qu'on est loin du temps)
+      const debut = t - rythme.d < (rythme.f ?? FONDU) && E.cale === undefined;
+      const ecart = ecartAuTemps(l.cle, rythme.temps!, t - rythme.d + (E.cale || 0));
+      const pas = (Math.abs(ecart || 0) > 0.06 ? 0.15 : 0.05) * dt;
+      if (ecart !== null) E.cale = debut ? ecart : (E.cale || 0) + Math.max(-pas, Math.min(pas, ecart));
+    }
+    if (ch.plans) gestes.push(...suite(ch.plans, t, E.cale));
     // (une danse a deja ses appuis, poses au calcul : course-3d/pieds-au-sol.ts ne les cloue pas une seconde fois)
     r.attitudeBoss.danse = gestes.some(g => g.lateral);
     r.geste3D = gestes.length ? (gestes.length === 1 ? gestes[0] : gestes) : null;
