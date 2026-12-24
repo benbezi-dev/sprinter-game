@@ -1748,12 +1748,16 @@ import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-alea
         return j;
       }
       const h = 'h_' + name;
+      // Sprinter : les stades enregistres (musique-stades.ts, canal de test), s'ils sont branches.
+      if (G.jeu !== 'hurdlers' && this.stades) return this.stades.nom(name, G.levelIdx);
       if (G.jeu !== 'hurdlers' || !MUSIQUES_HAIES[h]) return name;
       if (!this.buf[h]) this.buf[h] = this.morceauFini(h) || this.buildHaies(MUSIQUES_HAIES[h]);
       return h;
     },
     music(name) {
       if (!this.ok || !this.on) return;
+      // (a l'accueil, le morceau du stade quitte rend sa memoire)
+      if (name === 'menu' && this.stades) this.stades.rendre();
       // LES QUATRE ACCUEILS ENREGISTRES ont leur lecteur (musique-accueil.ts,
       // canal de test). Sans lui, ou s'il passe la main, les boucles ci-dessous.
       if (this.accueil) {
@@ -1766,7 +1770,10 @@ import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-alea
       }
       name = this.duJeu(name);
       if (this.cur === name) return;
-      this.couper(0);
+      // LA MEME MUSIQUE DANS UN AUTRE ENREGISTREMENT entre la ou l'autre en est, sans coupure (musique-stades.ts).
+      const t = this.ctx.currentTime;
+      const relais = this.src && this.stades ? this.stades.relais(this.cur, name, t - this.depuis) : null;
+      this.couper(relais ? relais.fondu : 0);
       const b = this.buf[name]; if (!b) return;
       const s = this.ctx.createBufferSource();
       s.buffer = b; s.loop = true;
@@ -1777,9 +1784,13 @@ import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-alea
       const bo = this.boucles && this.boucles[name];
       if (bo && bo[1] > bo[0] && bo[1] <= b.duration + 0.001) { s.loopStart = bo[0]; s.loopEnd = bo[1]; }
       const g = this.ctx.createGain();
-      s.connect(g); g.connect(this.gain); s.start();
-      this.src = s; this.fondu = g; this.cur = name;
+      const debut = this.stades ? this.stades.debut(name) : 0, a = relais ? relais.a : debut;
+      if (relais) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + relais.fondu); }
+      s.connect(g); g.connect(this.gain); s.start(t, a);
+      this.src = s; this.fondu = g; this.cur = name; this.depuis = t - (a - debut);
     },
+    /** L'instant ou le morceau qui joue etait a son debut, sur l'horloge audio. */
+    depuis: 0,
     /** Le volume du morceau qui joue, pour l'effacer sans toucher au bouton general. */
     fondu: null,
     /** Arreter le morceau qui joue : net, ou en s'effacant en `duree` secondes. */
