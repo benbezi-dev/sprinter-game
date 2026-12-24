@@ -33,6 +33,8 @@ const FICHIERS: Record<Monde, () => Promise<{ default: string }>> = {
 
 /** Sans rien a tenir, au-dela, l'ancienne musique joue en attendant le fichier. */
 const PATIENCE = 4000;
+/** Une demande sans reponse au bout de ce temps est perdue : l'ancienne musique du jeu prend la place. */
+const LIMITE = 30000;
 /** La longueur d'un passage : une mesure. */
 const TEMPS_DU_PASSAGE = 4;
 /** L'air fait huit mesures ; chaque boucle le contient trois fois, ou un pont a sa place (`air` dans la table). */
@@ -50,14 +52,16 @@ type Son = { src: AudioBufferSourceNode; g: GainNode };
 type Voix = Son & { monde: Monde; tampon: AudioBuffer; t0: number; s0: number };
 
 let voix: Voix | null = null;
-/** Le passage en cours : ses sons, et quand il finit. */
-let passage: { sons: Son[]; fin: number } | null = null;
+/** Le passage en cours : ses sons, quand il commence et quand il finit. */
+let passage: { sons: Son[]; debut: number; fin: number } | null = null;
 let tampons: Partial<Record<Monde, AudioBuffer>> = {};
 /** Le temps qu'on se donne pour calculer un passage avant de le jouer ; double si le telephone n'a pas suivi. */
 let avance = 0.12;
 
 const refuses = new Set<Monde>();
 let enCours: Monde | null = null;
+/** Laisser tomber la demande en cours : on est deja sur un autre jeu. */
+let abandonner = () => {};
 let attendu: { monde: Monde; depuis: number } | null = null;
 let dernierAppel = 0;
 
@@ -138,6 +142,12 @@ function poser(b: AudioBuffer): Son {
   return { src, g };
 }
 
+/**
+ * Sur un echantillon entier. Un son parti entre deux est recalcule par le navigateur aussi longtemps qu'il joue, et y
+ * perd ses aigus ; l'auteur veut les morceaux « exactement comme sur Suno ».
+ */
+const caler = (t: number, sr: number) => Math.round(t * sr) / sr;
+
 /** Faire partir la boucle de `m` a l'instant `t`, `s` secondes apres son debut. */
 function partir(m: Monde, b: AudioBuffer, t: number, s: number, montee: number): Voix {
   const { marge, duree } = table[m];
@@ -147,21 +157,25 @@ function partir(m: Monde, b: AudioBuffer, t: number, s: number, montee: number):
   son.src.loopEnd = marge + duree;
   son.g.gain.setValueAtTime(0, t);
   son.g.gain.linearRampToValueAtTime(1, t + montee);
-  son.src.start(t, marge + s % duree);
-  return { ...son, monde: m, tampon: b, t0: t, s0: s % duree };
+  const o = caler(marge + s % duree, b.sampleRate);
+  son.src.start(t, o);
+  return { ...son, monde: m, tampon: b, t0: t, s0: o - marge };
 }
 
 /** Passer du morceau qui joue a celui de `m`, au prochain temps et a la meme note. */
 function enchainer(m: Monde, b: AudioBuffer) {
   const ctx: AudioContext = audio().ctx;
   const de = voix!;
-  const k = prochainTemps(de.monde, de.s0 + ctx.currentTime + avance - de.t0);
-  const debut = de.t0 + instant(de.monde, k) - de.s0;
+  const t = ctx.currentTime, depart = performance.now();
+  const k = prochainTemps(de.monde, de.s0 + t + avance - de.t0);
+  const debut = caler(de.t0 + instant(de.monde, k) - de.s0, ctx.sampleRate);
   const kb = memeEndroit(m, k);
   const { voies, duree } = fonduMusical(
     extraire(de.monde, de.tampon, k, TEMPS_DU_PASSAGE), extraire(m, b, kb, TEMPS_DU_PASSAGE), b.sampleRate);
   // Calcule trop tard pour ce temps-la : on recommence a l'image suivante, de plus loin.
-  if (ctx.currentTime > debut - 0.02) { avance = Math.min(2, avance * 2); return; }
+  // (l'horloge audio de Firefox n'avance pas pendant un calcul : on compte aussi avec l'autre)
+  const apres = Math.max(ctx.currentTime, t + (performance.now() - depart) / 1000);
+  if (apres > debut - 0.02) { avance = Math.min(2, avance * 2); return; }
 
   const f = ctx.createBuffer(2, voies[0].length, b.sampleRate);
   voies.forEach((v, i) => f.copyToChannel(v as Float32Array<ArrayBuffer>, i));
@@ -176,7 +190,8 @@ function enchainer(m: Monde, b: AudioBuffer) {
   lien.g.gain.linearRampToValueAtTime(0, fin + COUTURE);
   lien.src.start(debut);
   voix = partir(m, b, fin, instant(m, kb + TEMPS_DU_PASSAGE), COUTURE);
-  passage = { sons: [de, lien], fin: fin + 2 * COUTURE };
+  passage = { sons: [de, lien], debut, fin: fin + 2 * COUTURE };
+  tampons = {};   // (`voix` tient le sien)
 }
 
 /** Eteindre l'accueil en `duree` secondes et rendre sa memoire. Sans effet s'il ne joue pas. */
@@ -186,12 +201,14 @@ function taire(duree: number) {
   if (!voix) return;
   const t = audio().ctx.currentTime;
   for (const { src, g } of [voix, ...(passage?.sons || [])]) {
+    // (le son du passage n'a plus rien a jouer apres sa fin : il s'efface avant, sans quoi il claque)
+    const bout = passage && g !== voix.g ? Math.max(t + 0.005, Math.min(t + duree, passage.fin - COUTURE)) : t + duree;
     try {
       const v = g.gain.value;
       g.gain.cancelScheduledValues(t);
       g.gain.setValueAtTime(v, t);
-      g.gain.linearRampToValueAtTime(0, t + duree);
-      src.stop(t + duree + 0.02);
+      g.gain.linearRampToValueAtTime(0, bout);
+      src.stop(bout + 0.02);
     } catch { /* deja fini */ }
   }
   voix = null;
@@ -203,16 +220,21 @@ function taire(duree: number) {
 async function charger(m: Monde) {
   const A = audio();
   enCours = m;
+  const arret = new AbortController();
+  const limite = setTimeout(() => arret.abort(), LIMITE);
+  let quitte = false;
+  abandonner = () => { quitte = true; arret.abort(); };
   try {
-    const reponse = await fetch((await FICHIERS[m]()).default);
+    const reponse = await fetch((await FICHIERS[m]()).default, { signal: arret.signal });
     if (!reponse.ok) throw new Error('reponse ' + reponse.status);
     const octets = await reponse.arrayBuffer();
     const b: AudioBuffer = await new Promise((ok, ko) => A.ctx.decodeAudioData(octets, ok, ko));
     // On a pu partir en course, ou changer d'accueil, pendant le chargement.
     if (lequel() === m && performance.now() - dernierAppel < 1000) tampons[m] = b;
   } catch {
-    refuses.add(m);
+    if (!quitte) refuses.add(m);
   } finally {
+    clearTimeout(limite);
     enCours = null;
   }
 }
@@ -260,6 +282,7 @@ function image(): 'joue' | 'attend' | 'non' {
     return 'joue';
   }
   if (!enCours) void charger(m);
+  else if (enCours !== m) abandonner();
   if (voix) return 'joue';
   if (attendu?.monde !== m) attendu = { monde: m, depuis: maintenant };
   return maintenant - attendu.depuis > PATIENCE ? 'non' : 'attend';
@@ -269,7 +292,7 @@ function image(): 'joue' | 'attend' | 'non' {
 function etat() {
   const t = audio().ctx?.currentTime ?? 0;
   return { monde: voix?.monde ?? null, passage: !!passage && t < passage.fin, enMemoire: Object.keys(tampons), avance,
-    t0: voix?.t0, s0: voix?.s0, t };
+    debut: passage?.debut, fin: passage?.fin, t0: voix?.t0, s0: voix?.s0, t };
 }
 
 export function brancherLesAccueils() {
