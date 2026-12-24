@@ -25,6 +25,7 @@ import { rafraichirPieces, usePieces } from '@/game/pieces';
 import { NOM_CHANGE, getSavedName } from '@/game/leaderboard';
 import { bienvenueVue, BIENVENUE_CLOSE } from './Bienvenue';
 import { BanderoleSelection } from './Selection';
+import { qualiteDuJoueur } from '@/game/qualite';
 import { ID_PASTILLES, poserLaRangee } from '@/hooks/use-pastilles';
 import { BanderoleEdition } from './BanderoleEdition';
 // Charge a la demande, pour la raison expliquee dans App.tsx : un import
@@ -673,11 +674,13 @@ export function TitleScreen() {
                 Sprinter seulement : la Legende se court en sprint, Hurdlers garde
                 la sienne. Canal de test seulement (LEGENDE_OUVERTE). */}
             {tab === 'career' && auChoix && (
+              <div className={qualiteDuJoueur() === 'economie' ? 'mc-calme' : undefined}>
               <Suspense fallback={null}>
                 {decouverte && <ChoixDeCarriere ouverte={legendeOuverte} onChoisir={choisirCarriere} />}
                 {!decouverte && <ChoixDeCarriere ouverte={false} cachee onChoisir={choisirCarriere} />}
                 {athleteOffre && <div className="mt-2 md:mt-3"><CarteAthlete onChoisir={() => choisirCarriere('athlete')} /></div>}
               </Suspense>
+              </div>
             )}
 
             {tab === 'career' && athleteChoisie && (

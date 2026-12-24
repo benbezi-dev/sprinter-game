@@ -20,6 +20,7 @@ import {
 import { Reprises } from './Reprises';
 import { LigneEpreuves } from './ChoixEpreuves';
 import { mot, chrono, dans } from '@/game/legende/mots';
+import { Couloirs, Grains, Reflet } from './CartesCarriere';
 import { GlobeDuVoyage } from './LegendeGlobe';
 import { chargerLaMusiqueDuLieu } from '@/game/legende/musiques';
 import { CinematiqueKarman } from './LegendeKarman';
@@ -63,37 +64,41 @@ export function ChoixDeCarriere({ ouverte, cachee = false, onChoisir }:
   return (
     <div className="w-full flex flex-col gap-2 md:gap-3">
       <button onClick={() => onChoisir('classique')}
-              className={`${carte} bg-card/80 backdrop-blur-xl border-primary/60 hover:bg-primary/10 transition-colors`}>
-        <Medal size={26} className="shrink-0 text-primary" />
+              className={`mc ${carte} bg-card/80 backdrop-blur-xl border-primary/60 hover:bg-primary/10`}>
+        <span aria-hidden className="mc-fond"><Couloirs /></span>
+        <Reflet couleur="#ff9a4a38" />
+        <Medal size={26} className="mc-medaille shrink-0 text-primary" />
         <span className="flex-1 min-w-0 flex flex-col">
           <span className="font-black font-display text-xl md:text-2xl tracking-wide text-primary leading-tight">
             {mot('classique_titre')}
           </span>
           <span className="text-[11px] md:text-sm text-foreground/65 leading-snug">{mot('classique_sous')}</span>
         </span>
-        <ChevronRight size={20} className="shrink-0 text-primary/80" />
+        <ChevronRight size={20} className="mc-fleche shrink-0 text-primary/80" />
       </button>
 
       {/* Pas encore decouverte (la carriere classique ne s'est pas cassee) :
           la Legende ne se montre pas du tout (19/12/2026). */}
       {cachee ? null : ouverte ? (
         <button onClick={() => onChoisir('legende')}
-                className={`${carte} hover:brightness-125 transition-[filter]`}
-                style={{ borderColor: OR, background: 'linear-gradient(160deg, #2A1C40F2, #0B0A1AE6)', boxShadow: `0 0 26px ${OR}33` }}>
-          <Crown size={26} color={OR} className="shrink-0" />
+                className={`mc ${carte} hover:brightness-125`}
+                style={{ ['--i' as any]: 1, ['--or' as any]: OR, borderColor: OR, background: 'linear-gradient(160deg, #2A1C40F2, #0B0A1AE6)', boxShadow: `0 0 26px ${OR}33` }}>
+          <span aria-hidden className="mc-fond"><span className="mc-rayons" /><span className="mc-or" /><Grains /></span>
+          <Reflet couleur="#ffe9a84d" />
+          <Crown size={26} color={OR} className="mc-couronne shrink-0" />
           <span className="flex-1 min-w-0 flex flex-col">
             <span className="font-black font-display text-xl md:text-2xl tracking-wide leading-tight" style={{ color: OR }}>
               {mot('titre')}
             </span>
             <span className="text-[11px] md:text-sm text-foreground/65 leading-snug">{mot('sous')}</span>
           </span>
-          <ChevronRight size={20} color={OR} className="shrink-0" />
+          <ChevronRight size={20} color={OR} className="mc-fleche shrink-0" />
         </button>
       ) : (
         // FERMEE : pas un bouton, rien ne s'y passe au toucher.
-        <div aria-disabled className={`${carte} relative overflow-hidden cursor-default`}
-             style={{ borderColor: `${OR}45`, background: 'linear-gradient(160deg, #1B1230CC, #0B0A1AB3)' }}>
-          <Lock size={24} color={`${OR}AA`} className="shrink-0" />
+        <div aria-disabled className={`mc ${carte} cursor-default`}
+             style={{ ['--i' as any]: 1, borderColor: `${OR}45`, background: 'linear-gradient(160deg, #1B1230CC, #0B0A1AB3)' }}>
+          <Lock size={24} color={`${OR}AA`} className="mc-cadenas shrink-0" />
           <span className="flex-1 min-w-0 flex flex-col">
             <span className="font-black font-display text-xl md:text-2xl tracking-wide leading-tight" style={{ color: `${OR}BB` }}>
               {mot('titre')}
@@ -103,8 +108,8 @@ export function ChoixDeCarriere({ ouverte, cachee = false, onChoisir }:
               {mot('victoires', { k: Math.min(k, CARRIERES_REQUISES), n: CARRIERES_REQUISES })}
             </span>
           </span>
-          <span className="absolute left-0 bottom-0 h-1.5 w-full bg-white/10">
-            <span className="block h-full" style={{ width: `${Math.min(100, (100 * k) / CARRIERES_REQUISES)}%`, background: OR }} />
+          <span className="!absolute left-0 bottom-0 h-1.5 w-full bg-white/10">
+            <span className="mc-jauge block h-full" style={{ width: `${Math.min(100, (100 * k) / CARRIERES_REQUISES)}%`, background: OR }} />
           </span>
         </div>
       )}

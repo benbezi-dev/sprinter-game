@@ -58,6 +58,7 @@ import { Interieur, AMENAGEMENT, actionsDuMeuble, type Meuble } from '@/game/ath
 import { phraseDuJour, athletesPresents, COINS } from '@/game/athlete/lieux';
 import { Telephone, CarteApp, type App } from './TelephoneAthlete';
 import { AthleteEnScene, DecorStade, POSES, Retour, useEcran } from './CarriereClair';
+import { Couloirs, Grains, Reflet } from './CartesCarriere';
 import { SemaineAthlete } from './SemaineAthlete';
 import { EcranAthlete, type Sujet } from './EcranAthlete';
 import { EcranResultat, type Bilan } from './EcranResultat';
@@ -126,14 +127,23 @@ const FondDuStade = () => <span aria-hidden className="absolute inset-0 [&>img]:
 export function CarteAthlete({ onChoisir }: { onChoisir: () => void }) {
   return (
     <button onClick={onChoisir}
-            className="carriere-clair relative isolate overflow-hidden w-full rounded-[22px] px-3 py-3 md:py-4 flex items-center gap-3 text-left shadow-2xl transition-transform active:scale-[.98]">
-      <FondDuStade />
-      <img src={icAthlete} alt="" className="relative size-16 shrink-0 drop-shadow-[0_4px_6px_#0b225080]" />
+            style={{ ['--i' as any]: 2 }}
+            className="mc carriere-clair w-full rounded-[22px] px-3 py-3 md:py-4 flex items-center gap-3 text-left shadow-2xl">
+      <span aria-hidden className="mc-fond">
+        <span className="mc-ciel [&>img]:!object-[50%_30%]"><DecorStade /></span>
+        <span className="mc-projecteur" />
+        <span className="absolute inset-0 bg-gradient-to-r from-[#0B2250]/55 via-[#0B2250]/25 to-transparent" />
+        <Couloirs couleur="#ffffff" force=".5" /><Grains couleur="#FFE08A" />
+      </span>
+      <Reflet couleur="#ffffff59" />
+      <span aria-hidden className="size-16 shrink-0 drop-shadow-[0_4px_6px_#0b225080]">
+        <span className="mc-vol relative size-full"><img src={icAthlete} alt="" className="corps" /><img src={icAthlete} alt="" className="aile" /></span>
+      </span>
       <span className="relative flex-1 min-w-0 flex flex-col gap-1">
         <span className="cc-titre text-[23px] md:text-[27px]">{dans(NOM_DU_MODE)}</span>
         <span className="cc-sous text-[13px] md:text-[15px] leading-snug">{mot('sous')}</span>
       </span>
-      <span className="cc-rond relative"><ChevronRight size={22} strokeWidth={3} /></span>
+      <span className="cc-rond"><span aria-hidden className="mc-onde" /><ChevronRight size={22} strokeWidth={3} className="mc-fleche" /></span>
     </button>
   );
 }

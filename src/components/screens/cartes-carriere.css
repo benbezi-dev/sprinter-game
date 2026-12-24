@@ -1,0 +1,71 @@
+/* LES TROIS CARTES DU CHOIX DE CARRIERE, EN MOUVEMENT (24/12/2026, l'auteur : « ajoute du motion design »).
+   Un langage commun — la carte arrive avec un rebond, un reflet passe, la fleche invite — et un geste par carte :
+   la classique file en couloirs et sa medaille se balance, la Legende respire l'or, l'athlete vole.
+   RIEN QUE transform ET opacity : le telephone les anime sans redessiner la page. Coupe en Economie (`.mc-calme`,
+   qualite.ts) et par le reglage « moins d'animations » du telephone. */
+.mc{position:relative;isolation:isolate;overflow:hidden;animation:mc-vient .62s cubic-bezier(.2,1.4,.4,1) backwards;animation-delay:calc(var(--i,0)*80ms)}
+.mc:is(button){transition:transform .14s,filter .2s}
+.mc:is(button):active{transform:scale(.975)}
+@keyframes mc-vient{from{opacity:0;transform:translateY(56px) scale(.95)}}
+.mc>*{position:relative}
+.mc-fond{position:absolute!important;inset:0;z-index:-1;overflow:hidden;pointer-events:none;border-radius:inherit}
+
+/* le reflet : une carte apres l'autre, jamais les trois ensemble */
+.mc-reflet{position:absolute!important;inset:-30% auto -30% 0;width:70px;pointer-events:none;opacity:0;
+  background:linear-gradient(90deg,transparent,var(--reflet,#ffffff40),transparent);animation:mc-reflet 7.5s ease-in-out infinite;animation-delay:calc(1s + var(--i,0)*.45s)}
+@keyframes mc-reflet{0%{transform:translateX(-90px) rotate(16deg);opacity:0}2%{opacity:1}15%{opacity:1}17%,100%{transform:translateX(min(120vw,900px)) rotate(16deg);opacity:0}}
+
+.mc-fleche{animation:mc-fleche 2.5s ease-in-out infinite;animation-delay:calc(var(--i,0)*.45s)}
+@keyframes mc-fleche{0%,55%,100%{transform:none}68%{transform:translateX(6px)}80%{transform:translateX(-1px)}}
+
+/* --- CLASSIQUE : la medaille au bout de son ruban, les couloirs qui filent */
+.mc-medaille{transform-origin:50% 8%;animation:mc-pendule 2.8s ease-in-out infinite}
+@keyframes mc-pendule{0%,100%{transform:rotate(-11deg)}50%{transform:rotate(11deg)}}
+.mc-couloirs{position:absolute;inset:0;transform:skewX(-24deg)}
+.mc-couloirs i{position:absolute;left:0;height:2px;border-radius:2px;width:var(--l);top:var(--y);opacity:0;
+  background:linear-gradient(90deg,transparent,var(--trait,var(--color-primary)));animation:mc-file var(--d) linear infinite;animation-delay:var(--r)}
+@keyframes mc-file{0%{transform:translateX(-200px);opacity:0}12%{opacity:var(--o,.5)}75%{opacity:var(--o,.5)}100%{transform:translateX(min(110vw,860px));opacity:0}}
+
+/* --- LEGENDE : la couronne flotte dans ses rayons, l'or respire, des braises montent */
+.mc-or{position:absolute;left:-86px;top:50%;width:230px;height:230px;margin-top:-115px;border-radius:50%;
+  background:radial-gradient(closest-side,color-mix(in srgb,var(--or) 42%,transparent),transparent);animation:mc-souffle 3.8s ease-in-out infinite}
+@keyframes mc-souffle{0%,100%{transform:scale(.8);opacity:.5}50%{transform:scale(1.12);opacity:1}}
+.mc-rayons{position:absolute;left:-91px;top:50%;width:240px;height:240px;margin-top:-120px;opacity:.3;
+  background:repeating-conic-gradient(var(--or) 0 7deg,transparent 7deg 30deg);
+  -webkit-mask:radial-gradient(closest-side,#000 12%,transparent 88%);mask:radial-gradient(closest-side,#000 12%,transparent 88%);animation:mc-tourne 34s linear infinite}
+@keyframes mc-tourne{to{transform:rotate(360deg)}}
+.mc-couronne{animation:mc-flotte 3.4s ease-in-out infinite}
+@keyframes mc-flotte{0%,100%{transform:translateY(2px) rotate(-3deg)}50%{transform:translateY(-4px) rotate(4deg)}}
+.mc-grain{position:absolute;left:var(--x);bottom:-6px;width:var(--t);height:var(--t);border-radius:50%;opacity:0;background:var(--grain,var(--or));
+  animation:mc-monte var(--d) linear infinite;animation-delay:var(--r)}
+@keyframes mc-monte{0%{transform:none;opacity:0}15%{opacity:.95}60%{opacity:.7}100%{transform:translate(var(--dx),-150px) scale(.3);opacity:0}}
+/* (fermee : le cadenas tremble de temps en temps, comme s'il allait ceder) */
+.mc-cadenas{animation:mc-cadenas 5s ease-in-out infinite}
+@keyframes mc-cadenas{0%,84%,100%{transform:none}87%{transform:rotate(-9deg)}90%{transform:rotate(8deg)}93%{transform:rotate(-6deg)}96%{transform:rotate(3deg)}}
+.mc-jauge{transform-origin:0 50%;animation:mc-jauge 1.1s .35s cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes mc-jauge{from{transform:scaleX(0)}}
+
+/* --- ATHLETE : le ciel avance, la chaussure vole, l'aile bat */
+.mc-ciel{position:absolute;inset:-14% -12%;animation:mc-ciel 17s ease-in-out infinite alternate}
+.mc-ciel .cc-decor{animation:none}
+@keyframes mc-ciel{from{transform:translate(-4.5%,3%) scale(1.02)}to{transform:translate(4.5%,-4%) scale(1.1)}}
+.mc-projecteur{position:absolute;right:-34px;top:-44px;width:170px;height:170px;border-radius:50%;
+  background:radial-gradient(closest-side,#fff8dcd0,#ffe9a050 38%,transparent);animation:mc-souffle 4.6s ease-in-out infinite}
+.mc-vol{display:block;animation:mc-vol 3.2s ease-in-out infinite}
+@keyframes mc-vol{0%,100%{transform:translate(-2px,4px) rotate(3deg)}45%{transform:translate(3px,-6px) rotate(-7deg)}70%{transform:translate(1px,-2px) rotate(-2deg)}}
+.mc-vol img{position:absolute;inset:0;width:100%;height:100%}
+/* une seule image, decoupee en deux : la chaussure, et l'aile qui tourne sur son attache */
+.mc-vol .corps{clip-path:polygon(0 0,52% 0,52% 40%,67% 34%,70% 40%,80% 50%,83% 56%,100% 56%,100% 100%,0 100%)}
+.mc-vol .aile{clip-path:polygon(52% 41%,53% 28%,59% 19%,80% 12%,92% 4%,99% 6%,98% 15%,101% 17%,101% 33%,97% 43%,92% 51%,83% 58%,60% 58%,58% 53%,65% 46%,69% 38%,66% 34%,60% 36%);
+  transform-origin:62% 50%;animation:mc-aile 3.2s ease-in-out infinite}
+@keyframes mc-aile{0%,48%,100%{transform:none}8%{transform:rotate(13deg) scaleY(.93)}16%{transform:rotate(-7deg)}24%{transform:rotate(12deg) scaleY(.94)}32%{transform:rotate(-6deg)}40%{transform:rotate(3deg)}}
+.mc-onde{position:absolute!important;inset:0;border-radius:50%;border:2.5px solid #FFFDF4;pointer-events:none;animation:mc-onde 2.5s ease-out infinite}
+@keyframes mc-onde{0%{transform:scale(1);opacity:.85}65%,100%{transform:scale(1.65);opacity:0}}
+
+/* le calme : la carte telle qu'elle etait */
+.mc-calme .mc,.mc-calme .mc *{animation:none!important}
+.mc-calme :is(.mc-couloirs,.mc-reflet,.mc-grain,.mc-onde,.mc-rayons){display:none}
+@media (prefers-reduced-motion:reduce){
+  .mc,.mc *{animation:none!important}
+  .mc :is(.mc-couloirs,.mc-reflet,.mc-grain,.mc-onde,.mc-rayons){display:none}
+}
