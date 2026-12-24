@@ -1722,12 +1722,6 @@ import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-alea
      * garde dans les deux jeux.
      */
     duJeu(name) {
-      // Les quatre accueils enregistres (musique-accueil.ts, canal de test) ;
-      // `null` : le morceau arrive. Sans eux, les boucles synthetisees ci-dessous.
-      if (name === 'menu' && this.accueil) {
-        const a = this.accueil();
-        if (a !== undefined) return a;
-      }
       // Jumper joue les siens, sur le meme metier (MUSIQUES_SAUTS).
       if (G.jeu === 'jumper') {
         const j = 's_' + name;
@@ -1742,17 +1736,19 @@ import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-alea
     },
     music(name) {
       if (!this.ok || !this.on) return;
-      name = this.duJeu(name);
-      // L'accueil suivant arrive : celui d'a cote tient jusque-la, une musique
-      // de course non.
-      if (name === null) {
-        if (this.cur && this.cur !== 'menu' && !/^(accueil|[hs]_menu)/.test(this.cur)) this.stop();
-        return;
+      // LES QUATRE ACCUEILS ENREGISTRES ont leur lecteur (musique-accueil.ts,
+      // canal de test). Sans lui, ou s'il passe la main, les boucles ci-dessous.
+      if (this.accueil) {
+        const e = name === 'menu' ? this.accueil.image() : (this.accueil.taire(0.3), 'non');
+        if (e === 'joue') { this.couper(0.5); this.cur = 'accueil'; return; }
+        if (e === 'attend') {
+          if (!/^([hs]_)?menu$/.test(this.cur)) { this.couper(0); this.cur = null; }
+          return;
+        }
       }
+      name = this.duJeu(name);
       if (this.cur === name) return;
-      const accueil = name.startsWith('accueil_');
-      this.couper(accueil ? 0.5 : 0.3);
-      if (!accueil) this.oublierLesAccueils();
+      this.couper(0);
       const b = this.buf[name]; if (!b) return;
       const s = this.ctx.createBufferSource();
       s.buffer = b; s.loop = true;
@@ -1762,39 +1758,28 @@ import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-alea
       // sur le coup de pistolet, et ne doivent pas se rejouer en pleine course.
       const bo = this.boucles && this.boucles[name];
       if (bo && bo[1] > bo[0] && bo[1] <= b.duration + 0.001) { s.loopStart = bo[0]; s.loopEnd = bo[1]; }
-      if (accueil) {
-        // d'un accueil a l'autre, les deux morceaux se croisent
-        const g = this.ctx.createGain(), t = this.ctx.currentTime;
-        g.gain.setValueAtTime(0, t);
-        g.gain.linearRampToValueAtTime(1, t + (this.cur ? 0.5 : 0.06));
-        s.connect(g); g.connect(this.gain); s.start(0, s.loopStart);
-        this.fondu = g;
-      } else { s.connect(this.gain); s.start(); }
-      this.src = s; this.cur = name;
+      const g = this.ctx.createGain();
+      s.connect(g); g.connect(this.gain); s.start();
+      this.src = s; this.fondu = g; this.cur = name;
     },
-    /** Le volume propre a l'accueil qui joue ; null pour les autres morceaux. */
+    /** Le volume du morceau qui joue, pour l'effacer sans toucher au bouton general. */
     fondu: null,
-    /** Arreter la source : un accueil s'efface en `duree` s, le reste coupe net. */
+    /** Arreter le morceau qui joue : net, ou en s'effacant en `duree` secondes. */
     couper(duree) {
       const s = this.src, g = this.fondu;
       this.src = null; this.fondu = null;
       if (!s) return;
       try {
-        if (!g) { s.stop(); return; }
+        if (!duree) { s.stop(); return; }
         const t = this.ctx.currentTime;
-        g.gain.cancelScheduledValues(t);
-        g.gain.setValueAtTime(g.gain.value, t);
+        g.gain.setValueAtTime(1, t);
         g.gain.linearRampToValueAtTime(0, t + duree);
         s.stop(t + duree + 0.02);
       } catch (e) { }
     },
-    /** Rendre la memoire des accueils decodes (une vingtaine de Mo chacun). */
-    oublierLesAccueils() {
-      for (const k of Object.keys(this.buf)) if (k.startsWith('accueil_')) delete this.buf[k];
-    },
     stop() {
-      this.couper(0.1);
-      this.oublierLesAccueils();
+      if (this.accueil) this.accueil.taire(0.1);
+      this.couper(0);
       this.cur = null;
     },
     // Annonce de fin : la boucle de fond s'arrete, la phrase reste seule.
