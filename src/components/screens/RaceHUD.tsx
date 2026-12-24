@@ -5,7 +5,7 @@ import { impactsOuverts } from '@/game/impact-parfait';
 import { SprinterApp, useGameStore } from '@/game/engine';
 import { motion, AnimatePresence } from 'motion/react';
 import { SURGISSEMENT } from '@/lib/mouvement';
-import { X } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useRecord, s2 } from '@/game/record';
 import { DEPART_STARTER } from '@/game/canal';
 import { lireRejeu } from '@/game/champ-rejeu';
@@ -98,14 +98,14 @@ function RoueDesDanses({ N }: { N: any }) {
 }
 
 /** QUITTER LA DANSE (l'auteur, 24/12 : « on ne peut pas quitter la danse, on est oblige d'attendre jusqu'a la fin ») :
- *  le meme bouton a la course et aux sauts, en bas, la ou etait « Danser ». La course ou l'essai finit aussitot. */
+ *  le meme bouton « PASSER » a la course et aux sauts, en bas, la ou etait « Danser ». La course ou l'essai finit aussitot. */
 function QuitterLaDanse({ N }: { N: any }) {
   return (
     <button type="button" onClick={() => { const p = SprinterApp.G.player; if (p) p.danseQuittee = true; }}
       className="pointer-events-auto absolute left-1/2 -translate-x-1/2 bottom-[max(env(safe-area-inset-bottom),1.25rem)] z-[60]
                  flex items-center gap-2 min-h-12 whitespace-nowrap rounded-full border border-white/35 bg-black/65 backdrop-blur-md
-                 px-5 py-3 text-sm font-black tracking-[0.15em] text-white shadow-lg active:scale-95">
-      <X size={18} strokeWidth={3} aria-hidden /> {N.t('danse_quitter')}
+                 pl-7 pr-5 py-3 text-sm font-black tracking-[0.2em] text-white shadow-lg active:scale-95">
+      {N.t('passer_fin')} <ChevronRight size={19} strokeWidth={3} aria-hidden />
     </button>
   );
 }

@@ -30,12 +30,12 @@ if (!danse) { await photo('rate'); process.exit(1); }
 await photo('danse');
 const FINI = COURSE ? `${G}.state!=='race'` : `(e=>!e||e.phase!=='reception'||(e.reception&&e.reception.fini)||e.finAnnoncee)(__saut.etat())`;
 if (!BOUT) {
-  const b = await ev(`const b=[...document.querySelectorAll('button')].filter(b=>/QUITTER LA DANSE/.test(b.textContent));if(!b.length)return null;const r=b[0].getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return {n:b.length,x,y,l:Math.round(r.width),h:Math.round(r.height),dessus:b[0].contains(document.elementFromPoint(x,y)),autre:[...document.querySelectorAll('button')].filter(b=>/^PASSER|^DANSER/.test(b.textContent)).length}`);
+  const b = await ev(`const b=[...document.querySelectorAll('button')].filter(b=>/^PASSER/.test(b.textContent));if(!b.length)return null;const r=b[0].getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return {n:b.length,x,y,l:Math.round(r.width),h:Math.round(r.height),dessus:b[0].contains(document.elementFromPoint(x,y)),autre:[...document.querySelectorAll('button')].filter(b=>/^DANSER|^QUITTER LA/.test(b.textContent)).length}`);
   dit(b && b.n === 1 && b.dessus && b.autre === 0, 'un seul bouton, touchable', b);
   if (b) for (const type of ['mousePressed', 'mouseReleased']) await cmd('Input.dispatchMouseEvent', { type, x: b.x, y: b.y, button: 'left', clickCount: 1 });
   const d = Date.now(), fini = await attendre(FINI, 3000);
   dit(fini, 'touche, tout finit aussitot (ms)', Date.now() - d);
-  dit(await attendre(`![...document.querySelectorAll('button')].some(b=>/QUITTER LA DANSE/.test(b.textContent))`, 1500), 'le bouton est parti');
+  dit(await attendre(`![...document.querySelectorAll('button')].some(b=>/^PASSER/.test(b.textContent))`, 1500), 'le bouton est parti');
   await dodo(1500); await photo('apres');
 } else { const avant = await ev(FINI.replace(/^/, 'return !!(') + ')'); const fini = await attendre(FINI, 40000); dit(!avant && fini, 'sans toucher, la danse va a son bout', await ev(`const p=${G}.player||{};return {t:+(p.danseT||0).toFixed(1)}`)); }
 console.log(QUOI, rates, 'rate(s)'); process.exit(rates ? 1 : 0);
