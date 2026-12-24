@@ -10,7 +10,7 @@
   serveur. Les pouces sont tenus par la page ; elle passe les adversaires et s'arrete ou l'on veut regarder.
 
   npm run dev, puis /tools/apercu-ecran-saut.html
-    ?epreuve=longueur|triple   &ecart=-0.04  ou poser le pied d'appel, en metres de la ligne (negatif : mordu)
+    ?epreuve=longueur|triple|hauteur   &ecart=-0.04  ou poser le pied d'appel, en metres de la ligne (negatif : mordu)
     &note=parfait|decale|tard|tot|sans   &v=10.4 la vitesse d'elan   &rendu=2d  la version du public
     &gel=3.2  arrete le gros plan sur la planche a cet instant   &gelsable=0.5  arrete la reception a cet instant
     &arret=beast:0.4|kick:0.4|appel:0.05|danse:1  arrete tout, tant de secondes apres BEAST MODE, MONSTER KICK, l'appel, la danse
@@ -93,8 +93,16 @@
     if (e !== vPrec) { vPrec = e; place = false; if (j) delete j.stepPlayer; }
     if (e.pilote || e.phase === 'repos' || G.state !== 'race') {
       // (les adversaires passent au toucher)
-      if (Date.now() - touche > 300) { touche = Date.now(); const m = document.elementFromPoint(innerWidth / 2, innerHeight * 0.55); if (m) for (const t of ['pointerdown', 'pointerup', 'click']) m.dispatchEvent(new PointerEvent(t, { bubbles: true, clientX: innerWidth / 2, clientY: innerHeight * 0.55 })); }
+      if (Date.now() - touche > 300) { touche = Date.now(); const oui = epreuve === 'hauteur' && [...document.querySelectorAll('button')].find(b => /^(SAUTER|JUMP)/.test(b.textContent.trim())); if (oui) { oui.click(); return; } const m = document.elementFromPoint(innerWidth / 2, innerHeight * 0.55); if (m) for (const t of ['pointerdown', 'pointerup', 'click']) m.dispatchEvent(new PointerEvent(t, { bubbles: true, clientX: innerWidth / 2, clientY: innerHeight * 0.55 })); }
       if (e.pilote) return;
+    }
+    // LA HAUTEUR (24/12) : la vitesse, l'appel a la derniere foulee, l'angle juste, la cambrure et les jambes aux instants justes
+    if (epreuve === 'hauteur' && e.phase !== 'reception') {
+      if (e.phase === 'attente') { if (ici - dernier > 900) { dernier = ici; poser('left'); lever('left'); } return; }
+      if (e.phase === 'elan') { j.v = 7.6 * (1 - Math.exp(-e.t / 0.9)); if (e.avantAppel != null && e.avantAppel < 0.12) { poser('left'); if (S.etat().phase === 'appel') tAppel = ici; else lever('left'); } return; }
+      if (e.phase === 'appel') { if (ici - tAppel >= Math.max(0.05, (e.appel.vise.angle - 30) / 60) * 1000) lever(e.appel.cote); return; }
+      if (e.phase === 'vol') { const v = e.vol; if (v.tCambre == null && v.t >= v.justes.cambre) poser('right'); else if (v.tCambre != null && v.tJambes == null && v.t >= v.justes.jambes) lever('right'); }
+      return;
     }
     // &pied=1 : a chaque image de l'appel, de combien la pointe MONTREE depasse la ligne (cm ; le jeu, lui, a juge -ecart)
     if (q.get('pied') && (e.phase === 'appel' || (e.phase === 'vol' && e.t < 0.06) || (e.phase === 'elan' && e.ligne - e.dLocal < 1.6))) {

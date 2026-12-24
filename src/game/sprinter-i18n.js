@@ -40,6 +40,7 @@
     skip_now:     ['touche à nouveau pour passer', 'tap again to skip'],
     passer_fin:   ['PASSER', 'SKIP'],
     danser:       ['DANSER', 'DANCE'],
+    danse_quitter: ['QUITTER LA DANSE', 'STOP DANCING'],
     danses_titre: ['TES DANSES', 'YOUR DANCES'],
     skip_twice:   ['touche deux fois pour passer', 'tap twice to skip'],
 

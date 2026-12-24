@@ -1063,7 +1063,7 @@ function pas(j, dt, elapsed) {
       if (grosPlanDu(c, j)) { ouvrirLeGrosPlan(); return; }
       // (la danse : l'essai attend sa fin ; le bouton ouvert, il attend un peu plus, et tant que la roue est ouverte)
       const Gd = SprinterApp.G;
-      const danse = j.danseFete ? j.danseT >= (j.danseFin || j.danseDuree) + 0.6 : null;
+      const danse = j.danseFete ? !!j.danseQuittee || j.danseT >= (j.danseFin || j.danseDuree) + 0.6 : null;
       // (une danse choisie part a l'image suivante, au rendu : l'essai l'attend — sinon, choisie tard, l'essai finissait avant)
       // (la celebration, elle, est attendue dans tous les cas : finReception, sauts-gestes.js)
       const attend = danse == null && !!Gd.danseOuverte

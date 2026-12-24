@@ -1469,7 +1469,7 @@ export function updateLogic(dt: number) {
     // (au 60 m en salle, la course se termine contre le tapis, voir Runner.apresLigne)
     const auTapis = !!G.race.salleDroite && G.player.tapis != null;
     // (le vainqueur qui danse : la course attend la fin de sa danse, course-3d/danse-victoire.ts)
-    const danse = G.player.finished && G.player.danseFete ? G.player.danseT >= (G.player.danseFin || G.player.danseDuree) + 0.6 : null;
+    const danse = G.player.finished && G.player.danseFete ? !!G.player.danseQuittee || G.player.danseT >= (G.player.danseFin || G.player.danseDuree) + 0.6 : null;   // (danseQuittee : RaceHUD.tsx, QuitterLaDanse)
     // LE TEMPS DE LANCER SA DANSE (danse a la demande, 3/12) : la ligne passee, la course attend sept secondes que le
     // joueur appuie sur « Danser » (RaceHUD.tsx) — et tant que la roue des danses est ouverte, jusqu'a vingt.
     // « Passer » coupe court, comme avant.

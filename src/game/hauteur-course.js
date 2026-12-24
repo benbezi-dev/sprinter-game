@@ -700,7 +700,7 @@ function pas(j, dt, elapsed) {
       // (la danse : l'essai attend sa fin ; le bouton ouvert, il attend un peu plus, et tant que la roue est ouverte ;
       //  une danse choisie part a l'image suivante, au rendu : l'essai l'attend)
       const Gd = SprinterApp.G;
-      const danse = j.danseFete ? (j.danseT || 0) >= (j.danseFin || j.danseDuree) + 0.6 : null;
+      const danse = j.danseFete ? !!j.danseQuittee || (j.danseT || 0) >= (j.danseFin || j.danseDuree) + 0.6 : null;
       const attend = danse == null && !!Gd.danseOuverte && (!!Gd.danseDemandee || c.t < (Gd.danseChoix ? 20 : FIN_SI_DANSE));
       if (e.drapeau && (danse ?? (!attend && e.drapeau.age >= 2.1)) && !e.finAnnoncee) {
         e.finAnnoncee = true;
