@@ -86,7 +86,7 @@ const FICHIERS_DU_MOLOSSE = ['assets/molosse.mp3', 'assets/molosse.glb', 'assets
 // ici aurait servi le championnat sans musique, sans voix et sans starter, sans une erreur.
 const HORS_PRODUCTION = [...(HALLOWEEN_PUBLIC ? [] : FICHIERS_DU_MOLOSSE), 'assets/legende/',
   'assets/accueil/',   // la musique des quatre accueils (musique-accueil.ts, 23/12) : canal de test
-  'assets/stades/',    // la musique des six stades de Sprinter (musique-stades.ts, 24/12) : canal de test
+  'assets/stades/',    // la musique des stades des trois jeux (musique-stades.ts, 24/12) : canal de test
   // MON VISAGE (canal.ts, VISAGE_PHOTO) : sur le site, ouvert ou ferme a distance ; pas dans les applis des magasins.
   ...(process.env.VITE_ENVELOPPE === 'native' ? ['assets/visage/'] : [])];
 const musiqueHorsProduction = (canal: string) => canal === 'test' ? [] : [{
