@@ -1,5 +1,6 @@
 // LES MUSIQUES DES STADES, DANS LE JEU (24/12, src/game/musique-stades.ts). Chrome sans interface.
 //   VITE_CANAL=test API_LOCALE=http://127.0.0.1:9 npx vite --port 5196, puis : node tools/musique-stades-test.mjs [sprinter|hurdlers|jumper]
+//   version publique : le serveur sans VITE_CANAL, et PUBLIC=1 devant node
 // Un jeu par lancement (Sprinter porte aussi les controles communs) ; les trois peuvent tourner ensemble.
 import { spawn } from 'child_process'; import { tmpdir } from 'os'; import { mkdtempSync } from 'fs';
 const S = tmpdir(), JEU = process.argv[2] || 'sprinter', RANG = { sprinter: 0, hurdlers: 6, jumper: 12 }[JEU], port = 9392 + RANG, BASE = process.env.BASE || 'http://localhost:5196';
@@ -30,7 +31,7 @@ async function ouvrir() {
   if (e.trop_tard) throw new Error('le jeu ne s\'est pas ouvert : essai non fait');
 }
 const partir = i => ev(`window.__son=[];window.__demandes=[];SprinterApp.G.jeu='${JEU}';SprinterApp.startLevel(${i})`);
-const accueil = async () => { await ev(`SprinterApp.G.cut=null;SprinterApp.G.state='title'`); return attendre(e => e.cur === 'accueil' || e.cur === 'menu'); };
+const accueil = async () => { await ev(`SprinterApp.G.cut=null;SprinterApp.G.state='title'`); return attendre(e => /^accueil$|menu$/.test(e.cur || '')); };
 const rang = c => ev(`return SprinterApp.LEVELS.findIndex(l=>l.cle==='${c}')`);
 // Le relais : le second son entre-t-il la ou le premier en etait ? (ecart en ms, sur la boucle de seize mesures)
 const relais = () => ev(`const [x,y]=__son.slice(-2),d=y.l[1]-y.l[0],p=(y.w-x.w)%d,q=y.o-y.l[0];let e=Math.abs(p-q);e=Math.min(e,d-e);return {sons:__son.length,joue_s:+(y.w-x.w).toFixed(2),ecart_ms:+(e*1000).toFixed(2)}`);
@@ -64,8 +65,9 @@ if (JEU !== 'sprinter') {
   verifier(!exceptions, 'aucune erreur dans la page', exceptions); console.log(rates ? `\n${rates} RATE(S)` : '\nTout passe.'); ch.kill(); process.exit(rates ? 1 : 0);
 }
 console.log('— hors des six etapes');
-for (const [c, attendu] of [['danube', 'stade_5'], ['salle', 'stade_5'], ['champdemars', 'stade_3'], ['noel', 'stade_3'], ['riviera', null]]) {
-  const i = await rang(c); await partir(i); const e = attendu ? await attendre(e => e.cur === attendu, 8000) : (await dodo(1500), await ev(ETAT));
+for (const [c, attendu] of [['danube', 'stade_5'], ['salle', 'stade_5'], ['champdemars', 'stade_3'], ['noel', 'stade_3'], ['riviera', process.env.PUBLIC ? 'stade_4' : null]]) {
+  const i = await rang(c); if (i < 0) { console.log('  --   ' + c + ' : pas dans cette version'); continue; }
+  await partir(i); const e = attendu ? await attendre(e => e.cur === attendu, 8000) : (await dodo(1500), await ev(ETAT));
   verifier(i >= 0 && (attendu ? e.cur === attendu : e.cur && !/^(stade_|race)/.test(e.cur) && !(await ev(`return __demandes.length`))), c, { cur: e.cur }); await accueil();
 }
 { const i = await ev(`return SprinterApp.LEVELS.findIndex(l=>l.musique)`); if (i >= 0) { await partir(i); await dodo(1500); const e = await ev(ETAT); verifier(!(await ev(`return __demandes.length`)) && !/^stade_/.test(e.cur || ''), 'un niveau qui porte son morceau ne prend pas celui du stade', { cur: e.cur }); await accueil(); } }

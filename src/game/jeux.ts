@@ -117,7 +117,9 @@ Object.assign(SprinterCore.RACES, HAIES);
 
 const G = SprinterApp.G;
 G.jeu = 'sprinter';
-if (EST_TEST) { brancherLesAccueils(); brancherLesStades(); }
+if (EST_TEST) brancherLesAccueils();
+// Les musiques des stades : pour tout le monde depuis le 24/12/2026 (l'auteur : « passe tout sur main »).
+brancherLesStades();
 
 // A chaque course construite : des haies si l'epreuve en a, aucune sinon. Le
 // rangement rend au coureur sa foulee de sprinteur ; sans lui, un 100 m couru

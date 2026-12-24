@@ -1748,7 +1748,7 @@ import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-alea
         return this.stades ? this.stades.nom(j, G.levelIdx) : j;
       }
       const h = 'h_' + name;
-      // Les stades enregistres (musique-stades.ts, canal de test), s'ils sont branches : ici et dans les deux autres jeux.
+      // Les stades enregistres (musique-stades.ts), s'ils sont branches : ici et dans les deux autres jeux.
       if (G.jeu !== 'hurdlers' && this.stades) return this.stades.nom(name, G.levelIdx);
       if (G.jeu !== 'hurdlers' || !MUSIQUES_HAIES[h]) return name;
       if (!this.buf[h]) this.buf[h] = this.morceauFini(h) || this.buildHaies(MUSIQUES_HAIES[h]);

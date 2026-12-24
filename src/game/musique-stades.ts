@@ -1,4 +1,4 @@
-// LES MUSIQUES DES STADES, RETRAVAILLEES (24/12/2026) — canal de test. Six par jeu : Sprinter, Hurdlers, Jumper.
+// LES MUSIQUES DES STADES, RETRAVAILLEES (24/12/2026), au public le jour meme. Six par jeu : Sprinter, Hurdlers, Jumper.
 //
 // L'auteur : « tu gardes la meme musique, mais tu la travailles ». Memes notes, meme tempo, meme volume que `race0` a
 // `race3`, `h_race0-3` et `s_race0-3` (sprinter-app.js), un son plus riche qui grandit avec le stade : tools/musique/etapes.mjs les fabrique,
