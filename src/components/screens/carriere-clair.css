@@ -1,7 +1,7 @@
 /* LE STYLE CLAIR DE LA CARRIERE (24/12/2026) — la reference est tools/carriere-v3/ et maquettes-carriere/STYLE-CARRIERE.md.
    `.carriere-clair` retourne les couleurs des ecrans existants : Tailwind lit `--color-white` pour ses `text-white/70` et
    ses `bg-white/5`, donc l'encre marine y remplace le blanc sans reecrire chaque ligne. Les ecrans rendus dans <body>
-   (telephone, seances, trajet) restent en dehors et gardent leurs couleurs. */
+   (telephone, seances) la posent sur leur propre racine. */
 .carriere-clair{
   --color-white:#0B2250; --foreground:#0B2250;
   --color-amber-200:#8A5200; --color-amber-300:#8A5200; --color-emerald-100:#0A6B39; --color-emerald-200:#0A6B39; --color-emerald-300:#0A6B39;
@@ -128,3 +128,71 @@
   .cc-vue.cc-libre{bottom:92px}
   .cc-compagnon{bottom:calc(var(--bas-ville) + 8px)}.cc-parler{bottom:calc(var(--bas-ville) + 58px)}.cc-defi{bottom:calc(var(--bas-ville) + 108px)}
 }
+
+/* le telephone (24/12) : une coque marine, le stade peint en fond d'ecran, les applis sur du ciel clair */
+.cc-tel{position:relative;isolation:isolate;display:flex;flex-direction:column;overflow:hidden;width:min(92vw,390px);height:min(88dvh,800px);border-radius:44px;border:7px solid #0B2250;
+  background:linear-gradient(#EAF4FF,#CFE6FF);box-shadow:0 0 0 2px #ffffff40,0 24px 60px #0b2250a0;--ressort:cubic-bezier(.2,1.5,.4,1);--sortie:cubic-bezier(.2,.8,.2,1)}
+.cc-tel>*{position:relative}
+.cc-tel>.cc-decor,.cc-tel>.cc-scene{position:absolute}
+.cc-tel-etat{flex:none;display:flex;align-items:center;justify-content:space-between;height:40px;padding:0 22px;font-size:14px;font-weight:800}
+.cc-tel-accueil .cc-tel-etat{color:#fff;text-shadow:0 1px 6px #0B2250}
+.cc-tel-encoche{position:absolute;left:50%;top:8px;translate:-50% 0;width:88px;height:24px;border-radius:99px;background:#0B2250}
+.cc-tel-page{flex:1;min-height:0;display:flex;flex-direction:column;padding:4px 14px 0}
+.cc-tel-applis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 4px;margin-top:14px}
+.cc-tel-appli{display:grid;justify-items:center;gap:5px;min-width:0;padding:2px 0;color:#fff;font-size:12.5px;font-weight:800;text-shadow:0 1px 5px #0B2250,0 0 2px #0B2250;transition:transform .12s}
+.cc-tel-appli:active{transform:scale(.93)}
+.cc-tel-appli .cc-pastille{position:relative;width:56px;height:56px;border-radius:17px;box-shadow:inset 0 2px 0 #ffffff70,inset 0 -4px 0 #0003,0 6px 14px #0b225055}
+.cc-tel-appli em{position:absolute;right:-6px;top:-6px;min-width:22px;height:22px;padding:0 5px;border-radius:99px;background:#D62D23;color:#fff;font-style:normal;font-weight:900;font-size:13px;line-height:22px;text-align:center;text-shadow:none;box-shadow:0 0 0 2.5px #FFFDF4}
+.cc-tel-pied{margin-top:auto;display:flex;flex-direction:column;gap:8px;padding-top:10px}
+.cc-tel-bas{flex:none;display:grid;place-items:center;height:34px}
+.cc-tel-bas span{width:116px;height:5px;border-radius:9px;background:#0B2250}
+.cc-tel-accueil .cc-tel-bas span{background:#fff;box-shadow:0 1px 6px #0B2250}
+.cc-onglet{flex:1;min-width:0;min-height:42px;padding:0 6px;border-radius:14px;background:#FFFDF4;color:#0B2250;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 3px 9px #0b22501c;transition:transform .12s}
+.cc-onglet:active{transform:scale(.96)}
+.cc-onglet.la{background:#0B2250;color:#fff}
+@media (max-height:700px) and (orientation:portrait){
+  .cc-tel{height:94dvh}.cc-tel-heure .cc-titre{font-size:48px}.cc-tel-applis{gap:8px 4px;margin-top:8px}.cc-tel-appli .cc-pastille{width:50px;height:50px}
+}
+/* couche : l'heure et la carte du bas a gauche, les applis a droite */
+@media (orientation:landscape) and (max-height:520px){
+  .cc-tel{width:min(94vw,760px);height:94dvh;border-radius:34px}
+  .cc-tel-etat{height:32px}.cc-tel-encoche{top:5px;height:20px}
+  .cc-tel-page{display:grid;grid-template-columns:1fr 1.15fr;grid-template-rows:auto 1fr;gap:8px 18px}
+  .cc-tel-applis{grid-column:2;grid-row:1/3;align-content:center;margin-top:0}
+  .cc-tel-pied{grid-column:1;margin-top:0}.cc-tel-heure .cc-titre{font-size:46px}.cc-tel-bas{height:26px}
+}
+@media (prefers-reduced-motion:reduce){.cc-tel *{animation-duration:.01s!important;animation-iteration-count:1!important}}
+
+/* les seances (24/12) : la scene plein ecran, le nom de l'exercice par-dessus, les deux grands appuis en bas */
+.cc-seance{position:fixed;inset:0;z-index:85;display:flex;flex-direction:column;background:#CFE6FF;user-select:none;
+  --tete:calc(max(env(safe-area-inset-top),10px) + 62px);--zones:clamp(96px,21dvh,176px);--ressort:cubic-bezier(.2,1.5,.4,1);--sortie:cubic-bezier(.2,.8,.2,1)}
+.cc-seance-tete{position:absolute;z-index:3;top:0;left:0;right:0;display:flex;align-items:center;gap:10px;
+  padding:max(env(safe-area-inset-top),10px) max(env(safe-area-inset-right),12px) 0 max(env(safe-area-inset-left),12px)}
+.cc-bandeau{position:absolute;left:0;right:0;top:calc(var(--tete) + 6px);display:flex;flex-direction:column;align-items:center;gap:5px;padding:0 12px;text-align:center}
+.cc-note{display:inline-flex;align-items:center;gap:7px;padding:3px 12px;border-radius:99px;background:#FFFDF4;color:#0B2250;font-size:13px;font-weight:800;line-height:1.35;box-shadow:0 3px 10px #0b225038;font-variant-numeric:tabular-nums}
+.cc-note.grande{font-size:15px;font-weight:900;padding:5px 14px}
+.cc-note.bon{background:#C9F7DC;color:#075431}.cc-note.non{background:#FFE0DB;color:#A3201A}
+.cc-zones{position:relative;z-index:2;flex:none;height:var(--zones);border-radius:28px 28px 0 0;background:linear-gradient(#EAF4FF,#CFE6FF);box-shadow:0 -8px 28px #0b225040;
+  padding:12px max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.cc-appui{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:22px;background:#FFFDF4;color:#0B2250;font-weight:900;font-size:16px;line-height:1.1;
+  box-shadow:0 6px 16px #0b22502b,inset 0 -6px 0 #0b225018;transition:transform .07s,box-shadow .07s}
+.cc-appui.attendu{background:linear-gradient(180deg,#8CF7BD,#4BE08F);color:#06301A;box-shadow:0 6px 16px #0b22502b,inset 0 -6px 0 #12995060}
+.cc-appui:active{transform:translateY(4px) scale(.98);background:#BFE0FF;box-shadow:0 2px 6px #0b22502b,inset 0 0 0 4px #1E90FF}
+.cc-jauge{border-radius:99px;background:#FFFDF4;box-shadow:0 0 0 4px #FFFDF4,0 6px 14px 3px #0b225045;overflow:hidden}
+.cc-jauge i{position:absolute;top:0;bottom:0;border-radius:99px;background:#4BE08F}
+.cc-jauge b{position:absolute;top:0;bottom:0;width:10px;margin-left:-5px;border-radius:9px;background:#0B2250}
+.cc-jauge b.non{background:#E0362C}
+.cc-jauge.debout i{left:0;right:0}.cc-jauge.debout i,.cc-jauge.debout b{bottom:auto}.cc-jauge.debout b{left:0;right:0;width:auto;height:10px;margin:-5px 0 0}
+.cc-seance-avant{position:relative;z-index:2;margin-top:auto;display:flex;flex-direction:column;justify-content:center;gap:12px;min-height:var(--zones);text-align:center;border-radius:28px 28px 0 0;background:linear-gradient(#EAF4FF,#CFE6FF);box-shadow:0 -8px 28px #0b225040;
+  padding:14px max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+.cc-seance-fin{position:relative;z-index:4;flex:none;margin-top:-26px;border-radius:28px 28px 0 0;background:linear-gradient(#EAF4FF,#CFE6FF);box-shadow:0 -8px 28px #0b225040;overflow-y:auto;max-height:66%;
+  padding:14px max(12px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+@media (orientation:landscape) and (max-height:500px){
+  /* (a droite : au milieu, il cacherait la tete) */
+  .cc-bandeau{top:max(env(safe-area-inset-top),8px);left:auto;align-items:flex-end;padding-right:max(env(safe-area-inset-right),14px);gap:3px}.cc-bandeau .cc-titre{font-size:40px}
+  .cc-seance-tete{right:auto;max-width:36%}.cc-seance-tete .cc-titre{font-size:21px;white-space:normal}
+  .cc-seance-avant{flex-direction:row;align-items:center;text-align:left;gap:18px}.cc-seance-avant .cc-go{width:220px;flex:none}
+  .cc-appui{flex-direction:row;gap:10px}
+  .cc-seance-fin{width:48%;max-height:none;margin:0 0 0 -26px;border-radius:28px 0 0 28px;display:flex;flex-direction:column;justify-content:center}
+}
+@media (prefers-reduced-motion:reduce){.cc-seance *{animation-duration:.01s!important;animation-iteration-count:1!important}}

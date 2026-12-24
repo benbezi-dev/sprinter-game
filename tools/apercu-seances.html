@@ -26,6 +26,7 @@
   const modele = ATHLETES_PRO.find(a=>a.corps===q.get('modele'));
   const corps = modele ? (modele.genre==='female'?'f':'m') : q.get('corps') === 'm' ? 'm' : 'f';
   const ex = q.get('ex');
+  if (q.get('langue')) globalThis.SprinterI18N?.setLang(q.get('langue'));
   const jour = Object.keys(PROGRAMME).find(j => PROGRAMME[j].includes(ex));
   if (!jour) {
     const lien = (x, club) => {

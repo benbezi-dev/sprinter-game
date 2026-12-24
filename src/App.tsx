@@ -453,7 +453,8 @@ function MainGame() {
         {DUELS_OUVERTS && <BandeauDefi />}
         {state === 'falseout' && <FalseStartCut />}
         {state === 'result' && <ResultScreen />}
-        {state === 'over' && <OverScreen />}
+        {/* (un faux depart a l'entrainement n'est pas une defaite : la seance dit elle-meme la suite) */}
+        {state === 'over' && !departs && <OverScreen />}
         {/* Le one-shot a son propre recapitulatif : epreuves choisies,
             comparaison au fantome, creation du defi. Le TOP 500 ne concerne
             que la carriere complete, un cumul one-shot n'y a pas sa place. */}
