@@ -79,7 +79,7 @@ export function RencontreVoisin({
         <div className="h-full rounded-full bg-[#63e7a5]" style={{ width: Math.max(0, r.affinite) + '%' }} />
       </div>
       <div
-        className="self-start rounded-2xl rounded-tl-none bg-white text-[#10251c] px-4 py-3 text-sm font-bold"
+        className="self-start rounded-2xl rounded-tl-none bg-[#fff] text-[#10251c] px-4 py-3 text-sm font-bold"
         aria-live="polite"
       >
         {dans(reponse)}

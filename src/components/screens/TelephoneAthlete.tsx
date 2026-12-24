@@ -427,7 +427,7 @@ function Contacts({ a, nom, changer }: { a: Athlete; nom: (l: Lieu) => string; c
 
 /* ------------------------------------------------------------------ la carte */
 
-const COULEURS_CARTE: Record<string, string> = { herbe: '#2F5D3A', bois: '#244A2E', terrain: '#33653D', jeux: '#4A4636', champ: '#4C4A2E', ecole: '#2E3D33', dalle: '#3A3A3A' };
+const COULEURS_CARTE: Record<string, string> = { herbe: '#B5E3A0', bois: '#8FCB86', terrain: '#9FDB90', jeux: '#F3DFA8', champ: '#EFE6B4', ecole: '#F0E2CF', dalle: '#E3E6EC' };
 
 /** La carte de Val-de-Reuil : l'appli du telephone, et la ville elle-meme dans la vue legere (CarriereAthlete). */
 export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
@@ -468,26 +468,26 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
       v.k = cible ? Math.min(1.2, Math.max(50, W - 132) / Math.max(1, xmax - xmin), Math.max(40, H - 150) / Math.max(1, zmax - zmin)) : Math.min(W, H) / 1100;
     }
     const X = (x: number) => W / 2 + (x - v.cx) * v.k, Z = (z: number) => H / 2 + (z - v.cz) * v.k;
-    c.fillStyle = '#1B2620'; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#DDF0CF'; c.fillRect(0, 0, W, H);
     const poly = (p: [number, number][], couleur: string) => { c.fillStyle = couleur; c.beginPath(); p.forEach(([x, z], i) => (i ? c.lineTo(X(x), Z(z)) : c.moveTo(X(x), Z(z)))); c.closePath(); c.fill(); };
-    for (const g of d.vert) poly(g.p, COULEURS_CARTE[g.k] || '#2F5D3A');
-    for (const e of d.eau) poly(e, '#2B5F86');
+    for (const g of d.vert) poly(g.p, COULEURS_CARTE[g.k] || '#B5E3A0');
+    for (const e of d.eau) poly(e, '#7CC6F5');
     c.lineCap = 'round'; c.lineJoin = 'round';
     for (const r of d.routes) {
       const piste = r.w < 4;
-      c.strokeStyle = piste ? 'rgba(220,210,190,0.35)' : '#9AA3AD'; c.lineWidth = Math.max(piste ? 0.8 : 1.4, r.w * v.k);
+      c.strokeStyle = piste ? 'rgba(150,130,90,0.45)' : '#FFFFFF'; c.lineWidth = Math.max(piste ? 0.8 : 1.4, r.w * v.k);
       c.beginPath(); r.l.forEach(([x, z], i) => (i ? c.lineTo(X(x), Z(z)) : c.moveTo(X(x), Z(z)))); c.stroke();
     }
-    c.strokeStyle = '#6B5E54'; c.lineWidth = 2; c.setLineDash([4, 4]);
+    c.strokeStyle = '#8A7C70'; c.lineWidth = 2; c.setLineDash([4, 4]);
     for (const r of d.rails) { c.beginPath(); r.l.forEach(([x, z], i) => (i ? c.lineTo(X(x), Z(z)) : c.moveTo(X(x), Z(z)))); c.stroke(); }
     c.setLineDash([]);
-    for (const b of d.batiments) poly(b.p, '#C9C2B4');
+    for (const b of d.batiments) poly(b.p, '#D8C9B4');
     for (const t of d.pistes) if (t.ferme) poly(t.p, '#C8553D');
     if (ici && route.length) {
       c.beginPath(); c.moveTo(X(ici[0]), Z(ici[1]));
       for (const [x, z] of route) c.lineTo(X(x), Z(z));
-      c.lineWidth = 6; c.strokeStyle = '#13291f'; c.stroke();
-      c.lineWidth = 3.5; c.strokeStyle = vise && balade(vise) ? '#67e8f9' : '#ffdb69'; c.stroke();
+      c.lineWidth = 8; c.strokeStyle = '#FFFFFF'; c.stroke();
+      c.lineWidth = 5; c.strokeStyle = vise && balade(vise) ? '#0EA5C6' : '#1E6FE0'; c.stroke();
     }
     // Noms des axes pour retrouver ses repères sans masquer les destinations.
     c.save();c.font='600 10px system-ui';c.textAlign='center';c.lineWidth=3;
@@ -505,8 +505,8 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
         return Math.abs(X(u)-sx)<w/2+27 && Math.abs(Z(v)-sz-9)<23;
       }))continue;
       c.save();c.translate(sx,sz);c.rotate(a);
-      c.strokeStyle='#14241eee';c.strokeText(nomRue,0,0);
-      c.fillStyle=nomRue==='L’Eure'?'#9ae6ff':'#e4e6d9';c.fillText(nomRue,0,0);c.restore();
+      c.strokeStyle='#ffffffdd';c.strokeText(nomRue,0,0);
+      c.fillStyle=nomRue==='L’Eure'?'#1668C2':'#4A6087';c.fillText(nomRue,0,0);c.restore();
     }
     c.restore();
     // Afficher le lieu choisi en priorité. Ne pas empiler les légendes au dézoom.
@@ -519,10 +519,10 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
       const t = nom(l), w = c.measureText(t).width + 10;
       if (!choisi && reperes.current.some(p => Math.abs(p.x-sx)<(p.largeur+w)/2+4 && Math.abs(p.y-sz)<32)) continue;
       reperes.current.push({ lieu: l, x: sx, y: sz, largeur: w });
-      c.fillStyle = choisi ? '#ffdb69' : balade(l) ? '#67e8f9' : groupeLieu(l)==='culture' ? '#d5a5ff' : groupeLieu(l)==='sport' ? '#6ecaff' : VERT; c.beginPath(); c.arc(sx, sz, choisi ? 8 : 6, 0, Math.PI * 2); c.fill();
-      c.strokeStyle = '#0B1A12'; c.lineWidth = 2; c.stroke();
-      c.fillStyle = choisi ? '#ffdb69' : 'rgba(8,18,14,0.85)'; c.beginPath(); c.roundRect(sx - w / 2, sz - 24, w, 15, 7); c.fill();
-      c.fillStyle = choisi ? '#0B1A12' : '#FFFFFF'; c.fillText(t, sx, sz - 13);
+      c.fillStyle = choisi ? '#FF5147' : balade(l) ? '#0EA5C6' : groupeLieu(l)==='culture' ? '#8B5CF6' : groupeLieu(l)==='sport' ? '#1E90FF' : '#1FBF6B'; c.beginPath(); c.arc(sx, sz, choisi ? 8 : 6, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#FFFFFF'; c.lineWidth = 2; c.stroke();
+      c.fillStyle = choisi ? '#0B2250' : '#FFFDF4'; c.beginPath(); c.roundRect(sx - w / 2, sz - 24, w, 15, 7); c.fill();
+      c.fillStyle = choisi ? '#FFFFFF' : '#0B2250'; c.fillText(t, sx, sz - 13);
     }
     // toi
     const moi = ville?.position();
@@ -581,7 +581,7 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
               }}
               onPointerUp={e => { doigts.current.delete(e.pointerId); if (tir.current && !tir.current.bouge) toucher(e); tir.current = null; }}
               onWheel={e => zoomer(vue.current.k * (e.deltaY > 0 ? .88 : 1.14))} />
-      <select aria-label={dans(['Destination','Destination'])} className="absolute top-2 left-2 max-w-[52%] rounded-lg border border-white/15 bg-[#091c18]/95 text-white font-bold text-xs p-2"
+      <select aria-label={dans(['Destination','Destination'])} className="absolute top-2 left-2 max-w-[52%] rounded-xl shadow-md bg-[#FFFDF4] text-[#0B2250] font-bold text-[13px] p-2.5"
         value={vise || ''} onChange={e=>setVise((e.target.value || null) as Lieu|null)}>
         <option value="">{dans(['Destination…','Destination…'])}</option>
         {(['ville','sport','culture','balade'] as const).map(g => (
@@ -593,18 +593,18 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
       <div className="absolute right-2 top-2 flex flex-col gap-1">
         {['+', '−'].map((s, i) => (
           <button key={s} onClick={() => zoomer(vue.current.k * (i ? .75 : 1.33))}
-                  className="w-9 h-9 rounded-xl bg-black/60 text-white font-black text-lg">{s}</button>
+                  className="w-10 h-10 rounded-xl shadow-md bg-[#FFFDF4] text-[#0B2250] font-black text-lg">{s}</button>
         ))}
       </div>
-      <span className="absolute left-1 bottom-1 px-1 text-[9px] bg-black/70 text-white/85 pointer-events-none">© OpenStreetMap · IGN BD TOPO</span>
+      <span className="absolute left-1 bottom-1 px-1 text-[9px] bg-[#ffffffc0] text-[#0B2250] pointer-events-none">© OpenStreetMap · IGN BD TOPO</span>
       </div>
       {vise && (
-        <div className="bg-[#0d201b] border-t border-white/10 p-3 pb-[max(12px,env(safe-area-inset-bottom))] text-white">
+        <div className="bg-gradient-to-b from-[#EAF4FF] to-[#CFE6FF] p-3 pb-[max(12px,env(safe-area-inset-bottom))] text-[#0B2250]">
           <div className="flex items-baseline justify-between gap-2">
             <span className="font-black">{nom(vise)}</span>
-            <span className="text-[11px] text-white/55">{LIEUX[vise].vrai || 'Val-de-Reuil'} · {metres} m</span>
+            <span className="text-xs font-bold text-[#4A6087]">{LIEUX[vise].vrai || 'Val-de-Reuil'} · {metres} m</span>
           </div>
-          {a.activite && <p className="text-xs text-emerald-200">{dans(['Tu pourras partir dès la fin de ton activité.', 'You can leave once your activity ends.'])}</p>}
+          {a.activite && <p className="text-xs font-bold text-[#8A5200]">{dans(['Tu pourras partir dès la fin de ton activité.', 'You can leave once your activity ends.'])}</p>}
           <div className="grid grid-cols-3 gap-2 mt-2">
             {([['pied', Footprints, ['À pied', 'Walk']], ['velo', Bike, ['Vélo', 'Bike']], ['bus', Bus, ['Bus', 'Bus']]] as [Mode, typeof Bus, [string, string]][]).map(([m, I, t]) => {
               const tr = trajet(a, m, metres);
@@ -614,10 +614,10 @@ export function CarteApp({ a, ville, nom, vise, setVise, aller }: {
               if (devant && m !== 'pied') return null;
               return (
                 <button key={m} disabled={!!a.activite || !!tr.refus || (!devant && m === 'pied' && !route.length)} onClick={() => aller(vise, m)}
-                        className={`rounded-xl disabled:opacity-50 py-2 px-1 flex flex-col items-center gap-0.5 ${devant || boucle ? 'col-span-3' : ''} ${m === 'pied' ? 'bg-[#3ddc84] text-black' : 'bg-white/10'}`}>
+                        className={`rounded-xl disabled:opacity-50 py-2 px-1 flex flex-col items-center gap-0.5 ${devant || boucle ? 'col-span-3' : ''} ${m === 'pied' ? 'bg-gradient-to-b from-[#5FF0A0] to-[#25CE73] text-[#06301A] shadow' : 'bg-[#FFFDF4] shadow-sm'}`}>
                   <I size={18} />
-                  <span className="text-[11px] font-black">{devant ? dans(['Entrer','Enter']) : boucle ? dans(['Suivre la balade à pied','Follow the walk']) : dans(t)}</span>
-                  <span className="text-[10px] opacity-80 tabular-nums">{devant ? '' : m === 'pied' && !route.length ? dans(['Bloqué','Blocked']) : tr.refus ? dans(tr.refus) : `${tr.minutes} min${tr.prix ? ` · ${tr.prix} B$` : ''}`}</span>
+                  <span className="text-[13px] font-black">{devant ? dans(['Entrer','Enter']) : boucle ? dans(['Suivre la balade à pied','Follow the walk']) : dans(t)}</span>
+                  <span className="text-xs font-bold opacity-80 tabular-nums">{devant ? '' : m === 'pied' && !route.length ? dans(['Bloqué','Blocked']) : tr.refus ? dans(tr.refus) : `${tr.minutes} min${tr.prix ? ` · ${tr.prix} B$` : ''}`}</span>
                 </button>
               );
             })}

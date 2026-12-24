@@ -21,10 +21,10 @@ type Props = { a: Athlete; changer: (f: () => void) => void };
 export function Portefeuille({ a, changer }: Props) {
   const [choix, setChoix] = useState(0);
   return (
-    <section className="p-3 bg-[#172f31] rounded-2xl border border-[#f5c54255] flex flex-col gap-2 text-white">
+    <section className="p-3 bg-[var(--bourse,#172f31)] rounded-2xl border border-[#f5c54255] flex flex-col gap-2 text-white">
       <div className="flex items-center justify-between gap-2">
         <strong className="text-sm">Benbedollars · {dans(['Carrière', 'Career'])}</strong>
-        <b className="text-[#f5c542] tabular-nums">{soldeCarriere(a)} B$</b>
+        <b className="text-[var(--or-texte,#f5c542)] tabular-nums">{soldeCarriere(a)} B$</b>
       </div>
       <p className="text-xs text-white/75">
         {dans([
@@ -74,12 +74,12 @@ export function Portefeuille({ a, changer }: Props) {
 export function CoachSemaine({ a }: { a: Athlete }) {
   const c = intervenant(a);
   return (
-    <div className="bg-white/[0.065] rounded-xl px-3 py-2 text-white flex flex-col gap-1">
+    <div className="bg-[var(--carte,rgba(255,255,255,0.065))] rounded-xl px-3 py-2 text-white flex flex-col gap-1">
       <div className="flex items-center gap-2 justify-between text-xs font-bold">
         <span>
           {dans(['Coach invité', 'Guest coach'])} · {c.nom}
         </span>
-        <span className="text-[#f5c542]">
+        <span className="text-[var(--or-texte,#f5c542)]">
           {dans(c.rang)} +{c.bonus} %
         </span>
       </div>
