@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>La fin d'une course de la Carriere, seule</title>
+<link rel="stylesheet" href="/src/index.css">
+<style>html,body,#root{margin:0;height:100%;overflow:hidden}</style>
+<!--
+  L'ECRAN DE FIN DE COURSE SANS COURIR (24/12/2026) : le vrai composant et les vraies regles (partir, conclure) ; seule la
+  course est posee toute faite. La sauvegarde est celle du stockage local ; ?place=1&temps=11.84&vent=1.2&tour=demie
+  &autres=0.05 (ecart entre coureurs, s) &meeting=1 &langue=en. Sans `temps` : faux depart.
+  Tous les cas : node tools/carriere-resultats.mjs <dossier>
+-->
+<div id="root"></div>
+<script type="module">
+  import React from 'react';
+  import { createRoot } from 'react-dom/client';
+  import { SprinterApp, gameStore } from '/src/game/engine.ts';
+  import { charger, partirALaCompetition, partirAuMeeting } from '/src/game/athlete/carriere.ts';
+  import { FinDeCourseAthlete } from '/src/components/screens/CarriereAthlete.tsx';
+  const q = new URLSearchParams(location.search), l = q.get('langue'), G = SprinterApp.G, a = charger(), ep = q.get('ep') || '100';
+  if (l) globalThis.SprinterI18N.setLang(l);
+  const hasard = Math.random; if (q.has('vent')) Math.random = () => (Number(q.get('vent')) + 1.5) / 4.5;
+  SprinterApp.startOneShot = (_e, o) => { G.etiquette = o.etiquette; window.__parti = (window.__parti || 0) + 1; };
+  SprinterApp.goHome = () => { window.__accueil = true; G.state = 'title'; gameStore.setState({ state: 'title' }); };
+  window.__pret = q.get('meeting') ? partirAuMeeting(a, ep) : partirALaCompetition(a, ep, q.get('tour') || undefined);
+  Math.random = hasard;
+  const t = q.get('temps') ? Number(q.get('temps')) : null, place = Number(q.get('place') || 1), pas = Number(q.get('autres') || 0.05);
+  G.player = { isPlayer: true, finishTime: t };
+  const autres = Array.from({ length: 7 }, (_, i) => ({ finishTime: (t ?? 11) + pas * (i + 1 < place ? i + 1 - place : i + 2 - place) }));
+  G.ranking = [...autres]; if (t !== null) G.ranking.splice(place - 1, 0, G.player);
+  G.runners = [G.player, ...autres]; G.state = 'winall'; gameStore.setState({ state: 'winall' });
+  createRoot(document.getElementById('root')).render(React.createElement(React.StrictMode, null, React.createElement(FinDeCourseAthlete)));
+</script>
+</html>
