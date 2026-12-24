@@ -74,6 +74,20 @@ function chercher(petit: Float32Array, suite: number, vise: number, long: number
 }
 
 /**
+ * La part du second son, de 0 a 1, dans un recollage de `long` echantillons. Ils n'ont que quelques longueurs : les
+ * refaire a chaque echantillon figeait l'image une demi-seconde sur un telephone (mesure le 24/12).
+ */
+function croisement(long: number): Float32Array {
+  let f = croisements.get(long);
+  if (!f) {
+    f = Float32Array.from({ length: long }, (_, i) => 0.5 - 0.5 * Math.cos(Math.PI * i / long));
+    croisements.set(long, f);
+  }
+  return f;
+}
+const croisements = new Map<number, Float32Array>();
+
+/**
  * Le fondu de `a` vers `b`, sur le meme nombre de temps. `duree` est l'instant de son dernier temps : la suite de `b`
  * part la ; le son continue `QUEUE` secondes de plus.
  */
@@ -93,9 +107,13 @@ export function fonduMusical(a: Extrait, b: Extrait, sr: number): { voies: Float
       const son = e.voies[o] || e.voies[0];
       for (let j = 0; j + 1 < pts.length; j++) {
         const { c, p } = pts[j], suiv = pts[j + 1], long = suiv.c - c;
+        const fondu = croisement(long), q = suiv.p - long;
+        // Le volume va droit d'un recollage au suivant : 21 ms d'un arc de deux secondes, l'ecart est sous -90 dB.
+        const x0 = Math.PI / 2 * c / fin, x1 = Math.PI / 2 * suiv.c / fin;
+        const g0 = monte ? Math.sin(x0) : Math.cos(x0), pente = ((monte ? Math.sin(x1) : Math.cos(x1)) - g0) / long;
         for (let i = 0; i < long; i++) {
-          const u = 0.5 - 0.5 * Math.cos(Math.PI * i / long), x = Math.PI / 2 * (c + i) / fin;
-          v[c + i] += (son[p + i] * (1 - u) + son[suiv.p - long + i] * u) * (monte ? Math.sin(x) : Math.cos(x));
+          const y = son[p + i];
+          v[c + i] += (y + (son[q + i] - y) * fondu[i]) * (g0 + pente * i);
         }
       }
       if (monte) for (let i = 0; i < queue; i++) v[fin + i] = son[pts[pts.length - 1].p + i];
