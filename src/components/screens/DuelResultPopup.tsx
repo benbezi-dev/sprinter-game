@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { TenirDansLEcran } from '@/components/TenirDansLEcran';
 import { SprinterApp, useGameStore } from '@/game/engine';
 import { motion } from 'motion/react';
 import { VOILE, PANNEAU } from '@/lib/mouvement';
@@ -245,11 +246,11 @@ export function DuelResultPopup() {
           initial={VOILE.initial}
           animate={VOILE.animate}
           transition={VOILE.transition}
-          className="fixed inset-0 z-[55] bg-black/80 backdrop-blur-sm flex items-center justify-center
-                     pointer-events-auto overflow-y-auto
-                     px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)]
-                     pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)]"
+          className="fixed inset-0 z-[55] bg-black/80 backdrop-blur-sm pointer-events-auto"
         >
+          <TenirDansLEcran className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain
+                     px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)]
+                     pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)]">
           <motion.div
             {...PANNEAU}
             /* DEUX COLONNES QUAND L'ECRAN EST BAS.
@@ -437,6 +438,7 @@ export function DuelResultPopup() {
               </div>
             </div>
           </motion.div>
+          </TenirDansLEcran>
         </motion.div>
       )}
 

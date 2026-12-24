@@ -1,0 +1,110 @@
+[
+  {
+    "nom": "1-scolaire",
+    "musique": "race0",
+    "marge": 0.25,
+    "duree": 30.96775
+  },
+  {
+    "nom": "2-regional",
+    "musique": "race0",
+    "marge": 0.25,
+    "duree": 30.96775
+  },
+  {
+    "nom": "3-national",
+    "musique": "race0",
+    "marge": 0.25,
+    "duree": 30.96775
+  },
+  {
+    "nom": "4-monde",
+    "musique": "race1",
+    "marge": 0.25,
+    "duree": 29.090916666666665
+  },
+  {
+    "nom": "5-0games",
+    "musique": "race2",
+    "marge": 0.25,
+    "duree": 27.4285625
+  },
+  {
+    "nom": "6-zeze",
+    "musique": "race3",
+    "marge": 0.25,
+    "duree": 25.6
+  },
+  {
+    "nom": "h1-scolaire",
+    "musique": "h_race0",
+    "marge": 0.25,
+    "duree": 32.542375
+  },
+  {
+    "nom": "h2-regional",
+    "musique": "h_race0",
+    "marge": 0.25,
+    "duree": 32.542375
+  },
+  {
+    "nom": "h3-national",
+    "musique": "h_race0",
+    "marge": 0.25,
+    "duree": 32.542375
+  },
+  {
+    "nom": "h4-monde",
+    "musique": "h_race1",
+    "marge": 0.25,
+    "duree": 30
+  },
+  {
+    "nom": "h5-0games",
+    "musique": "h_race2",
+    "marge": 0.25,
+    "duree": 27.826083333333333
+  },
+  {
+    "nom": "h6-zeze",
+    "musique": "h_race3",
+    "marge": 0.25,
+    "duree": 25.9459375
+  },
+  {
+    "nom": "j1-scolaire",
+    "musique": "s_race0",
+    "marge": 0.25,
+    "duree": 38.4
+  },
+  {
+    "nom": "j2-regional",
+    "musique": "s_race0",
+    "marge": 0.25,
+    "duree": 38.4
+  },
+  {
+    "nom": "j3-national",
+    "musique": "s_race0",
+    "marge": 0.25,
+    "duree": 38.4
+  },
+  {
+    "nom": "j4-monde",
+    "musique": "s_race1",
+    "marge": 0.25,
+    "duree": 35.5555625
+  },
+  {
+    "nom": "j5-0games",
+    "musique": "s_race2",
+    "marge": 0.25,
+    "duree": 33.103458333333336
+  },
+  {
+    "nom": "j6-zeze",
+    "musique": "s_race3",
+    "marge": 0.25,
+    "duree": 30.96775
+  }
+]

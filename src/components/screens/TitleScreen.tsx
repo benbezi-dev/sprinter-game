@@ -18,7 +18,7 @@ import { PoulsDuels } from './arene/PoulsDuels';
 import { Swords } from 'lucide-react';
 import { codeFromUrl } from '@/game/challenge';
 import { codeDirectUrl } from '@/game/live';
-import { salonCourant, demandeRejoindreEnAttente, surDemandePourAccueil, ongletDefiEnAttente } from '@/game/salon-direct';
+import { salonCourant, demandeRejoindreEnAttente, surDemandePourAccueil, ongletDefiEnAttente, pageChampionnatOuverte } from '@/game/salon-direct';
 import { tutoVu, marquerTutoVu } from './Tutorial';
 import { tutoHaiesVu, marquerTutoHaiesVu } from './TutorialHaies';
 import { NameChip } from './NameChip';
@@ -274,7 +274,7 @@ export function TitleScreen() {
   // carriere, et il fallait savoir que la salle vivait encore un onglet plus
   // loin.
   const [tab, setTab] = useState<Tab>(() =>
-    (venuPourUnDuel || (DUELS_OUVERTS && (!!salonCourant() || demandeRejoindreEnAttente() || !!demandeDirect() || ongletDefiEnAttente()))
+    (venuPourUnDuel || (DUELS_OUVERTS && (!!salonCourant() || demandeRejoindreEnAttente() || !!demandeDirect() || ongletDefiEnAttente() || !!pageChampionnatOuverte()))
       ? 'versus' : 'career'));
   useEffect(() => surDemandePourAccueil(() => { if (DUELS_OUVERTS) { ongletDefiEnAttente(); setTab('versus'); } }), []);
   // UN LIEN ?fantome=CODE (le fantome d'un sauteur, envoye depuis le CODE DU DEFI de Jumper) :
@@ -536,7 +536,7 @@ export function TitleScreen() {
               Un fondu pose ici le 26/09 a decoupe au format du menu la
               revelation, le boss et les podiums du championnat (Championnat.tsx
               les ouvre depuis sa carte). */}
-          <div ref={n => { rouleau.current = n; menuCadre.current = n; }} data-tient=""
+          <div ref={n => { rouleau.current = n; menuCadre.current = n; }}
                className="flex-initial landscape:flex-1 min-h-0 overflow-y-auto [overflow-anchor:none] flex flex-col
                           w-[calc(100%+4rem)] max-w-[calc(28rem+4rem)] -mx-8 px-8 -mb-4">
           <div ref={menuContenu} className="my-auto flex flex-col gap-3 sm:gap-4 md:gap-6 serre:gap-2 w-full pt-2 pb-6 serre:pt-1 serre:pb-3">

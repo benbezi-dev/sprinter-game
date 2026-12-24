@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { TenirDansLEcran } from '@/components/TenirDansLEcran';
 import { motion } from 'motion/react';
 import { Gamepad2, Play, RotateCcw, Timer } from 'lucide-react';
 import { MONTEE } from '@/lib/mouvement';
@@ -272,16 +273,14 @@ export function FinDuDefi() {
 
   return (
     <motion.div {...MONTEE}
-      className="absolute inset-0 z-40 overflow-y-auto overscroll-contain
-                 bg-gradient-to-b from-black/85 via-black/75 to-black/90
-                 px-[max(env(safe-area-inset-left),1rem)] pointer-events-auto">
-      <div className="min-h-full flex pt-[max(env(safe-area-inset-top),1rem)]
-                      pb-[max(env(safe-area-inset-bottom),1rem)] court:pt-[max(env(safe-area-inset-top),0.5rem)]
-                      court:pb-[max(env(safe-area-inset-bottom),0.5rem)]">
+      className="absolute inset-0 z-40 bg-gradient-to-b from-black/85 via-black/75 to-black/90 pointer-events-auto">
+      <TenirDansLEcran className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain px-[max(env(safe-area-inset-left),1rem)]
+                      pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)]
+                      court:pt-[max(env(safe-area-inset-top),0.5rem)] court:pb-[max(env(safe-area-inset-bottom),0.5rem)]">
       {/* COUCHE, EN DEUX COLONNES : le verdict et les boutons a gauche, le
           tableau a droite. En une colonne, les huit lignes poussaient REJOUER
           sous le bord de l'ecran. */}
-      <div className="m-auto w-full max-w-md flex flex-col gap-3 court:gap-2
+      <div className="w-full max-w-md flex flex-col gap-3 court:gap-2
                       court:landscape:max-w-[800px] court:landscape:grid court:landscape:grid-cols-2
                       court:landscape:gap-x-6 court:landscape:items-center">
         <div className="text-center flex flex-col items-center gap-1
@@ -370,7 +369,7 @@ export function FinDuDefi() {
         </div>
         </div>
       </div>
-      </div>
+      </TenirDansLEcran>
     </motion.div>
   );
 }

@@ -18,7 +18,7 @@ export function TenirDansLEcran({ className, children, plancher = 0.6 }: {
   // plafond de remplissage a 1 : ces ecrans se centrent, ils ne s'etalent pas
   const { cadre, contenu, echelle, hauteur, largeur } = useTenirDansLEcran(plancher, 1);
   return (
-    <div ref={cadre} data-tient="" className={className}>
+    <div ref={cadre} className={className}>
       <div className="min-h-full flex flex-col items-center w-full">
         <div className="w-full flex flex-col items-center my-auto" style={{ height: hauteur ?? undefined }}>
           <div ref={contenu} className="w-full flex flex-col items-center"

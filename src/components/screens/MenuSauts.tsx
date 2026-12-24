@@ -453,7 +453,7 @@ export function DefiSauts() {
   </div>;
 }
 
-const PUCE = 'shrink-0 min-w-[3.5rem] flex-auto px-2 md:px-3 py-2 rounded-xl font-bold tracking-wider whitespace-nowrap transition-all flex items-center justify-center gap-1 leading-tight text-xs md:text-sm';
+const PUCE = 'shrink-0 min-w-[3.75rem] flex-1 px-3 py-2 rounded-xl font-bold tracking-wider whitespace-nowrap transition-all flex items-center justify-center gap-1 leading-tight text-xs md:text-sm';
 const PUCE_ON = 'bg-primary text-background shadow-[0_0_15px_rgb(var(--primaire-rgb)/0.25)]';
 const PUCE_OFF = 'text-muted-foreground hover:text-foreground hover:bg-white/5';
 
@@ -462,7 +462,7 @@ function PucesSauts() {
   const { N } = SprinterApp;
   const e = useEpreuveSaut();
   return (
-    <div className="flex flex-wrap gap-1 p-1 w-full rounded-2xl bg-black/30 border border-white/10">
+    <div className="flex gap-1 p-1 w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-2xl bg-black/30 border border-white/10">
       {EPREUVES_SAUT.map(x => (
         <button key={x.cle} disabled={!x.ouverte} aria-pressed={e === x.cle}
           onClick={() => { if (e !== x.cle) choisirEpreuveSaut(x.cle); }}
