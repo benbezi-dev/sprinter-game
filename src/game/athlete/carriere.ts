@@ -332,7 +332,7 @@ function conclure(a: Athlete): Resultat | null {
     const corps = tirerLeCorps(a, 'course');
     const blesse = !!corps.blessure;
     const r: Resultat = { niveau: a.niveau, epreuve: enCourse.epreuve, place, chrono: moi, qualifie: false, prime: 0, reputation: 0, sommet: false,
-      record, vent, homologue, tour: t, suivant: blesse ? undefined : suite.suivant, auTemps: suite.auTemps, barrage: suite.barrage, blessure: corps.blessure };
+      record, vent, homologue, tour: t, suivant: blesse ? undefined : suite.suivant, auTemps: suite.auTemps, barrage: suite.barrage, blessure: corps.blessure, forfait: blesse || undefined };
     const [nfr, nen] = t === 'serie' ? ['Série', 'Heat'] : ['Demi-finale', 'Semi-final'];
     const [vfr, ven] = suite.suivant === 'demie' ? ['la demi-finale', 'the semi-final'] : ['la finale', 'the final'];
     noter(a, `${nfr} : ${place === 1 ? '1er' : `${place}e`} en ${moi!.toFixed(2)} s — qualifié${suite.auTemps ? ' au temps' : ''} pour ${vfr}.`,

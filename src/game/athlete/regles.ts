@@ -1037,6 +1037,8 @@ export type Resultat = {
   meeting?: [string, string];
   /** Blesse pendant la course ? */
   blessure?: TypeBlessure;
+  /** Qualifie·e pour le tour suivant, mais blesse·e : il ne le courra pas. */
+  forfait?: boolean;
 };
 
 /**

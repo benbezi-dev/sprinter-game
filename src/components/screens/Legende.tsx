@@ -7,7 +7,9 @@ import { SprinterApp, useGameStore } from '@/game/engine';
 import { drapeauDe } from '@/components/Insignes';
 import { getSavedName } from '@/game/leaderboard';
 import { CARRIERES_REQUISES, carrieresGagnees, type ChoixCarriere } from '@/game/legende/compte';
-import { EST_TEST } from '@/game/canal';
+import { EST_TEST, RENDU_3D } from '@/game/canal';
+import { CLIPS } from '@/game/legende/entrees';
+import { inscrireLesStades } from '@/game/legende/stades';
 import { ETAPES, type Transport } from '@/game/legende/etapes';
 import { EPREUVES, choisirEpreuve, epreuveChoisie, type Epreuve } from '@/game/legende/epreuve';
 import {
@@ -138,7 +140,16 @@ export function RetourAuChoix({ mode, onRetour }: { mode: ChoixCarriere; onRetou
    gros bouton (23/12/2026 : le 200 et le 400 m ; le 100 m seul avant). Elle vaut
    pour les six etapes, et chacune a ses chronos. */
 
+/** Le corps 3D d'un boss et les clips d'entree descendent d'avance : l'entree les attend (course-3d/entree-boss.ts). */
+function rapprocherLeBossDe(boss: string) {
+  if (!RENDU_3D) return;
+  inscrireLesStades();   // (ses maillages n'entrent dans VEDETTES qu'avec les stades de la Legende)
+  import('@/game/course-3d').then(m => m.rapprocherLeBoss((globalThis as any).SprinterCore?.VEDETTES?.[boss]?.maillage, CLIPS))
+    .catch(() => { /* la course reste en 2D */ });
+}
+
 export function PanneauLegende({ onEpreuve }: { onEpreuve?: (e: Epreuve) => void }) {
+  useEffect(() => { rapprocherLeBossDe(ETAPES[0].lieux[0].boss); }, []);   // (la premiere etape n'a qu'un lieu)
   const [annonce, setAnnonce] = useState(false);
   const [epreuve, setEpreuve] = useState<Epreuve>(epreuveChoisie);
   const m = memoire(epreuve);
@@ -249,6 +260,8 @@ function AfficheVS({ onPartir, onFermer }: { onPartir: () => void; onFermer: () 
   // la musique du lieu se charge des l'affiche (et encore au depart, si le
   // son n'etait pas pret) : elle doit etre la au pistolet
   useEffect(() => { void chargerLaMusiqueDuLieu(lieu.cle); }, [lieu.cle]);
+  // et le corps 3D du boss, pendant qu'on lit l'affiche
+  useEffect(() => { rapprocherLeBossDe(lieu.boss); }, [lieu.boss]);
   const partir = () => { void chargerLaMusiqueDuLieu(lieu.cle); setVoyage(true); };
 
   return (
@@ -332,6 +345,7 @@ function AfficheVS({ onPartir, onFermer }: { onPartir: () => void; onFermer: () 
 export function PresentationBoss() {
   const [visible, setVisible] = useState(false);
   const [parle, setParle] = useState(false);
+  const [attend, setAttend] = useState(false);   // (son corps 3D charge : la piste est vide, on dit pourquoi)
   React.useEffect(() => {
     // L'entree vit dans la boucle du jeu, pas dans React : on la relit.
     const id = window.setInterval(() => {
@@ -339,6 +353,7 @@ export function PresentationBoss() {
       const avD = G.avantDepart;
       setVisible(!!(avD && avD.entree && avD.reste > 0 && (avD.t || 0) > 0.3));
       setParle(!!G.presBulle);
+      setAttend(!!(G.enPreparation && avD && avD.entree && (avD.entree.attendu || 0) > 1.2));
     }, 100);
     return () => window.clearInterval(id);
   }, []);
@@ -352,6 +367,15 @@ export function PresentationBoss() {
   const traduction = parle && lieu.replique.vo && lieu.replique.vo !== trad ? trad : '';
   return (
     <AnimatePresence>
+      {attend && !visible && (
+        <motion.div key="attente" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    className="absolute left-0 right-0 bottom-[18%] z-20 pointer-events-none flex justify-center">
+          <span className="px-4 py-2 rounded-xl text-sm font-black tracking-wide text-white animate-pulse"
+                style={{ background: 'rgba(10,8,22,0.85)', borderLeft: `4px solid ${teinte}` }}>
+            {mot('arrive', { b: lieu.boss })}
+          </span>
+        </motion.div>
+      )}
       {visible && (
         <motion.div key="presentation"
                     initial={{ opacity: 0, x: -40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -40 }}

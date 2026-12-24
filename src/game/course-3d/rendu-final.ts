@@ -88,10 +88,13 @@ export function libererLesTampons() {
   largeur = hauteur = ratio = 0;   // (preparer() redonne la taille au retour)
 }
 
+/** L'image est dessinee droit a l'ecran, sans tampon : ses couleurs sont deja celles de l'ecran (entree-boss.ts).
+ * PAS DE HALO DANS JUMPER (9/12/2026, l'auteur : « les assets ont des halos de lumiere, retire-les ») */
+export const renduDirect = () => !BLOOM_DEMANDE || palier < 2 || refuse || mondeCourant() === 'jumper';
+
 /** Dessine l'image de la course : avec halo si demande et si le palier le permet, sinon comme avant. */
 export function dessinerLaCourse(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
-  // PAS DE HALO DANS JUMPER (9/12/2026, l'auteur : « les assets ont des halos de lumiere, retire-les »)
-  if (!BLOOM_DEMANDE || palier < 2 || refuse || mondeCourant() === 'jumper') { r.render(scene, camera); return; }
+  if (renduDirect()) { r.render(scene, camera); return; }
   try {
     preparer(r, scene, camera);
     composeur!.render();

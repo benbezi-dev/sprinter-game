@@ -17,6 +17,7 @@ import { tailleDuDanseur, instantsDeDanse } from './danse-victoire';
 import { planDeDanse, etroitesse, champDuPlan } from './plans-danse';
 import { couperLeHalo } from './rendu-final';
 import { planDuStarter } from './starter';
+import { planDuBoss } from './entree-boss';
 import { cameraDuSpectacle } from './spectacle-3d';
 import { largeurDuPlan, centreDuPlan } from './planche-3d';
 
@@ -104,6 +105,8 @@ let etire2D = 1;
 const CHAMP_2D = 28;
 // une entree de boss a eu lieu dans ce decompte : pas de survol (voir rendre)
 let entreeVue = false;
+// le boss etait-il filme a l'image d'avant (entree-boss.ts)
+let bossFilme = false;
 const camPos = new THREE.Vector3(), camVise = new THREE.Vector3();
 const _starterPos = new THREE.Vector3(), _starterVise = new THREE.Vector3();
 let retourStarter = false;
@@ -567,7 +570,14 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     // moment ou le moteur pose sa camera (0,6 s plus tard) : on le voit plus longtemps
     const criEnCours = G.state === 'count' && !!(G.avantDepart && G.avantDepart.cri && G.avantDepart.reste > 0);
     const entree = G.state === 'count' && (typeof G.viseCamera === 'function' || criEnCours) && !nuitDuMolosse;
-    if (entree) {
+    // UN BOSS DE LA LEGENDE A SON PLAN A LUI, sous le projecteur (entree-boss.ts) ; on y entre et on en sort en coupe franche
+    const planB = entree ? planDuBoss(G, T, dt || 0.016) : null;
+    if (!!planB !== bossFilme) { bossFilme = !!planB; camPret = false; solPret = false; retourStarter = !planB; }
+    if (planB) {
+      entreeVue = true;
+      if (volLance) volPlonge = -2;
+      voulu.copy(planB.pos); vise.copy(planB.vise);
+    } else if (entree) {
       entreeVue = true;
       // le cri arrive pendant le survol deja lance : le survol cede, la camera glisse vers lui
       if (volLance) volPlonge = -2;
@@ -687,7 +697,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     if (!survol) {
       // le rail roule avec le peloton, ses cibles glissent deja (railC, railD) : lisse en plus, il trainait d'un metre et demi
       // (au saut, un changement de plan est une COUPE, pas un travelling : longueur, triple)
-      const lisse = coupeSaut ? 1 : camPret && !(rail && G.state === 'race') && !(pov && G.state === 'race') && !(spectacle && specPlan === 'rail') ? 1 - Math.exp(-(dt || 0.016) * 6) : 1;
+      const lisse = coupeSaut || planB ? 1 : camPret && !(rail && G.state === 'race') && !(pov && G.state === 'race') && !(spectacle && specPlan === 'rail') ? 1 - Math.exp(-(dt || 0.016) * 6) : 1;
       if (coupeSaut) { coupeSaut = false; if (champSaut) camera.fov = champSaut; }
       camPos.lerp(voulu, lisse); camVise.lerp(vise, lisse);
       camPret = true;
@@ -786,6 +796,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     const fete = pl === G.player && pl.danseFete && pl.danseT > 0;
     couperLeHalo(!!fete && !!planDeDanse(pl.danseFete, instantsDeDanse(pl).t));
     if (champOuverture) camera.fov = champOuverture;
+    else if (planB) camera.fov = planB.champ;
     else if (champStarter) camera.fov = champStarter;
     else if (retourStarter) { camera.fov = fov; retourStarter = false; }
     else if (finActive && champNom > 0) camera.fov = champNom;
@@ -799,7 +810,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     // fois un metre en hauteur — 1,07 au sprint, 1,38 a la nuit du molosse a 7°. Le plan 2D etire
     // donc l'image d'autant ; les autres plans gardent un pixel carre.
     camera.updateProjectionMatrix();
-    if (plan2D && etire2D !== 1 && !fete) {
+    if (plan2D && etire2D !== 1 && !fete && !planB) {
       camera.projectionMatrix.elements[0] *= etire2D;
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     }
