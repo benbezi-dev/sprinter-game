@@ -140,7 +140,7 @@ export function CarteAthlete({ onChoisir }: { onChoisir: () => void }) {
         <span className="mc-vol relative size-full"><img src={icAthlete} alt="" className="corps" /><img src={icAthlete} alt="" className="aile" /></span>
       </span>
       <span className="relative flex-1 min-w-0 flex flex-col gap-1">
-        <span className="cc-titre text-[23px] md:text-[27px]">{dans(NOM_DU_MODE)}</span>
+        <span className="cc-titre whitespace-nowrap text-[min(23px,5.6vw)] md:text-[27px]">{dans(NOM_DU_MODE)}</span>
         <span className="cc-sous text-[13px] md:text-[15px] leading-snug">{mot('sous')}</span>
       </span>
       <span className="cc-rond"><span aria-hidden className="mc-onde" /><ChevronRight size={22} strokeWidth={3} className="mc-fleche" /></span>

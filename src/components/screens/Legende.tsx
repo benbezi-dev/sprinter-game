@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Bike, Car, Bus, Plane, Rocket, Lock, Crown, Medal, ChevronRight, ChevronLeft } from 'lucide-react';
+import { Bike, Car, Bus, Plane, Rocket, Crown, ChevronLeft } from 'lucide-react';
 import { PANNEAU, VOILE } from '@/lib/mouvement';
 import { SprinterApp, useGameStore } from '@/game/engine';
 import { drapeauDe } from '@/components/Insignes';
@@ -20,7 +20,7 @@ import {
 import { Reprises } from './Reprises';
 import { LigneEpreuves } from './ChoixEpreuves';
 import { mot, chrono, dans } from '@/game/legende/mots';
-import { Couloirs, Grains, Reflet } from './CartesCarriere';
+import { CarteClassique, CarteLegende } from './CartesCarriere';
 import { GlobeDuVoyage } from './LegendeGlobe';
 import { chargerLaMusiqueDuLieu } from '@/game/legende/musiques';
 import { CinematiqueKarman } from './LegendeKarman';
@@ -60,59 +60,15 @@ const ICONES: Record<Transport, typeof Bike> = { velo: Bike, voiture: Car, car: 
 export function ChoixDeCarriere({ ouverte, cachee = false, onChoisir }:
   { ouverte: boolean; cachee?: boolean; onChoisir: (c: ChoixCarriere) => void }) {
   const k = carrieresGagnees();
-  const carte = 'w-full rounded-2xl border-2 px-4 py-4 md:py-5 flex items-center gap-3 text-left shadow-2xl';
   return (
     <div className="w-full flex flex-col gap-2 md:gap-3">
-      <button onClick={() => onChoisir('classique')}
-              className={`mc ${carte} bg-card/80 backdrop-blur-xl border-primary/60 hover:bg-primary/10`}>
-        <span aria-hidden className="mc-fond"><Couloirs /></span>
-        <Reflet couleur="#ff9a4a38" />
-        <Medal size={26} className="mc-medaille shrink-0 text-primary" />
-        <span className="flex-1 min-w-0 flex flex-col">
-          <span className="font-black font-display text-xl md:text-2xl tracking-wide text-primary leading-tight">
-            {mot('classique_titre')}
-          </span>
-          <span className="text-[11px] md:text-sm text-foreground/65 leading-snug">{mot('classique_sous')}</span>
-        </span>
-        <ChevronRight size={20} className="mc-fleche shrink-0 text-primary/80" />
-      </button>
-
+      <CarteClassique titre={mot('classique_titre')} sous={mot('classique_sous')} onChoisir={() => onChoisir('classique')} />
       {/* Pas encore decouverte (la carriere classique ne s'est pas cassee) :
           la Legende ne se montre pas du tout (19/12/2026). */}
-      {cachee ? null : ouverte ? (
-        <button onClick={() => onChoisir('legende')}
-                className={`mc ${carte} hover:brightness-125`}
-                style={{ ['--i' as any]: 1, ['--or' as any]: OR, borderColor: OR, background: 'linear-gradient(160deg, #2A1C40F2, #0B0A1AE6)', boxShadow: `0 0 26px ${OR}33` }}>
-          <span aria-hidden className="mc-fond"><span className="mc-rayons" /><span className="mc-or" /><Grains /></span>
-          <Reflet couleur="#ffe9a84d" />
-          <Crown size={26} color={OR} className="mc-couronne shrink-0" />
-          <span className="flex-1 min-w-0 flex flex-col">
-            <span className="font-black font-display text-xl md:text-2xl tracking-wide leading-tight" style={{ color: OR }}>
-              {mot('titre')}
-            </span>
-            <span className="text-[11px] md:text-sm text-foreground/65 leading-snug">{mot('sous')}</span>
-          </span>
-          <ChevronRight size={20} color={OR} className="mc-fleche shrink-0" />
-        </button>
-      ) : (
-        // FERMEE : pas un bouton, rien ne s'y passe au toucher.
-        <div aria-disabled className={`mc ${carte} cursor-default`}
-             style={{ ['--i' as any]: 1, borderColor: `${OR}45`, background: 'linear-gradient(160deg, #1B1230CC, #0B0A1AB3)' }}>
-          <Lock size={24} color={`${OR}AA`} className="mc-cadenas shrink-0" />
-          <span className="flex-1 min-w-0 flex flex-col">
-            <span className="font-black font-display text-xl md:text-2xl tracking-wide leading-tight" style={{ color: `${OR}BB` }}>
-              {mot('titre')}
-            </span>
-            <span className="text-[11px] md:text-sm text-foreground/60 leading-snug">{mot('ferme', { n: CARRIERES_REQUISES })}</span>
-            <span className="text-xs md:text-sm font-bold tabular-nums mt-1" style={{ color: OR }}>
-              {mot('victoires', { k: Math.min(k, CARRIERES_REQUISES), n: CARRIERES_REQUISES })}
-            </span>
-          </span>
-          <span className="!absolute left-0 bottom-0 h-1.5 w-full bg-white/10">
-            <span className="mc-jauge block h-full" style={{ width: `${Math.min(100, (100 * k) / CARRIERES_REQUISES)}%`, background: OR }} />
-          </span>
-        </div>
-      )}
+      {cachee ? null : <CarteLegende titre={mot('titre')} onChoisir={() => onChoisir('legende')}
+        sous={ouverte ? mot('sous') : mot('ferme', { n: CARRIERES_REQUISES })}
+        fermee={ouverte ? undefined : { part: Math.min(1, k / CARRIERES_REQUISES),
+          compte: mot('victoires', { k: Math.min(k, CARRIERES_REQUISES), n: CARRIERES_REQUISES }) }} />}
     </div>
   );
 }
