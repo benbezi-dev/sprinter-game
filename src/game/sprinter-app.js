@@ -677,6 +677,18 @@ import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-alea
   // avant meme le coup de pistolet, et que le joueur peut lire sans qu'on le
   // lui ecrive.
   const ETAPE_BORD_DE_MER = 2, ETAPE_ZEZE = 5;
+  /**
+   * Le rang musical des lieux hors championnat (l'auteur, 24/12 : « selon leur
+   * niveau »). Ils empruntaient tous la musique des ZEZE, 150 BPM, meme quand
+   * leur plateau valait une finale nationale. Le rang vient du plateau au 100 m,
+   * compare aux `ranges` des etapes : 0 national (124), 1 monde (132), 2 0.Games
+   * (140). Ne sert qu'a ceux qui n'ont pas leur propre morceau (voir raceTrack).
+   */
+  const PALIER_DES_LIEUX = {
+    champdemars: 0, noel: 0, amsalem: 0, 'amsalem-france': 0,
+    riviera: 1, plage: 1, palais: 1,
+    danube: 2, salle: 2, arcenciel: 2, or: 2, cyber: 2,
+  };
   // Un stade `ouvert` part avec la version publique ; les autres n'existent
   // que sur le canal de test. La condition garde la forme litterale exacte
   // decrite plus haut, sans quoi elle cesserait de se replier a la
@@ -1710,9 +1722,15 @@ import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-alea
         if (this.buf[lvl.musique]) return lvl.musique;
         if (lvl.musiqueRepli && this.buf[lvl.musiqueRepli]) return lvl.musiqueRepli;
       }
-      const th = lvl && THEMES[lvl.theme];
+      // LE TEMPO DIT LE NIVEAU (l'auteur, 24/12 : « il faut respecter les BPM
+      // pour chaque stade, c'est ce qui identifie le niveau du stade »).
+      // Une ETAPE joue donc toujours la musique de son rang, quel que soit son
+      // decor : sur le canal de test, l'etape nationale se court au bord de la
+      // mer et prenait le tempo de la Riviera (112 au lieu de 124).
+      const th = lvl && lvl.horsSerie && THEMES[lvl.theme];
       if (th && th.musique && this.buf[th.musique]) return th.musique;
-      return 'race' + (level <= 2 ? 0 : Math.min(3, level - 2));
+      const palier = lvl && PALIER_DES_LIEUX[lvl.cle];
+      return 'race' + (palier ?? (level <= 2 ? 0 : Math.min(3, level - 2)));
     },
     /**
      * Le morceau de CE jeu. Hurdlers joue les siens a la place de ceux de
