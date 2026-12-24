@@ -430,7 +430,11 @@ function Ceremonie({ a, onFermer, onNouvelle }: { a: Athlete; onFermer: () => vo
         </div>
         <button onClick={onFermer} aria-label={mot('fermer')} className="p-3 -m-1 text-white/70 hover:text-white"><X size={20} /></button>
       </div>
-      <div className="mx-auto rounded-2xl bg-gradient-to-b from-[#BFE0F5] to-[#8DBF77]"><Apercu ap={apparenceDe(a)} haut={180} /></div>
+      <div className="relative h-72 rounded-3xl overflow-hidden isolate">
+        <DecorStade />
+        <AthleteEnScene look={lookDe(apparenceDe(a), false, tenue(gardeDe(a).porte.competition))} pose={POSES.pret} plan={{ vise: [0, 1.05, 0], dist: 5.6, angle: -0.2, plongee: -0.05, champ: 22 }}
+          secours={<div className="relative"><Apercu ap={apparenceDe(a)} haut={270} /></div>} />
+      </div>
       <Carte titre={dans(['TA CARRIÈRE', 'YOUR CAREER'])} icone={Trophy}><LignesDuBilan t={t} /></Carte>
       <p className="text-xs text-white/65 text-center">{dans(['Elle rejoint ta vitrine. La suivante repart de zéro.', 'It goes into your trophy cabinet. The next one starts from scratch.'])}</p>
       <Bouton plein className="py-4 text-base" onClick={onNouvelle}>{dans(['UNE NOUVELLE CARRIÈRE', 'A NEW CAREER'])}</Bouton>
@@ -1058,6 +1062,7 @@ function sujetsDe({ a, ev, leJour, changer, vers, classement }: {
         <p className="flex flex-wrap gap-x-3 text-xs text-white/70">
           <span className="flex items-center gap-1"><Star size={12} /> {mot('reputation', { n: a.reputation })}</span>
           <span className="flex items-center gap-1"><Smartphone size={12} /> {mot('abonnes', { n: a.abonnes })}</span>
+          {a.sponsors.length > 0 && <span>{mot('sponsors', { n: a.sponsors.length })}</span>}
         </p>
       </Carte>
       {a.club && <CarteFiliereClub a={a} />}
@@ -1162,7 +1167,7 @@ function DetailCompetition({ a, ev, changer, vers }: { a: Athlete; ev: boolean; 
               <span className="text-xs font-black">{dans(meetingDe(a))} · {dans(['meeting de club', 'club meet'])}</span>
               <span className="text-[10px] text-white/55">{dans(['Le dimanche, au départ du stade ou de la gare. Ne qualifie pour rien, compte pour ton record.', 'On Sundays, from the stadium. Qualifies for nothing, counts for your record.'])}</span>
               {refus && <span className="text-[10px] text-amber-300/80">{dans(refus)}</span>}
-              <Bouton plein disabled={!!refus || ev} onClick={() => vers('stade')}>{dans(['ALLER AU STADE', 'GO TO THE STADIUM'])}</Bouton>
+              <Bouton plein={!date} disabled={!!refus || ev} onClick={() => vers('stade')}>{dans(['ALLER AU STADE', 'GO TO THE STADIUM'])}</Bouton>
               {/* LA PISTE COUVERTE DE VAL-DE-REUIL : le 60 m sur la ligne droite, le 200 et le 400 sur l'anneau releve */}
               <span className="text-xs font-black mt-1">{dans(['En salle · stade couvert Jesse Owens', 'Indoor · Jesse Owens hall'])}</span>
               <span className="text-[10px] text-white/55">{dans(['L’anneau de 200 m aux virages relevés : le 400 m, c’est deux tours.', 'The 200 m banked ring: the 400 m is two laps.'])}</span>
@@ -1335,9 +1340,18 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   const exSon=seance && exerciceDuJour(a,seance);
   useBandeSon(ville,pret,heureDe(a)<390 || heureDe(a)>=1200,dedans,lieu,!!defi,
     !exSon?null:exSon==='cotes'?'foret':exSon==='muscu'||exSon==='gainage'?'salle':a.coach?'stade':'foret');
-  const fige = !!(defi || graphismes || rencontre || a.activite || lieu || seance || ev || tel || personne || dedans || semaine || fiche || carte);
+  const fige = !!(defi || graphismes || rencontre || a.activite || lieu || seance || ev || tel || personne || dedans || semaine || fiche || carte || a.retraite);
   useEffect(() => { if (fige) setReglages(false); }, [fige]);
-  useEffect(() => { ville.current?.pause(fige); }, [fige, leger, essai, adulte]);
+  // une histoire peut attendre des l'ouverture (la toute premiere scene) : la ville se dessine d'abord derriere elle,
+  // sinon elle restait un aplat bleu, figee avant sa premiere image
+  const [dessinee, setDessinee] = useState(false);
+  useEffect(() => {
+    setDessinee(false);
+    if (!pret) return;
+    const id = setTimeout(() => setDessinee(true), 3000);
+    return () => clearTimeout(id);
+  }, [pret]);
+  useEffect(() => { ville.current?.pause(fige && (dessinee || !ev)); }, [fige, dessinee, !!ev, leger, essai, adulte]);
 
   useEffect(() => {
     if (panorama === null || !(ville.current instanceof Ville)) return;
@@ -1638,7 +1652,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
         </Feuille>
       )}
       {fiche && <EcranAthlete nom={a.nom} sous={`${dans([`${a.age ?? 14} ans`, `Age ${a.age ?? 14}`])} · ${a.specialite ? `${a.specialite} m` : mot('polyvalent')}`} look={lookPose}
-        secours={<div className="absolute inset-x-0 top-[14%] landscape:right-1/2"><Apercu ap={apparenceDe(a)} haut={260} /></div>}
+        secours={<div className="absolute inset-x-0 top-[9%] landscape:right-1/2"><Apercu ap={apparenceDe(a)} haut={Math.round(window.innerHeight * 0.45)} /></div>}
         qualites={STATS.map(s => ({ nom: mot(s), v: a.stats[s], couleur: COULEUR_CLAIRE[s] }))} fermer={() => { sauver(a); setFiche(false); }}
         sujets={sujetsDe({ a, ev: !!ev, leJour, changer, vers: montrer, classement: () => { setFiche(false); setTel('classement'); } })} />}
 

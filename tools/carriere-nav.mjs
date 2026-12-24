@@ -26,14 +26,15 @@ export async function ouvrir({ w = 390, h = 844, dpr = 2, url, stock = {}, dossi
   const photo = async nom => { const p = await cmd('Page.captureScreenshot', { format: 'jpeg', quality: 88 }); fs.writeFileSync(path.join(dossier, nom + '.jpg'), Buffer.from(p.result.data, 'base64')); };
   const tap = async (x, y) => { await cmd('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await cmd('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
   // toucher le bouton VISIBLE dont le texte ou le nom contient t ; dit s'il est couvert par autre chose
+  let rate = 0;
   const clic = async (t, k = 0) => {
-    const p = await js(`(()=>{const t=${JSON.stringify(t)}.toLowerCase();const l=[...document.querySelectorAll('button,a,[role=button],select')].filter(b=>{const r=b.getBoundingClientRect();return r.width&&r.height&&((b.getAttribute('aria-label')||'')+' '+b.textContent).toLowerCase().includes(t)});const b=l[${k}];if(!b)return null;b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect();const x=r.x+r.width/2,y=r.y+r.height/2;const d=document.elementFromPoint(x,y);return {x,y,ok:!!d&&(b.contains(d)||d.contains(b)),d:d&&d.className&&String(d.className).slice(0,80)}})()`);
-    if (!p) { console.log('  PAS DE BOUTON', t); return false; }
-    if (!p.ok) console.log('  COUVERT', t, p.d);
+    const p = await js(`(()=>{const t=${JSON.stringify(t)}.toLowerCase();const l=[...document.querySelectorAll('button,a,[role=button]')].filter(b=>{const r=b.getBoundingClientRect();return r.width&&r.height&&((b.getAttribute('aria-label')||'')+' '+b.textContent).toLowerCase().includes(t)});const b=l[${k}];if(!b)return null;b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect();const x=r.x+r.width/2,y=r.y+r.height/2;const d=document.elementFromPoint(x,y);return {x,y,ok:!!d&&(b.contains(d)||d.contains(b)),d:d&&d.className&&String(d.className).slice(0,80)}})()`);
+    if (!p) { rate++; console.log('  PAS DE BOUTON', t); return false; }
+    if (!p.ok) rate++, console.log('  COUVERT', t, p.d);
     await tap(p.x, p.y); await dors(350); return true;
   };
   const attendre = async (e, ms = 40000) => { const f = Date.now() + ms; while (Date.now() < f) { if (await js(`!!(${e})`)) return true; await dors(300); } console.log('  ATTENTE DEPASSEE', e.slice(0, 80)); return false; };
-  return { cmd, js, photo, clic, tap, attendre, taille, aller, erreurs, fermer: async () => { ch.kill('SIGKILL'); await dors(300); try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} } };
+  return { cmd, js, photo, clic, tap, attendre, taille, aller, erreurs, manques: () => rate, fermer: async () => { ch.kill('SIGKILL'); await dors(300); try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} } };
 }
 
 const { outputFiles } = await build({ entryPoints: [R + 'src/game/athlete/regles.ts'], bundle: true, write: false, format: 'esm', platform: 'node', absWorkingDir: R, tsconfig: R + 'tsconfig.json' });

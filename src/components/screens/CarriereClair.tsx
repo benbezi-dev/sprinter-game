@@ -4,7 +4,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { SceneAthlete, type Jeu, type Plan } from '@/game/athlete/scene-athlete';
-import { vueLegere } from '@/game/athlete/ville-legere';
+import { troisDPossible } from '@/game/athlete/ville-legere';
 import { dans } from '@/game/athlete/mots';
 import stade from '@/game/athlete/decors/stade-or.webp';
 import './carriere-clair.css';
@@ -42,7 +42,8 @@ export function AthleteEnScene({ look, plan, pose, x = 0, y = 0, secours }: {
   const [attend, setAttend] = useState(true);
   const voulu = useRef({ look, plan, pose, x, y }); voulu.current = { look, plan, pose, x, y };
   useEffect(() => {
-    if (!hote.current || vueLegere()) { setAttend(false); return; }
+    // (la vue legere allege la VILLE ; un seul corps reste leger, et son visage se voit)
+    if (!hote.current || !troisDPossible()) { setAttend(false); return; }
     let s: SceneAthlete;
     try { s = new SceneAthlete(hote.current, voulu.current.look); } catch { setAttend(false); return; }
     scene.current = s;
@@ -64,7 +65,7 @@ export function AthleteEnScene({ look, plan, pose, x = 0, y = 0, secours }: {
   useEffect(() => { if (vu && scene.current) { scene.current.viser(plan, 0.6); scene.current.decalage = { x, y }; } }, [x, y, plan.dist, plan.angle]);
   return <>
     <div ref={hote} className="cc-scene" />
-    {!vu && !attend && secours}
+    {!vu && !attend && <div className="brightness-150 contrast-90">{secours}</div>}
   </>;
 }
 

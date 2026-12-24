@@ -81,7 +81,7 @@ export function SemaineAthlete({ a, look, secours, changer, vers, reprendre, com
       </button>
     );
   };
-  const moi = PLACES[aujourdhui], moiX = Math.max(32, Math.min(L - 32, L / 2 + (moi[0] - 474) * k)), cote = moiX > L / 2 ? -1 : 1;
+  const moi = PLACES[aujourdhui], moiX = Math.max(32, Math.min(L - 32, L / 2 + (moi[0] - 474) * k)), cote = aujourdhui === DIMANCHE ? 1 : moiX > L / 2 ? -1 : 1;   // le dimanche, entre les deux pastilles
   const semaines = Math.max(1, a.prochaine - a.semaine);
   const etat = choisi === aujourdhui ? dans(['Aujourd’hui', 'Today']) : choisi < aujourdhui ? dans(['Passé', 'Past']) : dans(['À venir', 'Upcoming']);
 
@@ -92,7 +92,7 @@ export function SemaineAthlete({ a, look, secours, changer, vers, reprendre, com
       {chemin && <div className="absolute pointer-events-none" style={{ width: 92, height: 124, left: Math.max(2, Math.min(L - 94, moiX + cote * 48 - 46)), top: moi[1] * k - 112, zIndex: 2 }}>
         <AthleteEnScene look={look} pose={POSES.pret} plan={{ vise: [0, 0.92, 0], dist: 7, angle: 0.15 * cote, plongee: 0.12, champ: 17 }} secours={secours} />
       </div>}
-      <div className="absolute z-[6] left-[max(12px,env(safe-area-inset-left))] right-[max(12px,env(safe-area-inset-right))] top-[max(10px,env(safe-area-inset-top))]">
+      <div className="absolute z-[6] pointer-events-none [&_button]:pointer-events-auto left-[max(12px,env(safe-area-inset-left))] right-[max(12px,env(safe-area-inset-right))] top-[max(10px,env(safe-area-inset-top))]">
         <div className="flex items-center gap-3">
           <button onClick={fermer} aria-label={dans(['Retour en ville', 'Back to town'])} className="cc-rond"><ArrowLeft size={21} strokeWidth={3} /></button>
           <div className="flex-1 min-w-0">

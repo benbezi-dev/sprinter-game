@@ -28,14 +28,14 @@ await n.clic(t('CRÉER', 'CREATE')); await dors(6500); await n.photo('1-creation
 for (const [k, fr, an] of [['corps', 'Ton athlète', 'Your athlete'], ['age', 'Ton âge', 'Your age'], ['famille', 'Ta famille', 'Your family'], ['departement', 'Département', 'County'], ['voie', 'Ta voie', 'Your path'], ['reve', 'Ton rêve', 'Your dream']]) {
   await n.clic(t(fr, an)); await dors(700); await n.photo(`1-creation-${k}`); await cadre(n, `creation, ${k}`);
   if (k === 'famille') await n.clic(t('aisée', 'Well-off'));
-  if (k === 'voie') { await n.clic(t('Se spécialiser', 'Specialise')); await n.clic('200 m'); }
+  if (k === 'voie') { await n.clic(t('Se spécialiser', 'Specialise now')); await n.clic('200 m'); }
   await n.clic(t('Retour', 'Back')); await dors(300);
 }
 await n.photo('1-creation-remplie');
 await n.clic(t('COMMENCER', 'START THE')); await dors(1500);
 const cree = await sauvegarde(n);
 verifier('la partie creee porte les choix', cree?.origine === 'aisee' && cree?.specialite === '200' && cree?.aspiration === 'sommet' && cree?.age === 14 && cree?.nee > 0);
-await n.photo('1-histoire'); console.log('erreurs', [...new Set(n.erreurs)]); await n.fermer();
+await n.photo('1-histoire'); console.log('erreurs', [...new Set(n.erreurs)]); rates += n.manques() + n.erreurs.length; await n.fermer();
 
 // 2. UNE PARTIE DEJA COMMENCEE
 n = await ouvrir({ w: +W, h: +H, url, stock: { ...stock, sprinter_athlete_v1: JSON.stringify(partie()) }, dossier });
@@ -59,5 +59,6 @@ for (const [k, fr, an] of [['forme', 'Forme', 'Shape'], ['sante', 'Santé', 'Hea
 await n.clic(t('Retour en ville', 'Back to town')); await dors(500);
 await n.clic(t('Téléphone', 'Phone')); await dors(900); await n.photo('6-telephone');
 console.log('erreurs', [...new Set(n.erreurs)]); if (n.erreurs.length) rates++;
+if (n.manques()) { rates += n.manques(); console.log('RATE  boutons introuvables ou couverts :', n.manques()); }
 await n.fermer();
 console.log(rates ? `${rates} point(s) rate(s)` : 'tout est bon'); process.exit(rates ? 1 : 0);
