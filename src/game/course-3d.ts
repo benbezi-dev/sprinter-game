@@ -155,7 +155,7 @@ export function rendre(App: any, dt: number) {
   }
   // Profiter du plan du monument pour charger Mixamo avant le premier appui.
   const sourceEntree = G.avantDepart?.entree?.sourceGestes;
-  if (sourceEntree && G.avantDepart.reste > 0) sourceDe(sourceEntree);
+  if (sourceEntree && G.avantDepart.reste > 0) for (const s of sourceEntree) sourceDe(s);
   // le stade de l'etape en cours (le theme a l'heure ou l'on joue, comme le dessin 2D)
   // (l'eclairage de l'heure rend un nouvel objet : c'est le theme brut qui dit si l'etape a change)
   // le stade force passe lui aussi par l'heure (?stade=plage&heure=nuit), comme App.theme()

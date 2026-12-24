@@ -58,7 +58,7 @@ export function verrouillerPieds(m: any, r: any, dt: number) {
   // 114 m/s2 a la cheville contre 15 sans clou, mesure le 12/12, l'auteur : « les gestes manquent de fluidite »)
   // Un salut du haut du corps ne doit pas clouer les jambes de la posture
   // au sol pendant la remontée du genou. Le boss qui avance a aussi r.v = 0.
-  const libre = r.attitudeBoss && (r.attitudeBoss.marche > 0 || r.geste3D?.masque === 'haut');
+  const libre = r.attitudeBoss && (r.attitudeBoss.marche > 0 || r.attitudeBoss.danse || r.geste3D?.masque === 'haut');
   const actif = !!r.geste3D && !libre && (r.v || 0) < 0.3 && !reglagesDuClip(r.danseFete);
   const h = Math.min(0.05, Math.max(1 / 240, dt || 1 / 60));
   m.racine.updateMatrixWorld(true);

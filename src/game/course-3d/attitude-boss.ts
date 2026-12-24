@@ -118,14 +118,16 @@ export function appliquerAttitudeBoss(m: Modele, cle: string, t: number, phase: 
   let regard = 0, menton = 0, penche = 0;
   switch (cle) {
     case 'crabe': { // Kouassi remonte une pince puis l'autre, tourne la tête avant de pivoter.
-      const guet = tenir(0, 0.3, 3.1, 3.65), defi = tenir(3.7, 4.12, 5.55, 6);
+      const guet = tenir(0, 0.3, 1.1, 1.5), defi = tenir(6.75, 7.1, 7.55, 7.9);
+      // La danse vient d'un vrai danseur : rien ne s'ajoute par-dessus.
+      libreG = libreD = 1 - tenir(1.3, 1.65, 6.75, 7.15);
       gauche = 7 * guet + 10 * pas;
       droite = 7 * guet - 10 * pas + 6 * defi;
       avanceG = 5 * retour - 5 * defi;
       avanceD = -5 * retour + 5 * defi;
       hanchement = 5 * retour;
       torsion = 7 * pas + 7 * defi;
-      regard = 22 * tenir(2.4, 3.1, 3.22, 3.7) - 12 * accent(4.85, 0.4, 0.5);
+      regard = 22 * tenir(0.6, 1, 1.1, 1.5) - 12 * accent(7.35, 0.3, 0.35);
       penche = -6 * pas + 7 * defi;
       break;
     }

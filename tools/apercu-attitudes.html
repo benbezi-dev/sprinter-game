@@ -100,8 +100,8 @@
     const dt = Math.min(.09,(now-avant)/1000);
     avant=now;
     if(!pret){
-      const source=sourceDe(entree.sourceGestes);
-      if(source===false) throw Error('Mixamo indisponible');
+      const clips=entree.sourceGestes.map(sourceDe), source=clips.every(Boolean);
+      if(clips.includes(false)) throw Error('Mixamo indisponible');
       if(dessiner(0)&&source){
         pret=true;
         $('titre').textContent=lieu.surnom[0];
