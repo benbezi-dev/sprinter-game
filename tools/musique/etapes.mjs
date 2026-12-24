@@ -15,6 +15,12 @@
 //
 //   node tools/musique/etapes.mjs <dossier> [niveau...]     (WAV 48 kHz, 24 bits)
 //   node tools/musique/etapes.mjs <dossier> --pistes        (en plus : chaque piste seule)
+//
+// HURDLERS ET JUMPER (meme jour) : meme travail sur h_race0-3 et s_race0-3, qui sortent de `fabriquerHaies`. Leurs
+// niveaux s'appellent h1-scolaire a h6-zeze et j1-scolaire a j6-zeze (`--jeu hurdlers`, `--jeu jumper` : les six).
+//   --mains : Jumper avec les mains du public. Ses reglages les decrivent (`claps`), mais la boucle qui les joue est
+//   dans `fabriquerCourse` et non dans `fabriquerHaies` : le jeu ne les a jamais fait entendre. Sans l'option, elles
+//   restent donc absentes, comme dans le jeu.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Audio_, tampon } from './moteur.mjs';
@@ -29,9 +35,44 @@ let source = null;
 /** Les reglages d'une musique de course, lus dans le code du jeu. */
 export function reglagesDuJeu(nom) {
   source = source || fs.readFileSync(MOTEUR, 'utf8');
+  if (/^[hs]_/.test(nom)) return haiesDuJeu().tables[nom];
   const m = source.match(new RegExp(`this\\.buf\\.${nom} = yield\\* this\\.fabriquerCourse\\((\\{[\\s\\S]*?\\n {6}\\})\\)`));
   if (!m) throw new Error(`${nom} introuvable dans sprinter-app.js`);
   return Function('MIN', 'MAJ', 'AUG', 'DIM', `return (${m[1]});`)([0, 3, 7], [0, 4, 7], [0, 4, 8], [0, 3, 6]);
+}
+
+/** Hurdlers et Jumper : les tables et la fabrique du jeu elles-memes, decoupees dans son code. */
+let haies = null;
+function haiesDuJeu() {
+  if (haies) return haies;
+  source = source || fs.readFileSync(MOTEUR, 'utf8');
+  const bout = (a, b) => { const i = source.indexOf(a), j = source.indexOf(b, i); if (i < 0 || j < 0) throw new Error('introuvable dans sprinter-app.js : ' + a); return source.slice(i, j); };
+  return haies = Function('Audio_', 'TAU', `${bout('  const SUS2 =', '  const MUSIQUES_HAIES')}${bout('  const MUSIQUES_HAIES', '  // LES MORCEAUX DE JUMPER')}
+    ${bout('  const m7 =', '  /** Mener une fabrique')}
+    const A = { __proto__: Audio_, *normaliser(d) { return this.norm(d); }, ${bout('    *fabriquerHaies(cfg)', '    /**\n     * DES MAINS')} ${bout('    envol(d, t0', '    build()')} };
+    return { tables: { ...MUSIQUES_HAIES, ...MUSIQUES_SAUTS }, A };`)(Audio_, TAU);
+}
+
+/** La boucle de `fabriquerHaies`, en liste de notes. `envol` : la frequence est [depart, arrivee]. */
+export function partitionHaies(cfg, mains = false) {
+  const F = (s, o) => Audio_.semi(s + cfg.cle, o), n = [], croche = i => (i + (i % 2 ? cfg.swing : 0)) / 2;
+  cfg.prog.forEach(([root, acc], b) => {
+    const t = b * 4, haut = acc[acc.length - 1];
+    for (const x of cfg.kick) n.push(['kick', t + x, 0, 0, 1]);
+    for (const x of cfg.snare) n.push(['snare', t + x, 0, 0, 1]);
+    if (mains) for (const x of cfg.claps || []) n.push(['mains', t + x, 0, 0, cfg.clapAmp || 1]);
+    for (let i = 0; i < cfg.hats; i++) {
+      const k = cfg.hats === 8 ? i % 2 * 2 : i % 4;
+      n.push(['hat', t + (cfg.hats === 8 ? croche(i) : i * 4 / cfg.hats), 0, 0, k === 2 ? 1 : k ? 0.5 : 0.75]);
+    }
+    cfg.bassPat.forEach((st, i) => { if (st !== null) n.push(['bass', t + croche(i), 0.42, F(root + st, 2), cfg.bassAmp]); });
+    for (const a of acc) n.push(['pad', t, 4 * 0.96, F(root + a, 3), cfg.padAmp]);
+    for (let i = 0; i < cfg.arp; i++)
+      n.push(['arp', t + (cfg.arp === 8 ? croche(i) : i * 4 / cfg.arp), 4 / cfg.arp * 0.6, F(root + acc[cfg.motif[i % cfg.motif.length] % acc.length], cfg.arpOct), cfg.arpAmp]);
+    if (cfg.envol) n.push(['envol', t + 3, 0.9, [F(root + haut, 3), F(root + haut, 5)], cfg.envol]);
+    if (cfg.drone > 0) n.push(['drone', t, 4 * 0.99, F(root, 1), cfg.drone]);
+  });
+  return n;
 }
 
 /** La boucle de `fabriquerCourse`, en liste de notes : [piste, temps, duree (en temps), frequence, force]. */
@@ -59,6 +100,12 @@ export function partition(cfg) {
 
 /** La musique d'aujourd'hui, telle que le jeu la fabrique (mono, quatre mesures) : pour comparer. */
 export function ancienne(cfg) {
+  if (cfg.motif) {   // Hurdlers, Jumper : la fabrique du jeu, telle quelle
+    const { A } = haiesDuJeu();
+    const g = Object.assign(Object.create(A), { ctx: { sampleRate: SR, createBuffer: (_, n) => tampon(n / SR, SR) } }).fabriquerHaies(cfg);
+    let x = g.next(); while (!x.done) x = g.next();
+    return x.value.getChannelData(0);
+  }
   const beat = 60 / cfg.bpm, d = tampon(beat * 16, SR);
   const SON = { bass: ['saw', 5], pad: ['tri', 1.1], drone: ['sin', 0.22], arp: ['pulse', 9], stab: ['saw', 7] };
   for (const [p, t, l, f, a] of partition(cfg)) {
@@ -195,6 +242,29 @@ function charleston(p, i0, amp, place, clef) {
   }
 }
 
+/** L'envol de Hurdlers et Jumper : le meme glissando, a trois voix, qui s'elargit en montant. */
+function glissando(p, i0, duree, [f0, f1], amp) {
+  const n = Math.min((duree * SR) | 0, p.g.length - i0), ph = [0, 0.33, 0.67];
+  for (let i = 0; i < n; i++) {
+    const q = i / n, f = f0 * (f1 / f0) ** q / SR, e = Math.sin(Math.PI * Math.min(1, q * 1.15)) ** 2 * amp, l = 0.25 + 0.6 * q;
+    const v = ph.map((x, k) => { ph[k] = x + f * (1 + (k - 1) * 0.004); return Math.sin(TAU * ph[k]) + 0.12 * Math.sin(2 * TAU * ph[k]); });
+    p.g[i0 + i] += (v[0] * 0.5 + v[1] * (0.5 + l / 2) * 0.5 + v[2] * (1 - l) * 0.5) * e;
+    p.d[i0 + i] += (v[0] * 0.5 + v[2] * (0.5 + l / 2) * 0.5 + v[1] * (1 - l) * 0.5) * e;
+  }
+}
+/** Les mains d'une tribune : quatorze personnes, jamais tout a fait ensemble, de gauche a droite. */
+function tribune(p, i0, amp, clef) {
+  for (let c = 0; c < 14; c++) {
+    const i1 = i0 + Math.round(hasard(clef, c) * 0.022 * SR), b = bruit(clef + c), f = new Filtre();
+    f.regler(900 + 1300 * hasard(clef, c, 'f'), 1.6);
+    const a = hasard(clef, c, 'p') * Math.PI / 2, v = amp * (0.35 + 0.35 * hasard(clef, c, 'v')), n = Math.min((0.09 * SR) | 0, p.g.length - i1);
+    for (let i = 0; i < n; i++) {
+      f.pas(b()); const s = f.bande * v * Math.exp(-i / SR / 0.016) * (i < 10 ? i / 10 : 1) * (n - i < 480 ? (n - i) / 480 : 1);
+      p.g[i1 + i] += s * Math.cos(a); p.d[i1 + i] += s * Math.sin(a);
+    }
+  }
+}
+
 // ------------------------------------------------------- les effets de piste
 function saturer(p, gain, melange) {
   const k = 1 / Math.tanh(gain);
@@ -319,13 +389,26 @@ export const NIVEAUX = {
     mix: { pad: 1.15, hat: 0.7, sub: 0.9, drone: 1.15, stab: 1.2, salle: 1.1 }, kick: { long: 0.085, sature: 2.6, haut: 240, bas: 45 }, snare: { corps: 170, mains: 0.5, long: 0.08 }, bassSature: 4, bassCoupe: 3400, padCoupe: 4000, creux: 0.62 },
 };
 
+// HURDLERS : la basse carree rebondit, l'arpege en triangle reste pince, l'envol s'entend. JUMPER : plus lent, plus rond,
+// un peu funk. Le stade autour (salle, largeur, creux) est celui de l'etape de meme rang dans Sprinter.
+const DES_HAIES = { mix: { bass: 1.1, pad: 0.95, arp: 1.05, hat: 1.7 }, timbre: { basse: 'creneau', q: 1.3, chute: 0.16, tenue: 0.4 } };
+const DES_SAUTS = { mix: { bass: 1.2, sub: 1.15, pad: 1.05, arp: 1, hat: 2 }, timbre: { basse: 'creneau', q: 2.1, chute: 0.13, tenue: 0.35 }, coupe: 0.8 };
+const decliner = (lettre, prefixe, G) => Object.fromEntries(Object.entries(NIVEAUX).map(([nom, N]) => [lettre + nom, {
+  ...N, musique: prefixe + N.musique, timbre: G.timbre, bassCoupe: N.bassCoupe && N.bassCoupe * (G.coupe || 1), bassSature: 1 + ((N.bassSature || COMMUN.bassSature) - 1) * 0.7,
+  mix: Object.fromEntries(Object.keys(COMMUN.mix).map(k => [k, ((N.mix || {})[k] ?? 1) * (G.mix[k] ?? 1)])),
+}]));
+export const NIVEAUX_HAIES = decliner('h', 'h_', DES_HAIES), NIVEAUX_SAUTS = decliner('j', 's_', DES_SAUTS);
+for (const N of [...Object.values(NIVEAUX_HAIES), ...Object.values(NIVEAUX_SAUTS)]) if (!N.bassCoupe) delete N.bassCoupe;
+export const TOUS = { ...NIVEAUX, ...NIVEAUX_HAIES, ...NIVEAUX_SAUTS };
+
 /** Fabriquer un niveau. Rend { g, d, sr, bpm, pistes } : une boucle de seize mesures qui se referme. */
-export function fabriquer(nom, cible, garderPistes = false) {
-  const N = NIVEAUX[nom], C = { ...COMMUN, ...N, mix: Object.fromEntries(Object.entries(COMMUN.mix).map(([k, v]) => [k, v * ((N.mix || {})[k] ?? 1)])), kick: { ...COMMUN.kick, ...N.kick }, snare: { ...COMMUN.snare, ...N.snare } };
-  const cfg = reglagesDuJeu(N.musique), notes = partition(cfg), beat = 60 / cfg.bpm;
+export function fabriquer(nom, cible, garderPistes = false, mains = false) {
+  const N = TOUS[nom], T = N.timbre, C = { ...COMMUN, ...N, mix: Object.fromEntries(Object.entries(COMMUN.mix).map(([k, v]) => [k, v * ((N.mix || {})[k] ?? 1)])), kick: { ...COMMUN.kick, ...N.kick }, snare: { ...COMMUN.snare, ...N.snare } };
+  const cfg = reglagesDuJeu(N.musique), notes = T ? partitionHaies(cfg, mains) : partition(cfg), beat = 60 / cfg.bpm;
   const boucle = Math.round(MESURES * 4 * beat * SR), n = boucle * 2 + SR;
   // deux tours : on garde le second, qui porte deja les queues du premier
-  const P = {}; for (const k of ['kick', 'snare', 'hat', 'bass', 'sub', 'pad', 'arp', 'drone', 'stab']) P[k] = new Piste(n);
+  const P = {}; for (const k of ['kick', 'snare', 'hat', 'bass', 'sub', 'pad', 'arp', 'drone', 'stab', ...(T ? ['envol', 'mains'] : [])]) P[k] = new Piste(n);
+  if (T) Object.assign(C.mix, { envol: 0.85, mains: 0.5 });
   const coups = [], cycles = MESURES / cfg.prog.length;
   for (let tour = 0; tour < 2; tour++) for (let c = 0; c < cycles; c++) notes.forEach(([p, t, l, f, a], j) => {
     const x = c * cfg.prog.length * 4 + t, i0 = Math.round((x * beat) * SR) + tour * boucle, clef = `${p}/${c}/${j}`, dur = l * beat;
@@ -334,8 +417,23 @@ export function fabriquer(nom, cible, garderPistes = false) {
     const ouvert = lerp(O[k0], O[k1], Math.max(0, (q - k0) * 4 - 3));
     if (p === 'kick') { grosseCaisse(P.kick, i0, C.kick, 1); coups.push(i0); }
     else if (p === 'snare') caisseClaire(P.snare, i0, C.snare, t % 1 ? 0.8 : 1, clef);
-    else if (p === 'hat') charleston(P.hat, i0, t % 1 === 0.5 ? 1 : t % 1 ? 0.5 : 0.75, (j % 2 ? 0.3 : -0.3), clef);
-    else if (p === 'bass') {
+    else if (p === 'hat') charleston(P.hat, i0, T ? a : t % 1 === 0.5 ? 1 : t % 1 ? 0.5 : 0.75, (j % 2 ? 0.3 : -0.3), clef);
+    else if (p === 'envol') glissando(P.envol, i0, dur, f, a / 0.1);
+    else if (p === 'mains') tribune(P.mains, i0, a, clef);
+    else if (p === 'bass' && T) {
+      const v = a / 0.44;
+      note(P.bass, i0, dur, f, { onde: T.basse, largeur: 0.5, voix: 2, ecart: 6, large: 0.12, coupe: [350, C.bassCoupe, C.bassCoupe * 0.22], temps: [0.003, 0.09], q: T.q, ouvert, env: [0.003, T.chute, T.tenue, 0.03] }, 0.8 * v, clef);
+      note(P.sub, i0, dur, f / 2, { onde: 'sinus', env: [0.006, 0.3, 0.7, 0.03] }, v, clef);
+    } else if (p === 'pad' && T) {
+      const v = a / 0.09 * Math.sqrt(3 / cfg.prog[0][1].length);
+      note(P.pad, i0, dur, f, { onde: 'scie', voix: C.padVoix, ecart: C.padEcart, large: C.padLarge, coupe: [C.padCoupe * 0.3, C.padCoupe * 0.75, C.padCoupe * 0.5], temps: [0.25, 1.2], q: 0.7, ouvert: ouvert * ouvert, env: [0.03, 1.2, 0.7, 0.09] }, 0.42 * v, clef);
+      note(P.pad, i0, dur, f, { onde: 'sinus', voix: 2, ecart: 5, large: 0.6, env: [0.01, 1.1, 0.5, 0.08] }, 0.6 * v, clef);
+    } else if (p === 'arp' && T) {
+      const v = a / 0.115 * (j % 2 ? 0.88 : 1), place = (j % 2 ? 0.36 : -0.36) * (N.padLarge || 0.7);
+      const F = { coupe: [1600, C.arpCoupe * 0.8, 1500], temps: [0.002, 0.09], q: 1, ouvert, env: [0.002, 0.11, 0.22, 0.07] };
+      note(P.arp, i0, dur, f, { onde: 'triangle', voix: 2, ecart: 8, large: 0.35, place, ...F }, 0.85 * v, clef);
+      note(P.arp, i0, dur, f / 2, { onde: 'scie', voix: 3, ecart: 10, large: 0.4, place: place * 0.5, ...F, coupe: [900, C.arpCoupe * 0.5, 1100] }, 0.5 * v, clef + 'b');
+    } else if (p === 'bass') {
       const v = a / 0.44;
       note(P.bass, i0, dur, f, { onde: 'scie', voix: 2, ecart: 7, large: 0.12, coupe: [400, C.bassCoupe, C.bassCoupe * 0.3], temps: [0.003, 0.11], q: 1.5, ouvert, env: [0.003, 0.25, 0.55, 0.018] }, v, clef);
       note(P.sub, i0, dur, f / 2, { onde: 'sinus', env: [0.006, 0.4, 0.8, 0.025] }, v, clef);
@@ -370,9 +468,9 @@ export function fabriquer(nom, cible, garderPistes = false) {
 
   // --- l'espace
   const M = C.mix, envoi = new Piste(n), versEcho = new Piste(n);
-  const ENVOI = { snare: 0.5, arp: 0.35, pad: 0.25, stab: 0.7, hat: 0.1 }, VERS_ECHO = { arp: 0.75, stab: 0.5 };
+  const ENVOI = { snare: 0.5, arp: 0.35, pad: 0.25, stab: 0.7, hat: 0.1, ...(T ? { envol: 0.6, mains: 0.45 } : {}) }, VERS_ECHO = { arp: 0.75, stab: 0.5 };
   for (const [k, v] of Object.entries(VERS_ECHO)) for (let i = 0; i < n; i++) { versEcho.g[i] += P[k].g[i] * M[k] * v; versEcho.d[i] += P[k].d[i] * M[k] * v; }
-  P.echo = echo(versEcho, beat * 0.75, 0.36, n);
+  P.echo = echo(versEcho, beat * (cfg.swing ? 1 : 0.75), 0.36, n);
   for (const [k, v] of Object.entries(ENVOI)) for (let i = 0; i < n; i++) { envoi.g[i] += P[k].g[i] * M[k] * v; envoi.d[i] += P[k].d[i] * M[k] * v; }
   for (let i = 0; i < n; i++) { envoi.g[i] += P.echo.g[i] * 0.25; envoi.d[i] += P.echo.d[i] * 0.25; }
   P.salle = salle(envoi, C.rt, C.taille, C.avant, n);
@@ -416,13 +514,16 @@ export function ecrire(chemin, g, d) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const args = process.argv.slice(2), pistes = args.includes('--pistes'), [dossier, ...noms] = args.filter(a => a !== '--pistes');
+  const args = process.argv.slice(2), pistes = args.includes('--pistes'), mains = args.includes('--mains'), jeu = args.includes('--jeu') ? args[args.indexOf('--jeu') + 1] : 'sprinter';
+  const [dossier, ...noms] = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--jeu');
+  const DU_JEU = { sprinter: NIVEAUX, hurdlers: NIVEAUX_HAIES, jumper: NIVEAUX_SAUTS }[jeu];
+  if (!DU_JEU) throw new Error('jeu inconnu : ' + jeu);
   if (!dossier) { console.error('usage : node tools/musique/etapes.mjs <dossier> [niveau...] [--pistes]'); process.exit(1); }
   fs.mkdirSync(dossier, { recursive: true });
-  for (const nom of noms.length ? noms : Object.keys(NIVEAUX)) {
-    const cfg = reglagesDuJeu(NIVEAUX[nom].musique), cible = volumeActuel(cfg), r = fabriquer(nom, cible, pistes);
+  for (const nom of noms.length ? noms : Object.keys(DU_JEU)) {
+    const cfg = reglagesDuJeu(TOUS[nom].musique), cible = volumeActuel(cfg), r = fabriquer(nom, cible, pistes, mains);
     ecrire(`${dossier}/${nom}.wav`, r.g, r.d);
-    const a = ancienne(cfg); ecrire(`${dossier}/avant-${NIVEAUX[nom].musique}.wav`, a, a);
+    const a = ancienne(cfg); ecrire(`${dossier}/avant-${TOUS[nom].musique}.wav`, a, a);
     if (pistes) for (const [k, p] of Object.entries(r.pistes)) ecrire(`${dossier}/${nom}.${k}.wav`, p.g, p.d);
     let c = 0; for (let i = 0; i < r.g.length; i++) c = Math.max(c, Math.abs(r.g[i]), Math.abs(r.d[i]));
     console.log(nom.padEnd(12), `${r.bpm} BPM`, `${(r.g.length / SR).toFixed(3)} s`, `avant ${cible.toFixed(1)} LUFS`, `apres ${lufs(r.g, r.d).toFixed(1)}`, `crete ${(20 * Math.log10(c)).toFixed(1)} dB`);
