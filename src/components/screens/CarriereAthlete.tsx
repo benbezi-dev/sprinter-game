@@ -53,7 +53,7 @@ import { type Personne, GENS, PERSONNES, ouEst, lienDe, etiquette, interactionsA
 import { Ville, LIEUX, type Lieu, type VueVille } from '@/game/athlete/ville';
 import { GraphismesCarriere } from './GraphismesCarriere';
 import { choisirGraphismes, lireGraphismes } from '@/game/athlete/graphismes';
-import { VilleLegere, vueLegere, choisirVueLegere } from '@/game/athlete/ville-legere';
+import { VilleLegere, vueLegere, cameraSuit, choisirCameraSuit, choisirVueLegere } from '@/game/athlete/ville-legere';
 import { Interieur, AMENAGEMENT, actionsDuMeuble, type Meuble } from '@/game/athlete/interieur';
 import { phraseDuJour, athletesPresents, COINS } from '@/game/athlete/lieux';
 import { Telephone, CarteApp, type App } from './TelephoneAthlete';
@@ -900,40 +900,48 @@ function Mesure({ ville }: { ville: React.MutableRefObject<Ville | null> }) {
 }
 
 /**
- * LE JOYSTICK (25/10, d'apres Lagos Life). Un disque sous le pouce : la direction fait marcher
- * dans la ville (comme les flèches), pousser au bord fait courir. Le bouton
- * revient au centre en ressort quand on lache.
+ * LE JOYSTICK (25/10, d'apres Lagos Life ; refait le 24/12/2026). Il se voit au repos, se pose la ou le pouce touche, et
+ * suit le pouce qui deborde : on ne le perd jamais. Un peu : on marche ; plus loin : on court. L'autre pouce tourne la camera.
  */
 function Joystick({ surDirection }: { surDirection: (x: number, y: number) => void }) {
   const R = 46;
-  const [pos, setPos] = useState({ x: 0, y: 0 });
+  const [pouce, setPouce] = useState<{ cx: number; cy: number; x: number; y: number } | null>(null);
   const arreter = useRef(surDirection);
   arreter.current = surDirection;
-  useEffect(() => () => { if (centre.current) arreter.current(0,0); }, []);
-  const centre = useRef<{ x: number; y: number } | null>(null);
+  const doigt = useRef<{ id: number; cx: number; cy: number } | null>(null);
+  useEffect(() => () => { if (doigt.current) arreter.current(0, 0); }, []);
   const bouger = (e: React.PointerEvent) => {
-    if (!centre.current) return;
-    let dx = e.clientX - centre.current.x, dy = e.clientY - centre.current.y;
-    const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; }
-    setPos({ x: dx, y: dy });
+    const o = doigt.current;
+    if (!o || o.id !== e.pointerId) return;
+    let dx = e.clientX - o.cx, dy = e.clientY - o.cy;
+    const d = Math.hypot(dx, dy);
+    if (d > R) {   // le socle suit le pouce
+      o.cx += dx * (1 - R / d); o.cy += dy * (1 - R / d);
+      dx *= R / d; dy *= R / d;
+    }
+    const z = e.currentTarget.getBoundingClientRect();
+    setPouce({ cx: o.cx - z.left, cy: o.cy - z.top, x: dx, y: dy });
     surDirection(dx / R, -dy / R);
   };
-  const lacher = () => { centre.current = null; setPos({ x: 0, y: 0 }); surDirection(0, 0); };
-  const fort = Math.hypot(pos.x, pos.y) / R > 0.85;
+  const lacher = (e: React.PointerEvent) => {
+    if (doigt.current?.id !== e.pointerId) return;
+    doigt.current = null; setPouce(null); surDirection(0, 0);
+  };
+  const fort = !!pouce && Math.hypot(pouce.x, pouce.y) / R > 0.82;
   return (
-    <div className="cc-joystick absolute z-[3] w-32 h-32 rounded-full bg-[rgba(8,18,14,0.45)] border border-white/20 backdrop-blur-sm touch-none select-none"
-         style={{opacity: centre.current ? 1 : .09, transition: 'opacity 140ms'}}
-         onPointerDown={e => { const r = e.currentTarget.getBoundingClientRect(); centre.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; e.currentTarget.setPointerCapture(e.pointerId); bouger(e); }}
-         onPointerMove={bouger} onPointerUp={lacher} onPointerCancel={lacher} onLostPointerCapture={() => { if (centre.current) lacher(); }}
-         role="application" aria-label={dans(['Joystick : glisser pour marcher, au bord pour courir', 'Joystick: drag to walk, push to the edge to run'])}>
-      <motion.div className="absolute left-1/2 top-1/2 -ml-7 -mt-7 w-14 h-14 rounded-full shadow-xl flex items-center justify-center"
-                  animate={{ x: pos.x, y: pos.y, scale: fort ? 1.08 : 1 }} transition={centre.current ? { duration: 0 } : RESSORT.trophee}
-                  style={{ background: fort ? '#F5C542' : 'rgba(255,255,255,0.92)' }}>
-        <AnimatePresence>{fort && (
-          <motion.span initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.6 }}
-                       className="text-[9px] font-black text-black">{dans(['COURS', 'RUN'])}</motion.span>
-        )}</AnimatePresence>
-      </motion.div>
+    <div className="cc-joystick absolute z-[3] touch-none select-none"
+         onPointerDown={e => {
+           if (doigt.current) return;
+           doigt.current = { id: e.pointerId, cx: e.clientX, cy: e.clientY };
+           e.currentTarget.setPointerCapture(e.pointerId); bouger(e);
+         }}
+         onPointerMove={bouger} onPointerUp={lacher} onPointerCancel={lacher} onLostPointerCapture={lacher}
+         role="application" aria-label={dans(['Joystick : glisser pour marcher, plus loin pour courir', 'Joystick: drag to walk, further to run'])}>
+      <div className={`cc-socle${pouce ? ' cc-tenu' : ''}`} style={pouce ? { left: pouce.cx, top: pouce.cy } : undefined}>
+        <div className={`cc-manche${fort ? ' cc-court' : ''}`} style={{ transform: `translate(${pouce?.x ?? 0}px,${pouce?.y ?? 0}px)` }}>
+          {fort && dans(['COURS', 'RUN'])}
+        </div>
+      </div>
     </div>
   );
 }
@@ -1244,6 +1252,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   const [course, setCourse] = useState(false);
   // La vue de rue conserve le joystick et la rotation libre.
   const [vue, setVue] = useState<'dessus' | 'derriere' | 'rue'>('derriere');
+  const [suivi, setSuivi] = useState(cameraSuit);
   const hote = useRef<HTMLDivElement>(null);
   const ville = useRef<VueVille | null>(null);
   const instant=calendrier(a);
@@ -1320,6 +1329,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   }, [a, essai, leger, adulte]);
   useEffect(() => { if (pret) ville.current?.courir(course); }, [pret, course]);
   useEffect(() => { if (pret) ville.current?.changerDeVue(vue); }, [pret, vue]);
+  useEffect(() => { if (pret) ville.current?.suivreCamera(suivi); }, [pret, suivi]);
   useEffect(() => {
     if (!pret || graphismes) return;
     if (retrouverVue.current && ville.current instanceof Ville) retrouverVue.current(ville.current);
@@ -1559,10 +1569,11 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
           <Reglage titre={dans(['Vitesse du temps', 'Time speed'])} choix={[[0, 'Pause'], [1, '×1'], [3, '×3'], [10, '×10']]} v={vitesse} changer={setVitesse} />
           {!leger && <>
             <Reglage titre={dans(['Caméra', 'Camera'])} choix={[['derriere', dans(['Derrière', 'Behind'])], ['rue', dans(['Rue', 'Street'])], ['dessus', dans(['Dessus', 'Above'])]]} v={vue} changer={setVue} />
-            <div className="flex gap-2">
+            {vue !== 'dessus' ? <Reglage titre={dans(['Quand tu avances, la caméra', 'When you move, the camera'])} choix={[[true, dans(['Te suit', 'Follows you'])], [false, dans(['Reste libre', 'Stays free'])]]} v={suivi} changer={v => { choisirCameraSuit(v); setSuivi(v); }} />
+            : <div className="flex gap-2">
               <Bouton className="flex-1 min-h-11 flex items-center justify-center gap-2" onClick={() => ville.current?.tourner(-1)}><RotateCcw size={16}/>{dans(['Tourner', 'Rotate'])}</Bouton>
               <Bouton className="flex-1 min-h-11 flex items-center justify-center gap-2" onClick={() => ville.current?.tourner(1)}>{dans(['Tourner', 'Rotate'])}<RotateCw size={16}/></Bouton>
-            </div>
+            </div>}
             <Reglage titre={dans(['Déplacement', 'Movement'])} choix={[[false, dans(['Marcher', 'Walk'])], [true, dans(['Courir', 'Run'])]]} v={course} changer={setCourse} />
           </>}
           {/* 3D ou vue legere : le meme jeu, deux facons de le voir */}

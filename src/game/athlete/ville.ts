@@ -675,7 +675,7 @@ export type Habitant = { id: string; nom: string; lieu: Lieu; look: any };
 
 /** Ce que l'ecran de la carriere demande a une ville, en 3D (Ville) ou sans (ville-legere.ts, VilleLegere). */
 export type VueVille = Pick<Ville, 'position' | 'porte' | 'distance' | 'filerA' | 'allerA' | 'enMarche' | 'metresCourus' | 'metresParcourus' | 'heure' | 'gens'
-  | 'metresTrajet' | 'itineraire' | 'guider' | 'habiller' | 'pause' | 'courir' | 'changerDeVue' | 'tourner' | 'joystick' | 'detruire'>;
+  | 'metresTrajet' | 'itineraire' | 'guider' | 'habiller' | 'pause' | 'courir' | 'changerDeVue' | 'tourner' | 'joystick' | 'suivreCamera' | 'detruire'>;
 
 export class Ville {
   private rendu: THREE.WebGLRenderer;
@@ -711,7 +711,14 @@ export class Ville {
   private manuel = false;
   affichage?: AffichageVille;
   private initialiserDos = true;
-  private capManuel: number | null = null;
+  /** LA CAMERA SUIT LE JOYSTICK (24/12/2026), sauf si le joueur la prefere libre ; le doigt sur l'ecran passe toujours devant. */
+  private suivi = true;
+  private repriseSuivi = 0;      // le doigt vient de tourner la camera : elle attend avant de suivre a nouveau (secondes)
+  private recentrer = false;     // apres une poussee du joystick, elle revient doucement derriere le dos
+  private lacet = 0;             // vitesse de rotation, lissee (radians par seconde)
+  private allure = 0;            // vitesse du joueur au joystick, lissee (metres par seconde)
+  private devantPorte: Lieu | null = null;
+  suivreCamera(oui: boolean) { this.suivi = oui; this.lacet = 0; this.recentrer = false; }
   private rues:Donnees['routes']=[];
   private distants=new Map<string,{p:Personne;x:number;z:number;cap:number}>();
   etatRue(){const p=this.moi;return p?{x:p.pos.x,z:p.pos.z,cap:Math.atan2(p.dir.z,p.dir.x)}:null}
@@ -851,6 +858,18 @@ export class Ville {
     this.moi.dir.set(dx,0,dz).normalize();
     this.capDos=Math.atan2(dz,dx);
     this.initialiserDos=true;
+    this.devantPorte=l;
+  }
+  /** En sortant d'un lieu, regarder la rue : face a la porte, pousser le joystick vers le haut ne menait nulle part. */
+  private dosALaPorte() {
+    const l=this.devantPorte;
+    this.devantPorte=null;
+    if (!this.moi || !l || !this.portes[l] || this.distance(l)>1.5) return;
+    this.facePorte(l);
+    this.devantPorte=null;
+    this.moi.dir.negate();
+    this.capDos=Math.atan2(this.moi.dir.z,this.moi.dir.x);
+    this.moi.placer();
   }
   private cible = new THREE.Vector3();
   private fenetre = new THREE.Vector4();
@@ -1007,10 +1026,10 @@ export class Ville {
     this.enPause = oui;
     if (oui) this.stop();
     if (oui) { cancelAnimationFrame(this.id); this.id = 0; }
-    else if (!this.id && this.construite && !this.arrete) { this.dernier = 0; this.id = requestAnimationFrame(this.boucle); }
+    else if (!this.id && this.construite && !this.arrete) { this.dosALaPorte(); this.dernier = 0; this.id = requestAnimationFrame(this.boucle); }
   }
   private stop = () => {
-    this.touches.clear(); this.pointeurs.clear(); this.joy = null; this.capManuel = null;
+    this.touches.clear(); this.pointeurs.clear(); this.joy = null; this.lacet = 0; this.allure = 0;
     this.manuel = false; this.lieuVise = null; this.marque.visible = false;
     if (this.moi) {
       this.moi.route = []; this.moi.court = this.enCourse; this.moi.marche = false;
@@ -1038,7 +1057,7 @@ export class Ville {
   private pivoter(angle: number) {
     if (this.vue === 'derriere') this.capDos += angle;
     else this.azimutVise += angle;
-    this.capManuel = null;
+    this.repriseSuivi = 1.2; this.recentrer = false; this.lacet = 0;
   }
   tourner(sens: 1 | -1) { this.pivoter(sens * Math.PI / 2); }
   /** La camera active : la vue de dessus, ou derriere le joueur. */
@@ -1049,18 +1068,20 @@ export class Ville {
     const v = mode === 'dessus' ? mode : 'derriere';
     const brume = this.scene.fog as THREE.Fog;
     brume.near = v === 'dessus' ? 270 : 18; brume.far = v === 'dessus' ? 480 : 250;
-    this.vue = v; this.capManuel = null; this.initialiserDos = true;
+    this.vue = v; this.lacet = 0; this.recentrer = false; this.initialiserDos = true;
     if (v === 'derriere' && this.moi && mode !== 'rue') this.capDos = Math.atan2(this.moi.dir.z, this.moi.dir.x);
   }
-  /** Le joystick : x a droite, y vers le haut de l'ecran, dans [-1, 1] ; pousse a fond, on court. */
+  /** Le joystick : x a droite, y vers le haut de l'ecran, dans [-1, 1]. On marche, puis on court en poussant plus loin. */
   joystick(x: number, y: number) {
     const f = Math.hypot(x, y);
     if (this.enPause) return;
-    if (f < 0.15) { if (this.joy && !this.touches.size) this.stop(); this.joy = null; return; }
+    if (f < 0.1) { if (this.joy && !this.touches.size) this.stop(); this.joy = null; return; }
     this.joy = { x, y };
-    if (this.moi) this.moi.route = [];
     this.lieuVise = null; this.marque.visible = false;
-    if (this.moi) this.moi.court = this.enCourse || f > 0.85;
+    if (!this.moi) return;
+    this.moi.route = [];
+    // (deux seuils : au bord de la course, le pouce qui tremble ne fait pas alterner marche et course)
+    this.moi.court = this.enCourse || f > (this.moi.court ? 0.72 : 0.82);
   }
   zoomer(f: number) { this.zoom = Math.min(2.4, Math.max(0.35, this.zoom * f)); this.redimensionner(); }
 
@@ -1647,7 +1668,7 @@ export class Ville {
     this.o.surPosition?.([dx, dz]);
     this.moi = new Personne(this.o.look, dx, dz, this.scene, 320, true);
     for (const l of ['stade', ...Object.keys(entreesVille)] as Lieu[]) {
-      if(Math.hypot(dx-portes[l][0],dz-portes[l][1])<1) {this.facePorte(l);break;}
+      if(Math.hypot(dx-portes[l][0],dz-portes[l][1])<1) {this.facePorte(l);if(l!=='stade')this.dosALaPorte();break;}
     }
     // En reprenant la partie sur l’allée, regarder l’entrée.
     const dStade = this.distance('stade');
@@ -1871,6 +1892,7 @@ export class Ville {
         return;
       }
     }
+    if (this.joy) return;   // l'autre pouce conduit deja
     const but = this.terrain.proche([p.x, p.z], 5);
     if (!but) return;
     const route = this.terrain.chemin(this.position()!, but);
@@ -1893,21 +1915,32 @@ export class Ville {
   };
   private relache = (e: KeyboardEvent) => { if (this.touches.delete(e.key) && !this.touches.size && !this.joy) this.stop(); if (e.key === 'Shift' && this.moi) this.moi.court = this.enCourse; };
 
-  /** Le cap de référence reste fixe pendant une poussée, sinon la caméra
-   * qui suit le personnage le ferait tourner en rond en vue arrière. */
+  /** Le joystick se lit depuis la camera : « haut » est toujours devant elle. Elle tourne d'autant plus vite que le pouce
+   * part sur le cote ; tout droit et en arriere, elle ne tourne pas, sinon le joueur tournerait en rond. */
   private pasLibre(dt: number, moi: Personne) {
     const sx = +this.touches.has('ArrowRight') - +this.touches.has('ArrowLeft') + (this.joy?.x || 0);
     const sy = +this.touches.has('ArrowUp') - +this.touches.has('ArrowDown') + (this.joy?.y || 0);
     const force = Math.hypot(sx, sy);
     this.manuel = false;
-    if (!force) { moi.marche = false; this.capManuel = null; return; }
-    const cap = this.vue === 'derriere' ? (this.capManuel ??= this.capDos) : this.azimut + Math.PI;
+    if (!force) { moi.marche = false; this.lacet = 0; this.allure = 0; return; }
+    if (this.vue === 'derriere') {
+      const vise = this.suivi && !this.repriseSuivi ? sx / force * Math.min(1, force) * 1.25 : 0;
+      this.lacet += (vise - this.lacet) * (1 - Math.exp(-5 * dt));
+      this.capDos += this.lacet * dt;
+      this.recentrer = this.suivi && !this.repriseSuivi;
+    }
+    const cap = this.vue === 'derriere' ? this.capDos : this.azimut + Math.PI;
     const c = Math.cos(cap), s = Math.sin(cap);
-    const pas = dt * (moi.court ? VITESSE_COURSE : VITESSE) * Math.min(1, force / .75) / force;
+    // du pas lent a la course, sans palier : la vitesse suit le pouce
+    const f = Math.min(1, force);
+    const visee = moi.court ? (this.enCourse || !this.joy ? VITESSE_COURSE * Math.min(1, f / .75) : 5.5 + (VITESSE_COURSE - 5.5) * Math.min(1, Math.max(0, (f - .72) / .24)))
+      : VITESSE * Math.min(1, f / .75);
+    this.allure += (visee - this.allure) * (1 - Math.exp(-9 * dt));
+    const pas = dt * this.allure / force;
     const [x, z] = this.terrain.pas(moi.pos.x, moi.pos.z, (sy * c - sx * s) * pas, (sy * s + sx * c) * pas);
     const distance = Math.hypot(x - moi.pos.x, z - moi.pos.z);
-    if (distance < .00001) { moi.marche = false; return; }
-    this.manuel = true;
+    if (distance < .00001) { moi.marche = false; this.allure = 0; return; }
+    this.manuel = true; this.devantPorte = null;
     moi.route = [[x, z]];
     moi.avancer(dt, distance / dt + 1e-6);
     this.o.surPosition?.([x, z]);
@@ -2025,10 +2058,15 @@ export class Ville {
     this.camera.lookAt(this.cible);
     if (this.vue === 'derriere') {
       // derriere le joueur : la camera rattrape sa direction (le plus court chemin d'angle)
-      if (moi.marche && !this.manuel) {
+      // (au joystick, elle tourne deja dans pasLibre ; le doigt pose ou tout juste leve garde la main)
+      if (this.pointeurs.size && this.bouge) this.repriseSuivi = 1.2;
+      const libre = this.repriseSuivi > 0;
+      this.repriseSuivi = Math.max(0, this.repriseSuivi - dt);
+      if (!this.manuel && !libre && (moi.marche || this.recentrer)) {
         const vise = Math.atan2(moi.dir.z, moi.dir.x);
         let d = vise - this.capDos; d = Math.atan2(Math.sin(d), Math.cos(d));
         this.capDos += d * (1 - Math.exp(-3 * dt));
+        if (!moi.marche && Math.abs(d) < .02) this.recentrer = false;
       }
       const cx = Math.cos(this.capDos), cz = Math.sin(this.capDos);
       if (this.auSol) {

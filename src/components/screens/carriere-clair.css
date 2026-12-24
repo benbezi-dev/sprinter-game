@@ -114,12 +114,17 @@
 .cc-ville{--dock:calc(76px + max(8px,env(safe-area-inset-bottom))); --bas-ville:92px}
 .cc-vue{inset:0; --bas-ville:calc(var(--dock) + 104px)}
 .cc-vue.cc-libre{bottom:calc(var(--dock) + 84px)}
-.cc-compagnon{left:12px;bottom:calc(var(--dock) + var(--bas-ville))}
-.cc-parler{right:12px;bottom:calc(var(--dock) + var(--bas-ville) + 140px)}
-.cc-defi{right:12px;bottom:calc(var(--dock) + var(--bas-ville) + 190px);background:linear-gradient(180deg,#FF8A5B,#F0443A);box-shadow:inset 0 2px 0 #ffffff70,inset 0 -4px 0 #a81f1a90,0 6px 16px #0b225045;font-family:Outfit,sans-serif}
-.cc-joystick{right:max(env(safe-area-inset-right),12px);bottom:calc(var(--dock) + var(--bas-ville))}
+.cc-compagnon{right:12px;bottom:calc(var(--dock) + var(--bas-ville))}
+.cc-parler{right:12px;bottom:calc(var(--dock) + var(--bas-ville) + 58px)}
+.cc-defi{right:12px;bottom:calc(var(--dock) + var(--bas-ville) + 112px);background:linear-gradient(180deg,#FF8A5B,#F0443A);box-shadow:inset 0 2px 0 #ffffff70,inset 0 -4px 0 #a81f1a90,0 6px 16px #0b225045;font-family:Outfit,sans-serif}
+/* le joystick a gauche, la camera sous l'autre pouce : la zone est plus grande que le disque, il se pose sous le doigt */
+.cc-joystick{left:env(safe-area-inset-left);bottom:calc(var(--dock) + var(--bas-ville) + 18px);width:190px;height:190px}
+.cc-socle{position:absolute;left:78px;top:122px;width:116px;height:116px;margin:-58px 0 0 -58px;border-radius:50%;background:#fffdf44d;border:3px solid #fffdf4d9;box-shadow:0 4px 16px #0b225045;pointer-events:none}
+.cc-socle.cc-tenu{background:#fffdf473;border-color:#fffdf4}
+.cc-manche{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:#fffdf4;box-shadow:inset 0 -4px 0 #0b225022,0 4px 12px #0b225055;display:flex;align-items:center;justify-content:center;font:900 10px Outfit,sans-serif;color:#0b2250;transition:transform 160ms ease-out}
+.cc-tenu .cc-manche{transition:none}.cc-manche.cc-court{background:#ffc93c}
 @media (orientation:landscape){
   .cc-ville{--dock:0px; --bas-ville:96px}.cc-vue{--bas-ville:92px}
   .cc-vue.cc-libre{bottom:92px}
-  .cc-parler{right:152px;bottom:calc(var(--bas-ville) + 4px)}.cc-defi{right:152px;bottom:calc(var(--bas-ville) + 52px)}
+  .cc-compagnon{bottom:calc(var(--bas-ville) + 8px)}.cc-parler{bottom:calc(var(--bas-ville) + 58px)}.cc-defi{bottom:calc(var(--bas-ville) + 108px)}
 }
