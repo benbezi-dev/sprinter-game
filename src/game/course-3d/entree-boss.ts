@@ -14,7 +14,7 @@
 //
 // Seulement les boss dont l'entree est dans game/legende/entrees.ts (`cle`) ; Aurel Manga et Meba gardent la leur.
 // Avec « reduire les animations », le moteur ne pose pas de camera d'entree : rien de tout ceci ne joue.
-// ?projecteur=0 rend l'entree d'avant, pour comparer.
+// ELLE NE JOUE PLUS : ?projecteur=1 la montre, pour comparer (voir ACTIF).
 import * as THREE from 'three';
 import { Q } from './reglages';
 import { scene, camera, hemi } from './scene';
@@ -27,7 +27,10 @@ import { stade } from './stade';
 import { COLOSSE } from '../legende-3d';
 import { sonDeSalle } from './salle-noire';
 
-const ACTIF = Q.get('projecteur') !== '0';
+// ETEINT (24/12, l'auteur, apres l'avoir vu en ligne : « trop protocolaire, trop lisse, trop gentil [...] ceux d'avant, il
+// y avait plus d'ame ») : la camera d'avant est revenue, sans projecteur. Reste seulement l'attente des corps 3D, plus
+// bas : jamais un boss en tubes.
+const ACTIF = Q.get('projecteur') === '1';
 
 /** La couleur de chacun : son contre-jour, la lueur derriere lui, un peu de son faisceau. */
 const COULEURS: Record<string, number> = {
