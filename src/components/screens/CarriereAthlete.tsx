@@ -622,7 +622,7 @@ function Creation({ onFini, onFermer }: { onFini: (a: Athlete) => void; onFermer
         <DecorStade />
         <AthleteEnScene look={look} pose={POSES.pret} x={large ? -0.24 : 0} y={large ? 0 : h < 700 ? -0.15 : -0.12}
           plan={{ vise: [0, 1, 0], dist: large ? 5.6 : h < 700 ? 8 : 7, angle: -0.2, plongee: -0.05, champ: 25 }}
-          secours={<div className={`absolute ${large ? 'left-0 w-[44%] top-[14%]' : 'inset-x-0 top-[11%]'}`}><Apercu ap={ap} haut={Math.round(h * (large ? 0.7 : 0.42))} /></div>} />
+          secours={<div className={`absolute ${large ? 'left-0 w-[44%] top-[14vh]' : 'inset-x-0 top-[11vh]'}`}><Apercu ap={ap} haut={Math.round(h * (large ? 0.7 : 0.42))} /></div>} />
         <h2 className="cc-titre cc-tombe absolute z-[2] left-[max(16px,env(safe-area-inset-left))] top-[max(16px,env(safe-area-inset-top))] text-[clamp(24px,7.6vw,34px)] landscape:text-[28px]">
           {dans(['QUI', 'WHO'])}<br />{dans(['SERAS-TU ?', 'WILL YOU BE?'])}
         </h2>
@@ -1654,7 +1654,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
         </Feuille>
       )}
       {fiche && <EcranAthlete nom={a.nom} sous={`${dans([`${a.age ?? 14} ans`, `Age ${a.age ?? 14}`])} · ${a.specialite ? `${a.specialite} m` : mot('polyvalent')}`} look={lookPose}
-        secours={<div className="absolute inset-x-0 top-[9%] landscape:right-1/2"><Apercu ap={apparenceDe(a)} haut={Math.round(window.innerHeight * 0.45)} /></div>}
+        secours={<div className="absolute inset-x-0 top-[9vh] landscape:right-1/2"><Apercu ap={apparenceDe(a)} haut={Math.round(window.innerHeight * 0.45)} /></div>}
         qualites={STATS.map(s => ({ nom: mot(s), v: a.stats[s], couleur: COULEUR_CLAIRE[s] }))} fermer={() => { sauver(a); setFiche(false); }}
         sujets={sujetsDe({ a, ev: !!ev, leJour, changer, vers: montrer, classement: () => { setFiche(false); setTel('classement'); } })} />}
 
@@ -2327,7 +2327,7 @@ export function FinDeCourseAthlete() {
   return (
     <EcranResultat b={r ? bilanDe(r) : { sur: '', titre: dans(['Course terminée', 'Race over']), bras: false }}
       look={a && lookDe(apparenceDe(a), false, tenue(gardeDe(a).porte.competition))}
-      secours={a && <div className="absolute inset-x-0 top-[24%] landscape:right-[56%]"><Apercu ap={apparenceDe(a)} haut={Math.round(window.innerHeight * 0.4)} /></div>}
+      secours={a && <div className="absolute inset-x-0 top-[24vh] landscape:right-[56%]"><Apercu ap={apparenceDe(a)} haut={Math.round(window.innerHeight * 0.4)} /></div>}
       suite={r?.suivant ? { petit: dans(['TOUR SUIVANT', 'NEXT ROUND']), texte: lancer, faire: tourSuivant } : { texte: dans(['Retour à la carrière', 'Back to career']), faire: retour }}
       plusTard={r?.suivant ? { texte: dans(['Reprendre plus tard cette semaine', 'Resume later this week']), faire: retour } : undefined} />
   );
@@ -2339,7 +2339,12 @@ function bilanDe(r: Resultat): Bilan {
   const passe = !!r.suivant || !!r.forfait, podium = r.chrono !== null && r.place <= 3 && !passe;
   const au = (n: number) => mot(COMPETITIONS[n].cle);
   const message = (): string | undefined => {
-    if (r.forfait) return dans(['Qualifié·e, mais blessé·e : tu ne peux pas courir le tour suivant.', 'You qualified, but you are injured: you cannot run the next round.']);
+    if (r.forfait) {
+      // forfait aux Jeux : declarerForfait ramene aux Mondes
+      const n = ecart(Math.min(r.niveau, MONDE)), ou = r.niveau > MONDE ? ` (${au(MONDE)})` : '';
+      return dans([`Qualifié·e, mais blessé·e : c’est fini pour cette fois. Prochaine chance dans ${n} semaines${ou}.`,
+        `You qualified, but you are injured: it ends here. Next chance in ${n} weeks${ou}.`]);
+    }
     if (r.suivant || r.meeting) return undefined;
     if (r.selection) return dans([`Qualifié·e pour les 0.Games, dans ${r.avantLesJeux} semaines !`, `Qualified for the 0.Games, in ${r.avantLesJeux} weeks!`]);
     if (r.jeux) return dans(['Les 0.Games sont passés. Tu peux changer de discipline, au tableau de bord.', 'The 0.Games are over. You can switch events, on your dashboard.']);
@@ -2367,7 +2372,7 @@ function bilanDe(r: Resultat): Bilan {
     place: passe ? ordPlace(r.place) : undefined,
     vent: r.vent != null && r.chrono !== null ? `${r.vent > 0 ? '+' : ''}${r.vent.toFixed(1)} m/s` : undefined,
     ventTropFort: r.chrono !== null && r.homologue === false,
-    blessure: r.blessure && `${dans(BLESSURES[r.blessure].nom)} : ${dans(['va voir le médecin du sport', 'see the sports doctor'])}`,
+    blessure: r.blessure && `${dans(BLESSURES[r.blessure].nom)}${dans([' : va voir le médecin du sport', ': see the sports doctor'])}`,
     message: message(),
     prime: r.prime > 0 ? mot('prime', { n: r.prime }) : undefined,
     reputation: r.reputation > 0 ? mot('rep_plus', { n: r.reputation }) : undefined,

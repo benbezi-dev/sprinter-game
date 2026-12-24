@@ -65,7 +65,7 @@ export function EcranResultat({ b, look, secours, suite, plusTard }: {
       <DecorStade />
       {look && <AthleteEnScene look={look} pose={b.bras ? POSES.bras : POSES.pret} secours={secours} x={large ? -0.24 : 0} y={cadre.y}
         plan={{ vise: [0, 1.05, 0], dist: cadre.dist, angle: -0.16, plongee: -0.05, champ: 25 }} />}
-      <header ref={tete} className="absolute z-[2] top-[calc(env(safe-area-inset-top)+32px)] landscape:top-[max(12px,env(safe-area-inset-top))] left-[max(14px,env(safe-area-inset-left))] right-[max(14px,env(safe-area-inset-right))] landscape:right-auto landscape:w-[40%] text-center landscape:text-left">
+      <header ref={tete} className="absolute z-[2] top-[calc(env(safe-area-inset-top)+32px)] left-[max(14px,env(safe-area-inset-left))] right-[max(14px,env(safe-area-inset-right))] landscape:right-auto landscape:w-[40%] text-center landscape:text-left">
         <p className="cc-sous cc-tombe text-[13px] leading-tight">{b.sur}</p>
         {b.chrono !== undefined ? <>
           <h2 className={`cc-titre cc-tombe ${h < 700 ? 'text-[58px]' : 'text-[clamp(58px,20vw,86px)]'} landscape:text-[48px] tabular-nums mt-1`}><Chrono s={b.chrono} /></h2>
