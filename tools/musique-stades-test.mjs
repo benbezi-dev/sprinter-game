@@ -5,6 +5,7 @@ import { spawn } from 'child_process'; import { tmpdir } from 'os'; import { mkd
 const S = tmpdir(), JEU = process.argv[2] || 'sprinter', RANG = { sprinter: 0, hurdlers: 6, jumper: 12 }[JEU], port = 9392 + RANG, BASE = process.env.BASE || 'http://localhost:5196';
 const ch = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-port=' + port, '--user-data-dir=' + mkdtempSync(S + '/chr-'), '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--no-first-run', '--window-size=390,760', 'about:blank'], { stdio: 'ignore' });
 // L'ecran du Mac reste allume : eteint, Chrome ne dessine plus et le jeu se fige.
+spawn('caffeinate',['-u','-t','5'],{stdio:'ignore'});   // (deja eteint : le rallumer)
 spawn('caffeinate', ['-d', '-w', '' + process.pid], { stdio: 'ignore' });
 const dodo = ms => new Promise(r => setTimeout(r, ms)); process.on('exit', () => ch.kill());
 let t; for (let i = 0; i < 40 && !t; i++) { await dodo(500); try { t = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(x => x.type === 'page'); } catch { } }

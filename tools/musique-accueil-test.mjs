@@ -6,6 +6,7 @@ const S=tmpdir(), port=9391, BASE=process.env.BASE||'http://localhost:5196';
 const archives=process.argv.includes('--archives')?process.argv[process.argv.indexOf('--archives')+1]:null;
 const ch=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-port='+port,'--user-data-dir='+mkdtempSync(S+'/chr-'),'--autoplay-policy=no-user-gesture-required','--mute-audio','--no-first-run','--window-size=390,760','about:blank'],{stdio:'ignore'});
 // L'ecran du Mac reste allume : eteint, Chrome ne dessine plus, le jeu se fige et tout semble rate (vu le 24/12).
+spawn('caffeinate',['-u','-t','5'],{stdio:'ignore'});   // (deja eteint : le rallumer)
 spawn('caffeinate',['-d','-w',''+process.pid],{stdio:'ignore'});
 const dodo=ms=>new Promise(r=>setTimeout(r,ms)); process.on('exit',()=>ch.kill());
 let t; for(let i=0;i<40&&!t;i++){await dodo(500); try{t=(await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(x=>x.type==='page')}catch{}}
