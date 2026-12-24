@@ -20,6 +20,7 @@
   import * as R3 from '/src/game/course-3d.ts';
   import * as L from '/src/game/legende/legende.ts';
   const P = new URLSearchParams(location.search);
+  globalThis.__course3DEnVol = false;   // (comme GameCanvas.tsx : l'entree attend les corps en 3D — engine.ts, bossEnRoute)
   const LW = +(P.get('w') || innerWidth), LH = +(P.get('h') || innerHeight);
   const cv = document.getElementById('cv');
   cv.width = LW; cv.height = LH; cv.style.cssText = `width:${LW}px;height:${LH}px;position:absolute;left:0;top:0`;

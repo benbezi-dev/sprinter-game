@@ -60,7 +60,7 @@ import { ressources, ressourcesDe, liberer } from './course-3d/memoire';
 import { gestesDuSaut } from './course-3d/gestes-saut';
 import { poserDanse, danseAuSautoir, gesteDeDanse } from './course-3d/danse-victoire';
 import { eclairerLaScene } from './course-3d/eclairage-studio';
-import { eclairerLEntree, entreeEnRoute, pisteVide } from './course-3d/entree-boss';
+import { eclairerLEntree, etatDeLEntree, pasEncoreLa } from './course-3d/entree-boss';
 export { rapprocherLeBoss } from './course-3d/entree-boss';
 import { refaireLesCartes, aJour } from './course-3d/cartes-lumiere';
 import { poserDoublure, cacherDoublure } from './course-3d/doublure-meshy';
@@ -92,6 +92,7 @@ export function ecranDe(App: any, r: any, haut = 1.28): { x: number; y: number }
   if (!camera || !r || !T || !toile || toile.style.display === 'none') return null;
   // (la vue du coureur : il n'est pas dessine, et l'oeil recule pour montrer les voisins — « TOI » flottait sur la piste vide)
   if (r === G.player && vuePOV(G)) return null;
+  if (pasEncoreLa(G, r)) return null;
   const p = ouMontre(T, r);
   // (`danseSol` : il danse debout sur le tapis de la hauteur, 70 cm au-dessus de la piste — hauteur-course.js ;
   //  sans lui, « TOI » tombait sur son visage)
@@ -213,10 +214,9 @@ export function rendre(App: any, dt: number) {
   let n = 0, nj = 0;
   // la vue du coureur (camera.ts, vuePOV) : son propre corps n'est pas dessine, la camera est dans sa tete
   const pov = vuePOV(G);
-  const personne = pisteVide(G);   // (l'entree d'un boss attend tous les corps : course-3d/entree-boss.ts)
   for (const r of tous) {
-    if (personne) break;
     if (!r || !r.look) continue;
+    if (pasEncoreLa(G, r)) continue;   // (l'entree d'un boss : personne en tubes — course-3d/entree-boss.ts)
     if (pov && r === G.player && !cameraTenue && presente < 0) continue;   // (au spectacle et a l'appel des noms, on le regarde de l'exterieur)
     if (EST_TEST && pasEncoreNe(r)) continue;   // (il sort de la lumiere a son tour)
     let p = ouCourt(T, r);
@@ -388,5 +388,5 @@ export function rendre(App: any, dt: number) {
 
 // (le spectacle d'ouverture ne s'annonce que si la 3D est la : spectacle-ouverture.ts, spectaclePossible)
 (globalThis as any).__course3D = true;
-/** (engine.ts) L'entree d'un boss attend-elle encore un corps ? Seulement si c'est bien la 3D qui se dessine. */
-(globalThis as any).__entreeEnRoute = (G: any) => entreeEnRoute(G, visible && !!renderer);
+/** (engine.ts) L'entree d'un boss attend-elle encore un corps ? */
+(globalThis as any).__etatDeLEntree = (G: any) => etatDeLEntree(G, visible && !!renderer);

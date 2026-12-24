@@ -5,7 +5,7 @@ import { extremes, semellesDuMaillage, type Semelle } from './semelles';
 import { repartirTorsions, animerMeches } from './rig-secondaire';
 import { verrouillerPieds } from './pieds-au-sol';
 import { figerLaToile } from '../texture-stable';
-import { chargeurGLTF } from '../chargeur-gltf';
+import { chargeurGLTF, fichierEnRoute, rapprocherFichier } from '../chargeur-gltf';
 import { clone as clonerSquelette } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { poser, type Modele } from '../vedette-3d';
@@ -149,13 +149,43 @@ export function corpsEnRoute(r: any): boolean {
   const m = r.look.maillage ? maillageDe(r.look.maillage) : false;
   return m === null || (m === false && premiumDe(r.look) === null);
 }
+/** A-t-il de quoi se montrer en 3D, tout de suite : son corps, ou celui d'un athlete pro ? */
+export function aUnCorps(r: any): boolean {
+  if (corps.get(r)) return true;
+  if (!r || !r.look) return false;
+  const m = r.look.maillage ? maillageDe(r.look.maillage) : false;
+  return !!m || (m === false && !!premiumDe(r.look));
+}
+/** Est-il pret a se montrer ? Comme `corpsEnRoute`, mais sans rien demander au reseau. */
+export function corpsPret(r: any): boolean {
+  if (pointesEnVol > 0) return false;
+  if (corps.get(r)) return true;
+  if (!r || !r.look) return false;
+  const m = r.look.maillage ? maillages.get(r.look.maillage) : false;
+  if (m) return true;
+  if (m !== false) return false;
+  const ap = athleteDuLook(r.look), p = premium.get(ap ? String(ap.corps) : premiumCle(r.look));
+  return p === false ? aUnCorps(r) : !!p;
+}
+/** UN CORPS DE SECOURS (`r.secours`, entree-boss.ts) : le sien n'est pas venu a temps. Il court toute la course dans celui
+ *  d'un athlete deja charge, de son genre de preference : ni tubes, ni transformation en route. */
+function corpsDeSecours(look: any): THREE.Object3D | null {
+  let autre: THREE.Object3D | null = null;
+  for (const a of ATHLETES_PRO) {
+    const o = a.corps && premium.get(a.corps);
+    if (!o) continue;
+    if ((a.genre === 'female') === (look?.build === 'f')) return o;
+    autre ??= o;
+  }
+  return autre;
+}
 /** Met ce corps dans le cache du navigateur, sans l'ouvrir : ses textures ne se decodent qu'une fois la course 3D creee
  *  (chargeur-gltf.ts, detectSupport). Il s'ouvre ensuite sans attendre le reseau. */
 export function rapprocherLeCorps(chemin: string) {
   const base = ((import.meta as any).env?.BASE_URL || '/').replace(/\/?$/, '/');
   if (maillages.has(chemin)) return;
   const [prefere, repli] = fichiersDe(chemin);
-  fetch(base + prefere).then((r) => { if (!r.ok && repli) return fetch(base + repli); }).catch(() => { /* il viendra a la course */ });
+  rapprocherFichier(base + prefere).then((ok) => { if (!ok && repli) return rapprocherFichier(base + repli); });
 }
 
 export function modeleDe(racineGltf: THREE.Object3D): Modele {
@@ -308,7 +338,7 @@ function maillageDe(chemin: string): THREE.Object3D | null | false {
     maillages.set(chemin, null);
     const base = ((import.meta as any).env?.BASE_URL || '/').replace(/\/?$/, '/');
     const l = chargeurGLTF(), [prefere, repli] = fichiersDe(chemin);
-    (repli ? l.loadAsync(base + prefere).catch(() => l.loadAsync(base + repli)) : l.loadAsync(base + prefere))
+    fichierEnRoute(base + prefere).then(() => l.loadAsync(base + prefere)).catch((e) => { if (!repli) throw e; return l.loadAsync(base + repli); })
       .then((g) => { maillages.set(chemin, g.scene); })
       .catch(() => { maillages.set(chemin, false); });
   }
@@ -321,7 +351,7 @@ function corpsDe(r: any): Corps | null {
   if (c) return c;
   const chemin = r.look && r.look.maillage;
   const sc = chemin ? maillageDe(chemin) : false;
-  if (sc === null) return null;                // il charge : les tubes en attendant
+  if (sc === null && !r.secours) return null;  // il charge : les tubes en attendant
   if (sc) {
     try {
       const copie = clonerSquelette(sc);
@@ -347,7 +377,7 @@ function corpsDe(r: any): Corps | null {
   const apr = athleteDuLook(r.look);
   const foulee = apr && FOULEES_RELEVEES.includes(apr.foulee) ? apr.foulee : undefined;
   if (foulee && r.look.gait !== foulee) r.look = { ...r.look, gait: foulee };
-  const pr = premiumDe(r.look);
+  const pr = premiumDe(r.look) || (r.secours ? corpsDeSecours(r.look) : null);
   if (!pr) return null;                        // il charge (ou rien n'a pu venir) : les tubes en attendant
   const source = pr;
   const copie = clonerSquelette(source);

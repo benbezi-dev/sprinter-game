@@ -19,6 +19,7 @@ const MOTS: Record<string, [string, string]> = {
   essai:        ['ESSAI — PARTIR DE L’ÉTAPE', 'TEST — START FROM STAGE'],
   etape:        ['ÉTAPE {n}', 'STAGE {n}'],
   contre:       ['VS', 'VS'],
+  arrive:       ['{b} arrive…', '{b} is on the way…'],
   toi:          ['TOI', 'YOU'],
   a_battre:     ['à battre : {s}', 'to beat: {s}'],
   partir:       ['PARTIR', 'GO'],

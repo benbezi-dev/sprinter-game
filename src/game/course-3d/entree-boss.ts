@@ -19,8 +19,9 @@ import * as THREE from 'three';
 import { Q } from './reglages';
 import { scene, camera, hemi } from './scene';
 import { ouCourt, capIci } from './repere';
-import { corps, corpsEnRoute, rapprocherLeCorps, eclairerLaVedette, uVedetteBase, uVedetteForce, uVedetteCoul } from './corps';
+import { corps, corpsEnRoute, corpsPret, aUnCorps, rapprocherLeCorps, eclairerLaVedette, uVedetteBase, uVedetteForce, uVedetteCoul } from './corps';
 import { sourceDe } from './gestes';
+import { rapprocherFichier } from '../chargeur-gltf';
 import { renduDirect } from './rendu-final';
 import { sonDeSalle } from './salle-noire';
 
@@ -74,38 +75,65 @@ const enCours = (G: any) => {
    L'auteur, le 24/12 : « lors de l'arrivee du crabe, il y a d'abord il est en 2D et apres il passe en 3D. Je veux pas
    la version 2D, je veux qu'il passe directement en 3D ». Tant que le corps d'un coureur charge, le jeu dessine des tubes
    a sa place. A la plage, sans plan de monument, Kouassi entrait un quart de seconde apres le debut : son corps (2 Mo)
-   et sa demarche (2 Mo de clips) arrivaient pendant qu'il marchait. Le depart attend donc les corps, les pointes et les
-   clips (engine.ts, `enPreparation`), devant une piste vide. Si le reseau
-   n'apporte rien, le moteur renonce au bout d'un moment (`tantPis`) : une etape doit toujours pouvoir se courir.
+   et sa demarche (2 Mo de clips) arrivaient pendant qu'il marchait. Le depart attend donc (engine.ts, `enPreparation`),
+   devant une piste vide :
+     - LUI D'ABORD : son corps et ses clips descendent seuls ; les sept autres (2 Mo chacun) ensuite, DEUX A LA FOIS :
+       tous ensemble, sur un reseau lent, aucun n'arrivait entier avant le pistolet ;
+     - les autres ont ATTENTE_AUTRES_S pour venir (AU_MOINS_UN_S pour le premier d'entre eux, qui peut depanner). Au-dela
+       il entre sans eux : ils continuent de descendre, et chacun se montre quand il est en 3D ;
+     - s'il n'est toujours pas la au plafond du moteur, IL N'Y A PAS DE PRESENTATION : le decompte part. Une etape doit
+       toujours pouvoir se courir, mais jamais on ne le presente en tubes ;
+     - au decompte, celui qui manque encore court dans un corps deja charge (`secours`, corps.ts), jusqu'a l'arrivee.
    --------------------------------------------------------------------------- */
+
+const ATTENTE_AUTRES_S = 12, AU_MOINS_UN_S = 21, SEUL_S = 8, SANS_IMAGE_S = 6;
 
 const entreeAVenir = (G: any) => {
   const E = G.avantDepart && G.avantDepart.entree;
   return E && E.cle && (G.state === 'count' || G.state === 'cut') ? E : null;
 };
-/** Il manque encore un corps : personne n'est montre. Ni tubes, ni coureurs qui apparaissent un par un sur la ligne. */
-export function pisteVide(G: any): boolean {
+/** Ce coureur ne se montre pas encore : la piste est vide tant qu'on attend le boss, puis il manque seulement qui n'a
+ *  pas son corps. Vrai aussi pour « TOI » au-dessus du joueur (course-3d.ts, ecranDe). */
+export function pasEncoreLa(G: any, r: any): boolean {
   const E = entreeAVenir(G);
-  if (!E || E.tantPis) return false;
-  let manque = false;
-  for (const r of G.runners || []) if (corpsEnRoute(r)) manque = true;      // (tous, sans s'arreter au premier : chacun se demande ici)
-  return manque;
+  if (!E) return false;
+  if (G.avantDepart.reste > 0) return !(E.prete || E.images) || !corpsPret(r);
+  if (!r.secours) r.secours = true;                  // (le decompte est parti : avec ce qu'on a)
+  return false;
 }
 
-let imagesPretes = 0;
-/** L'entree du boss attend-elle encore un corps ou ses clips ? `aLImage` : la course 3D se dessine. */
-export function entreeEnRoute(G: any, aLImage: boolean): boolean {
+/** Les corps des autres, deux a la fois (un seul tant que lui n'est pas la). En reste-t-il un en route ? */
+function lesAutres(G: any, lui: any, a_la_fois: number): boolean {
+  let enVol = 0;
+  for (const r of G.runners || []) if (r !== lui && corpsEnRoute(r) && ++enVol >= a_la_fois) break;
+  return enVol > 0;
+}
+
+/** Ou en est l'attente : 'attend', 'prete', ou 'sans' (il n'aura pas de corps : pas de presentation). `aLImage` : la
+ *  course 3D se dessine. */
+export function etatDeLEntree(G: any, aLImage: boolean): 'attend' | 'prete' | 'sans' {
   const E = entreeAVenir(G);
-  if (!E || !aLImage) return false;
-  const corpsManque = pisteVide(G), manque = corpsManque || (E.clips && sourceDe(E.clips) === null);
-  // (trois images de plus : la premiere fois qu'un corps se dessine, ses shaders se fabriquent et l'image saute)
-  imagesPretes = manque ? 0 : imagesPretes + 1;
-  return imagesPretes < 3;
+  if (!E || E.prete) return 'prete';
+  const attendu = E.attendu || 0;
+  if (!aLImage) return attendu > SANS_IMAGE_S ? 'sans' : 'attend';
+  const runners: any[] = G.runners || [], lui = runners.find((r) => r.name === E.coureur);
+  if (!lui) return 'prete';
+  const clips = E.clips ? sourceDe(E.clips) : false;  // (les demander en meme temps que lui)
+  const sansLui = corpsEnRoute(lui) || clips === null;
+  const autres = (!sansLui || attendu > SEUL_S) && lesAutres(G, lui, sansLui ? 1 : 2);
+  const manque = sansLui || autres && attendu < (runners.some((r) => r !== lui && corpsPret(r)) ? ATTENTE_AUTRES_S : AU_MOINS_UN_S);
+  if (!sansLui && !aUnCorps(lui)) return 'sans';
+  if (manque) return 'attend';
+  // (trois images de plus, avec eux : la premiere fois qu'un corps se dessine, ses shaders se fabriquent et l'image saute)
+  E.images = (E.images || 0) + 1;
+  if (E.images < 4) return 'attend';
+  E.prete = true;
+  return 'prete';
 }
 /** Des l'affiche de l'etape : le corps du boss et les clips d'entree descendent pendant qu'on la lit. */
 export function rapprocherLeBoss(chemin: string | null | undefined, clips: string) {
   if (chemin) rapprocherLeCorps(chemin);
-  fetch(((import.meta as any).env?.BASE_URL || '/').replace(/\/?$/, '/') + clips).catch(() => { /* ils viendront a la course */ });
+  void rapprocherFichier(((import.meta as any).env?.BASE_URL || '/').replace(/\/?$/, '/') + clips);
 }
 
 /**
@@ -245,6 +273,8 @@ function rendreLaVedette() {
 /** A chaque image de la course 3D, une fois la camera posee : le noir, le projecteur, sa couleur. */
 export function eclairerLEntree(G: any, dt: number) {
   const joue = vu; vu = false;
+  const E0 = entreeAVenir(G);
+  if (E0 && E0.prete && G.avantDepart.reste > 0) lesAutres(G, null, 2);
   if (!etat) return;
   const E = enCours(G) === etat.E ? etat.E : null;
   // (une autre course, un retour a l'accueil : tout s'eteint d'un coup)
