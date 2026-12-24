@@ -1,0 +1,38 @@
+[
+  {
+    "nom": "1-scolaire",
+    "musique": "race0",
+    "marge": 0.25,
+    "duree": 30.96775
+  },
+  {
+    "nom": "2-regional",
+    "musique": "race0",
+    "marge": 0.25,
+    "duree": 30.96775
+  },
+  {
+    "nom": "3-national",
+    "musique": "race0",
+    "marge": 0.25,
+    "duree": 30.96775
+  },
+  {
+    "nom": "4-monde",
+    "musique": "race1",
+    "marge": 0.25,
+    "duree": 29.090916666666665
+  },
+  {
+    "nom": "5-0games",
+    "musique": "race2",
+    "marge": 0.25,
+    "duree": 27.4285625
+  },
+  {
+    "nom": "6-zeze",
+    "musique": "race3",
+    "marge": 0.25,
+    "duree": 25.6
+  }
+]
