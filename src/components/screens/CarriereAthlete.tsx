@@ -60,6 +60,7 @@ import { Telephone, CarteApp, type App } from './TelephoneAthlete';
 import { AthleteEnScene, DecorStade, POSES, Retour, useEcran } from './CarriereClair';
 import { SemaineAthlete } from './SemaineAthlete';
 import { EcranAthlete, type Sujet } from './EcranAthlete';
+import { EcranResultat, type Bilan } from './EcranResultat';
 import icCarte from '@/game/athlete/decors/ic-carte.webp';
 import icSemaine from '@/game/athlete/decors/ic-semaine.webp';
 import icAthlete from '@/game/athlete/decors/ic-athlete.webp';
@@ -2319,65 +2320,63 @@ export function FinDeCourseAthlete() {
     demanderReouverture();
     (SprinterApp as any).goHome();
   };
-  const suivant = r && r.qualifie ? COMPETITIONS[r.niveau + 1] : null;
   // qualifie : le tour suivant, l'apres-midi ou le soir, sans repayer le deplacement
   const tourSuivant = () => { const a = athlete(); if (a && r?.suivant && r.suivant !== 'serie') partirALaCompetition(a, r.epreuve as Epreuve, r.suivant); };
-  const NOM_DU_TOUR: Record<string, [string, string]> = { serie: ['SÉRIE', 'HEAT'], demie: ['DEMI-FINALE', 'SEMI-FINAL'], finale: ['FINALE', 'FINAL'] };
-  const vers: [string, string] = r?.suivant === 'demie' ? ['LA DEMI-FINALE', 'THE SEMI-FINAL'] : ['LA FINALE', 'THE FINAL'];
-
+  const a = athlete();
+  const lancer = r?.suivant === 'demie' ? dans(['Courir la demi-finale', 'Run the semi-final']) : dans(['Courir la finale', 'Run the final']);
   return (
-    <TenirDansLEcran className="absolute inset-0 z-30 pointer-events-auto overflow-y-auto overflow-x-hidden bg-[rgba(4,10,8,0.9)] px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)] pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)]">
-      <motion.div {...PANNEAU} className="w-full max-w-md flex flex-col items-center gap-3 text-center">
-        {r && (
-          <>
-            <span className="text-[10px] font-bold tracking-[0.28em]" style={{ color: VERT_T }}>
-              {(r.meeting ? dans(r.meeting) : mot(COMPETITIONS[r.niveau].cle)).toUpperCase()} · {libelleEpreuve(r.epreuve).toUpperCase()}
-            </span>
-            {r.tour && <span className="text-[10px] font-black tracking-[0.3em] text-white/60">{dans(NOM_DU_TOUR[r.tour])}</span>}
-            <span className={`font-black font-display text-3xl sm:text-4xl uppercase tracking-tight leading-[0.95]
-                              ${r.chrono !== null && (r.place <= 3 || r.suivant) ? 'text-white' : 'text-destructive'}`}>
-              {r.suivant ? `${dans(['QUALIFIÉ·E', 'THROUGH'])}${r.auTemps ? dans([' AU TEMPS', ' ON TIME']) : ''} ${dans(['POUR', 'TO'])} ${dans(vers)}`
-                : r.sommet ? mot('sommet') : r.mondial ? mot('mondial') : r.chrono === null ? mot('faux')
-                : r.tour === 'serie' ? dans(['ÉLIMINÉ·E EN SÉRIE', 'OUT IN THE HEATS']) : r.tour === 'demie' ? dans(['ÉLIMINÉ·E EN DEMI-FINALE', 'OUT IN THE SEMI-FINALS'])
-                : mot('place', { o: ordPlace(r.place) })}
-            </span>
-            {r.chrono !== null && <span className="font-black tabular-nums text-xl">{r.chrono.toFixed(2)} s{r.suivant ? ` · ${ord(r.place)}` : ''}</span>}
-            {r.barrage && <div className="rounded-xl bg-white/10 px-4 py-2 text-sm text-white/90 tabular-nums">
-              <strong>{dans(['Repêchage au temps', 'Time qualifiers'])} · {r.barrage.rang} / {r.barrage.places} {dans(['places', 'spots'])}</strong>
-              <p>{dans(['Ton temps', 'Your time'])} {r.chrono?.toFixed(3)} s · {dans(['Dernier qualifié', 'Cutoff'])} {r.barrage.limite.toFixed(3)} s</p>
-              <p className="text-xs text-white/65">{dans(['Les deux premiers passent directement. Autres courses simulées.', 'Top two qualify directly. Other races simulated.'])}</p>
-            </div>}
-            {r.vent != null && (
-              <span className="text-xs" style={{ color: r.homologue ? undefined : OR_T }}>
-                {dans(['Vent', 'Wind'])} {r.vent > 0 ? '+' : ''}{r.vent.toFixed(1)} m/s{!r.homologue && dans([' · trop de vent : record non homologué', ' · wind too strong: not a legal record'])}
-              </span>
-            )}
-            {r.record && <span className="text-sm font-black" style={{ color: VERT_T }}>{dans(['RECORD PERSONNEL !', 'PERSONAL BEST!'])}</span>}
-            {r.blessure && <span className="text-sm font-bold text-red-400">{dans(BLESSURES[r.blessure].nom)} · {dans(['va voir le médecin du sport', 'see the sports doctor'])}</span>}
-            {!r.suivant && !r.meeting && (
-              <span className="text-sm" style={{ color: suivant ? VERT_T : undefined }}>
-                {r.selection ? `${mot('qualifie', { c: mot(suivant!.cle) })} · ${dans([`dans ${r.avantLesJeux} semaines`, `in ${r.avantLesJeux} weeks`])}`
-                  : r.jeux ? dans(['Les 0.Games sont passés. Tu peux changer de discipline, au tableau de bord.', 'The 0.Games are over. You can switch events, on your dashboard.'])
-                  : r.niveau === MONDE && r.chrono !== null && r.place <= 3 && r.avantLesJeux !== undefined ? dans([
-                      `Prochains 0.Games dans ${r.avantLesJeux} semaines. La sélection se joue aux Mondes de leur saison : un podium et ${SELECTION_JEUX} de moyenne.`,
-                      `Next 0.Games in ${r.avantLesJeux} weeks. Selection happens at the Worlds of their season: a podium and a ${SELECTION_JEUX} average.`])
-                  : suivant ? mot('qualifie', { c: mot(suivant.cle) })
-                  : r.tropJeune ? dans([`Sur le podium ! Mais en ${categorie(r.tropJeune - 1)[0]}, c’est le plus haut championnat. ${mot(COMPETITIONS[r.niveau + 1].cle)} : à ${r.tropJeune} ans. D’ici là, cours, gagne, prépare-toi.`,
-                      `On the podium! But in ${categorie(r.tropJeune - 1)[1]}, this is the top championship. ${mot(COMPETITIONS[r.niveau + 1].cle)}: at ${r.tropJeune}. Until then, race, win, get ready.`])
-                  : r.pasPret ? dans([`Sur le podium, mais pas encore prêt·e pour la suite : il faut ${exigePourMonter(r.niveau)} de moyenne dans tes stats. Entraîne-toi, et retente dans ${ecart(r.niveau)} semaines.`, `On the podium, but not ready for the next level yet: you need a ${exigePourMonter(r.niveau)} stat average. Train, and try again in ${ecart(r.niveau)} weeks.`])
-                  : !r.sommet ? mot('pas_qualifie', { n: ecart(r.niveau) }) : null}
-              </span>
-            )}
-            <span className="text-xs text-white/60">
-              {r.prime > 0 && `${mot('prime', { n: r.prime })} · `}{mot('rep_plus', { n: r.reputation })}
-            </span>
-          </>
-        )}
-        {r?.suivant && <Bouton plein className="px-8 py-3 mt-2" onClick={tourSuivant}>{dans(['COURIR', 'RUN'])} {dans(vers)}</Bouton>}
-        <Bouton plein={!r?.suivant} className="px-8 py-3 mt-2" onClick={retour}>{r?.suivant ? dans(['Reprendre plus tard cette semaine', 'Resume later this week']) : mot('retour_carriere')}</Bouton>
-      </motion.div>
-    </TenirDansLEcran>
+    <EcranResultat b={r ? bilanDe(r) : { sur: '', titre: dans(['Course terminée', 'Race over']), bras: false }}
+      look={a && lookDe(apparenceDe(a), false, tenue(gardeDe(a).porte.competition))}
+      secours={a && <div className="absolute inset-x-0 top-[24%] landscape:right-[56%]"><Apercu ap={apparenceDe(a)} haut={Math.round(window.innerHeight * 0.4)} /></div>}
+      suite={r?.suivant ? { petit: dans(['TOUR SUIVANT', 'NEXT ROUND']), texte: lancer, faire: tourSuivant } : { texte: dans(['Retour à la carrière', 'Back to career']), faire: retour }}
+      plusTard={r?.suivant ? { texte: dans(['Reprendre plus tard cette semaine', 'Resume later this week']), faire: retour } : undefined} />
   );
+}
+
+/** Le resultat d'une course en phrases pretes pour l'ecran de fin (EcranResultat.tsx). */
+function bilanDe(r: Resultat): Bilan {
+  const NOM_DU_TOUR: Record<string, [string, string]> = { serie: ['Série', 'Heat'], demie: ['Demi-finale', 'Semi-final'], finale: ['Finale', 'Final'] };
+  const passe = !!r.suivant || !!r.forfait, podium = r.chrono !== null && r.place <= 3 && !passe;
+  const au = (n: number) => mot(COMPETITIONS[n].cle);
+  const message = (): string | undefined => {
+    if (r.forfait) return dans(['Qualifié·e, mais blessé·e : tu ne peux pas courir le tour suivant.', 'You qualified, but you are injured: you cannot run the next round.']);
+    if (r.suivant || r.meeting) return undefined;
+    if (r.selection) return dans([`Qualifié·e pour les 0.Games, dans ${r.avantLesJeux} semaines !`, `Qualified for the 0.Games, in ${r.avantLesJeux} weeks!`]);
+    if (r.jeux) return dans(['Les 0.Games sont passés. Tu peux changer de discipline, au tableau de bord.', 'The 0.Games are over. You can switch events, on your dashboard.']);
+    if (r.niveau === MONDE && podium && r.avantLesJeux !== undefined) return dans([
+      `Prochains 0.Games dans ${r.avantLesJeux} semaines. La sélection se joue aux Mondes de leur saison : un podium et ${SELECTION_JEUX} de moyenne.`,
+      `Next 0.Games in ${r.avantLesJeux} weeks. Selection happens at the Worlds of their season: a podium and a ${SELECTION_JEUX} average.`]);
+    if (r.qualifie) return dans([`Qualifié·e pour la suite : ${au(r.niveau + 1)} !`, `You move up: ${au(r.niveau + 1)}!`]);
+    if (r.tropJeune) return dans([
+      `En ${categorie(r.tropJeune - 1)[0]}, c’est le plus haut championnat. ${au(r.niveau + 1)} : à ${r.tropJeune} ans. D’ici là, cours, gagne, prépare-toi.`,
+      `In ${categorie(r.tropJeune - 1)[1]}, this is the top championship. ${au(r.niveau + 1)}: at ${r.tropJeune}. Until then, race, win, get ready.`]);
+    if (r.pasPret) return dans([
+      `Pas encore prêt·e pour la suite : il faut ${exigePourMonter(r.niveau)} de moyenne dans tes stats. Continue l’entraînement, et retente dans ${ecart(r.niveau)} semaines.`,
+      `Not ready for the next level yet: you need a ${exigePourMonter(r.niveau)} stat average. Train, and try again in ${ecart(r.niveau)} weeks.`]);
+    return r.sommet ? undefined : mot('pas_qualifie', { n: ecart(r.niveau) });
+  };
+  return {
+    sur: `${r.meeting ? dans(r.meeting) : au(r.niveau)} · ${libelleEpreuve(r.epreuve)}${r.tour ? ` · ${dans(NOM_DU_TOUR[r.tour])}` : ''}`,
+    titre: r.chrono === null ? dans(['Faux départ', 'False start'])
+      : passe ? (r.auTemps ? dans(['Qualifié·e au temps !', 'Through on time!']) : dans(['Qualifié·e !', 'You’re through!']))
+      : r.sommet ? dans(['Champion·ne des 0.Games !', '0.Games champion!']) : r.mondial ? dans(['Champion·ne du monde !', 'World champion!'])
+      : r.tour === 'serie' ? dans(['Éliminé·e en série', 'Out in the heats']) : r.tour === 'demie' ? dans(['Éliminé·e en demi-finale', 'Out in the semi-finals'])
+      : mot('place', { o: ordPlace(r.place) }),
+    bras: (passe || podium) && !r.blessure,
+    chrono: r.chrono ?? undefined, record: r.record, podium,
+    place: passe ? ordPlace(r.place) : undefined,
+    vent: r.vent != null && r.chrono !== null ? `${r.vent > 0 ? '+' : ''}${r.vent.toFixed(1)} m/s` : undefined,
+    ventTropFort: r.chrono !== null && r.homologue === false,
+    blessure: r.blessure && `${dans(BLESSURES[r.blessure].nom)} : ${dans(['va voir le médecin du sport', 'see the sports doctor'])}`,
+    message: message(),
+    prime: r.prime > 0 ? mot('prime', { n: r.prime }) : undefined,
+    reputation: r.reputation > 0 ? mot('rep_plus', { n: r.reputation }) : undefined,
+    repechage: r.barrage && r.chrono !== null ? {
+      resume: dans([`Repêchage au temps : ${ord(r.barrage.rang)} pour ${r.barrage.places} places`, `Time qualifiers: ${ord(r.barrage.rang)} for ${r.barrage.places} spots`]),
+      lignes: [[dans(['Ton temps', 'Your time']), `${r.chrono.toFixed(3)} s`], [dans(['Dernier temps qualifié', 'Last qualifying time']), `${r.barrage.limite.toFixed(3)} s`]],
+      note: dans(['Les deux premiers de chaque course passent directement ; les meilleurs temps suivants sont repêchés. Les autres courses sont simulées.', 'The top two of each race go through directly; the next best times follow. The other races are simulated.']),
+    } : undefined,
+  };
 }
 
 /** Le materiel a vendre et l'etat de chaque piece (24/11 : usure, objets du club, chaussures, outils). */
