@@ -159,16 +159,29 @@
   const rgba = (col, a) => 'rgba(' + col[0] + ',' + col[1] + ',' + col[2] + ',' + a + ')';
 
   /**
-   * L'image d'une planete, cuite une fois par taille a l'ecran. `k` : pixels
-   * de l'image par point d'ecran. Cuite a un pixel par point, une planete
-   * s'affichait agrandie trois fois sur une toile ULTRA : un disque flou. On
-   * la cuit donc a la densite de la toile des qu'elle depasse deux.
+   * L'image d'une planete, UNE SEULE PAR PLANETE, cuite a la densite de la
+   * toile et etiree au dessin.
+   *
+   * Elle etait cuite pour chaque rayon a l'ecran, et soixante-quatre etaient
+   * gardees. Une course garde son zoom ; un saut le change sans arret (l'elan,
+   * l'appel, le vol, le sable). Un seul essai au stade intergalactique, celui
+   * de tous les duels de saut, gardait ainsi cinq cents megaoctets de
+   * planetes, et le telephone fermait l'appli (retour de Geny, 24/12/2026).
+   *
+   * On garde donc l'image tant que sa taille convient (de la taille voulue a
+   * moitie plus), on la remplace sinon, et elle ne depasse jamais COTE_MAX.
    */
-  function sprite(i, pl, r, k) {
-    const cle = i + '|' + r + '|' + k;
-    let e = _sprites.get(cle);
-    if (e) return e;
+  const COTE_MAX = 1536;
+  const AVANCE = 1.2;
+  function sprite(i, pl, rVoulu, k) {
     const marge = pl.anneau ? 2.4 : 1.9;
+    const plafond = (COTE_MAX / k - 5) / (marge * 2);
+    const besoin = Math.min(rVoulu, plafond);
+    const avant = _sprites.get(i);
+    if (avant && avant.k === k && avant.r >= besoin && avant.r <= Math.max(8, besoin * 1.5)) return avant;
+    // l'ancienne toile rend sa memoire tout de suite, sans attendre le ramasse-miettes
+    if (avant) avant.cv.width = avant.cv.height = 0;
+    const r = Math.min(plafond, Math.max(2, Math.ceil(rVoulu * AVANCE)));
     const w = Math.ceil(r * marge * 2) + 4;
     const cv = document.createElement('canvas');
     cv.width = Math.ceil(w * k); cv.height = Math.ceil(w * k);
@@ -226,9 +239,8 @@
     c.lineWidth = Math.max(1, r * 0.05);
     c.stroke();
     if (pl.anneau) anneau(true);
-    e = { cv, w };
-    _sprites.set(cle, e);
-    if (_sprites.size > 64) _sprites.delete(_sprites.keys().next().value);
+    const e = { cv, w, r, k };
+    _sprites.set(i, e);
     return e;
   }
 
@@ -278,7 +290,8 @@
       const marge = r * 2.6;
       if (x < -marge || x > G.VW + marge || y < -marge || y > G.VH + marge) continue;
       const sp = sprite(i, pl, r, G.dpr > 2 ? G.dpr : 1);
-      ctx.drawImage(sp.cv, x - sp.w / 2, y - sp.w / 2, sp.w, sp.w);
+      const L = sp.w * r / sp.r;
+      ctx.drawImage(sp.cv, x - L / 2, y - L / 2, L, L);
     }
   }
 
