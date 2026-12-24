@@ -37,6 +37,11 @@ const PATIENCE = 4000;
 const TEMPS_DU_PASSAGE = 4;
 /** L'air fait huit mesures ; chaque boucle le contient trois fois, ou un pont a sa place (`air` dans la table). */
 const TEMPS_DE_L_AIR = 32;
+/**
+ * Les accueils jouent 5 dB sous le niveau des fichiers (demande de l'auteur, 24/12 : « un peu plus discrete ») : un peu
+ * sous l'ancienne musique d'accueil de Sprinter, qu'ils depassaient de 3 dB. Les fichiers restent ceux de Suno.
+ */
+const NIVEAU = 10 ** (-5 / 20);
 /** Deux sons identiques se croisent la, au debut et a la fin du passage. */
 const COUTURE = 0.005;
 
@@ -112,13 +117,24 @@ function extraire(m: Monde, b: AudioBuffer, k: number, n: number): Extrait {
 
 /* -------------------------------------------------------------- les sons */
 
+/** Le volume des accueils, entre chaque morceau et le bouton general de la musique. */
+let volume: GainNode | null = null;
+function bouton(): GainNode {
+  const A = audio();
+  if (volume?.context === A.ctx) return volume!;
+  const v: GainNode = A.ctx.createGain();
+  v.gain.value = NIVEAU;
+  v.connect(A.gain);
+  return volume = v;
+}
+
 function poser(b: AudioBuffer): Son {
   const A = audio();
   const src: AudioBufferSourceNode = A.ctx.createBufferSource();
   src.buffer = b;
   const g: GainNode = A.ctx.createGain();
   g.gain.value = 0;
-  src.connect(g); g.connect(A.gain);
+  src.connect(g); g.connect(bouton());
   return { src, g };
 }
 
