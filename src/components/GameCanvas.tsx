@@ -45,7 +45,12 @@ function marquerLeJoueur(ctx: CanvasRenderingContext2D, e: { x: number; y: numbe
   ctx.strokeText(texte, e.x, y - 12); ctx.fillText(texte, e.x, y - 12);
   ctx.restore();
 }
-if (RENDU_3D) import('@/game/course-3d').then(m => { rendu3D = m; }).catch(() => { /* reste en 2D */ });
+// (`__course3DEnVol` : le moteur de la course 3D arrive encore. L'entree d'un boss de la Legende l'attend — engine.ts)
+if (RENDU_3D) {
+  (globalThis as any).__course3DEnVol = true;
+  import('@/game/course-3d').then(m => { rendu3D = m; }).catch(() => { /* reste en 2D */ })
+    .finally(() => { (globalThis as any).__course3DEnVol = false; });
+}
 
 /** Ou se tient le personnage d'une cinematique ordinaire : ses pieds, a l'ecran. */
 function pointDuPersonnage(G: any): [number, number] {

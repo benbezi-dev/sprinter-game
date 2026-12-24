@@ -60,6 +60,8 @@ import { ressources, ressourcesDe, liberer } from './course-3d/memoire';
 import { gestesDuSaut } from './course-3d/gestes-saut';
 import { poserDanse, danseAuSautoir, gesteDeDanse } from './course-3d/danse-victoire';
 import { eclairerLaScene } from './course-3d/eclairage-studio';
+import { eclairerLEntree, entreeEnRoute, pisteVide } from './course-3d/entree-boss';
+export { rapprocherLeBoss } from './course-3d/entree-boss';
 import { refaireLesCartes, aJour } from './course-3d/cartes-lumiere';
 import { poserDoublure, cacherDoublure } from './course-3d/doublure-meshy';
 import { poserLesHaies } from './course-3d/haies';
@@ -211,7 +213,9 @@ export function rendre(App: any, dt: number) {
   let n = 0, nj = 0;
   // la vue du coureur (camera.ts, vuePOV) : son propre corps n'est pas dessine, la camera est dans sa tete
   const pov = vuePOV(G);
+  const personne = pisteVide(G);   // (l'entree d'un boss attend tous les corps : course-3d/entree-boss.ts)
   for (const r of tous) {
+    if (personne) break;
     if (!r || !r.look) continue;
     if (pov && r === G.player && !cameraTenue && presente < 0) continue;   // (au spectacle et a l'appel des noms, on le regarde de l'exterieur)
     if (EST_TEST && pasEncoreNe(r)) continue;   // (il sort de la lumiere a son tour)
@@ -319,6 +323,7 @@ export function rendre(App: any, dt: number) {
 
   if (EST_TEST) poserLeStarter(G, T);   // (le starter du Championnat de France : course-3d/starter.ts)
   const pl = cadrer(G, T, dt, nuitDuMolosse);
+  eclairerLEntree(G, dt);   // (le boss sous son projecteur : course-3d/entree-boss.ts)
   indicesPOV(G, pov, dt);
   poserSaLigne(G, T, pov);
   // la foule : ou est la camera (dans le repere du monde), ou est le joueur, l'arrivee passee
@@ -383,3 +388,5 @@ export function rendre(App: any, dt: number) {
 
 // (le spectacle d'ouverture ne s'annonce que si la 3D est la : spectacle-ouverture.ts, spectaclePossible)
 (globalThis as any).__course3D = true;
+/** (engine.ts) L'entree d'un boss attend-elle encore un corps ? Seulement si c'est bien la 3D qui se dessine. */
+(globalThis as any).__entreeEnRoute = (G: any) => entreeEnRoute(G, visible && !!renderer);

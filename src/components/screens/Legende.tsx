@@ -7,7 +7,8 @@ import { SprinterApp, useGameStore } from '@/game/engine';
 import { drapeauDe } from '@/components/Insignes';
 import { getSavedName } from '@/game/leaderboard';
 import { CARRIERES_REQUISES, carrieresGagnees, type ChoixCarriere } from '@/game/legende/compte';
-import { EST_TEST } from '@/game/canal';
+import { EST_TEST, RENDU_3D } from '@/game/canal';
+import { CLIPS } from '@/game/legende/entrees';
 import { ETAPES, type Transport } from '@/game/legende/etapes';
 import { EPREUVES, choisirEpreuve, epreuveChoisie, type Epreuve } from '@/game/legende/epreuve';
 import {
@@ -249,6 +250,13 @@ function AfficheVS({ onPartir, onFermer }: { onPartir: () => void; onFermer: () 
   // la musique du lieu se charge des l'affiche (et encore au depart, si le
   // son n'etait pas pret) : elle doit etre la au pistolet
   useEffect(() => { void chargerLaMusiqueDuLieu(lieu.cle); }, [lieu.cle]);
+  // et le corps 3D du boss avec ses clips d'entree : l'entree les attend (course-3d/entree-boss.ts), autant qu'ils
+  // descendent pendant qu'on lit l'affiche
+  useEffect(() => {
+    if (!RENDU_3D) return;
+    import('@/game/course-3d').then(m => m.rapprocherLeBoss((globalThis as any).SprinterCore?.VEDETTES?.[lieu.boss]?.maillage, CLIPS))
+      .catch(() => { /* la course reste en 2D */ });
+  }, [lieu.boss]);
   const partir = () => { void chargerLaMusiqueDuLieu(lieu.cle); setVoyage(true); };
 
   return (

@@ -132,7 +132,7 @@ function trapeze(u: number, a = 0.2): number {
    - LES ARRIVEES : une suite de clips dans le temps, en fondus de 0,3 s.
    --------------------------------------------------------------------------- */
 
-const CLIPS = 'modeles/legende/entrees-mixamo.glb';
+export const CLIPS = 'modeles/legende/entrees-mixamo.glb';
 
 /** Duree (s) et avancee du bassin (m/s) de chaque demarche (entrees-mixamo.json). */
 const DEMARCHES: Record<string, [number, number]> = {
@@ -646,7 +646,9 @@ function texteDeLaBulle(l: Lieu): string {
 export function entreeDe(l: Lieu): any {
   const ch = CHOREGRAPHIES[l.entree];
   if (!ch) return { depuis: -6.2, coureur: l.boss };       // l'entree d'Aurel, a defaut
-  const E: any = { coureur: l.boss, plan: ch.plan, visee: ch.visee, cle: l.entree };
+  // (`t`, `duree` : ou en est sa choregraphie, negatif pendant le plan du monument — course-3d/entree-boss.ts)
+  const E: any = { coureur: l.boss, plan: ch.plan, visee: ch.visee, cle: l.entree, t: -Infinity, duree: ch.duree,
+                   clips: CLIPS };
   let bullePosee = false;
   E.jouer = (r: any, avD: any, dt: number) => {
     // LE PLAN D'OUVERTURE SUR LE MONUMENT (`attente`, posee par lancerLEtape) : le boss
@@ -655,9 +657,14 @@ export function entreeDe(l: Lieu): any {
     // la au bout de six secondes (reseau lent, rendu 2D sans camera de plan), le boss entre sans lui.
     if (E.attente && E.plan0 === undefined && (avD.t || 0) > 6) E.plan0 = -E.attente;
     const t = E.attente ? (avD.t || 0) - (E.plan0 === undefined ? Infinity : E.plan0) - E.attente : (avD.t || 0);
+    E.t = t;
     if (t < 0 || !isFinite(t)) { r.d = -40; r.v = 0; r.geste3D = null; avD.reste = 99; return; }
     const dAvant = r.d;
     ch.jouer(r, t, dt);
+    // AU 200 ET AU 400 M, LE DETOUR PASSE DE L'AUTRE COTE (24/12) : le depart y est en escalier, et le coureur du couloir
+    // interieur attend quatre metres derriere la ligne du boss — juste sur le chemin qui longe ses blocs (`ecartDuChemin`).
+    // Il lui passait au travers. Cote exterieur, le voisin est devant : la place est vide.
+    if (r.demi && SprinterApp.G.track && SprinterApp.G.track.curved) { r.demi = -r.demi; r.cap = -(r.cap || 0); }
     r.v = 0;
     // LES CLIPS MIXAMO, par-dessus la posture (course-3d/gestes.ts, corps.ts poserLeCorps)
     const gestes: Geste[] = [];

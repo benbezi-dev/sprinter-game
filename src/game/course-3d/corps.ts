@@ -79,6 +79,7 @@ export function sourceDuCorps(r: any): { sc: THREE.Object3D; echelle: number } |
   return pr ? { sc: pr, echelle: HAUTEUR_REF / hauteurDe(pr) } : null;
 }
 let chargement: Promise<void> | null = null;
+let pointesEnVol = 0;
 // LES POINTES TRIPO (30/10, « genere des pointes d'athletisme sans la marque sur Tripo », puis « applique-les a tous les
 // assets du jeu, tu peux varier les couleurs ») : le modele allege et cale sur chaque pied (scratchpad caler-pointes.py)
 const pointesTripo: { homme: THREE.Object3D | null; femme: THREE.Object3D | null } = { homme: null, femme: null };
@@ -132,8 +133,29 @@ export function chargerLeCorps() {
   const base = (import.meta as any).env?.BASE_URL || '/';
   const l = chargeurGLTF();
   chargement = Promise.resolve();
-  for (const genre of ['homme', 'femme'] as const)
-    l.loadAsync(base + 'modeles/pointes-' + genre + '.glb').then(g => { pointesTripo[genre] = g.scene; }).catch(() => { /* les anciennes chaussures restent */ });
+  for (const genre of ['homme', 'femme'] as const) {
+    pointesEnVol++;
+    l.loadAsync(base + 'modeles/pointes-' + genre + '.glb').then(g => { pointesTripo[genre] = g.scene; }).catch(() => { /* les anciennes chaussures restent */ })
+      .finally(() => { pointesEnVol--; });
+  }
+}
+
+/** Son corps (ou ses pointes) charge encore : a cet instant, on ne verrait que ses tubes. Faux s'il est la, ou s'il ne viendra pas. */
+export function corpsEnRoute(r: any): boolean {
+  const c = corps.get(r);
+  if (c) return !!c.aChausser && pointesEnVol > 0;
+  if (!r || !r.look) return false;
+  if (pointesEnVol > 0) return true;
+  const m = r.look.maillage ? maillageDe(r.look.maillage) : false;
+  return m === null || (m === false && premiumDe(r.look) === null);
+}
+/** Met ce corps dans le cache du navigateur, sans l'ouvrir : ses textures ne se decodent qu'une fois la course 3D creee
+ *  (chargeur-gltf.ts, detectSupport). Il s'ouvre ensuite sans attendre le reseau. */
+export function rapprocherLeCorps(chemin: string) {
+  const base = ((import.meta as any).env?.BASE_URL || '/').replace(/\/?$/, '/');
+  if (maillages.has(chemin)) return;
+  const [prefere, repli] = fichiersDe(chemin);
+  fetch(base + prefere).then((r) => { if (!r.ok && repli) return fetch(base + repli); }).catch(() => { /* il viendra a la course */ });
 }
 
 export function modeleDe(racineGltf: THREE.Object3D): Modele {
@@ -221,6 +243,13 @@ function ceintureHaute(m: THREE.MeshStandardMaterial, couleur: THREE.Color, haut
   m.customProgramCacheKey = () => 'ceinture';
 }
 
+// LA VEDETTE DE L'ENTREE (course-3d/entree-boss.ts) : le corps qu'un projecteur eclaire seul, dans le stade eteint. Un
+// uniforme par matiere (0 ailleurs) dit qui elle est ; sa lumiere est commune : ce qu'il garde de celle du stade
+// (`uVedetteBase`), et la force et la couleur de son contre-jour. Le shader est le meme pour tous les corps.
+export const uVedetteBase = { value: 1 }, uVedetteForce = { value: 0 }, uVedetteCoul = { value: new THREE.Color(0xffffff) };
+const vedettes = new WeakMap<THREE.Material, { value: number }>();
+export function eclairerLaVedette(m: THREE.Material, oui: number) { const u = vedettes.get(m); if (u) u.value = oui; }
+
 // `gain` : la part de la lumiere propre des corps (contre-jour, lumiere de face, piece blanche) que prend cette matiere.
 // (4/12 : les pointes blanches, petites et toutes en courbes, saturaient sous le studio de la danse et le halo les
 // faisait rayonner comme du chrome : 0,35.) Un uniforme par matiere, pas une constante du shader : les matieres de
@@ -229,18 +258,25 @@ export function lisere(m: THREE.MeshStandardMaterial, gain = 1) {
   peauVolume(m);   // (le genou plie garde son volume : skinning a quaternions duaux, course-3d/peau-volume.ts)
   if (gain !== 1) m.userData.gainLumiere = gain;
   eclairerCorps(m);
-  const uGain = { value: gain };
+  const uGain = { value: gain }, uVedette = { value: 0 };
+  vedettes.set(m, uVedette);
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uLisere = uLisere; sh.uniforms.uLisereCoul = uLisereCoul; sh.uniforms.uLisereForce = uLisereForce; sh.uniforms.uLisereFace = uLisereFace;
     sh.uniforms.uLisereGain = uGain;
+    sh.uniforms.uVedette = uVedette; sh.uniforms.uVedetteBase = uVedetteBase; sh.uniforms.uVedetteForce = uVedetteForce; sh.uniforms.uVedetteCoul = uVedetteCoul;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uLisere, uLisereForce, uLisereFace, uLisereGain; uniform vec3 uLisereCoul;')
+      .replace('#include <common>', '#include <common>\nuniform float uLisere, uLisereForce, uLisereFace, uLisereGain, uVedette, uVedetteBase, uVedetteForce; uniform vec3 uLisereCoul, uVedetteCoul;')
       .replace('#include <opaque_fragment>', `
 // (normale GEOMETRIQUE : avec le relief cuit des corps Tripo, chaque pli — l'emmanchure — s'allumait en lisere)
 float bord = pow(1.0 - clamp(dot(normalize(nonPerturbedNormal), normalize(vViewPosition)), 0.0, 1.0), 2.5);
 // une lumiere de face douce, venue d'en haut a gauche de la camera : le cote qu'on voit
 float face = max(dot(normalize(normal), normalize(vec3(-0.35, 0.55, 0.75))), 0.0);
 outgoingLight += uLisere * uLisereGain * (uLisereCoul * bord * uLisereForce + diffuseColor.rgb * (0.12 + 0.02 * uLisereFace + 0.5 * uLisereFace * face));
+if (uVedette > 0.5) {
+  // (la douche du projecteur, d'en haut, et son contre-jour des deux cotes)
+  float douche = max(dot(normalize(normal), normalize(vec3(-0.15, 0.85, 0.45))), 0.0);
+  outgoingLight = outgoingLight * uVedetteBase + uVedetteForce * uLisereGain * (uVedetteCoul * bord * 0.9 + diffuseColor.rgb * 0.40 * douche);
+}
 #include <opaque_fragment>`);
   };
 }
@@ -250,26 +286,29 @@ outgoingLight += uLisere * uLisereGain * (uLisereCoul * bord * uLisereForce + di
 // Ses textures restent les siennes. Tant qu'il charge, les tubes tiennent sa place.
 const maillages = new Map<string, THREE.Object3D | null | false>();
 const PLEINS = 'anansi|chidi|damion|hermes|inti|jayden|kerem|kouassi|marc|oliver|sora|theo|wukong|yassine|zenith|meba|manga-corps';
+/** Les fichiers de ce maillage, du prefere au repli. */
+function fichiersDe(chemin: string): string[] {
+  const leger = chemin.replace(/^\//, '');
+  // EN ULTRA, LA PLEINE RESOLUTION (« les assets dans leur plein potentiel », 23/10) : la meme
+  // vedette, texture Tripo a sa taille d'origine (4096 px, en KTX2 depuis le 10/11), sans meshopt
+  // (boss_pleine_resolution.py) ; la legere si elle manque
+  // (pas sur un appareil a moins de 2 Go : la texture 4096 en KTX2 pese ~22 Mo de memoire graphique,
+  // contre ~90 Mo en PNG quand le seuil etait a 4 Go)
+  const memoire = (navigator as any).deviceMemory;
+  const nom = ULTRA && !(memoire && memoire < 2) &&(chemin.match(new RegExp('(?:^|/)(' + PLEINS + ')(?:[-.][^/]*)?\\.glb$')) || [])[1];
+  // MEBA-MICKAEL ZEZE AU MAXIMUM, A TOUS LES PALIERS (« rends le skin de Mickael au maximum de sa
+  // qualite », l'auteur, 24/10) : sa texture 2048 en PNG, ses sommets sans la compression qui les
+  // arrondit, et une subdivision lissee (31 000 faces au lieu de 10 000, coutures ressoudees).
+  // Hors de boss-plein, que test3d ne publie pas.
+  const meba = /(?:^|\/)meba\.glb$/.test(chemin);
+  return meba ? ['vedettes/meba-plein.glb', leger] : nom ? ['modeles/boss-plein/' + nom + '.glb', leger] : [leger];
+}
 function maillageDe(chemin: string): THREE.Object3D | null | false {
   if (!maillages.has(chemin)) {
     maillages.set(chemin, null);
     const base = ((import.meta as any).env?.BASE_URL || '/').replace(/\/?$/, '/');
-    const l = chargeurGLTF();
-    const leger = () => l.loadAsync(base + chemin.replace(/^\//, ''));
-    // EN ULTRA, LA PLEINE RESOLUTION (« les assets dans leur plein potentiel », 23/10) : la meme
-    // vedette, texture Tripo a sa taille d'origine (4096 px, en KTX2 depuis le 10/11), sans meshopt
-    // (boss_pleine_resolution.py) ; la legere si elle manque
-    // (pas sur un appareil a moins de 2 Go : la texture 4096 en KTX2 pese ~22 Mo de memoire graphique,
-    // contre ~90 Mo en PNG quand le seuil etait a 4 Go)
-    const memoire = (navigator as any).deviceMemory;
-    const nom = ULTRA && !(memoire && memoire < 2) &&(chemin.match(new RegExp('(?:^|/)(' + PLEINS + ')(?:[-.][^/]*)?\\.glb$')) || [])[1];
-    // MEBA-MICKAEL ZEZE AU MAXIMUM, A TOUS LES PALIERS (« rends le skin de Mickael au maximum de sa
-    // qualite », l'auteur, 24/10) : sa texture 2048 en PNG, ses sommets sans la compression qui les
-    // arrondit, et une subdivision lissee (31 000 faces au lieu de 10 000, coutures ressoudees).
-    // Hors de boss-plein, que test3d ne publie pas.
-    const meba = /(?:^|\/)meba\.glb$/.test(chemin);
-    (meba ? l.loadAsync(base + 'vedettes/meba-plein.glb').catch(leger)
-      : nom ? l.loadAsync(base + 'modeles/boss-plein/' + nom + '.glb').catch(leger) : leger())
+    const l = chargeurGLTF(), [prefere, repli] = fichiersDe(chemin);
+    (repli ? l.loadAsync(base + prefere).catch(() => l.loadAsync(base + repli)) : l.loadAsync(base + prefere))
       .then((g) => { maillages.set(chemin, g.scene); })
       .catch(() => { maillages.set(chemin, false); });
   }

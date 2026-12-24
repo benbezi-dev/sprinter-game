@@ -910,6 +910,20 @@ const ATTITUDES_S = 2.6;
 // le temps que les premieres images de la course aient tout demande ; douze
 // au plus. Et les attitudes qui suivent ne descendent pas sous ATTITUDES_MIN_S.
 const ATTENTE_STADE_MIN_S = 0.25, ATTENTE_STADE_MAX_S = 12, ATTITUDES_MIN_S = 0.8;
+// L'ENTREE D'UN BOSS DE LA LEGENDE ATTEND TOUS LES CORPS EN 3D (24/12, l'auteur : « pas de transformation pendant la
+// presentation ou pendant l'intro »), deux fois plus longtemps que le stade (course-3d/entree-boss.ts, entreeEnRoute).
+// Ensuite `tantPis` : la course part avec ce qu'elle a. L'attente se compte a la montre, une demi-seconde par image au
+// plus : la fabrication du stade, qui peut figer un telephone plusieurs secondes, n'en est pas.
+const ATTENTE_BOSS_MAX_S = 24;
+function bossEnRoute(): boolean {
+  const E = G.avantDepart && G.avantDepart.entree, g = globalThis as any;
+  if (!E || !E.cle || E.tantPis) return false;
+  const la = performance.now();
+  E.attendu = (E.attendu || 0) + Math.min(0.5, (la - (E.vuA ?? la)) / 1000);
+  E.vuA = la;
+  if (E.attendu > ATTENTE_BOSS_MAX_S) { E.tantPis = true; return false; }
+  return !!g.__course3DEnVol || !!(g.__entreeEnRoute && g.__entreeEnRoute(G));
+}
 // Le public compose d'avance, par image : a l'ouverture, et a l'accueil.
 const OUVERTURE_PUBLIC_MS = 2, ACCUEIL_PUBLIC_MS = 1;
 // Le son, fabrique de meme : voir plus bas, et Audio_.avancer (sprinter-app.js).
@@ -1291,9 +1305,11 @@ export function updateLogic(dt: number) {
       // `attenteStade`, et ses douze secondes en duraient trente sur un
       // processeur bride quatre fois (04/10, « l'animation au demarrage est
       // tres longue voire bloquee »).
-      G.enPreparation = performance.now() - G.debutAttente < ATTENTE_STADE_MAX_S * 1000
+      const attente = performance.now() - G.debutAttente, boss = bossEnRoute();
+      G.enPreparation = (attente < ATTENTE_STADE_MAX_S * 1000
         && (G.attenteStade < ATTENTE_STADE_MIN_S || G.attenteImages < 3
-            || stadeEnPreparation(G.debutAttente));
+            || stadeEnPreparation(G.debutAttente)))
+        || boss;
       if (G.enPreparation) {
         SprinterApp.followCam(dt);
         publierLePassage({ countT: -99 });
