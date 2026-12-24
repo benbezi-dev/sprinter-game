@@ -1528,8 +1528,9 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
           <button onClick={() => setTel('banque')} className="cc-pilule" aria-label={`${soldeCarriere(a)} Benbedollars`}><img src={icArgent} alt="" className="size-6 -ml-1" />{soldeCarriere(a)} B$</button>
           <button onClick={() => setReglages(true)} aria-label={dans(['Réglages', 'Settings'])} className="cc-rond ml-auto"><Settings size={21} strokeWidth={2.5}/></button>
         </div>
-        <div className="cc-bas z-[4]">
-          {!(leger && vise) && <button className="cc-go" onClick={faire}>
+        {/* vue legere, un lieu choisi : la place est aux trajets (a pied, velo, bus) */}
+        {!(leger && vise) && <div className="cc-bas z-[4]">
+          <button className="cc-go" onClick={faire}>
             <span className={`rond ${leConseil.urgent ? 'urgent' : ''}`}>
               {!leger && leConseil.lieu ? <ArrowUp ref={capGuide} size={26} strokeWidth={3.2}/> : <Flag size={23} strokeWidth={2.8}/>}
             </span>
@@ -1538,7 +1539,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
               <span>{leConseil.lieu ? dans(leConseil.titre) : dans(['Temps libre : voir ma semaine', 'Free time: see my week'])}</span>
             </span>
             <ChevronRight size={24} strokeWidth={3} className="shrink-0"/>
-          </button>}
+          </button>
           <nav className="cc-dock" aria-label={dans(['Menu de carrière', 'Career menu'])}>
             {([
               [icCarte, ['Carte', 'Map'], () => montrer(), 0],
@@ -1549,7 +1550,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
               <button key={nom[0]} onClick={ouvrir}><img src={img} alt="" /><span>{dans(nom)}</span>{n > 0 && <em>{n}</em>}</button>
             ))}
           </nav>
-        </div>
+        </div>}
       </>}
       {/* LES REGLAGES : tout ce qui n'est pas l'histoire (le temps, la camera, l'image, sortir) */}
       {reglages && !fige && pret && (
@@ -1797,7 +1798,7 @@ function Piece({ figee, lieu, titre, look, nuit, gens, ouvrir, parler, sortir }:
       <div className="absolute inset-x-0 top-0 flex items-center justify-between gap-2 p-3 pt-[max(env(safe-area-inset-top),0.75rem)] pointer-events-none">
         <span className="cc-pilule min-w-0"><span className="truncate">{titre}</span></span>
         <span className="flex gap-1.5 pointer-events-auto">
-          <button onClick={() => ouvrir()} className="cc-pilule" style={{ background: 'linear-gradient(180deg,#5FF0A0,#25CE73)' }}>{dans(['Que faire ici ?', 'What’s here?'])}</button>
+          <button onClick={() => ouvrir()} className="cc-pilule">{dans(['Que faire ici ?', 'What’s here?'])}</button>
           <button onClick={sortir} className="cc-pilule">{dans(['Sortir', 'Leave'])}</button>
         </span>
       </div>
@@ -2131,7 +2132,7 @@ function DansLeLieu({ lieu, a, ev, leJour, changer, aller, surSeance, onEffacer,
         <p className="text-xs text-white/70">{lieu === 'parc'
           ? dans(['Un footing léger autour du lac : le corps récupère, la tête aussi.', 'An easy jog round the lake: the body recovers, and the mind.'])
           : dans(['Quelques longueurs souples à la piscine Alice Milliat : la récupération active des sprinteurs.', 'A few easy lengths at the Alice Milliat pool: the sprinter’s active recovery.'])}</p>
-        <Bouton plein className="py-3" disabled={!!a.footing || a.blessure > 0 || ev} onClick={() => changer(() => { commencerActivite(a, lieu==='parc'?'footing':'natation'); })}>
+        <Bouton plein={lieu !== 'parc' || !seancesIci.some(j => !seancePossible(a, j))} className="py-3" disabled={!!a.footing || a.blessure > 0 || ev} onClick={() => changer(() => { commencerActivite(a, lieu==='parc'?'footing':'natation'); })}>
           {a.footing ? dans(['DÉJÀ FAIT CETTE SEMAINE', 'ALREADY DONE THIS WEEK']) : lieu === 'parc' ? dans(['FOOTING DE RÉCUPÉRATION', 'RECOVERY JOG']) : dans(['NAGER POUR RÉCUPÉRER', 'SWIM TO RECOVER'])}{!a.footing && ' · '+secondesActivite('footing')+' s'}
         </Bouton>
       </>

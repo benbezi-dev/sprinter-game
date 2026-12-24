@@ -43,9 +43,13 @@ export function SemaineAthlete({ a, look, secours, changer, vers, reprendre, com
       etiquette: dans(['COMPÉTITION EN COURS', 'RACE IN PROGRESS']), bloque: a.blessure > 0,
       texte: `${reprise.tour === 'demie' ? dans(['Demi-finale', 'Semi-final']) : dans(['Finale', 'Final'])} · ${reprise.epreuve} m`, faire: reprendre,
     };
+    const finir: Suite = { etiquette: dans(['SEMAINE TERMINÉE', 'WEEK DONE']), texte: dans(['Semaine suivante', 'Next week']), faire: () => { changer(() => passerLaSemaine(a)); setChoisi(jourDe(a)); } };
+    const auStade: Suite = { etiquette: dans(['JOUR DE COURSE', 'RACE DAY']), texte: dans(['Aller au stade', 'Go to the stadium']), faire: () => vers(aujourdhui, 'stade') };
+    // un dimanche sans championnat, seances faites : on tourne la page (le meeting facultatif reste dans la pastille « Course »)
+    if (aujourdhui === DIMANCHE && choisi === DIMANCHE && !leJour && !restantes.length && !conseil(a, leJour).urgent) return finir;
     const s = seanceDe(choisi);
     const course = programme[choisi].some(r => r.competition);
-    if (course && choisi === aujourdhui) return { etiquette: dans(['JOUR DE COURSE', 'RACE DAY']), texte: dans(['Aller au stade', 'Go to the stadium']), faire: () => vers(aujourdhui, 'stade') };
+    if (course && choisi === aujourdhui) return auStade;
     if (course && choisi === DIMANCHE && !leJour) return {
       etiquette: restantes.length ? dans([`${restantes.length} SÉANCE${restantes.length > 1 ? 'S' : ''} NON FAITE${restantes.length > 1 ? 'S' : ''}`, `${restantes.length} SESSION${restantes.length > 1 ? 'S' : ''} LEFT`]) : dans(['TOUT EST FAIT', 'ALL DONE']),
       texte: dans(['Passer au dimanche', 'Skip to Sunday']), faire: () => { changer(() => passerAuDimanche(a)); setChoisi(DIMANCHE); },
@@ -59,9 +63,10 @@ export function SemaineAthlete({ a, look, secours, changer, vers, reprendre, com
       const p = restantes.find(x => JOUR_DE[x] >= aujourdhui) || restantes[0];
       return { etiquette: dans(['SÉANCE SUIVANTE', 'NEXT SESSION']), texte: dans(NOMS[JOUR_DE[p]]), faire: () => setChoisi(JOUR_DE[p]) };
     }
-    if (aujourdhui !== DIMANCHE && !a.blessure && (rdv.cetteSemaine || (a.niveau >= 1 && a.meeting !== a.semaine)))
+    if (leJour) return auStade;   // un championnat ne se saute jamais en silence
+    if (aujourdhui !== DIMANCHE && (rdv.cetteSemaine || (a.niveau >= 1 && a.meeting !== a.semaine && !a.blessure)))
       return { etiquette: dans(['SÉANCES TERMINÉES', 'SESSIONS DONE']), texte: dans(['Passer au dimanche', 'Skip to Sunday']), faire: () => { changer(() => passerAuDimanche(a)); setChoisi(DIMANCHE); } };
-    return { etiquette: dans(['SEMAINE TERMINÉE', 'WEEK DONE']), texte: dans(['Semaine suivante', 'Next week']), faire: () => { changer(() => passerLaSemaine(a)); setChoisi(jourDe(a)); } };
+    return finir;
   })();
 
   // la piste peinte couvre l'ecran par la hauteur, centree : chaque jour tombe a sa place, ramene dans les bords

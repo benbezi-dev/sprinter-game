@@ -47,6 +47,7 @@ export function AthleteEnScene({ look, plan, pose, x = 0, y = 0, secours }: {
     let s: SceneAthlete;
     try { s = new SceneAthlete(hote.current, voulu.current.look); } catch { setAttend(false); return; }
     scene.current = s;
+    const premier = JSON.stringify(voulu.current.look);
     const cadre = new ResizeObserver(() => s.tailler());
     cadre.observe(hote.current);
     const id = setInterval(() => {
@@ -54,6 +55,7 @@ export function AthleteEnScene({ look, plan, pose, x = 0, y = 0, secours }: {
       clearInterval(id);
       const v = voulu.current;
       s.viser(v.plan, 0.001); s.decalage = { x: v.x, y: v.y }; s.jouer(v.pose, 0);
+      if (JSON.stringify(v.look) !== premier) s.habiller(v.look);   // change pendant le chargement
       s.demarrer(); setVu(true);
     }, 80);
     const tard = setTimeout(() => setAttend(false), 3500);
