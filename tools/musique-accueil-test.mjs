@@ -79,8 +79,8 @@ for(const m of ['sprinter','hurdlers','jumper','thrower']){
 console.log('— partir en course pendant un passage, revenir');
 await ev(`MO.allerAu('hurdlers')`); await attendre(seul('hurdlers')); await ev(`window.R=await import('/src/game/champ-rejeu.ts')`); e=await enPassage('sprinter'); verifier(!e.trop_tard,'un passage est en cours',e);
 await ev(`window.R=await import('/src/game/champ-rejeu.ts');R.rejouerCourse('100',['Leo Martin','Sacha Petit'].map((x,i)=>({nom:x,cle:x.toLowerCase(),ms:10100+i*45,couloir:i+3})),1500,false,{titre:'T',sousTitre:'x',competition:'x',course:{edition:'LOCAL',phase:'series',numero:1}})`).catch(x=>console.log('  rejeu',x.message));
-for(let i=0;i<240;i++){await dodo(250); e=await ev(ETAT); if(/^race/.test(e.cur||'')) break;}   // le decompte compte aussi : la musique de course y joue deja
-await dodo(500); e=await ev(ETAT); verifier(/^(race|count)$/.test(e.etat)&&fini(e)&&/^race/.test(e.cur||''),'en course, plus aucun accueil en memoire',e);
+for(let i=0;i<240;i++){await dodo(250); e=await ev(ETAT); if(/^(race|stade_)/.test(e.cur||'')) break;}   // le decompte compte aussi : la musique de course y joue deja
+await dodo(500); e=await ev(ETAT); verifier(/^(race|count)$/.test(e.etat)&&fini(e)&&/^(race|stade_)/.test(e.cur||''),'en course, plus aucun accueil en memoire',e);
 await ev(`R.fermerRejeu()`); e=await attendre(seul('sprinter')); verifier(seul('sprinter')(e),'au retour, il reprend',e);
 console.log('— le bouton du son');
 for(const [quoi,avant] of [['pendant que le morceau joue',null],['pendant un passage','hurdlers']]){

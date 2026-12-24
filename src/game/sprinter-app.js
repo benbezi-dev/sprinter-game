@@ -674,6 +674,18 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
   // avant meme le coup de pistolet, et que le joueur peut lire sans qu'on le
   // lui ecrive.
   const ETAPE_BORD_DE_MER = 2, ETAPE_ZEZE = 5;
+  /**
+   * Le rang musical des lieux hors championnat (l'auteur, 24/12 : « selon leur
+   * niveau »). Ils empruntaient tous la musique des ZEZE, 150 BPM, meme quand
+   * leur plateau valait une finale nationale. Le rang vient du plateau au 100 m,
+   * compare aux `ranges` des etapes : 0 national (124), 1 monde (132), 2 0.Games
+   * (140). Ne sert qu'a ceux qui n'ont pas leur propre morceau (voir raceTrack).
+   */
+  const PALIER_DES_LIEUX = {
+    champdemars: 0, noel: 0, amsalem: 0, 'amsalem-france': 0,
+    riviera: 1, plage: 1, palais: 1,
+    danube: 2, salle: 2, arcenciel: 2, or: 2, cyber: 2,
+  };
   // Un stade `ouvert` part avec la version publique ; les autres n'existent
   // que sur le canal de test. La condition garde la forme litterale exacte
   // decrite plus haut, sans quoi elle cesserait de se replier a la
@@ -1696,9 +1708,15 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
         if (this.buf[lvl.musique]) return lvl.musique;
         if (lvl.musiqueRepli && this.buf[lvl.musiqueRepli]) return lvl.musiqueRepli;
       }
-      const th = lvl && THEMES[lvl.theme];
+      // LE TEMPO DIT LE NIVEAU (l'auteur, 24/12 : « il faut respecter les BPM
+      // pour chaque stade, c'est ce qui identifie le niveau du stade »).
+      // Une ETAPE joue donc toujours la musique de son rang, quel que soit son
+      // decor : sur le canal de test, l'etape nationale se court au bord de la
+      // mer et prenait le tempo de la Riviera (112 au lieu de 124).
+      const th = lvl && lvl.horsSerie && THEMES[lvl.theme];
       if (th && th.musique && this.buf[th.musique]) return th.musique;
-      return 'race' + (level <= 2 ? 0 : Math.min(3, level - 2));
+      const palier = lvl && PALIER_DES_LIEUX[lvl.cle];
+      return 'race' + (palier ?? (level <= 2 ? 0 : Math.min(3, level - 2)));
     },
     /**
      * Le morceau de CE jeu. Hurdlers joue les siens a la place de ceux de
@@ -1716,12 +1734,16 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
         return j;
       }
       const h = 'h_' + name;
+      // Sprinter : les stades enregistres (musique-stades.ts, canal de test), s'ils sont branches.
+      if (G.jeu !== 'hurdlers' && this.stades) return this.stades.nom(name, G.levelIdx);
       if (G.jeu !== 'hurdlers' || !MUSIQUES_HAIES[h]) return name;
       if (!this.buf[h]) this.buf[h] = this.morceauFini(h) || this.buildHaies(MUSIQUES_HAIES[h]);
       return h;
     },
     music(name) {
       if (!this.ok || !this.on) return;
+      // (a l'accueil, le morceau du stade quitte rend sa memoire)
+      if (name === 'menu' && this.stades) this.stades.rendre();
       // LES QUATRE ACCUEILS ENREGISTRES ont leur lecteur (musique-accueil.ts,
       // canal de test). Sans lui, ou s'il passe la main, les boucles ci-dessous.
       if (this.accueil) {
@@ -1734,7 +1756,10 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
       }
       name = this.duJeu(name);
       if (this.cur === name) return;
-      this.couper(0);
+      // LA MEME MUSIQUE DANS UN AUTRE ENREGISTREMENT entre la ou l'autre en est, sans coupure (musique-stades.ts).
+      const t = this.ctx.currentTime;
+      const relais = this.src && this.stades ? this.stades.relais(this.cur, name, t - this.depuis) : null;
+      this.couper(relais ? relais.fondu : 0);
       const b = this.buf[name]; if (!b) return;
       const s = this.ctx.createBufferSource();
       s.buffer = b; s.loop = true;
@@ -1745,9 +1770,13 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
       const bo = this.boucles && this.boucles[name];
       if (bo && bo[1] > bo[0] && bo[1] <= b.duration + 0.001) { s.loopStart = bo[0]; s.loopEnd = bo[1]; }
       const g = this.ctx.createGain();
-      s.connect(g); g.connect(this.gain); s.start();
-      this.src = s; this.fondu = g; this.cur = name;
+      const debut = this.stades ? this.stades.debut(name) : 0, a = relais ? relais.a : debut;
+      if (relais) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + relais.fondu); }
+      s.connect(g); g.connect(this.gain); s.start(t, a);
+      this.src = s; this.fondu = g; this.cur = name; this.depuis = t - (a - debut);
     },
+    /** L'instant ou le morceau qui joue etait a son debut, sur l'horloge audio. */
+    depuis: 0,
     /** Le volume du morceau qui joue, pour l'effacer sans toucher au bouton general. */
     fondu: null,
     /** Arreter le morceau qui joue : net, ou en s'effacant en `duree` secondes. */
