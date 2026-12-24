@@ -16,11 +16,11 @@ import React, { useEffect, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import {
-  Sun, Moon, SlidersHorizontal, ArrowUp, BusFront, Car, TrainFront, Footprints, ChevronRight, ChevronLeft, X, Trophy, Wallet, HeartPulse, BatteryMedium,
+  ArrowLeft, Cake, LogOut, Settings, Shirt, Sun, Moon, SlidersHorizontal, ArrowUp, BusFront, Car, TrainFront, Footprints, ChevronRight, ChevronLeft, X, Trophy, Wallet, HeartPulse, BatteryMedium,
   Briefcase, ShoppingBag, Users, BookOpen, Flag, Star, Smartphone, MapPin, RotateCcw, RotateCw,
-  Zap, Utensils, ShowerHead, MessageCircle, Smile, Pause, Play, FastForward, Check, Navigation, Video, Map as Plan, Flame, Snowflake, ListOrdered,
+  Zap, Utensils, ShowerHead, MessageCircle, Smile, Pause, Check, Navigation, Flame, Snowflake, ListOrdered,
 } from 'lucide-react';
-import { PANNEAU, RESSORT, DUREE, COURBE, TRANSITION } from '@/lib/mouvement';
+import { PANNEAU, RESSORT } from '@/lib/mouvement';
 import { conseil, journee, seanceDuJourDe, heureSeance } from '@/game/athlete/guide';
 import { suspendreLeDessin } from '@/game/dessin-suspendu';
 import { type Moment, type Tenue, TENUES, tenue, tenuesDu, GARDE_ROBE_DE_DEPART, momentDe } from '@/game/athlete/garde-robe';
@@ -29,7 +29,7 @@ import { getDeviceId, getSavedName } from '@/game/leaderboard';
 import {
   type Athlete, type Jour, type Stat, type Epreuve, type Origine, type Voie,
   MONDE, JEUX, SELECTION_JEUX, SEMAINE_DES_JEUX, semaineDesProchainsJeux, anneeDesJeux, semaineDeSaison, changerDeDiscipline, garderSaDiscipline,
-  moyenneDes, exigePourMonter, EPREUVES_SALLE, saisonEnSalle, niveauMaxDe, ageQuiOuvre, semainesAvantLaSalle, libelleEpreuve, type Course, STATS, JOURS, JOUR_DE, EPREUVES, BOULOTS, MATERIEL, COMPETITIONS, SEANCES, NIVEAU_OBJECTIF, ecart,
+  moyenneDes, exigePourMonter, EPREUVES_SALLE, saisonEnSalle, niveauMaxDe, ageQuiOuvre, semainesAvantLaSalle, libelleEpreuve, type Course, STATS, JOURS, EPREUVES, BOULOTS, MATERIEL, COMPETITIONS, SEANCES, NIVEAU_OBJECTIF, ecart,
   nouvelAthlete, secondeActive, seancePossible, faireLaSeance, achatPossible, acheter,
   bonusMateriel, coutDuDeplacement, picDeForme, usureDuMateriel,
   type Resultat, type Apparence, APPARENCE, CORPS, PEAUX, COULEURS,
@@ -43,8 +43,8 @@ import { ASPIRATIONS, aspiration, suivreAspiration, peutRaccrocher, raccrocher, 
   pointerLeJour, prochainCadeau, GELS_MAX, xpDe, xpDeLaSemaine, niveauXpDe, NIVEAUX_XP, deblocage, suivreNiveau,
   ECHELONS_CLUB, conditionsClub, echelonClub, suivreFilieres } from '@/game/athlete/vie';
 import {
-  charger, sauver, passerLaSemaine, siLaSemaineATourne, partirALaCompetition, conclureLaCourse,
-  chargerCalendrier, jourDeLAthlete, jourAuProgramme, forfait, passerAuDimanche,
+  charger, sauver, siLaSemaineATourne, partirALaCompetition, conclureLaCourse,
+  chargerCalendrier, jourDeLAthlete, forfait, passerAuDimanche,
   rangerLaCourse, aRouvrir, demanderReouverture, partirAuMeeting,
 } from '@/game/athlete/carriere';
 import { mot, dans, seanceDuJour, lang, EXOS } from '@/game/athlete/mots';
@@ -57,7 +57,15 @@ import { VilleLegere, vueLegere, choisirVueLegere } from '@/game/athlete/ville-l
 import { Interieur, AMENAGEMENT, actionsDuMeuble, type Meuble } from '@/game/athlete/interieur';
 import { phraseDuJour, athletesPresents, COINS } from '@/game/athlete/lieux';
 import { Telephone, CarteApp, type App } from './TelephoneAthlete';
-import { type Mode, voyager, agenda, nonLus, messagesDuReveil, messagesDeBienvenue, tonRang, nomDeLEchelle } from '@/game/athlete/telephone';
+import { AthleteEnScene, DecorStade, POSES, Retour, useEcran } from './CarriereClair';
+import { SemaineAthlete } from './SemaineAthlete';
+import { EcranAthlete, type Sujet } from './EcranAthlete';
+import icCarte from '@/game/athlete/decors/ic-carte.webp';
+import icSemaine from '@/game/athlete/decors/ic-semaine.webp';
+import icAthlete from '@/game/athlete/decors/ic-athlete.webp';
+import icTelephone from '@/game/athlete/decors/ic-telephone.webp';
+import icArgent from '@/game/athlete/decors/ic-argent.webp';
+import { type Mode, voyager, nonLus, messagesDuReveil, messagesDeBienvenue, tonRang } from '@/game/athlete/telephone';
 import { chargerJoueurs, joueursEnCache } from '@/game/athlete/joueurs';
 import { SeanceJeu } from './SeancesAthlete';
 import { nomDuClub, logoDuClub, CLUB_PARTENAIRE } from '@/game/athlete/partenaires';
@@ -80,6 +88,10 @@ import { ATHLETE_RELU } from '@/game/profil';
 --------------------------------------------------------------------------- */
 
 const VERT = '#3DDC84';
+/** Le vert et l'or en lettres : fonces sur les ecrans clairs (carriere-clair.css), inchanges ailleurs. */
+const VERT_T = 'var(--vert-texte,#3DDC84)', OR_T = 'var(--or-texte,#F5A623)';
+/** Une couleur vive en petites lettres, tiree vers l'encre de l'ecran. */
+const lisible = (c: string) => `color-mix(in srgb, ${c} 45%, var(--color-white))`;
 
 /** Une date reelle, courte : « sam. 14 nov., 18:00 ». */
 const quand = (t: number) => new Date(t).toLocaleString(lang() === 'en' ? 'en-GB' : 'fr-FR',
@@ -114,7 +126,7 @@ export function CarteAthlete({ onChoisir }: { onChoisir: () => void }) {
             style={{ borderColor: VERT, background: 'linear-gradient(160deg, #0F2A1EF2, #0A1410E6)', boxShadow: `0 0 22px ${VERT}26` }}>
       <Footprints size={26} color={VERT} className="shrink-0" />
       <span className="flex-1 min-w-0 flex flex-col">
-        <span className="font-black font-display text-xl md:text-2xl tracking-wide leading-tight" style={{ color: VERT }}>
+        <span className="font-black font-display text-xl md:text-2xl tracking-wide leading-tight" style={{ color: VERT_T }}>
           {mot('titre')}
         </span>
         <span className="text-[11px] md:text-sm text-foreground/65 leading-snug">{mot('sous')}</span>
@@ -131,7 +143,7 @@ export function RetourAthlete({ onRetour }: { onRetour: () => void }) {
             className="w-full flex items-center gap-2 px-3 py-2 rounded-xl bg-black/60 backdrop-blur-md border border-white/10
                        hover:bg-white/10 transition-colors text-left">
       <ChevronLeft size={16} className="shrink-0 text-foreground/70" />
-      <span className="flex-1 min-w-0 text-right text-[10px] md:text-xs font-black tracking-widest truncate" style={{ color: VERT }}>
+      <span className="flex-1 min-w-0 text-right text-[10px] md:text-xs font-black tracking-widest truncate" style={{ color: VERT_T }}>
         {mot('titre')}
       </span>
     </button>
@@ -162,7 +174,7 @@ export function PanneauAthlete() {
         {a ? (
           <>
             <div className="flex items-baseline justify-between gap-2">
-              <span className="font-black font-display text-lg tracking-wide truncate" style={{ color: VERT }}>{a.nom}</span>
+              <span className="font-black font-display text-lg tracking-wide truncate" style={{ color: VERT_T }}>{a.nom}</span>
               <span className="text-[10px] font-bold tracking-widest text-white/60">{mot('semaine', { n: a.semaine })}</span>
             </div>
             <div className="text-xs text-white/70">
@@ -193,7 +205,7 @@ export function PanneauAthlete() {
 
 function Voile({ children }: { children: React.ReactNode }) {
   return createPortal(
-    <div className="fixed inset-0 z-[70] overflow-y-auto bg-[rgba(5,9,8,0.99)] text-foreground
+    <div className="carriere-clair fixed inset-0 z-[70] overflow-y-auto bg-gradient-to-b from-[#EAF4FF] to-[#BBDCFF]
                     px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)]
                     pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1.5rem)]">
       <motion.div {...PANNEAU} className="w-full max-w-lg mx-auto flex flex-col gap-3">{children}</motion.div>
@@ -217,7 +229,7 @@ function CarteStatut({ a }: { a: Athlete }) {
       <div className="flex items-center gap-3">
         <span className="shrink-0 w-11 h-11 rounded-xl flex items-center justify-center font-black text-xl text-black" style={{ background: COULEUR[st] }}>{st}</span>
         <span className="flex flex-col min-w-0">
-          <span className="font-black uppercase" style={{ color: COULEUR[st] }}>{dans(['Catégorie', 'Category'])} {st} · {dans(S.nom)}</span>
+          <span className="font-black uppercase" style={{ color: lisible(COULEUR[st]) }}>{dans(['Catégorie', 'Category'])} {st} · {dans(S.nom)}</span>
           <span className="text-xs text-white/70 leading-snug">{dans(S.phrase)}</span>
         </span>
       </div>
@@ -275,7 +287,7 @@ export function PuceHumeur({ a, court = false }: { a: Athlete; court?: boolean }
   const h = HUMEURS[humeurDe(a)];
   return (
     <div className={`flex items-center gap-2 ${court ? 'mt-1 text-[10px]' : 'text-xs'}`}>
-      <span className="shrink-0 rounded-full px-2 py-0.5 font-black" style={{ background: `${h.couleur}26`, color: h.couleur }}>
+      <span className="shrink-0 rounded-full px-2 py-0.5 font-black" style={{ background: `${h.couleur}26`, color: lisible(h.couleur) }}>
         <Smile size={court ? 10 : 12} className="inline -mt-0.5 mr-1" />{dans(h.nom)}{causeHumeur(a) && <span className="font-bold opacity-80"> · {dans(causeHumeur(a)!)}</span>}
       </span>
       {!court && <span className="text-white/60 leading-snug">{dans(h.dit)}</span>}
@@ -362,7 +374,7 @@ function CarteSerie({ a }: { a: Athlete }) {
           {Array.from({ length: GELS_MAX }, (_, i) => <Snowflake key={i} size={14} className={i < s.gels ? '' : 'opacity-25'} />)}
         </span>
       </div>
-      {s.gain && <p className="text-xs font-black" style={{ color: VERT }}>{dans(s.gain)}</p>}
+      {s.gain && <p className="text-xs font-black" style={{ color: VERT_T }}>{dans(s.gain)}</p>}
       <p className="text-[11px] text-white/55">
         {k ? dans([`Prochain cadeau à ${k} jours (encore ${k - s.n}).`, `Next gift at ${k} days (${k - s.n} to go).`]) : dans(['Tous les cadeaux sont à toi.', 'Every gift is yours.'])}
         {' '}{dans(['Un gel tous les 7 jours, il couvre un jour manqué.', 'A freeze every 7 days covers a missed day.'])}
@@ -414,7 +426,7 @@ function Ceremonie({ a, onFermer, onNouvelle }: { a: Athlete; onFermer: () => vo
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[10px] font-black tracking-[0.22em] text-white/60">{dans(['FIN DE CARRIÈRE', 'CAREER OVER'])}</p>
-          <h2 className="font-black font-display text-3xl tracking-wide truncate" style={{ color: VERT }}>{a.nom}</h2>
+          <h2 className="font-black font-display text-3xl tracking-wide truncate" style={{ color: VERT_T }}>{a.nom}</h2>
         </div>
         <button onClick={onFermer} aria-label={mot('fermer')} className="p-3 -m-1 text-white/70 hover:text-white"><X size={20} /></button>
       </div>
@@ -443,7 +455,7 @@ function Vitrine({ v }: { v: Trophee[] }) {
 function Carte({ titre, icone: Icone, children }:
   { titre?: string; icone?: typeof Flag; children: React.ReactNode }) {
   return (
-    <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-2">
+    <section className="rounded-2xl bg-[var(--carte,rgba(255,255,255,0.04))] border border-white/10 p-3 flex flex-col gap-2">
       {titre && (
         <h3 className="flex items-center gap-2 text-[10px] font-black tracking-[0.22em] text-white/60">
           {Icone && <Icone size={13} />} {titre}
@@ -462,6 +474,8 @@ function Jauge({ v, couleur, max = 100 }: { v: number; couleur: string; max?: nu
   );
 }
 
+/** Les couleurs des seances du style clair (STYLE-CARRIERE.md). */
+const COULEUR_CLAIRE: Record<Stat, string> = { vitesse: '#FF5147', force: '#FF9416', technique: '#1E90FF', endurance: '#1FBF6B' };
 const COULEUR: Record<Stat, string> = { vitesse: '#FF5A5F', force: '#F5A623', technique: '#4AA8FF', endurance: VERT };
 
 function Barres({ a, compact = false }: { a: Athlete; compact?: boolean }) {
@@ -489,8 +503,8 @@ function Bouton({ onClick, disabled, children, plein = false, className = '' }:
   return (
     <button onClick={onClick} disabled={disabled}
             className={`rounded-xl px-3 py-2 text-xs font-black tracking-widest transition-[filter,opacity]
-                        disabled:opacity-35 disabled:cursor-not-allowed hover:enabled:brightness-125 ${plein ? 'text-black' : 'text-white border border-white/20 bg-white/5'} ${className}`}
-            style={plein ? { background: VERT } : undefined}>
+                        disabled:opacity-35 disabled:cursor-not-allowed hover:enabled:brightness-125 ${plein ? 'text-black' : 'text-white border border-white/20 bg-[var(--carte,rgba(255,255,255,0.05))]'} ${className}`}
+            style={plein ? { background: 'linear-gradient(180deg,#5FF0A0,#25CE73)', color: '#06301A', boxShadow: 'inset 0 1.5px 0 #ffffff90, inset 0 -3px 0 #12995080' } : undefined}>
       {children}
     </button>
   );
@@ -536,15 +550,15 @@ function Apercu({ ap, haut = 260 }: { ap: Apparence; haut?: number }) {
   return <canvas ref={ref} style={{ height: haut, width: haut * 0.8 }} className="mx-auto block" />;
 }
 
-function ChoixApparence({ ap, onChange }: { ap: Apparence; onChange: (a: Apparence) => void }) {
+function ChoixApparence({ ap, onChange, apercu = true }: { ap: Apparence; onChange: (a: Apparence) => void; apercu?: boolean }) {
   const pastille = (actif: boolean) => `w-8 h-8 rounded-full border-2 ${actif ? 'border-white scale-110' : 'border-white/20'} transition-transform`;
   const ligne = 'flex flex-wrap gap-2 items-center';
   return (
     <div className="flex flex-col gap-3">
-      <div className="rounded-2xl bg-gradient-to-b from-[#BFE0F5] to-[#8DBF77]"><Apercu ap={ap} /></div>
+      {apercu && <div className="rounded-2xl bg-gradient-to-b from-[#BFE0F5] to-[#8DBF77]"><Apercu ap={ap} /></div>}
       <div className={ligne}>
-        {CORPS.map(c => <Bouton key={c} plein={ap.corps === c} onClick={() => onChange({ ...ap, corps: c })} className="flex-1">
-          {c === 'f' ? dans(['Fille', 'Girl']) : dans(['Garçon', 'Boy'])}</Bouton>)}
+        {CORPS.map(c => <button key={c} aria-pressed={ap.corps === c} onClick={() => onChange({ ...ap, corps: c })} className={`cc-option !text-center font-black flex-1 ${ap.corps === c ? 'la' : ''}`}>
+          {c === 'f' ? dans(['Fille', 'Girl']) : dans(['Garçon', 'Boy'])}</button>)}
       </div>
       <span className="text-[10px] font-black tracking-[0.22em] text-white/60">{dans(['PEAU', 'SKIN'])}</span>
       <div className={ligne}>
@@ -552,7 +566,7 @@ function ChoixApparence({ ap, onChange }: { ap: Apparence; onChange: (a: Apparen
         {peauxDesCorps(PEAUX, p => PEAUX_RGB[p]).map(p => <button key={p} aria-label={p} onClick={() => onChange({ ...ap, peau: p })} className={pastille(memeCorps(PEAUX_RGB[ap.peau] || PEAUX_RGB.miel, PEAUX_RGB[p]))} style={{ background: rgb(PEAUX_RGB[p]) }} />)}
       </div>
       <span className="text-[10px] font-black tracking-[0.22em] text-white/60">{dans(['TAILLE', 'HEIGHT'])} · {ap.taille.toFixed(2)} m</span>
-      <input type="range" min={1.55} max={2} step={0.01} value={ap.taille} onChange={e => onChange({ ...ap, taille: +e.target.value })} className="w-full accent-[#3DDC84]" />
+      <input type="range" min={1.55} max={2} step={0.01} value={ap.taille} onChange={e => onChange({ ...ap, taille: +e.target.value })} className="w-full accent-[#1E90FF]" />
       <span className="text-[10px] font-black tracking-[0.22em] text-white/60">{dans(['TES COULEURS', 'YOUR COLOURS'])}</span>
       <div className={ligne}>
         {COULEURS.map((c, i) => <button key={i} aria-label={`couleur ${i + 1}`} onClick={() => onChange({ ...ap, couleur: i })} className={pastille(ap.couleur === i)} style={{ background: rgb(c) }} />)}
@@ -565,94 +579,117 @@ function ChoixApparence({ ap, onChange }: { ap: Apparence; onChange: (a: Apparen
    LA CREATION
    =========================================================================== */
 
+/**
+ * UN SEUL ECRAN, DEJA REMPLI (24/12, l'auteur : « Vazy fait ») : l'athlete en scene, six lignes qui disent les choix en
+ * cours, et un bouton qui marche tout de suite. Toucher une ligne l'ouvre a la place du panneau, le visage reste visible.
+ */
+type LigneCreation = 'corps' | 'famille' | 'voie' | 'age' | 'departement' | 'reve' | 'vitrine';
 function Creation({ onFini, onFermer }: { onFini: (a: Athlete) => void; onFermer: () => void }) {
-  const [etape, setEtape] = useState<'corps' | 'vie'>('corps');
   const [ap, setAp] = useState<Apparence>(APPARENCE);
-  const [origine, setOrigine] = useState<Origine | null>(null);
-  const [voie, setVoie] = useState<Voie | null>(null);
+  const [origine, setOrigine] = useState<Origine>('modeste');
+  const [voie, setVoie] = useState<Voie>('polyvalent');
   const [spe, setSpe] = useState<Epreuve>('100');
   const [age, setAge] = useState(14);
   const [dep, setDep] = useState(DEPARTEMENT_DEFAUT);
   const [asp, setAsp] = useState<AspirationId>('sommet');
+  const [ouvert, setOuvert] = useState<LigneCreation | null>(null);
+  const { large, h } = useEcran();
   const anciennes = vitrine();
   const vie = age <= 14 ? dans(['Collège · chez tes parents · compétition scolaire', 'Secondary school · living with parents · school meet'])
     : age <= 17 ? dans(['Lycée · chez tes parents', 'High school · living with parents'])
     : dans(['Vie active · ton appart, un loyer, un travail · départementaux d’entrée', 'Working life · your own flat, rent, a job · straight to county level']);
-  const choix = (actif: boolean) =>
-    `w-full text-left rounded-2xl border-2 p-3 transition-colors ${actif ? 'bg-white/10' : 'bg-white/[0.03] border-white/10 hover:bg-white/[0.07]'}`;
+  const nomDep = DEPARTEMENTS.find(([c]) => c === dep)?.[1] ?? dep;
+  const reve = ASPIRATIONS.find(x => x.id === asp)!;
+  const lignes: [LigneCreation, typeof Flag, string, string, string][] = [
+    ['corps', Shirt, '#1E90FF', dans(['Ton athlète', 'Your athlete']), `${ap.corps === 'f' ? dans(['Fille', 'Girl']) : dans(['Garçon', 'Boy'])} · ${ap.taille.toFixed(2)} m`],
+    ['age', Cake, '#FF5147', dans(['Ton âge', 'Your age']), dans([`${age} ans`, `${age}`])],
+    ['famille', Users, '#1FBF6B', dans(['Ta famille', 'Your family']), origine === 'aisee' ? dans(['Aisée', 'Well-off']) : dans(['Modeste', 'Low-income'])],
+    ['departement', MapPin, '#0EA5C6', dans(['Département', 'County']), nomDep],
+    ['voie', Zap, '#FF9416', dans(['Ta voie', 'Your path']), voie === 'specialiste' ? dans([`Le ${spe} m`, `The ${spe} m`]) : mot('polyvalent')],
+    ['reve', Star, '#8B5CF6', dans(['Ton rêve', 'Your dream']), dans(reve.nom)],
+  ];
+  const look = lookDe(ap, false, tenue(GARDE_ROBE_DE_DEPART.porte.competition));
+  const titre = ouvert === 'vitrine' ? dans(['Tes carrières', 'Your careers']) : lignes.find(l => l[0] === ouvert)?.[3] ?? '';
 
-  return (
-    <Voile>
-      <div className="flex items-center justify-between">
-        <h2 className="font-black font-display text-2xl tracking-wide" style={{ color: VERT }}>{mot('titre')}</h2>
-        <button onClick={onFermer} aria-label={mot('fermer')} className="p-3 -m-1 text-white/70 hover:text-white"><X size={20} /></button>
-      </div>
-
-      {etape === 'corps' ? (
-        <>
-          <Carte titre={dans(['TON ATHLÈTE', 'YOUR ATHLETE'])}><ChoixApparence ap={ap} onChange={setAp} /></Carte>
-          {anciennes.length > 0 && <Vitrine v={anciennes} />}
-          <Bouton plein className="py-4 text-base" onClick={() => setEtape('vie')}>{dans(['SUIVANT', 'NEXT'])} ›</Bouton>
-        </>
-      ) : (
-        <>
-          <Carte titre={dans(['TON ÂGE', 'YOUR AGE'])}>
-            <div className="flex items-baseline justify-between">
-              <span className="font-black font-display text-3xl tabular-nums">{age} {dans(['ans', 'yrs'])}</span>
-              <span className="text-[11px] font-black tracking-widest" style={{ color: VERT }}>{dans(categorie(age)).toUpperCase()}</span>
+  return createPortal(
+    <div className="fixed inset-0 z-[70]">
+      <div className="cc-ecran">
+        <DecorStade />
+        <AthleteEnScene look={look} pose={POSES.pret} x={large ? -0.24 : 0} y={large ? 0 : h < 700 ? -0.15 : -0.12}
+          plan={{ vise: [0, 1, 0], dist: large ? 5.6 : h < 700 ? 8 : 7, angle: -0.2, plongee: -0.05, champ: 25 }}
+          secours={<div className={`absolute ${large ? 'left-0 w-[44%] top-[14%]' : 'inset-x-0 top-[11%]'}`}><Apercu ap={ap} haut={Math.round(h * (large ? 0.7 : 0.42))} /></div>} />
+        <h2 className="cc-titre cc-tombe absolute z-[2] left-[max(16px,env(safe-area-inset-left))] top-[max(16px,env(safe-area-inset-top))] text-[clamp(24px,7.6vw,34px)] landscape:text-[28px]">
+          {dans(['QUI', 'WHO'])}<br />{dans(['SERAS-TU ?', 'WILL YOU BE?'])}
+        </h2>
+        <div className={`absolute z-[4] top-[max(12px,env(safe-area-inset-top))] flex gap-2 ${large ? 'left-[calc(44vw-7rem)]' : 'right-[max(12px,env(safe-area-inset-right))]'}`}>
+          {anciennes.length > 0 && <button onClick={() => setOuvert('vitrine')} aria-label={dans(['Tes carrières', 'Your careers'])} className="cc-rond"><Trophy size={20} color="#C98A00" strokeWidth={2.6} /></button>}
+          <button onClick={onFermer} aria-label={mot('fermer')} className="cc-rond"><X size={21} strokeWidth={3} /></button>
+        </div>
+        {!ouvert && (
+          <div className="cc-panneau cc-cote cc-vient z-[2]">
+            <div className="cc-grille">
+              {lignes.map(([id, I, c, nom, valeur], i) => (
+                <button key={id} onClick={() => setOuvert(id)} className="cc-carte cc-choix cc-vient" style={{ ['--c' as any]: c, ['--i' as any]: i }}>
+                  <span className="cc-pastille"><I size={20} strokeWidth={2.5} /></span>
+                  <span><span className="cc-etiquette">{nom}</span><b>{valeur}</b></span>
+                  <ChevronRight size={17} strokeWidth={3} />
+                </button>
+              ))}
             </div>
-            <input type="range" min={12} max={35} step={1} value={age} onChange={e => setAge(+e.target.value)} className="w-full accent-[#3DDC84]" aria-label={dans(['Âge', 'Age'])} />
-            <p className="text-xs text-white/65">{vie}</p>
-          </Carte>
-          <Carte titre={dans(['TON DÉPARTEMENT', 'YOUR COUNTY'])}>
-            <select value={dep} onChange={e => setDep(e.target.value)} aria-label={dans(['Département', 'County'])}
-                    className="w-full rounded-xl bg-white/[0.06] border border-white/15 px-3 py-2.5 text-sm font-bold text-white">
-              {DEPARTEMENTS.map(([c, n]) => <option key={c} value={c} className="text-black">{c} · {n}</option>)}
-            </select>
-            <p className="text-xs text-white/65">{dans([`Tes départementaux dans le ${dep}, puis tes régionaux en ${REGIONS[regionDe(dep)!]}.`,
-              `Your county meets in ${dep}, then your regionals in ${REGIONS[regionDe(dep)!]}.`])}</p>
-          </Carte>
-          <Carte titre={mot('famille')}>
-            {(['aisee', 'modeste'] as Origine[]).map(o => (
-              <button key={o} onClick={() => setOrigine(o)} className={choix(origine === o)}
-                      style={origine === o ? { borderColor: VERT } : undefined}>
-                <span className="block font-black text-sm">{mot(o)}</span>
-                <span className="block text-xs text-white/65 leading-snug">{mot(`${o}_d`)}</span>
-              </button>
-            ))}
-          </Carte>
-          <Carte titre={mot('voie')}>
-            {(['polyvalent', 'specialiste'] as Voie[]).map(v => (
-              <button key={v} onClick={() => setVoie(v)} className={choix(voie === v)}
-                      style={voie === v ? { borderColor: VERT } : undefined}>
-                <span className="block font-black text-sm">{mot(v)}</span>
-                <span className="block text-xs text-white/65 leading-snug">{mot(`${v}_d`)}</span>
-              </button>
-            ))}
-            {voie === 'specialiste' && (
-              <div className="flex gap-2">
-                {EPREUVES.map(e => <Bouton key={e} plein={spe === e} onClick={() => setSpe(e)} className="flex-1">{e} m</Bouton>)}
-              </div>
-            )}
-          </Carte>
-          <Carte titre={dans(['TON RÊVE', 'YOUR DREAM'])} icone={Star}>
-            {ASPIRATIONS.map(x => (
-              <button key={x.id} onClick={() => setAsp(x.id)} className={choix(asp === x.id)} style={asp === x.id ? { borderColor: VERT } : undefined}>
-                <span className="block font-black text-sm">{dans(x.nom)}</span>
-                <span className="block text-xs text-white/65 leading-snug">{dans(x.phrase)} {x.paliers.map(p => dans(p.nom)).join(' › ')}</span>
-              </button>
-            ))}
-          </Carte>
-          <div className="flex gap-2">
-            <Bouton onClick={() => setEtape('corps')}>‹</Bouton>
-            <Bouton plein disabled={!origine || !voie} className="flex-1 py-4 text-base"
-                    onClick={() => origine && voie && onFini({ ...nouvelAthlete(getSavedName() || 'TOI', origine, voie, spe, ap, age), departement: dep, aspiration: asp, paliers: 0 })}>
+            <button className="cc-go centre mt-3" onClick={() => onFini({ ...nouvelAthlete(getSavedName() || 'TOI', origine, voie, voie === 'specialiste' ? spe : null, ap, age), departement: dep, aspiration: asp, paliers: 0 })}>
               {mot('lancer')}
-            </Bouton>
+            </button>
           </div>
-        </>
-      )}
-    </Voile>
+        )}
+        {ouvert && (
+          <div className="cc-panneau cc-cote carriere-clair cc-vient z-[3] flex flex-col max-h-[60%] landscape:max-h-none" role="dialog" aria-label={titre}>
+            <Retour titre={titre} onClick={() => setOuvert(null)} />
+            <div className="overflow-y-auto min-h-0 flex flex-col gap-2 pb-2">
+              {ouvert === 'corps' && <ChoixApparence ap={ap} onChange={setAp} apercu={false} />}
+              {ouvert === 'age' && <>
+                <div className="flex items-baseline justify-between">
+                  <span className="font-black text-3xl tabular-nums">{dans([`${age} ans`, `${age} years old`])}</span>
+                  <span className="text-sm font-black">{dans(categorie(age))}</span>
+                </div>
+                <input type="range" min={12} max={35} step={1} value={age} onChange={e => setAge(+e.target.value)} className="w-full h-10 accent-[#1E90FF]" aria-label={dans(['Âge', 'Age'])} />
+                <p className="text-sm font-medium">{vie}</p>
+              </>}
+              {ouvert === 'departement' && <>
+                <select value={dep} onChange={e => setDep(e.target.value)} aria-label={dans(['Département', 'County'])}
+                        className="w-full rounded-2xl bg-[#FFFDF4] border-2 border-[#1E90FF] px-3 py-3 text-base font-bold">
+                  {DEPARTEMENTS.map(([c, n]) => <option key={c} value={c}>{c} · {n}</option>)}
+                </select>
+                <p className="text-sm font-medium">{dans([`Tes départementaux dans le ${dep}, puis tes régionaux en ${REGIONS[regionDe(dep)!]}.`,
+                  `Your county meets in ${dep}, then your regionals in ${REGIONS[regionDe(dep)!]}.`])}</p>
+              </>}
+              {ouvert === 'famille' && (['modeste', 'aisee'] as Origine[]).map(o => (
+                <button key={o} onClick={() => setOrigine(o)} aria-pressed={origine === o} className={`cc-option ${origine === o ? 'la' : ''}`}>
+                  <span className="block font-black text-base">{mot(o)}</span><span className="block text-[13px] leading-snug">{mot(`${o}_d`)}</span>
+                </button>
+              ))}
+              {ouvert === 'voie' && <>
+                {(['polyvalent', 'specialiste'] as Voie[]).map(v => (
+                  <button key={v} onClick={() => setVoie(v)} aria-pressed={voie === v} className={`cc-option ${voie === v ? 'la' : ''}`}>
+                    <span className="block font-black text-base">{mot(v)}</span><span className="block text-[13px] leading-snug">{mot(`${v}_d`)}</span>
+                  </button>
+                ))}
+                {voie === 'specialiste' && <div className="flex gap-2">
+                  {EPREUVES.map(e => <button key={e} onClick={() => setSpe(e)} aria-pressed={spe === e} className={`cc-option !text-center font-black ${spe === e ? 'la' : ''}`}>{e} m</button>)}
+                </div>}
+              </>}
+              {ouvert === 'reve' && ASPIRATIONS.map(x => (
+                <button key={x.id} onClick={() => setAsp(x.id)} aria-pressed={asp === x.id} className={`cc-option ${asp === x.id ? 'la' : ''}`}>
+                  <span className="block font-black text-base">{dans(x.nom)}</span>
+                  <span className="block text-[13px] leading-snug">{dans(x.phrase)} {x.paliers.map(p => dans(p.nom)).join(' › ')}</span>
+                </button>
+              ))}
+              {ouvert === 'vitrine' && <Vitrine v={anciennes} />}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -729,6 +766,7 @@ function Actions({ a, lieu, ev, changer, ids, titre }: { a: Athlete; lieu: strin
   // l'action que le guide conseille : en tete, cerclee d'or (24/11, « on ne sait pas quoi faire »)
   const vise = conseil(a, false).action;
   liste.sort((x, y) => (y.id === vise ? 1 : 0) - (x.id === vise ? 1 : 0));
+  const premiere = liste.find(x => !actionPossible(a, x.id) && x.id === vise && !(a.faitAujourdhui || []).includes(x.id));
   return (
     <Carte titre={dans(titre || ['FAIRE', 'DO'])}>
       {liste.map(x => {
@@ -748,9 +786,9 @@ function Actions({ a, lieu, ev, changer, ids, titre }: { a: Athlete; lieu: strin
               </span>
               <span className="text-[10px] text-white/55">{duree} · {secondesActivite(x.id)} s {dans(['réelles','real time'])}{x.cout ? ` · ${x.cout} BC` : ''}{effetsTexte(x.effets) ? ` · ${effetsTexte(x.effets)}` : ''}</span>
               {r && r !== 'fait' && <span className="text-[10px] text-amber-300/80">{dans(RAISONS[r])}</span>}
-              {deja && <span className="text-[10px] font-bold" style={{ color: VERT }}>{dans(['Fait aujourd’hui', 'Done today'])}</span>}
+              {deja && <span className="text-[10px] font-bold" style={{ color: VERT_T }}>{dans(['Fait aujourd’hui', 'Done today'])}</span>}
             </span>
-            {r === 'fait' ? null : <Bouton plein={!deja} disabled={!!r || ev} onClick={() => changer(() => { commencerActivite(a, x.id); })}>{deja ? dans(['ENCORE', 'AGAIN']) : dans(['OK', 'GO'])}</Bouton>}
+            {r === 'fait' ? null : <Bouton plein={x === premiere} disabled={!!r || ev} onClick={() => changer(() => { commencerActivite(a, x.id); })}>{deja ? dans(['ENCORE', 'AGAIN']) : dans(['OK', 'GO'])}</Bouton>}
           </motion.div>
         );
       })}
@@ -839,7 +877,7 @@ function Mesure({ ville }: { ville: React.MutableRefObject<Ville | null> }) {
   };
   return (
     <div className="absolute left-1/2 -translate-x-1/2 top-[45%] z-20 w-[min(92vw,22rem)] rounded-2xl bg-[rgba(8,18,14,0.92)] border border-white/15 p-3 flex flex-col gap-2 text-white shadow-2xl">
-      <p className="text-[11px] font-black tracking-widest" style={{ color: VERT }}>{dans(['MESURE DE FLUIDITÉ', 'SMOOTHNESS TEST'])}</p>
+      <p className="text-[11px] font-black tracking-widest" style={{ color: VERT_T }}>{dans(['MESURE DE FLUIDITÉ', 'SMOOTHNESS TEST'])}</p>
       {etat === 'pret' && <>
         <p className="text-xs text-white/70">{dans(['30 secondes sans toucher l’écran : l’athlète marche, court, puis la caméra passe derrière lui.', '30 seconds hands-off: the athlete walks, runs, then the camera moves behind them.'])}</p>
         <Bouton plein onClick={lancer}>{dans(['MESURER LA FLUIDITÉ', 'RUN THE TEST'])}</Bouton>
@@ -878,7 +916,7 @@ function Joystick({ surDirection }: { surDirection: (x: number, y: number) => vo
   const lacher = () => { centre.current = null; setPos({ x: 0, y: 0 }); surDirection(0, 0); };
   const fort = Math.hypot(pos.x, pos.y) / R > 0.85;
   return (
-    <div className="absolute right-[max(env(safe-area-inset-right),0.75rem)] bottom-[max(env(safe-area-inset-bottom),0.75rem)] w-32 h-32 rounded-full bg-[rgba(8,18,14,0.45)] border border-white/20 backdrop-blur-sm touch-none select-none"
+    <div className="cc-joystick absolute z-[3] w-32 h-32 rounded-full bg-[rgba(8,18,14,0.45)] border border-white/20 backdrop-blur-sm touch-none select-none"
          style={{opacity: centre.current ? 1 : .09, transition: 'opacity 140ms'}}
          onPointerDown={e => { const r = e.currentTarget.getBoundingClientRect(); centre.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; e.currentTarget.setPointerCapture(e.pointerId); bouger(e); }}
          onPointerMove={bouger} onPointerUp={lacher} onPointerCancel={lacher} onLostPointerCapture={() => { if (centre.current) lacher(); }}
@@ -895,53 +933,19 @@ function Joystick({ surDirection }: { surDirection: (x: number, y: number) => vo
   );
 }
 
-/**
- * LE GUIDE DU MOMENT (guide.ts) : ce qu'il faut faire maintenant, et pourquoi, avec le lieu ou
- * aller ; dessous, la journee cochee. L'auteur, 25/10 : « on ne sait pas ce qu'il doit etre fait,
- * on est facilement perdu ». Le conseil change en glissant, l'urgent respire, la coche surgit.
- */
-function Guide({ a, competition, aller }: { a: Athlete; competition: boolean; aller: (l: Lieu) => void }) {
-  const c = conseil(a, competition), jour = journee(a, competition);
-  const faits = jour.filter(x => x.fait).length;
+/** TA JOURNEE (guide.ts) : ce qui compte aujourd'hui, coche quand c'est fait. */
+function Journee({ a, competition }: { a: Athlete; competition: boolean }) {
+  const jour = journee(a, competition);
   return (
-    <motion.div layout transition={RESSORT.panneau} className="mt-2 rounded-xl bg-white/[0.06] border border-white/10 p-2 flex flex-col gap-1.5">
-      <div className="flex items-center gap-2">
-        <span className="relative shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-black" style={{ background: c.urgent ? '#FF5A5F' : VERT }}>
-          {c.urgent && <motion.span className="absolute inset-0 rounded-full" style={{ background: '#FF5A5F' }}
-                                    animate={{ scale: [1, 1.6], opacity: [0.5, 0] }} transition={{ ...TRANSITION.battement, ease: COURBE.sortie }} />}
-          <Navigation size={13} className="relative" />
-        </span>
-        <div className="flex-1 min-w-0 overflow-hidden">
-          <AnimatePresence mode="popLayout" initial={false}>
-            <motion.div key={c.titre[0]} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}
-                        transition={{ duration: DUREE.rapide, ease: COURBE.sortie }}>
-              <p className="text-[9px] font-black tracking-[0.2em]" style={{ color: c.urgent ? '#FF8A8D' : VERT }}>{c.urgent ? dans(['URGENT', 'URGENT']) : dans(['À FAIRE', 'TO DO'])}</p>
-              <p className="text-[12px] font-black text-white leading-tight truncate">{dans(c.titre)}</p>
-              <p className="text-[10px] text-white/60 leading-snug truncate">{dans(c.pourquoi)}</p>
-            </motion.div>
-          </AnimatePresence>
-        </div>
-        {c.lieu && (
-          <motion.button whileTap={{ scale: 0.92 }} whileHover={{ scale: 1.04 }} onClick={() => aller(c.lieu as Lieu)}
-                         className="shrink-0 rounded-lg px-2.5 py-1.5 text-[10px] font-black text-black" style={{ background: VERT }}>
-            {dans(['Y ALLER', 'GO'])}
-          </motion.button>
-        )}
-      </div>
-      <div className="flex items-center gap-1 flex-wrap">
-        <span className="text-[9px] font-bold tracking-widest text-white/45 mr-0.5">{dans(['TA JOURNÉE', 'YOUR DAY'])} {faits}/{jour.length}</span>
+    <Carte titre={`${dans(['TA JOURNÉE', 'YOUR DAY'])} · ${jour.filter(x => x.fait).length}/${jour.length}`} icone={Sun}>
+      <div className="flex flex-wrap gap-1.5">
         {jour.map(x => (
-          <motion.span layout key={x.texte[0]} transition={RESSORT.rang}
-                       className={`flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${x.fait ? 'text-black' : 'text-white/70 bg-white/10'}`}
-                       style={x.fait ? { background: VERT } : undefined}>
-            <AnimatePresence initial={false}>{x.fait && (
-              <motion.span key="c" initial={{ scale: 0, rotate: -45 }} animate={{ scale: 1, rotate: 0 }} transition={RESSORT.trophee}><Check size={9} strokeWidth={3} /></motion.span>
-            )}</AnimatePresence>
-            {dans(x.texte)}
-          </motion.span>
+          <span key={x.texte[0]} className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${x.fait ? 'text-black' : 'bg-white/10'}`} style={x.fait ? { background: '#8FE9B8' } : undefined}>
+            {x.fait && <Check size={12} strokeWidth={3.5} />}{dans(x.texte)}
+          </span>
         ))}
       </div>
-    </motion.div>
+    </Carte>
   );
 }
 
@@ -959,105 +963,162 @@ function TableauDeBord(p: { a: Athlete; onFermer: () => void; onEffacer: (nouvel
   return <VieEnVille {...p} onFermer={() => { sauver(p.a); p.onFermer(); }} />;
 }
 
-/**
- * MA SEMAINE (l'ancien tableau, 29/11) : une fiche de la ville. Elle dit ou l'on en est et ou aller ;
- * chaque bouton mene au lieu ou la chose se fait (`vers`), a son heure : rien ne se fait a distance,
- * et la semaine tourne en dormant le dimanche soir, comme en ville.
- */
-function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffacer: (nouvelle?: boolean) => void; onFermer: () => void; vers: (l?: Lieu, jour?: number) => void; changer: (f: () => void) => void }) {
-  const [efface, setEfface] = useState(false);
-  // raccrocher (CarteFin) : la ceremonie, tout de suite
-  if (a.retraite) return <Ceremonie a={a} onFermer={onFermer} onNouvelle={() => { ranger(a); onEffacer(true); }} />;
-  const comp = COMPETITIONS[a.niveau];
-  const rdv = jourDeLAthlete(a);
-  const reprise = a.tourAttendu?.semaine === a.semaine;
-  const { cetteSemaine, date } = rdv;
-  const leJour = rdv.jour || reprise;
-  const cout = reprise ? 0 : coutDuDeplacement(a, a.niveau), solidaire = billetCourse(a, cout).solidaire;
-  const sansCertificat = leJour && !reprise && certificatRequis(a);
-  const ev = evenement(a.evenement);
-
+/** Un reglage a deux, trois ou quatre positions : toutes visibles, celle en cours en bleu. */
+function Reglage<T extends string | number | boolean>({ titre, choix, v, changer }: { titre: string; choix: [T, string][]; v: T; changer: (v: T) => void }) {
   return (
-    <>
-      <Bouton plein onClick={() => vers()}><Plan size={14}/>{dans(['VOIR LA SEMAINE SUR LA CARTE', 'SHOW WEEK ON MAP'])}</Bouton>
-      <SuiteSemaine a={a} changer={changer} vers={(j,l) => vers(l,j)} />
-      <CoachSemaine a={a}/>
-      <Rythme a={a}/>
-      <p className="text-[10px] font-bold tracking-widest text-white/60">
-        {mot('semaine', { n: a.semaine })}
-        {a.specialite ? ` · ${a.specialite} m` : ` · ${mot('polyvalent').toUpperCase()}`}
-        {a.club ? ` · ${nomDuClub(a.club, mot(a.club)).toUpperCase()}` : ''}
-      </p>
-
-      <div className="grid grid-cols-3 gap-2 text-xs">
-        <div className="rounded-xl bg-white/[0.04] border border-white/10 p-2 flex flex-col gap-1">
-          <span className="flex items-center gap-1 text-white/60"><Wallet size={12} /> BC</span>
-          <span className="font-black tabular-nums text-base">{mot('argent', { n: a.argent })}</span>
-        </div>
-        <div className="rounded-xl bg-white/[0.04] border border-white/10 p-2 flex flex-col gap-1">
-          <span className="flex items-center gap-1 text-white/60"><BatteryMedium size={12} /> {mot('fatigue')}</span>
-          <span className="font-black tabular-nums">{Math.round(a.fatigue)}</span>
-          <Jauge v={a.fatigue} couleur={a.fatigue >= 85 ? '#FF5A5F' : a.fatigue >= 60 ? '#F5A623' : VERT} />
-        </div>
-        <div className="rounded-xl bg-white/[0.04] border border-white/10 p-2 flex flex-col gap-1">
-          <span className="flex items-center gap-1 text-white/60"><HeartPulse size={12} /> {mot('moral')}</span>
-          <span className="font-black tabular-nums">{Math.round(a.moral)}</span>
-          <Jauge v={a.moral} couleur="#C58BFF" />
-        </div>
+    <div role="group" aria-label={titre}>
+      <span className="block text-xs font-bold mb-1">{titre}</span>
+      <div className="flex gap-1 rounded-2xl bg-white/10 p-1">
+        {choix.map(([c, nom]) => (
+          <button key={String(c)} onClick={() => changer(c)} aria-pressed={v === c}
+                  className={`flex-1 min-h-10 rounded-xl text-[13px] font-black ${v === c ? 'bg-[#1668C2] text-[#fff] shadow-md' : ''}`}>{nom}</button>
+        ))}
       </div>
+    </div>
+  );
+}
+
+/** Repartir de zero, en deux touchers. */
+function Recommencer({ onEffacer }: { onEffacer: () => void }) {
+  const [efface, setEfface] = useState(false);
+  return (
+    <div className="flex items-center justify-center gap-4 pt-1 text-xs text-white/70">
+      {!efface ? <button onClick={() => setEfface(true)} className="underline min-h-10">{mot('recommencer')}</button> : <>
+        <span>{mot('sur')}</span>
+        <button onClick={() => onEffacer()} className="min-h-10 px-2 font-black text-red-400">{mot('oui')}</button>
+        <button onClick={() => setEfface(false)} className="min-h-10 px-2 font-black">{mot('non')}</button>
+      </>}
+    </div>
+  );
+}
+
+const LigneFiche = ({ g, d }: { g: React.ReactNode; d: React.ReactNode }) => (
+  <p className="text-xs text-white/75 flex justify-between gap-2"><span className="truncate">{g}</span><span className="tabular-nums shrink-0">{d}</span></p>
+);
+
+/** LES NEUF SUJETS DE « MON ATHLETE » : l'ancien tableau de la semaine, range par sujet. Chacun s'ouvre au toucher. */
+function sujetsDe({ a, ev, leJour, changer, vers, classement }: {
+  a: Athlete; ev: boolean; leJour: boolean; changer: (f: () => void) => void; vers: (l: Lieu) => void; classement: () => void;
+}): Sujet[] {
+  const h = HUMEURS[humeurDe(a)], etat = etatDeSante(a), asp = aspiration(a.aspiration), b = besoinsDe(a);
+  const niveau = NIVEAUX_XP[niveauXpDe(xpDe(a))];
+  const jauge = (k: string, nom: string, v: number, couleur: string, I: typeof Zap) => (
+    <div key={k} className="flex items-center gap-2 text-xs font-bold">
+      <I size={15} className="shrink-0" /><span className="w-20 truncate">{nom}</span><span className="flex-1"><Jauge v={v} couleur={couleur} /></span><span className="w-7 text-right tabular-nums">{Math.round(v)}</span>
+    </div>
+  );
+  return [
+    { id: 'forme', icone: BatteryMedium, couleur: '#1FBF6B', nom: dans(['Forme', 'Shape']), valeur: dans(h.nom), alerte: BESOINS.some(k => b[k] < 20), contenu: () => <>
       <PuceHumeur a={a} />
-      {/* LES JAUGES DE LA VILLE (29/11) : la meme sauvegarde ; sans elles, l'humeur du tableau ne s'expliquait pas */}
-      <div className="grid grid-cols-5 gap-1.5">
-        {BESOINS.map(k => {
-          const v = Math.round(besoinsDe(a)[k]), I = ICONES_BESOINS[k];
-          return (
-            <div key={k} className="flex flex-col gap-0.5 min-w-0" title={dans(NOMS_BESOINS[k])}>
-              <span className="flex items-center gap-1 text-[9px] font-bold text-white/60 min-w-0"><I size={10} className="shrink-0" /><span className="truncate">{dans(NOMS_BESOINS[k])}</span>
-                <span className="ml-auto tabular-nums" style={{ color: v < 25 ? '#FF5A5F' : v < 50 ? '#F5A623' : undefined }}>{v}</span></span>
-              <Jauge v={v} couleur={v < 25 ? '#FF5A5F' : v < 50 ? '#F5A623' : VERT} />
-            </div>
-          );
-        })}
-      </div>
-
-      <Carte><Barres a={a} /></Carte>
-
+      <Journee a={a} competition={leJour} />
+      <Carte>
+        {jauge('fatigue', mot('fatigue'), a.fatigue, a.fatigue >= 85 ? '#FF5A5F' : a.fatigue >= 60 ? '#F5A623' : VERT, BatteryMedium)}
+        {jauge('moral', mot('moral'), a.moral, '#8B5CF6', Star)}
+        {BESOINS.map(k => jauge(k, dans(NOMS_BESOINS[k]), b[k], b[k] < 25 ? '#FF5A5F' : b[k] < 50 ? '#F5A623' : VERT, ICONES_BESOINS[k]))}
+      </Carte>
+      <Carte titre={dans(['TES QUALITÉS', 'YOUR QUALITIES'])}><Barres a={a} /></Carte>
+      <Rythme a={a} />
+    </> },
+    { id: 'sante', icone: HeartPulse, couleur: '#FF5147', nom: dans(['Santé', 'Health']), valeur: etat ? dans(['À soigner', 'Needs care']) : dans(['Tout va bien', 'All good']), alerte: !!etat, contenu: () => <>
+      {etat ? <div className={`rounded-2xl p-3 ${etat.grave ? 'bg-red-500/15' : 'bg-amber-400/20'}`}><p className="text-sm font-black">{dans(etat.titre)}</p>{etat.detail && <p className="text-xs text-white/75">{dans(etat.detail)}</p>}</div>
+        : <p className="text-sm text-white/75">{dans(['Tout va bien. Un suivi régulier évite les blessures.', 'All good. Regular check-ups prevent injuries.'])}</p>}
+      <Corps a={a} />
+      <Bouton plein className="min-h-11" onClick={() => vers('kine')}>{dans(['ALLER À L’ESPACE SANTÉ', 'GO TO THE HEALTH CENTRE'])}</Bouton>
+    </> },
+    { id: 'niveau', icone: Flame, couleur: '#FF9416', nom: dans(['Niveau', 'Level']), valeur: dans(niveau.nom), contenu: () => <><CarteNiveau a={a} /><CarteSerie a={a} /></> },
+    { id: 'reve', icone: Star, couleur: '#8B5CF6', nom: dans(['Ton rêve', 'Dream']), valeur: asp ? `${a.paliers ?? 0} / ${asp.paliers.length}` : dans(['À choisir', 'Pick one']), alerte: !!a.apresJeux || !asp, contenu: () => <>
       {/* apres les 0.Games : changer de discipline (regles.ts, changerDeDiscipline) */}
       {a.apresJeux && (
         <Carte titre={dans(['Après les 0.Games', 'After the 0.Games'])} icone={Trophy}>
-          <p className="text-[11px] text-white/70 leading-relaxed">{dans([
+          <p className="text-xs text-white/75 leading-relaxed">{dans([
             'Tu peux changer de discipline : tu repars des Championnats de France, tes qualités à 80 %, et tu vises les prochains Jeux dans cette épreuve.',
             'You can switch events: you go back to the national championships, your qualities at 80%, and aim for the next Games in that event.'])}</p>
           <div className="flex gap-2">
             {EPREUVES.filter(e => e !== a.specialite).map(e => (
-              <Bouton key={e} plein disabled={!!ev} className="flex-1" onClick={() => changer(() => changerDeDiscipline(a, e))}>{e} m</Bouton>
+              <Bouton key={e} disabled={ev} className="flex-1 min-h-11" onClick={() => changer(() => changerDeDiscipline(a, e))}>{e} m</Bouton>
             ))}
-            <Bouton disabled={!!ev} className="flex-1" onClick={() => changer(() => garderSaDiscipline(a))}>
+            <Bouton plein disabled={ev} className="flex-1 min-h-11" onClick={() => changer(() => garderSaDiscipline(a))}>
               {a.specialite ? dans([`Garder le ${a.specialite} m`, `Keep the ${a.specialite} m`]) : dans(['Rester polyvalent·e', 'Stay all-round'])}
             </Bouton>
           </div>
         </Carte>
       )}
+      <CarteAspiration a={a} changer={changer} />
+      <CarteFin a={a} changer={changer} />
+    </> },
+    { id: 'club', icone: Flag, couleur: '#1E90FF', nom: mot('club').charAt(0) + mot('club').slice(1).toLowerCase(), valeur: a.club ? nomDuClub(a.club, mot(a.club)) : dans(['Sans club', 'No club']), contenu: () => <>
+      <Carte>
+        <p className="text-sm font-bold">{a.club ? `${nomDuClub(a.club, mot(a.club))} · ${mot(a.coach || '')}` : mot('sans_club')}</p>
+        {a.club && (['coach', 'club', 'rival'] as const).map(k => (
+          <div key={k} className="flex flex-col gap-0.5">
+            <span className="text-xs font-bold text-white/70">{mot(`rel_${k}`)} {a.relations[k] > 0 ? '+' : ''}{a.relations[k]}</span>
+            <Jauge v={a.relations[k] + 100} max={200} couleur={a.relations[k] >= 0 ? VERT : '#FF5A5F'} />
+          </div>
+        ))}
+        <p className="flex flex-wrap gap-x-3 text-xs text-white/70">
+          <span className="flex items-center gap-1"><Star size={12} /> {mot('reputation', { n: a.reputation })}</span>
+          <span className="flex items-center gap-1"><Smartphone size={12} /> {mot('abonnes', { n: a.abonnes })}</span>
+        </p>
+      </Carte>
+      {a.club && <CarteFiliereClub a={a} />}
+    </> },
+    { id: 'argent', icone: Wallet, couleur: '#D99A00', nom: dans(['Argent', 'Money']), valeur: mot('argent', { n: a.argent }), contenu: () => <>
+      <Portefeuille a={a} changer={changer} />
+      <Carte titre={mot('boulots')} icone={Briefcase}>
+        {BOULOTS.map(x => {
+          const pris = boulotFait(a, x.id) || (a.boulots?.length || 0) >= BOULOTS_PAR_SEMAINE || (!!x.prend && a.faites.includes(x.prend));
+          return (
+            <button key={x.id} disabled={ev || pris} onClick={() => vers((Object.keys(BOULOT_DU_LIEU) as Lieu[]).find(l => BOULOT_DU_LIEU[l] === x.id)!)}
+                    className="min-h-11 rounded-xl bg-white/5 px-3 py-2 flex items-center justify-between gap-2 text-left disabled:opacity-50">
+              <span><span className="block text-sm font-black">{mot(x.id)}</span><span className="block text-xs text-white/70">+{paieDu(a, x)} BC · {mot('fatigue').toLowerCase()} +{x.fatigue}{x.prend ? ` · ${mot('prend_samedi')}` : ''}</span></span>
+              {boulotFait(a, x.id) ? <span className="text-xs font-bold">{mot('boulot_pris')}</span> : <ChevronRight size={16} />}
+            </button>
+          );
+        })}
+      </Carte>
+      <Bouton className="min-h-11 flex items-center justify-between" onClick={() => vers('boutique')}><span className="flex items-center gap-2"><ShoppingBag size={16} />{dans(['Aller à la boutique', 'Go to the shop'])}</span><ChevronRight size={16} /></Bouton>
+    </> },
+    { id: 'statut', icone: Briefcase, couleur: '#0EA5C6', nom: dans(['Statut', 'Status']), valeur: `${dans(['Catégorie', 'Category'])} ${statutDe(a)}`, contenu: () => <><CarteStatut a={a} />{etape(a) === 'adulte' && <CarteMetier a={a} />}</> },
+    { id: 'palmares', icone: Trophy, couleur: '#F5B301', nom: dans(['Palmarès', 'Results']), valeur: a.palmares.length ? dans([`${a.palmares.length} course${a.palmares.length > 1 ? 's' : ''}`, `${a.palmares.length} race${a.palmares.length > 1 ? 's' : ''}`]) : dans(['À écrire', 'To be written']), contenu: () => <>
+      <Bouton className="min-h-11 flex items-center justify-between" onClick={classement}><span className="flex items-center gap-2"><ListOrdered size={16} />
+        {(() => { const r = tonRang(a, e => { chargerJoueurs(a, e, 'dep'); return joueursEnCache(a, e, 'dep'); }); return r
+          ? `${dans(['Ton rang', 'Your rank'])} · ${r.e} m · #${r.rang} / ${r.total}` : dans(['Pas encore classé·e : cours une compétition', 'Not ranked yet: race a meet']); })()}</span><ChevronRight size={16} /></Bouton>
+      {a.palmares.length > 0 && <Carte titre={mot('palmares')} icone={Trophy}>
+        {a.palmares.slice(0, 6).map((p, i) => <LigneFiche key={i} g={`${p.meeting ?? mot(COMPETITIONS[p.niveau].cle)} · ${libelleEpreuve(p.epreuve)}`} d={p.chrono === null ? mot('faux') : `${mot('place', { o: ordPlace(p.place) })} · ${p.chrono.toFixed(2)}`} />)}
+      </Carte>}
+      {a.journal.length > 0 && <Carte titre={mot('journal')} icone={BookOpen}>
+        {a.journal.slice(0, 8).map((l, i) => <p key={i} className="text-xs text-white/75 leading-snug"><b className="tabular-nums">S{l.s}</b> · {dans([l.fr, l.en])}</p>)}
+      </Carte>}
+    </> },
+    { id: 'proches', icone: Users, couleur: '#E0569B', nom: dans(['Proches', 'People']), valeur: dans(['Tes liens', 'Your bonds']), contenu: () => <Proches a={a} /> },
+  ];
+}
 
-      {/* la competition : le championnat du niveau, ou un meeting de club les autres dimanches */}
+/** LA COMPETITION, ouverte depuis Ma semaine : la prochaine, ce qu'il faut pour monter, et le meeting du dimanche. */
+function DetailCompetition({ a, ev, changer, vers }: { a: Athlete; ev: boolean; changer: (f: () => void) => void; vers: (l: Lieu) => void }) {
+  const comp = COMPETITIONS[a.niveau], rdv = jourDeLAthlete(a), { cetteSemaine, date } = rdv;
+  const reprise = a.tourAttendu?.semaine === a.semaine, leJour = rdv.jour || reprise;
+  const cout = reprise ? 0 : coutDuDeplacement(a, a.niveau), solidaire = billetCourse(a, cout).solidaire;
+  const refus = meetingPossible(a, false);
+  return (
       <Carte titre={mot('competition')} icone={Trophy}>
         <div className="flex items-baseline justify-between gap-2">
           <span className="font-black text-sm">{mot(comp.cle)}</span>
-          <span className="text-[10px] font-bold tracking-widest" style={{ color: leJour ? VERT : undefined }}>
+          <span className="text-[10px] font-bold tracking-widest" style={{ color: leJour ? VERT_T : undefined }}>
             {date ? quand(date) : leJour ? dans(['Aujourd’hui', 'Today']) : cetteSemaine ? mot('ce_dimanche') : mot('dans', { n: Math.max(1, a.prochaine - a.semaine) })}
           </span>
         </div>
         {date && !leJour && !a.blessure && a.meeting !== a.semaine && <div className="bg-white/5 rounded-xl p-3 flex flex-col gap-2">
           <p className="text-xs text-white/80">{dans(['Le championnat garde sa date. En attendant, cours un meeting pour améliorer ton record.', 'The championship keeps its date. Race a meet for a personal best in the meantime.'])}</p>
-          <Bouton plein disabled={!!ev} onClick={() => {
+          <Bouton plein disabled={ev} onClick={() => {
             changer(() => passerAuDimanche(a));
-            vers('stade', DIMANCHE);
+            vers('stade');
           }}>{dans(['Rejoindre le meeting du dimanche','Head to the Sunday meet'])}</Bouton>
         </div>}
         {a.objectif && (
           <p className="text-[11px] text-white/60">
             {mot('objectif', { o: mot(COMPETITIONS[NIVEAU_OBJECTIF[a.objectif]].cle) })} · {mot('assiduite', { f: a.assiduite.faites, p: a.assiduite.proposees })}
-            {picDeForme(a, a.niveau) && <span className="ml-1 font-black" style={{ color: VERT }}>· {mot('pic')}</span>}
+            {picDeForme(a, a.niveau) && <span className="ml-1 font-black" style={{ color: VERT_T }}>· {mot('pic')}</span>}
           </p>
         )}
         {/* les stats liberent les niveaux : la moyenne a atteindre, en plus du podium */}
@@ -1072,7 +1133,7 @@ function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffa
             <div className="flex flex-col gap-1">
               <span className="text-[11px] text-white/70">{dans([
                 `0.Games dans ${n} semaines. ${cette ? 'C’est leur saison : un podium aux Mondes et' : 'La sélection se joue aux Mondes de leur saison : un podium et'} ${SELECTION_JEUX} de moyenne`,
-                `0.Games in ${n} weeks. ${cette ? 'It’s their season: a podium at the Worlds and' : 'Selection happens at the Worlds of their season: a podium and'} a ${SELECTION_JEUX} average`])} · <span className="font-black tabular-nums" style={{ color: pret ? VERT : '#F5A623' }}>{m.toFixed(1)}</span></span>
+                `0.Games in ${n} weeks. ${cette ? 'It’s their season: a podium at the Worlds and' : 'Selection happens at the Worlds of their season: a podium and'} a ${SELECTION_JEUX} average`])} · <span className="font-black tabular-nums" style={{ color: pret ? VERT_T : OR_T }}>{m.toFixed(1)}</span></span>
               <Jauge v={Math.min(m, SELECTION_JEUX)} max={SELECTION_JEUX} couleur={pret ? VERT : '#F5A623'} />
             </div>
           );
@@ -1081,173 +1142,40 @@ function Semaine({ a, onEffacer, onFermer, vers, changer }: { a: Athlete; onEffa
           const m = moyenneDes(a), exige = exigePourMonter(a.niveau), pret = m >= exige;
           return (
             <div className="flex flex-col gap-1">
-              <span className="text-[11px] text-white/70">{dans([`Pour monter : le podium + ${exige} de moyenne`, `To move up: a podium + a ${exige} average`])} · <span className="font-black tabular-nums" style={{ color: pret ? VERT : '#F5A623' }}>{m.toFixed(1)}</span></span>
+              <span className="text-[11px] text-white/70">{dans([`Pour monter : le podium + ${exige} de moyenne`, `To move up: a podium + a ${exige} average`])} · <span className="font-black tabular-nums" style={{ color: pret ? VERT_T : OR_T }}>{m.toFixed(1)}</span></span>
               <Jauge v={Math.min(m, exige)} max={exige} couleur={pret ? VERT : '#F5A623'} />
             </div>
           );
         })()}
         {leJour ? <>
           {reprise && <p className="text-xs font-bold text-emerald-200">{dans(['Tour suivant en attente · Trajet déjà réglé', 'Next round pending · Travel already covered'])}</p>}
-          {sansCertificat && <p className="text-[11px] text-amber-300/90">{dans(['Pas de certificat médical pour cette saison : passe d’abord par l’espace santé.', 'No medical certificate this season: go through the health space first.'])}</p>}
+          {(!reprise && certificatRequis(a)) && <p className="text-[11px] text-amber-300/90">{dans(['Pas de certificat médical pour cette saison : passe d’abord par l’espace santé.', 'No medical certificate this season: go through the health space first.'])}</p>}
           {!reprise && <p className="text-[11px] text-white/60">
             {solidaire ? dans(['Trajet solidaire gratuit · Stade ou gare', 'Free travel assistance · Stadium or station'])
               : cout === 0 ? mot('paye') : mot('deplacement', { n: cout })}
           </p>}
           {/* on court au depart du stade ou de la gare, le jour J (DansLeLieu, gare) */}
-          {!reprise && <Bouton plein className="py-3 text-sm" disabled={!!ev} onClick={() => vers('stade', jourAuProgramme(a) ?? DIMANCHE)}>{dans(['ALLER AU STADE', 'GO TO THE STADIUM'])}</Bouton>}
+          {!reprise && <Bouton plein className="py-3 text-sm" disabled={ev} onClick={() => vers('stade')}>{dans(['ALLER AU STADE', 'GO TO THE STADIUM'])}</Bouton>}
         </> : a.niveau >= 1 && (() => {
-          const refus = meetingPossible(a, false);
           return (
             <div className="rounded-xl bg-white/[0.05] p-2.5 flex flex-col gap-1.5">
               <span className="text-xs font-black">{dans(meetingDe(a))} · {dans(['meeting de club', 'club meet'])}</span>
               <span className="text-[10px] text-white/55">{dans(['Le dimanche, au départ du stade ou de la gare. Ne qualifie pour rien, compte pour ton record.', 'On Sundays, from the stadium. Qualifies for nothing, counts for your record.'])}</span>
               {refus && <span className="text-[10px] text-amber-300/80">{dans(refus)}</span>}
-              <Bouton plein disabled={!!refus || !!ev} onClick={() => vers('stade', jourAuProgramme(a) ?? DIMANCHE)}>{dans(['ALLER AU STADE', 'GO TO THE STADIUM'])}</Bouton>
+              <Bouton plein disabled={!!refus || ev} onClick={() => vers('stade')}>{dans(['ALLER AU STADE', 'GO TO THE STADIUM'])}</Bouton>
               {/* LA PISTE COUVERTE DE VAL-DE-REUIL : le 60 m sur la ligne droite, le 200 et le 400 sur l'anneau releve */}
               <span className="text-xs font-black mt-1">{dans(['En salle · stade couvert Jesse Owens', 'Indoor · Jesse Owens hall'])}</span>
               <span className="text-[10px] text-white/55">{dans(['L’anneau de 200 m aux virages relevés : le 400 m, c’est deux tours.', 'The 200 m banked ring: the 400 m is two laps.'])}</span>
               {!saisonEnSalle(a) && <span className="text-[10px] text-amber-300/80">{dans([`Saison en salle dans ${semainesAvantLaSalle(a)} semaine${semainesAvantLaSalle(a) > 1 ? 's' : ''} (douze semaines d’hiver).`, `Indoor season in ${semainesAvantLaSalle(a)} week${semainesAvantLaSalle(a) > 1 ? 's' : ''} (twelve winter weeks).`])}</span>}
-              {saisonEnSalle(a) && <Bouton disabled={!!refus || !!ev} onClick={() => vers('stade')}>{dans(['ALLER AU STADE COUVERT', 'GO TO THE INDOOR HALL'])}</Bouton>}
+              {saisonEnSalle(a) && <Bouton disabled={!!refus || ev} onClick={() => vers('stade')}>{dans(['ALLER AU STADE COUVERT', 'GO TO THE INDOOR HALL'])}</Bouton>}
             </div>
           );
         })()}
       </Carte>
-
-      {/* la semaine : une seance par jour, chacune un mini-jeu */}
-      <Portefeuille a={a} changer={changer}/>
-      <Carte titre={mot('semaine', { n: a.semaine })} icone={Flag}>
-        {!a.coach && <p className="text-[11px] text-white/50">{mot('seul')}</p>}
-        {JOURS.map(j => {
-          const raison = seancePossible(a, j), l = lieuDeLExercice(a, exerciceDuJour(a, j)) as Lieu;
-          return (
-            <div key={j} className="flex items-center gap-2">
-              <span className="w-1 self-stretch rounded-full" style={{ background: COULEUR[SEANCES[j].stat] }} />
-              <span className="flex-1 min-w-0 flex flex-col">
-                <span className="text-[10px] font-black tracking-widest text-white/70">{mot(j)} · {dans(EXOS[exerciceDuJour(a, j)].nom).toUpperCase()}</span>
-                <span className="text-xs text-white/80 truncate">{seanceDuJour(a, j)} · {nomLieu(l, a)}</span>
-              </span>
-              {raison
-                ? <span className="text-[10px] font-black tracking-widest text-white/40">{raison === 'faite' ? mot('faite') : raison === 'blesse' ? mot('blesse') : mot('pris')}</span>
-                : <Bouton plein disabled={!!ev} onClick={() => vers(l, JOUR_DE[j])}>{dans(['Y ALLER', 'GO'])}</Bouton>}
-            </div>
-          );
-        })}
-        <div className="flex items-center gap-2 opacity-60">
-          <span className="w-1 self-stretch rounded-full bg-white/20" />
-          <span className="flex-1 text-[10px] font-black tracking-widest text-white/70">{mot('dimanche')} · {jourAuProgramme(a) === DIMANCHE ? mot('competition') : mot('repos').toUpperCase()}</span>
-        </div>
-        <p className="text-[10px] text-white/45">{dans(['Séances libres toute la semaine. Enchaîne depuis la carte.', 'Train any time this week. Keep going from the map.'])}</p>
-      </Carte>
-
-      {/* le corps : l'usure, les soins, le certificat (sante.ts) */}
-      <Carte titre={dans(['SANTÉ', 'HEALTH'])} icone={HeartPulse}>
-        <Bouton onClick={() => vers('kine')}>{dans(['ALLER À L’ESPACE SANTÉ', 'GO TO THE HEALTH CENTRE'])} ›</Bouton>
-      </Carte>
-
-      <CarteStatut a={a} />
-      <CarteNiveau a={a} />
-      <CarteSerie a={a} />
-      <CarteAspiration a={a} changer={changer} />
-      <CarteFin a={a} changer={changer} />
-      <Carte titre={mot('boulots')} icone={Briefcase}>
-        {(
-          <div className="grid grid-cols-3 gap-2">
-            {BOULOTS.map(b => (
-              <button key={b.id} disabled={!!ev || boulotFait(a, b.id) || (a.boulots?.length || 0) >= BOULOTS_PAR_SEMAINE || (!!b.prend && a.faites.includes(b.prend))}
-                      onClick={() => vers((Object.keys(BOULOT_DU_LIEU) as Lieu[]).find(l => BOULOT_DU_LIEU[l] === b.id)!)}
-                      className="rounded-xl border border-white/15 bg-white/5 p-2 text-left disabled:opacity-35 hover:enabled:bg-white/10">
-                <span className="block text-xs font-black">{mot(b.id)}</span>
-                <span className="block text-[10px] text-white/60">+{paieDu(a, b)} BC · {mot('fatigue').toLowerCase()} +{b.fatigue}</span>
-                {boulotFait(a, b.id) ? <span className="block text-[10px] text-white/60">{mot('boulot_pris')}</span>
-                  : b.prend && <span className="block text-[10px] text-amber-300/80">{mot('prend_samedi')}</span>}
-              </button>
-            ))}
-          </div>
-        )}
-      </Carte>
-
-      <Carte titre={mot('boutique')} icone={ShoppingBag}>
-        <Bouton onClick={() => vers('boutique')}>{dans(['ALLER À LA BOUTIQUE', 'GO TO THE SHOP'])} ›</Bouton>
-      </Carte>
-
-      <Carte titre={mot('club')} icone={Users}>
-        <p className="text-xs">{a.club ? `${nomDuClub(a.club, mot(a.club))} · ${mot(a.coach || '')}` : mot('sans_club')}</p>
-        {a.club && (
-          <div className="grid grid-cols-3 gap-2">
-            {(['coach', 'club', 'rival'] as const).map(k => (
-              <div key={k} className="flex flex-col gap-0.5">
-                <span className="text-[10px] font-bold text-white/60">{mot(`rel_${k}`)} {a.relations[k] > 0 ? '+' : ''}{a.relations[k]}</span>
-                <Jauge v={a.relations[k] + 100} max={200} couleur={a.relations[k] >= 0 ? VERT : '#FF5A5F'} />
-              </div>
-            ))}
-          </div>
-        )}
-        <p className="flex flex-wrap gap-x-3 text-[11px] text-white/60">
-          <span className="flex items-center gap-1"><Star size={11} /> {mot('reputation', { n: a.reputation })}</span>
-          <span className="flex items-center gap-1"><Smartphone size={11} /> {mot('abonnes', { n: a.abonnes })}</span>
-          {a.sponsors.length > 0 && <span>{mot('sponsors', { n: a.sponsors.length })}</span>}
-        </p>
-      </Carte>
-
-      {a.palmares.length > 0 && (
-        <Carte titre={mot('palmares')} icone={Trophy}>
-          {a.palmares.slice(0, 6).map((p, i) => (
-            <p key={i} className="text-xs text-white/75 flex justify-between gap-2">
-              <span className="truncate">{p.meeting ?? mot(COMPETITIONS[p.niveau].cle)} · {libelleEpreuve(p.epreuve)}</span>
-              <span className="tabular-nums shrink-0">{p.chrono === null ? mot('faux') : `${mot('place', { o: ord(p.place) })} · ${p.chrono.toFixed(2)}`}</span>
-            </p>
-          ))}
-        </Carte>
-      )}
-
-      {a.journal.length > 0 && (
-        <Carte titre={mot('journal')} icone={BookOpen}>
-          {a.journal.slice(0, 8).map((l, i) => (
-            <p key={i} className="text-[11px] text-white/60 leading-snug"><span className="text-white/35 tabular-nums">S{l.s} · </span>{dans([l.fr, l.en])}</p>
-          ))}
-        </Carte>
-      )}
-
-      <div className="flex items-center justify-center gap-2 pt-2 text-[11px] text-white/45">
-        {!efface ? <button onClick={() => setEfface(true)} className="underline">{mot('recommencer')}</button> : <>
-          <span>{mot('sur')}</span>
-          <button onClick={() => onEffacer()} className="font-black text-red-400">{mot('oui')}</button>
-          <button onClick={() => setEfface(false)} className="font-black text-white/70">{mot('non')}</button>
-        </>}
-      </div>
-
-    </>
   );
 }
 
-function SuiteSemaine({ a, changer, vers }: { a: Athlete; changer: (f: () => void) => void; vers: (j: number, l: Lieu) => void }) {
-  const j = JOURS.find(j => !seancePossible(a, j));
-  const rdv = jourDeLAthlete(a);
-  const dimanche = jourDe(a) === DIMANCHE;
-  const reprise = a.tourAttendu;
-  if (reprise?.semaine === a.semaine) {
-    // Le trajet a déjà été validé au premier tour, y compris depuis la gare.
-    const nom = reprise.tour === 'demie' ? dans(['Demi-finale', 'Semi-final']) : dans(['Finale', 'Final']);
-    return <button disabled={!!a.activite || !!a.evenement || a.blessure > 0}
-      className="font-black rounded-lg bg-[#3DDC84] text-black px-2 py-2 disabled:opacity-50"
-      aria-label={dans([`Reprendre la compétition · ${nom} · ${reprise.epreuve} m`, `Resume competition · ${nom} · ${reprise.epreuve} m`])}
-      onClick={() => {
-        if (partirALaCompetition(a, reprise.epreuve, reprise.tour)) demanderReouverture();
-      }}>{nom} · {reprise.epreuve} m ›</button>;
-  }
-  if (rdv.jour)
-    return <button className="font-bold py-1 text-[#ffd267]" onClick={() => vers(jourDe(a), 'stade')}>{dans(['Compétition · Stade ›','Race · Stadium ›'])}</button>;
-  if (j) return <button className="font-bold py-1 truncate" onClick={() => vers(JOUR_DE[j], lieuDeLExercice(a, exerciceDuJour(a, j)) as Lieu)}>
-    {dans(['Séance libre','Train now'])} · {dans(EXOS[exerciceDuJour(a,j)].nom)} ›
-  </button>;
-  const course = !dimanche && (rdv.cetteSemaine || (a.niveau >= 1 && a.meeting !== a.semaine && !a.blessure));
-  return <button className="font-bold py-1 text-[#63e7a5]" onClick={() => changer(() => {
-    if (course) passerAuDimanche(a);
-    else passerLaSemaine(a);
-  })}>{course ? dans(['Passer au dimanche ›','Go to Sunday ›']) : dans(['Semaine suivante ›','Next week ›'])}</button>;
-}
-
-function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => void; onEffacer: () => void }) {
+function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => void; onEffacer: (nouvelle?: boolean) => void }) {
   const [, maj] = useReducer((x: number) => x + 1, 0);
   const [seance, setSeance] = useState<Jour | null>(null);
   const [panorama,setPanorama] = useState<number|null>(null);
@@ -1317,7 +1245,9 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   const changer = (f: () => void) => { f(); sauver(a); maj(); };
   // LA VUE LEGERE (ville-legere.ts) : la meme vie sans 3D, sur la carte ; choisie, ou d'office sans WebGL
   const [leger, setLeger] = useState(vueLegere);
-  const [tableau, setTableau] = useState(false);
+  const [reglages, setReglages] = useState(false);
+  const [fiche, setFiche] = useState(false);                          // « Mon athlete »
+  const [detail, setDetail] = useState<'competition' | 'coach' | null>(null); // ouvert depuis Ma semaine
   const [graphismes, setGraphismes] = useState(false);
   const [mode, setMode] = useState(lireGraphismes);
   const retrouverVue = useRef<ReturnType<Ville['memoriserVue']> | null>(null);
@@ -1325,15 +1255,13 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
     retrouverVue.current = ville.current instanceof Ville ? ville.current.memoriserVue() : null;
     setGraphismes(true);
   };
-  const objectif = useRef<HTMLButtonElement>(null);
   const capGuide = useRef<SVGSVGElement>(null);
   const metresGuide = useRef<HTMLSpanElement>(null);
   // le lieu touche sur la carte de la vue legere (ses trajets s'affichent)
   const [vise, setVise] = useState<Lieu | null>(null);
-  // MA SEMAINE (Semaine) : l'ancien tableau, une fiche de la ville
+  // MA SEMAINE (SemaineAthlete.tsx) : les sept jours d'un seul regard
   const [semaine, setSemaine] = useState(false);
-  const [jourChoisi, setJourChoisi] = useState<number | null>(null);
-  const [details, setDetails] = useState(false);
+  const [carte, setCarte] = useState(false);
   const [bloque, setBloque] = useState(false);
   const adulte = etape(a) === 'adulte';
 
@@ -1349,32 +1277,20 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
       ancienPlan: !a.versionPlan,
       nom: l => nomLieu(l, a),
       adulte: etape(a) === 'adulte',
+      bas: () => (window.innerWidth > window.innerHeight ? 84 : 186),
       // (24/11, l'auteur : « on ne sait pas quoi faire ni comment ») en entrant, ce qu'on fait ici s'ouvre tout de suite,
       // comme sur le tableau de la semaine : plus besoin de trouver le bon meuble
       // la vue legere n'a pas de piece en 3D : le panneau du lieu porte tout ce qu'on y fait
       surLieu: l => { sauver(a); if (AMENAGEMENT[l] && !leger) setDedans(l); setVise(null); setLieu(l); },
-      surBlocage: l => { setVise(l); setJourChoisi(jourDe(a)); setBloque(true); },
+      surBlocage: l => { setVise(l); setCarte(true); setBloque(true); },
       surPosition: p => { a.position = p; a.versionPlan = 1; },
       surPret: () => setPret(true),
-      surCap: (angle, distance, x, y, largeur) => {
-        const bouton = objectif.current;
-        if (!bouton) return false;
-        const ancre = x !== undefined && y !== undefined && largeur !== undefined;
-        if (ancre) {
-          if (!bouton.dataset.ancre) {
-            bouton.dataset.ancre = 'oui';
-            bouton.style.position = 'absolute';
-            bouton.style.left = bouton.style.top = '0';
-          }
-          bouton.style.transform = `translate(clamp(12px, ${x.toFixed(1)}px - 50%, ${largeur-12}px - 100%), calc(${y.toFixed(1)}px - 100%))`;
-        } else if (bouton.dataset.ancre) {
-          delete bouton.dataset.ancre;
-          bouton.removeAttribute('style');
-        }
+      // la fleche et les metres vivent dans « A faire » ; la porte garde son nom dans la rue (d'ou `false`)
+      surCap: (angle, distance) => {
         if (capGuide.current) capGuide.current.style.transform = `rotate(${angle}rad)`;
         const texte = distance < 1000 ? `${Math.round(distance)} m` : `${(distance/1000).toFixed(1)} km`;
         if (metresGuide.current && metresGuide.current.textContent !== texte) metresGuide.current.textContent = texte;
-        return ancre;
+        return false;
       },
       surErreur: () => setErreurVille(true),
       surPersonne: id => { setLieu(null); setTel(null); setPersonne(id as Personne); },
@@ -1419,8 +1335,8 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   const exSon=seance && exerciceDuJour(a,seance);
   useBandeSon(ville,pret,heureDe(a)<390 || heureDe(a)>=1200,dedans,lieu,!!defi,
     !exSon?null:exSon==='cotes'?'foret':exSon==='muscu'||exSon==='gainage'?'salle':a.coach?'stade':'foret');
-  const fige = !!(defi || graphismes || rencontre || a.activite || lieu || seance || ev || tel || personne || dedans || semaine || jourChoisi !== null);
-  useEffect(() => { if (fige) setTableau(false); }, [fige]);
+  const fige = !!(defi || graphismes || rencontre || a.activite || lieu || seance || ev || tel || personne || dedans || semaine || fiche || carte);
+  useEffect(() => { if (fige) setReglages(false); }, [fige]);
   useEffect(() => { ville.current?.pause(fige); }, [fige, leger, essai, adulte]);
 
   useEffect(() => {
@@ -1483,8 +1399,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
     return () => clearInterval(id);
   }, [a, fige, vitesse, pret]);
 
-  const comp = COMPETITIONS[a.niveau];
-  const { jour: courseDuJour, date: direct, cetteSemaine } = jourDeLAthlete(a);
+  const { jour: courseDuJour, date: direct } = jourDeLAthlete(a);
   const leJour = courseDuJour || a.tourAttendu?.semaine === a.semaine;
   useEffect(() => {
     if (!direct || leJour) return;
@@ -1493,35 +1408,20 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   }, [direct, leJour]);
   // le lieu du guide : son enseigne en or et la fleche au bord de l'ecran (ville.ts, guider)
   const leConseil = conseil(a, leJour);
-  const programme = agenda(a, jourAuProgramme(a));
   const aujourdHui = jourDe(a);
-  const activites = (j: number) => programme[j].length ? programme[j] : [
-    { quoi: [mot('repos'), mot('repos')] as [string, string], ou: 'maison', quand: null, seance: undefined },
-  ];
-  const fait = (r: ReturnType<typeof activites>[number], j: number) => r.seance ? a.faites.includes(r.seance)
-    : j === aujourdHui && a.cours && ['college', 'lycee', 'travail'].includes(r.ou);
-  const montrer = (j: number, l?: Lieu) => {
-    const liste = activites(j);
-    const cible = (j !== aujourdHui && liste.find(r => r.seance && !fait(r,j))) || liste.find(r => !fait(r, j) && (j !== aujourdHui || !r.quand || heureDe(a) <= r.quand[1]));
-    const guide = j === aujourdHui ? leConseil.lieu : null;
-    setVise(l || (guide || (cible || liste[0]).ou) as Lieu);
-    setJourChoisi(j); setSemaine(false); setTel(null); setBloque(false);
+  /** La carte, avec le trajet vers `l` (a pied, a velo, en bus) ; sans lieu, vers ce que dit le guide. */
+  const montrer = (l?: Lieu) => {
+    setVise(l || (leConseil.lieu as Lieu) || null); setBloque(false);
+    setSemaine(false); setFiche(false); setDetail(null); setTel(null); setCarte(true);
   };
-  const jours = (selection: number) => (
-    <div className="flex gap-1 my-1" role="group" aria-label={mot('semaine', { n: a.semaine })}>
-      {NOMS_JOURS.map((nom, j) => {
-        const rdv = programme[j].find(r => r.seance);
-        const coche = rdv && fait(rdv, j);
-        return <button key={j} onClick={() => montrer(j)} aria-label={dans(nom)} aria-current={j === aujourdHui ? 'date' : undefined}
-          aria-pressed={j === selection} disabled={!pret}
-          className={`flex-1 rounded-lg text-[11px] font-black py-1 uppercase flex items-center flex-col gap-0.5 ${j === selection ? 'bg-[#3DDC84] text-black' : 'bg-white/10 text-white/85'}`}>
-          {dans(nom).slice(0,3)}
-          {coche ? <Check size={9}/> : <span className="w-1.5 h-1.5 my-[1.5px] rounded-full"
-            style={{background: j === selection ? '#10251C' : rdv ? VERT : programme[j].some(r => r.competition) ? '#F5C542' : '#ffffff35'}}/>}
-        </button>;
-      })}
-    </div>
-  );
+  /** « A faire » : on y marche si c'est a cote ; loin, la carte propose aussi le velo et le bus. */
+  const faire = () => {
+    const l = leConseil.lieu as Lieu | null;
+    if (!l) { setSemaine(true); return; }
+    if (leger || (ville.current?.distance(l) ?? Infinity) > 400) montrer(l);
+    else ville.current?.allerA(l);
+  };
+  const lookPose = lookDe(apparenceDe(a), false, tenue(gardeDe(a).porte.competition));
   useEffect(() => { ville.current?.guider((leConseil.lieu as Lieu) || null); }, [leConseil.lieu, pret]);
   // LA TENUE DU MOMENT : en ville, a l'entrainement, le jour J, la nuit (garde-robe.ts)
   const { moment, t: tenueVue } = tenueDuMoment(a, leJour);
@@ -1541,15 +1441,17 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
       if (voyager(a, mode, metres)) return;
       if (mode==='pied' && a.accompagnant) a.pasEnsemble=(a.pasEnsemble??0)+metres;
     }
-    setLieu(null); setTel(null); setDedans(null); setVise(null); setJourChoisi(null);
+    setLieu(null); setTel(null); setDedans(null); setVise(null); setCarte(false);
     if (marche) { v.allerA(l); return; }
     siLaSemaineATourne(a, avant);
     v.filerA(l); sauver(a); maj();
   };
 
+  if (a.retraite) return <Ceremonie a={a} onFermer={onFermer} onNouvelle={() => { ranger(a); onEffacer(true); }} />;
+
   return createPortal(
-    <div className="fixed inset-0 z-[70] bg-[#A9D3F0] text-foreground select-none">
-      <div ref={hote} className={'absolute inset-0 overflow-hidden isolate '+(panorama!==null || defi ? '[&>*:nth-child(n+3)]:!hidden' : '')} />
+    <div className="cc-ville fixed inset-0 z-[70] bg-[#A9D3F0] text-foreground select-none">
+      <div ref={hote} className={'cc-vue absolute overflow-hidden isolate '+(panorama!==null || defi ? '[&>*:nth-child(n+3)]:!hidden' : '')} />
       {panorama!==null && <div className="absolute inset-0 z-30 flex flex-col items-center justify-between p-5 text-white">
         <h3 className="bg-black/70 rounded-full px-5 py-2 font-bold">Parc des sports · Val-de-Reuil</h3>
         <div className="flex items-center gap-3 bg-[#091c18]/95 p-2 rounded-xl">
@@ -1559,8 +1461,8 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
         </div>
       </div>}
       {/* la vue legere : la carte du telephone est la ville */}
-      {leger && pret && jourChoisi === null && (
-        <div className="absolute inset-0 bg-[#1B2620] pt-[112px]">
+      {leger && pret && !carte && (
+        <div className={`cc-vue absolute bg-[#DDF0CF] pt-[calc(max(env(safe-area-inset-top),12px)+48px)] ${vise ? '' : 'cc-libre'}`}>
           <CarteApp a={a} ville={ville.current} nom={l => nomLieu(l, a)} vise={vise} setVise={setVise} aller={(l, m) => { aller(l, m); maj(); }} />
         </div>
       )}
@@ -1584,7 +1486,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
             {dans(['TOUT CE QU’ON FAIT ICI', 'EVERYTHING HERE'])}</button>
         </Feuille>
       )}
-      {!pret && <div className="absolute inset-0 flex flex-col gap-3 items-center justify-center bg-[#0A1410] text-white/70 text-sm">
+      {!pret && <div className="absolute inset-0 flex flex-col gap-3 items-center justify-center carriere-clair bg-gradient-to-b from-[#EAF4FF] to-[#BBDCFF] text-lg font-black italic text-center px-8">
         {erreurVille ? <>
           {dans(['Impossible de charger la ville. Vérifie ta connexion.', 'Couldn’t load the town. Check your connection.'])}
           <Bouton plein onClick={() => { setErreurVille(false); setEssai(n => n + 1); }}>{dans(['RÉESSAYER', 'TRY AGAIN'])}</Bouton>
@@ -1601,173 +1503,84 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
         }
         setGraphismes(false);
       }}/>}
-      {/* En déplacement, l'heure ouvre le tableau complet. Le cap est relatif à la caméra. */}
-      {!fige && !tableau && pret && <div className="absolute inset-x-0 top-0 pointer-events-none pt-[max(env(safe-area-inset-top),12px)] pl-[max(env(safe-area-inset-left),12px)] pr-[max(env(safe-area-inset-right),12px)] text-[#112345]">
-        <div className="flex items-center justify-between gap-2">
-          <button onClick={()=>setTableau(true)} aria-expanded={false} aria-label={dans(['Menu de carrière', 'Career menu'])}
-            className="pointer-events-auto flex items-center gap-2 bg-[#fff9e9] rounded-full h-8 px-3 shadow-md font-black italic text-[15px] tabular-nums relative before:absolute before:-inset-y-2 before:inset-x-0">
-            {vitesse===0 ? <Pause size={17} fill="currentColor"/> : phaseDuJour.moment===3 ? <Moon size={18}/> : <Sun size={21} color="#e99400" fill="#ffca27"/>}
+      {/* EN VILLE (24/12, STYLE-CARRIERE.md) : l'heure, l'argent, les reglages ; « A faire » en grand ; quatre boutons nommes. */}
+      {!fige && !reglages && pret && <>
+        <div className="absolute z-[4] top-[max(env(safe-area-inset-top),12px)] left-[max(env(safe-area-inset-left),12px)] right-[max(env(safe-area-inset-right),12px)] flex items-center gap-2 pointer-events-none [&>*]:pointer-events-auto font-[Outfit]">
+          <button onClick={() => setReglages(true)} className="cc-pilule" aria-label={`${nomDuJour(aujourdHui)} ${horloge(heureDe(a))} · ${dans(['vitesse du temps', 'time speed'])}`}>
+            {vitesse === 0 ? <Pause size={17} fill="currentColor"/> : phaseDuJour.moment === 3 ? <Moon size={18}/> : <Sun size={20} color="#e99400" fill="#ffca27"/>}
             {nomDuJour(aujourdHui).slice(0,3)}. {horloge(heureDe(a))}
-            <span className="text-[11px] border-l pl-2 border-[#112345]/25">{dans(nomsSaisons[instant.index])}</span>
-            {vitesse>1 && <span className="text-xs">×{vitesse}</span>}
+            {vitesse > 1 && <span className="text-xs">×{vitesse}</span>}
           </button>
-          <div className="flex gap-2">
-            <button onClick={()=>setTel('accueil')} aria-label={dans(['Téléphone','Phone'])}
-              className="relative pointer-events-auto size-9 grid place-items-center bg-[#fff9e9] rounded-full shadow-md before:absolute before:-inset-1">
-              <Smartphone size={21}/>
-              {nonLus(a)>0 && <span className="absolute right-0 top-0 rounded-full bg-red-500 size-3 border-2 border-[#fff9e9]"/>}
-            </button>
-          </div>
+          <button onClick={() => setTel('banque')} className="cc-pilule" aria-label={`${soldeCarriere(a)} Benbedollars`}><img src={icArgent} alt="" className="size-6 -ml-1" />{soldeCarriere(a)} B$</button>
+          <button onClick={() => setReglages(true)} aria-label={dans(['Réglages', 'Settings'])} className="cc-rond ml-auto"><Settings size={21} strokeWidth={2.5}/></button>
         </div>
-        <button key={leConseil.lieu ?? 'libre'} ref={objectif} onClick={e => {
-          if (e.currentTarget.dataset.ancre && leConseil.lieu) ville.current?.allerA(leConseil.lieu as Lieu);
-          else montrer(aujourdHui);
-        }} className="group pointer-events-auto flex items-center gap-1 mt-2 max-w-[calc(100%-24px)] px-2.5 py-1 rounded-full bg-[#102345] border border-[#fff4c2] shadow-md text-white font-bold italic text-[11px] relative before:absolute before:-inset-y-2 before:inset-x-0">
-          {!leger && leConseil.lieu ? <>
-            <ArrowUp ref={capGuide} size={19} strokeWidth={3} className={`group-data-[ancre=oui]:hidden ${leConseil.urgent ? 'text-red-300' : 'text-[#ffce3d]'}`}/>
-            <Flag size={16} color="#ffce3d" fill="#ffce3d" className="hidden group-data-[ancre=oui]:block"/>
-            <span className="absolute left-1/2 -bottom-2 -translate-x-1/2 border-x-[9px] border-x-transparent border-t-[9px] border-t-[#ffce3d] hidden group-data-[ancre=oui]:block"/>
-          </> : <Flag size={16} color="#ffce3d"/>}
-          <span className="truncate">{leConseil.titre[0]==='Va à l’entraînement' ? dans(['Entraînement','Training']) : dans(leConseil.titre)}</span>
-          {!leger && leConseil.lieu && <><span>·</span><span ref={metresGuide} className="tabular-nums whitespace-nowrap"/></>}
-          <ChevronRight size={14} className="shrink-0 group-data-[ancre=oui]:hidden"/>
-        </button>
-      </div>}
-      {!fige && tableau && pret && <div className="absolute top-0 inset-x-0 px-[max(env(safe-area-inset-left),0.5rem)] pr-[max(env(safe-area-inset-right),0.5rem)] pt-[max(env(safe-area-inset-top),0.5rem)] pointer-events-none">
-        <div className="flex justify-between items-start gap-2">
-          <div className="pointer-events-auto flex-1 max-w-[360px] [@media(max-height:520px)]:max-w-[42vw] max-h-[58dvh] overflow-y-auto min-w-0 rounded-2xl bg-[#091c18]/95 px-3 py-2 shadow-xl text-white border border-white/15">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="font-black font-display text-base truncate" style={{ color: VERT }}>{a.nom}</span>
-              <span className="text-[10px] font-bold tracking-widest text-white/60 shrink-0">{mot('semaine', { n: a.semaine })}</span>
-            </div>
-            <div className="text-xs text-[#ffdb75]">{dans(nomsSaisons[instant.index])} · {dans(moments[phaseDuJour.moment])}</div>
-            <div className="flex items-center justify-between gap-2 mt-0.5">
-              <span className="font-black tabular-nums text-sm text-white">{nomDuJour(jourDe(a))} {horloge(heureDe(a))}</span>
-              <span className="flex gap-1">
-                {[0, 1, 3, 10].map(v => (
-                  <button key={v} onClick={() => setVitesse(v)} aria-label={v ? `×${v}` : 'pause'}
-                          className={`w-7 h-6 rounded-md flex items-center justify-center ${vitesse === v ? 'text-black' : 'text-white/70 bg-white/10'}`}
-                          style={vitesse === v ? { background: VERT } : undefined}>
-                    {v === 0 ? <Pause size={12} /> : v === 1 ? <Play size={12} /> : v === 3 ? <FastForward size={12} /> : <span className="text-[9px] font-black">×10</span>}
-                  </button>
-                ))}
-              </span>
-            </div>
-            <div>{jours(aujourdHui)}</div>
-            <div className="flex items-center justify-between gap-2 text-[11px]">
-              <button onClick={()=>setTel('banque')} className="font-bold text-[#ffd267] py-1">{soldeCarriere(a)} B$ ＋</button>
-              <SuiteSemaine a={a} changer={changer} vers={montrer} />
-            </div>
-            <div className="flex gap-2 items-center">
-              <button disabled={!pret} onClick={() => montrer(aujourdHui)} className="flex-1 flex items-center gap-1.5 py-1.5 text-xs font-bold min-w-0 text-left">
-                <Navigation size={14} color={leConseil.urgent ? '#FF8A8D' : VERT} className="shrink-0"/>
-                <span className="truncate">{dans(leConseil.titre)}</span><ChevronRight size={14} className="shrink-0"/>
-              </button>
-              <button onClick={() => setDetails(!details)} aria-expanded={details} className="text-[10px] font-bold text-white/80 py-1">{details ? dans(['Réduire','Less']) : dans(['Détails','Details'])}</button>
-            </div>
-            {details && <>
-            <div className="grid grid-cols-3 gap-2 mt-1 text-[10px] text-white/70">
-              <span className="flex items-center gap-1 tabular-nums"><Wallet size={11} /> {mot('argent', { n: a.argent })}</span>
-              <span className="flex flex-col gap-0.5"><span className="flex items-center gap-1"><BatteryMedium size={11} /> {Math.round(a.fatigue)}</span>
-                <Jauge v={a.fatigue} couleur={a.fatigue >= 85 ? '#FF5A5F' : a.fatigue >= 60 ? '#F5A623' : VERT} /></span>
-              <span className="flex flex-col gap-0.5"><span className="flex items-center gap-1"><HeartPulse size={11} /> {Math.round(a.moral)}</span>
-                <Jauge v={a.moral} couleur="#C58BFF" /></span>
-            </div>
-            <PuceHumeur a={a} court />
-            {etatDeSante(a) && (
-              <button onClick={() => aller('kine')} className={`mt-1.5 w-full rounded-lg px-2 py-1 text-[10px] font-black text-left truncate ${etatDeSante(a)!.grave ? 'bg-red-500/25 text-red-200' : 'bg-amber-400/20 text-amber-200'}`}>
-                {etatDeSante(a)!.grave ? '✚ ' : '⚠ '}{dans(etatDeSante(a)!.titre)}
-              </button>
-            )}
-            <button onClick={() => aller('stade')} className="mt-1.5 w-full flex items-center justify-between gap-2 text-[10px] font-bold text-left">
-              <span className="truncate text-white/80"><Trophy size={10} className="inline -mt-0.5" /> {mot(comp.cle)}</span>
-              <span className="shrink-0 tracking-widest" style={{ color: leJour ? VERT : undefined }}>
-                {leJour ? dans(['AUJOURD’HUI', 'TODAY']) : cetteSemaine && !direct ? mot('ce_dimanche') : direct ? quand(direct) : mot('dans', { n: a.prochaine - a.semaine })}
-              </span>
-            </button>
-            {/* TON RANG (telephone.ts, tonRang), toujours la : un toucher ouvre le classement */}
-            <button onClick={() => { setLieu(null); setTel('classement'); }} className="mt-1 w-full flex items-center justify-between gap-2 text-[10px] font-bold text-left">
-              {(() => { const r = tonRang(a, e => { chargerJoueurs(a, e, 'dep'); return joueursEnCache(a, e, 'dep'); }); return r
-                ? <><span className="truncate text-white/80"><ListOrdered size={10} className="inline -mt-0.5" /> {dans(['Ton rang', 'Your rank'])} · {r.e} m · {dans(nomDeLEchelle(a, 'dep'))}</span><span className="shrink-0 tabular-nums" style={{ color: r.rang <= 3 ? '#F5C542' : VERT }}>#{r.rang} / {r.total}</span></>
-                : <span className="truncate text-white/55"><ListOrdered size={10} className="inline -mt-0.5" /> {dans(['Pas encore classé·e : cours une compétition', 'Not ranked yet: race a meet'])}</span>; })()}
-            </button>
-            {!lieu && !tel && <Guide a={a} competition={leJour} aller={l => montrer(aujourdHui, l)} />}
-            </>}
-          </div>
-          <div className="pointer-events-auto flex flex-col gap-1.5 max-h-[calc(100dvh-42px)] overflow-y-auto [&>button]:shrink-0">
-            <button onClick={()=>setTableau(false)} aria-label={dans(['Replier le menu','Collapse menu'])} className="size-11 rounded-full bg-[#fff9e9] text-[#102345] grid place-items-center"><X size={19}/></button>
-            <button onClick={ouvrirGraphismes} aria-label={dans(['Graphismes','Graphics'])} className="size-11 rounded-xl bg-[#102345] text-white grid place-items-center"><SlidersHorizontal size={19}/></button>
-            <button onClick={() => { setLieu(null); setTel('accueil'); }} aria-label={dans(['Téléphone', 'Phone'])} className="relative w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center">
-              <Smartphone size={18} />
-              {nonLus(a) > 0 && <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center">{nonLus(a)}</span>}
-            </button>
-            <button onClick={() => { setLieu(null); setTel(null); setPersonne(null); setSemaine(true); }} aria-label={dans(['Ma semaine', 'My week'])}
-                    className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex flex-col items-center justify-center">
-              <Flag size={16} /><span className="text-[7px] font-black leading-none mt-0.5">{dans(['SEMAINE', 'WEEK'])}</span>
-            </button>
-            {!leger && <button onClick={() => montrer(aujourdHui)} aria-label={dans(['Carte', 'Map'])} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><MapPin size={18} /></button>}
-            {/* 3D ou vue legere : le meme jeu, deux facons de le voir */}
-            <button onClick={() => { const v = !leger; setTableau(false); choisirVueLegere(v); setLieu(null); setTel(null); setDedans(null); setVise(null); setProche(null); setLeger(v); }}
-                    aria-label={leger ? dans(['Ville en 3D', '3D town']) : dans(['Vue légère', 'Light view'])}
-                    className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center text-[10px] font-black">{leger ? '3D' : '2D'}</button>
-            {!leger && <><motion.button whileTap={{ scale: 0.9 }} onClick={() => { const v = !course; setCourse(v); }}
-                           aria-label={dans(['Courir', 'Run'])} aria-pressed={course}
-                           className={`w-11 h-11 rounded-xl flex flex-col items-center justify-center ${course ? 'text-black' : 'bg-[rgba(8,18,14,0.86)] text-white/80'}`}
-                           style={course ? { background: VERT } : undefined}>
-              <Footprints size={16} /><span className="text-[7px] font-black leading-none mt-0.5">{dans(['COURIR', 'RUN'])}</span>
-            </motion.button>
-            <motion.button whileTap={{ scale: 0.9 }} onClick={() => { setVue(vue === 'derriere' ? 'rue' : vue === 'rue' ? 'dessus' : 'derriere'); setTableau(false); }}
-                           aria-label={dans(['Changer de vue', 'Switch view'])}
-                           className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex flex-col items-center justify-center">
-              {vue === 'rue' ? <Plan size={16} /> : <Video size={16} />}
-              <span className="text-[7px] font-black leading-none mt-0.5">{vue === 'derriere' ? dans(['RUE', 'STREET']) : vue === 'dessus' ? dans(['DERRIÈRE', 'BEHIND']) : dans(['DESSUS', 'ABOVE'])}</span>
-            </motion.button>
-            <button onClick={() => ville.current?.tourner(-1)} aria-label={dans(['Tourner à gauche', 'Rotate left'])} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><RotateCcw size={16} /></button>
-            <button onClick={() => ville.current?.tourner(1)} aria-label={dans(['Tourner à droite', 'Rotate right'])} className="w-11 h-11 rounded-xl bg-[rgba(8,18,14,0.86)] text-white/80 flex items-center justify-center"><RotateCw size={16} /></button>
-            </>}
-            <button onClick={onFermer} aria-label={mot('fermer')} className="w-11 min-h-11 rounded-xl bg-[#102345] text-white text-[10px] font-bold">{dans(['Sortir','Exit'])}</button>
-          </div>
+        <div className="cc-bas z-[4]">
+          {!(leger && vise) && <button className="cc-go" onClick={faire}>
+            <span className={`rond ${leConseil.urgent ? 'urgent' : ''}`}>
+              {!leger && leConseil.lieu ? <ArrowUp ref={capGuide} size={26} strokeWidth={3.2}/> : <Flag size={23} strokeWidth={2.8}/>}
+            </span>
+            <span className="texte">
+              <small>{leConseil.urgent ? 'URGENT' : dans(['À FAIRE', 'TO DO'])}{!leger && leConseil.lieu && <> · <span ref={metresGuide} className="tabular-nums"/></>}</small>
+              <span>{leConseil.lieu ? dans(leConseil.titre) : dans(['Temps libre : voir ma semaine', 'Free time: see my week'])}</span>
+            </span>
+            <ChevronRight size={24} strokeWidth={3} className="shrink-0"/>
+          </button>}
+          <nav className="cc-dock" aria-label={dans(['Menu de carrière', 'Career menu'])}>
+            {([
+              [icCarte, ['Carte', 'Map'], () => montrer(), 0],
+              [icSemaine, ['Ma semaine', 'My week'], () => setSemaine(true), 0],
+              [icAthlete, ['Mon athlète', 'My athlete'], () => setFiche(true), (etatDeSante(a) ? 1 : 0) + (a.apresJeux || !aspiration(a.aspiration) ? 1 : 0)],
+              [icTelephone, ['Téléphone', 'Phone'], () => setTel('accueil'), nonLus(a)],
+            ] as [string, [string, string], () => void, number][]).map(([img, nom, ouvrir, n]) => (
+              <button key={nom[0]} onClick={ouvrir}><img src={img} alt="" /><span>{dans(nom)}</span>{n > 0 && <em>{n}</em>}</button>
+            ))}
+          </nav>
         </div>
-      </div>}
-
+      </>}
+      {/* LES REGLAGES : tout ce qui n'est pas l'histoire (le temps, la camera, l'image, sortir) */}
+      {reglages && !fige && pret && (
+        <Feuille titre={dans(['Réglages', 'Settings'])} sous={`${mot('semaine', { n: a.semaine })} · ${dans(nomsSaisons[instant.index])} · ${dans(moments[phaseDuJour.moment])}`} onFermer={() => setReglages(false)}>
+          <Reglage titre={dans(['Vitesse du temps', 'Time speed'])} choix={[[0, 'Pause'], [1, '×1'], [3, '×3'], [10, '×10']]} v={vitesse} changer={setVitesse} />
+          {!leger && <>
+            <Reglage titre={dans(['Caméra', 'Camera'])} choix={[['derriere', dans(['Derrière', 'Behind'])], ['rue', dans(['Rue', 'Street'])], ['dessus', dans(['Dessus', 'Above'])]]} v={vue} changer={setVue} />
+            <div className="flex gap-2">
+              <Bouton className="flex-1 min-h-11 flex items-center justify-center gap-2" onClick={() => ville.current?.tourner(-1)}><RotateCcw size={16}/>{dans(['Tourner', 'Rotate'])}</Bouton>
+              <Bouton className="flex-1 min-h-11 flex items-center justify-center gap-2" onClick={() => ville.current?.tourner(1)}>{dans(['Tourner', 'Rotate'])}<RotateCw size={16}/></Bouton>
+            </div>
+            <Reglage titre={dans(['Déplacement', 'Movement'])} choix={[[false, dans(['Marcher', 'Walk'])], [true, dans(['Courir', 'Run'])]]} v={course} changer={setCourse} />
+          </>}
+          {/* 3D ou vue legere : le meme jeu, deux facons de le voir */}
+          <Reglage titre={dans(['La ville', 'The town'])} choix={[[false, dans(['En 3D', '3D'])], [true, dans(['Légère, sans 3D', 'Light, no 3D'])]]} v={leger} changer={v => {
+            if (v === leger) return;
+            setReglages(false); choisirVueLegere(v); setLieu(null); setTel(null); setDedans(null); setVise(null); setProche(null); setLeger(v);
+          }} />
+          {!leger && <Bouton className="min-h-11 flex items-center justify-between" onClick={() => { setReglages(false); ouvrirGraphismes(); }}><span className="flex items-center gap-2"><SlidersHorizontal size={16}/>{dans(['Graphismes', 'Graphics'])}</span><ChevronRight size={16}/></Bouton>}
+          <Bouton className="min-h-11 flex items-center gap-2" onClick={onFermer}><LogOut size={16}/>{dans(['Quitter la carrière (tout est gardé)', 'Leave career (everything is saved)'])}</Bouton>
+          <Recommencer onEffacer={onEffacer} />
+        </Feuille>
+      )}
       {MESURE && pret && !leger && !lieu && !tel && <Mesure ville={ville as React.MutableRefObject<Ville | null>} />}
       {/* le joystick : glisser pour marcher, pousser a fond pour courir */}
-      {!leger && !fige && !tableau && pret && <Joystick surDirection={(x, y) => ville.current?.joystick(x, y)} />}
-      {a.accompagnant && !fige && <button className="absolute left-1/2 -translate-x-1/2 bottom-[max(24px,env(safe-area-inset-bottom))] bg-[#10251c] px-4 py-3 text-white text-xs font-bold rounded-full" onClick={()=>setPersonne(a.accompagnant!)}>
+      {!leger && !fige && !reglages && pret && <Joystick surDirection={(x, y) => ville.current?.joystick(x, y)} />}
+      {a.accompagnant && !fige && !reglages && <button className="cc-compagnon cc-pilule absolute z-[4] !text-[13px]" onClick={()=>setPersonne(a.accompagnant!)}>
         {VOISINS[a.accompagnant].nom} · {Math.floor(a.pasEnsemble??0)} m · {dans(['Parler','Talk'])}
       </button>}
       {defi && ville.current instanceof Ville && <DefiRue ville={ville.current} a={a} id={defi} quitter={()=>{setIgnore(defi);setDefi(null)}}
         enregistrer={()=>{suivreNiveau(a);sauver(a);maj()}}/>}
-      {invitation && !leger && !tableau && !fige && pret && (
-        <button className="absolute right-3 bottom-[calc(max(env(safe-area-inset-bottom),0.75rem)+12rem)] rounded-2xl bg-[#10264a] text-white text-xs font-bold py-3 px-4 shadow-xl border border-amber-300"
+      {invitation && !leger && !reglages && !fige && pret && (
+        <button className="cc-defi absolute z-[4] rounded-full text-[#fff] text-[13px] font-black py-3 px-4"
           onClick={()=>setDefi(invitation.id)}>
-          <span className="text-amber-300">{dans(['Défi','Challenge'])} · {dans(nomsEpreuves[invitation.discipline])}</span> · {dans(['Niv.','Lv.'])} {invitation.niveau}
+          <span>{dans(['Défi','Challenge'])} · {dans(nomsEpreuves[invitation.discipline])}</span> · {dans(['Niv.','Lv.'])} {invitation.niveau}
         </button>
       )}
       {/* a portee de voix (moins de 4 m) : parler sans viser la personne du doigt */}
-      <AnimatePresence>{proche && !leger && !tableau && !fige && pret && (
+      <AnimatePresence>{proche && !leger && !reglages && !fige && pret && (
         <motion.button key="parler" initial={{ opacity: 0, y: 12, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: 0.9 }} transition={RESSORT.trophee}
                        onClick={() => { setLieu(null); setTel(null); setPersonne(proche); }}
-                       className="absolute right-[max(env(safe-area-inset-right),0.75rem)] bottom-[calc(max(env(safe-area-inset-bottom),0.75rem)+8.75rem)] rounded-full bg-white text-[#0F2A1E] pl-3 pr-4 py-2 text-xs font-black shadow-xl flex items-center gap-1.5">
+                       className="cc-parler cc-pilule absolute z-[4] !text-[13px]">
           <MessageCircle size={15} /> {dans(['PARLER', 'TALK'])} · {estVoisin(proche)?VOISINS[proche].nom:dans(GENS[proche].nom(a))}
         </motion.button>
       )}</AnimatePresence>
-
-      {/* les besoins, comme les jauges d'un Sim (la vue legere les cache le temps de choisir un trajet) */}
-      {tableau && !fige && !(leger && vise) && (
-        <div className="absolute left-[max(env(safe-area-inset-left),0.5rem)] bottom-[max(env(safe-area-inset-bottom),0.5rem)] w-44 rounded-2xl bg-[rgba(8,18,14,0.86)] backdrop-blur p-2 flex flex-col gap-1 shadow-xl">
-          {BESOINS.map(k => {
-            const v = besoinsDe(a)[k], I = ICONES_BESOINS[k];
-            return (
-              <div key={k} className="flex items-center gap-1.5">
-                <I size={11} className="shrink-0 text-white/70" />
-                <span className="text-[9px] font-bold tracking-wider text-white/70 w-14 truncate">{dans(NOMS_BESOINS[k])}</span>
-                <span className="flex-1"><Jauge v={v} couleur={v < 25 ? '#FF5A5F' : v < 50 ? '#F5A623' : VERT} /></span>
-              </div>
-            );
-          })}
-        </div>
-      )}
 
       {/* le telephone : messages, agenda, carriere, classement, banque, contacts, carte */}
       {tel && (
@@ -1800,42 +1613,34 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
         </Feuille>
       )}
 
-      {jourChoisi !== null && (
-        <div className="absolute inset-0 z-20 flex flex-col md:flex-row [@media(max-height:520px)]:flex-row bg-[#091c18] text-white">
-          <div className="flex flex-col p-3 md:w-[348px] [@media(max-height:520px)]:w-[42%] overflow-y-auto md:pt-6 gap-1 pt-[max(12px,env(safe-area-inset-top))]">
-            <div className="flex items-center justify-between">
-              <button className="flex gap-2 items-center font-black text-xs tracking-widest" onClick={() => {setJourChoisi(null); setVise(null); setSemaine(true);}}>
-                <Flag size={14} color={VERT}/>{mot('semaine',{n:a.semaine})}<ChevronRight size={14}/>
-              </button>
-              <span className="text-[11px] text-white/65">{nomDuJour(aujourdHui)} · {horloge(heureDe(a))}</span>
-              <button aria-label={dans(['Retour en ville','Back to town'])} onClick={() => {setVise(null); setJourChoisi(null);}} className="rounded-full bg-white/10 p-2"><X size={18}/></button>
-            </div>
-            {jours(jourChoisi)}
-            <div className="flex items-center justify-between my-1">
-              <h3 className="font-display font-black text-lg">{nomDuJour(jourChoisi)}</h3>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-[#63e7a5]">
-                {jourChoisi === aujourdHui ? dans(['Aujourd’hui','Today']) : jourChoisi < aujourdHui ? dans(['Jour passé','Past day']) : dans(['À venir','Upcoming'])}
-              </span>
-            </div>
-            {activites(jourChoisi).map((r,i) => <button key={i} onClick={() => { setVise(r.ou as Lieu); setBloque(false); }}
-              className={`flex items-center p-2 gap-3 text-left rounded-xl border ${vise === r.ou ? 'bg-[#173e32] border-[#3ddc84]' : 'bg-white/5 border-white/10'}`}>
-              <span className="text-xs tabular-nums text-white/75">{r.seance ? dans(['Libre','Open']) : r.quand ? horloge(r.quand[0]) + '–' + horloge(r.quand[1]) : '—'}</span>
-              <span className="flex-1 text-xs font-bold">{dans(r.quoi)}<span className="block text-white/65 font-medium">{nomLieu(r.ou as Lieu,a)}</span></span>
-              {fait(r, jourChoisi) ? <Check size={18} color={VERT}/> : <MapPin size={16}/>}
-            </button>)}
-            {bloque && <p className="text-xs text-amber-300">{dans(['Passage bloqué. Choisis un autre trajet.', 'Path blocked. Choose another route.'])}</p>}
-            {jourChoisi !== aujourdHui && <p className="text-[11px] text-amber-200">{dans(['Les séances de cette semaine sont jouables dès maintenant.', 'This week’s sessions are playable now.'])}</p>}
+      {/* LA CARTE : ou aller et comment, rien d'autre ; les jours sont dans Ma semaine */}
+      {carte && (
+        <div className="carriere-clair absolute inset-0 z-20 flex flex-col bg-[#EAF4FF]">
+          <div className="flex items-center gap-3 pb-2 pt-[max(10px,env(safe-area-inset-top))] pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))]">
+            <button onClick={() => { setVise(null); setCarte(false); }} aria-label={dans(['Retour en ville', 'Back to town'])} className="cc-rond"><ArrowLeft size={21} strokeWidth={3}/></button>
+            <h2 className="font-black italic text-2xl flex-1">{dans(['Carte', 'Map'])}</h2>
+            <span className="text-sm font-bold tabular-nums">{nomDuJour(aujourdHui)} {horloge(heureDe(a))}</span>
           </div>
-          <div className="flex-1 min-h-0 min-w-0 relative">
-            <CarteApp a={a} ville={ville.current} nom={l => nomLieu(l,a)} vise={vise} setVise={setVise} aller={aller}/>
+          {bloque && <p role="alert" className="px-4 pb-2 text-sm font-bold text-red-400">{dans(['Passage bloqué. Choisis un autre trajet.', 'Path blocked. Choose another route.'])}</p>}
+          <div className="flex-1 min-h-0 relative">
+            <CarteApp a={a} ville={ville.current} nom={l => nomLieu(l,a)} vise={vise} setVise={v => { setVise(v); setBloque(false); }} aller={aller}/>
           </div>
         </div>
       )}
-      {semaine && (
-        <Feuille titre={dans(['MA SEMAINE', 'MY WEEK'])} sous={a.nom} onFermer={() => { sauver(a); setSemaine(false); }}>
-          <Semaine a={a} onEffacer={onEffacer} onFermer={onFermer} changer={changer} vers={(l, j) => montrer(j ?? aujourdHui, l)} />
+      {semaine && <SemaineAthlete a={a} look={lookPose} changer={changer} nomLieu={l => nomLieu(l, a)} vers={(_, l) => montrer(l)}
+        secours={<Apercu ap={apparenceDe(a)} haut={120} />}
+        reprendre={() => { const t = a.tourAttendu; if (t && partirALaCompetition(a, t.epreuve, t.tour)) demanderReouverture(); }}
+        competition={() => setDetail('competition')} coach={() => setDetail('coach')} fermer={() => { sauver(a); setSemaine(false); setDetail(null); }} />}
+      {semaine && detail && (
+        <Feuille titre={detail === 'coach' ? 'Coach' : dans(['Compétition', 'Race'])} onFermer={() => setDetail(null)}>
+          {detail === 'coach' ? <><CoachSemaine a={a} />{!a.coach && <p className="text-xs text-white/75">{mot('seul')}</p>}<Rythme a={a} /></>
+            : <DetailCompetition a={a} ev={!!ev} changer={changer} vers={montrer} />}
         </Feuille>
       )}
+      {fiche && <EcranAthlete nom={a.nom} sous={`${dans([`${a.age ?? 14} ans`, `Age ${a.age ?? 14}`])} · ${a.specialite ? `${a.specialite} m` : mot('polyvalent')}`} look={lookPose}
+        secours={<div className="absolute inset-x-0 top-[14%] landscape:right-1/2"><Apercu ap={apparenceDe(a)} haut={260} /></div>}
+        qualites={STATS.map(s => ({ nom: mot(s), v: a.stats[s], couleur: COULEUR_CLAIRE[s] }))} fermer={() => { sauver(a); setFiche(false); }}
+        sujets={sujetsDe({ a, ev: !!ev, leJour, changer, vers: montrer, classement: () => { setFiche(false); setTel('classement'); } })} />}
 
       {personne && estVoisin(personne) && <Feuille titre={VOISINS[personne].nom} sous={dans(VOISINS[personne].metier)+' · '+VOISINS[personne].age+dans([' ans',' years old'])} onFermer={()=>setPersonne(null)}>
         <RencontreVoisin a={a} id={personne} changer={changer} partir={()=>{setPersonne(null);setDedans(null);setLieu(null)}}/>
@@ -1849,8 +1654,8 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
       {rencontre && <RencontreCoach suite={() => {
         a.presentationCoach = a.semaine; sauver(a); setSeance(rencontre); setRencontre(null);
       }}/>}
-      {a.activite && !tel && <div className="absolute inset-0 z-[90] bg-black/60 flex items-center justify-center p-3">
-        <div className="rounded-2xl bg-[#10251c] border border-white/15 text-white text-center w-full max-w-sm max-h-full overflow-auto p-4 flex flex-col gap-3 shadow-xl" role="dialog" aria-labelledby="titre-attente">
+      {a.activite && !tel && <div className="absolute inset-0 z-[90] bg-[#0B2250]/45 flex items-center justify-center p-3">
+        <div className="carriere-clair rounded-3xl bg-[#FFFDF4] text-center w-full max-w-sm max-h-full overflow-auto p-4 flex flex-col gap-3 shadow-xl" role="dialog" aria-labelledby="titre-attente">
           <div className="flex items-center justify-between gap-2">
             <h3 id="titre-attente" className="font-bold text-left">{titreActivite(a.activite.id,a)}</h3>
             <strong className="text-2xl tabular-nums text-emerald-200 whitespace-nowrap">{compte} s</strong>
@@ -1905,10 +1710,12 @@ function EspaceSante({ a, ev, changer }: { a: Athlete; ev: boolean; changer: (f:
           <span className="text-[10px] text-white/55">{dans(quoi)} · {duree} · {secondesActivite(s)} s · {prix ? `${prix} BC` : dans(['pris en charge', 'covered'])}</span>
           {refus && <span className="text-[10px] text-amber-300/80">{dans(refus)}</span>}
         </span>
-        <Bouton plein disabled={!!refus || ev} onClick={() => changer(() => { commencerActivite(a,s); })}>{dans(['OK', 'GO'])}</Bouton>
+        <Bouton plein={s === conseille} disabled={!!refus || ev} onClick={() => changer(() => { commencerActivite(a,s); })}>{dans(['OK', 'GO'])}</Bouton>
       </div>
     );
   };
+  // un seul bouton vert : le soin utile maintenant
+  const conseille = (a.blessure > 0 && !a.diagnostic) || certificatRequis(a) ? 'medecin' : ex ? ex : 'kine';
   const kineRefus = a.kine ? 'fait' : a.argent < prixDuKine(a) ? 'argent' : null;
   return (
     <>
@@ -1918,7 +1725,7 @@ function EspaceSante({ a, ev, changer }: { a: Athlete; ev: boolean; changer: (f:
           {etat.detail && <p className="text-[11px] text-white/70">{dans(etat.detail)}</p>}
         </div>
       ) : <p className="text-xs text-white/70">{dans(['Tout va bien. Un suivi régulier évite les blessures.', 'All good. Regular check-ups prevent injuries.'])}</p>}
-      {bulle && <div className="rounded-2xl bg-white text-[#10251C] px-3 py-2 text-sm font-semibold leading-snug">{dans(bulle)}</div>}
+      {bulle && <div className="rounded-2xl bg-[#fff] text-[#10251C] px-3 py-2 text-sm font-semibold leading-snug">{dans(bulle)}</div>}
       <Corps a={a} />
       <Carte titre={dans(['SOIGNANTS', 'CARE'])}>
         {soin('medecin', ['Médecin du sport', 'Sports doctor'], ['Diagnostic, examens, certificat médical', 'Diagnosis, scans, medical certificate'], '40 min')}
@@ -1928,7 +1735,7 @@ function EspaceSante({ a, ev, changer }: { a: Athlete; ev: boolean; changer: (f:
             <span className="text-[10px] text-white/55">{dans(['Massage, rééducation : fatigue −25, une semaine d’arrêt de moins', 'Massage, rehab: fatigue −25, one week less out'])} · 45 min · {secondesActivite('kine')} s · {prixDuKine(a)} BC {prixDuKine(a) < KINE ? dans([` (catégorie ${statutDe(a)} : le reste est payé)`, ` (category ${statutDe(a)}: the rest is covered)`]) : ''}</span>
             {kineRefus && <span className="text-[10px] text-amber-300/80">{kineRefus === 'fait' ? dans(['Déjà vu cette semaine', 'Already seen this week']) : dans(['Pas assez d’argent', 'Not enough money'])}</span>}
           </span>
-          <Bouton plein disabled={!!kineRefus || ev} onClick={() => changer(() => { commencerActivite(a,'kine'); })}>{dans(['OK', 'GO'])}</Bouton>
+          <Bouton plein={conseille === 'kine'} disabled={!!kineRefus || ev} onClick={() => changer(() => { commencerActivite(a,'kine'); })}>{dans(['OK', 'GO'])}</Bouton>
         </div>
         {soin('osteo', ['Ostéopathe', 'Osteopath'], ['Soulage une gêne et la fatigue, non remboursé', 'Eases a niggle and fatigue, not reimbursed'], '50 min')}
       </Carte>
@@ -1974,13 +1781,13 @@ function Piece({ figee, lieu, titre, look, nuit, gens, ouvrir, parler, sortir }:
     <div className="absolute inset-0 z-[5] bg-[#0A1410]">
       <div ref={hote} className="absolute inset-0 overflow-hidden isolate" />
       <div className="absolute inset-x-0 top-0 flex items-center justify-between gap-2 p-3 pt-[max(env(safe-area-inset-top),0.75rem)] pointer-events-none">
-        <span className="rounded-xl bg-[rgba(8,18,14,0.86)] px-3 py-1.5 font-black font-display tracking-wide" style={{ color: VERT }}>{titre.toUpperCase()}</span>
+        <span className="cc-pilule min-w-0"><span className="truncate">{titre}</span></span>
         <span className="flex gap-1.5 pointer-events-auto">
-          <button onClick={() => ouvrir()} className="rounded-xl px-3 py-1.5 text-[11px] font-black text-[#0F2A1E]" style={{ background: VERT }}>{dans(['ICI', 'HERE'])}</button>
-          <button onClick={sortir} className="rounded-xl bg-[rgba(8,18,14,0.86)] px-3 py-1.5 text-[11px] font-black text-white">{dans(['SORTIR', 'LEAVE'])}</button>
+          <button onClick={() => ouvrir()} className="cc-pilule" style={{ background: 'linear-gradient(180deg,#5FF0A0,#25CE73)' }}>{dans(['Que faire ici ?', 'What’s here?'])}</button>
+          <button onClick={sortir} className="cc-pilule">{dans(['Sortir', 'Leave'])}</button>
         </span>
       </div>
-      <p className="absolute inset-x-0 bottom-3 text-center text-[11px] font-bold text-white/60 pointer-events-none">{dans(['Touche un meuble ou quelqu’un. La porte verte ramène en ville.', 'Tap furniture or someone. The green door takes you back to town.'])}</p>
+      <p className="absolute inset-x-0 bottom-3 text-center text-[13px] font-bold text-white [text-shadow:0_1px_6px_#000] px-4 pointer-events-none">{dans(['Touche un meuble ou quelqu’un. La porte verte ramène en ville.', 'Tap furniture or someone. The green door takes you back to town.'])}</p>
     </div>
   );
 }
@@ -2012,7 +1819,7 @@ function Ici({ a, lieu, parler }: { a: Athlete; lieu: Lieu; parler: (p: Personne
     <div className="flex flex-wrap gap-1.5 items-center">
       <span className="text-[10px] font-black tracking-widest text-white/50">{dans(['ICI', 'HERE'])}</span>
       {la.map(p => (
-        <button key={p} onClick={() => parler(p)} className="rounded-full bg-white/90 text-[#0F2A1E] px-2.5 py-1 text-[11px] font-black">
+        <button key={p} onClick={() => parler(p)} className="rounded-full bg-[#fff] text-[#0B2250] shadow px-2.5 py-1 text-[11px] font-black">
           {dans(GENS[p].nom(a))} · {dans(['parler', 'talk'])}
         </button>
       ))}
@@ -2029,7 +1836,7 @@ function Lien({ v }: { v: number }) {
         <div className="absolute inset-y-0 left-1/2 w-px bg-white/30" />
         <div className="absolute inset-y-0 rounded-full" style={{ left: `${Math.min(50, 50 + v / 2)}%`, width: `${Math.abs(v) / 2}%`, background: c }} />
       </div>
-      <span className="text-[10px] font-bold" style={{ color: c }}>{dans(etiquette(v))} · {v > 0 ? '+' : ''}{v}</span>
+      <span className="text-[10px] font-bold" style={{ color: lisible(c) }}>{dans(etiquette(v))} · {v > 0 ? '+' : ''}{v}</span>
     </div>
   );
 }
@@ -2041,9 +1848,9 @@ function FicheDePersonne({ a, p, ev, changer }: { a: Athlete; p: Personne; ev: b
     <>
       <Lien v={lienDe(a, p)} />
       {bulle && (
-        <div className="relative rounded-2xl bg-white text-[#10251C] px-3 py-2 text-sm font-semibold leading-snug shadow-lg">
+        <div className="relative rounded-2xl bg-[#fff] text-[#10251C] px-3 py-2 text-sm font-semibold leading-snug shadow-lg">
           {dans(bulle)}
-          <span className="absolute -top-1.5 left-6 w-3 h-3 rotate-45 bg-white" />
+          <span className="absolute -top-1.5 left-6 w-3 h-3 rotate-45 bg-[#fff]" />
         </div>
       )}
       <Carte titre={dans(['INTERAGIR', 'INTERACT'])} icone={MessageCircle}>
@@ -2090,12 +1897,11 @@ function Proches({ a }: { a: Athlete }) {
 function Feuille({ titre, sous, onFermer, children }: { titre: string; sous?: string; onFermer: () => void; children: React.ReactNode }) {
   return (
     <div className="absolute inset-x-0 bottom-0 z-10 flex justify-center px-[max(env(safe-area-inset-left),0.5rem)] pr-[max(env(safe-area-inset-right),0.5rem)] pb-[max(env(safe-area-inset-bottom),0.5rem)]">
-      <motion.div {...PANNEAU} className="w-full max-w-lg max-h-[68vh] overflow-y-auto rounded-2xl border p-3 flex flex-col gap-2 shadow-2xl"
-                  style={{ borderColor: `${VERT}66`, background: 'linear-gradient(160deg, #10251CF5, #0A1410F7)' }}>
-        <div className="flex items-start justify-between gap-2 sticky -top-3 -mx-3 px-3 pt-3 pb-1 -mt-3 z-10 rounded-t-2xl bg-[#10251C]">
+      <motion.div {...PANNEAU} className="w-full max-w-lg max-h-[68vh] [@media(max-height:520px)]:max-h-[92dvh] overflow-y-auto rounded-[26px] p-3 flex flex-col gap-2 shadow-2xl carriere-clair bg-gradient-to-b from-[#EAF4FF] to-[#CFE6FF]">
+        <div className="flex items-start justify-between gap-2 sticky -top-3 -mx-3 px-3 pt-3 pb-1 -mt-3 z-10 rounded-t-[26px] bg-[#EAF4FF]">
           <div className="min-w-0">
-            <h3 className="font-black font-display text-xl tracking-wide" style={{ color: VERT }}>{titre}</h3>
-            {sous && <p className="text-[10px] font-bold tracking-widest text-white/50">{sous}</p>}
+            <h3 className="font-black italic text-xl leading-tight">{titre}</h3>
+            {sous && <p className="text-xs font-bold text-white/70">{sous}</p>}
           </div>
           <button onClick={onFermer} aria-label={mot('fermer')} className="p-3 -m-1.5 text-white/70 hover:text-white"><X size={18} /></button>
         </div>
@@ -2216,7 +2022,7 @@ function DansLeLieu({ lieu, a, ev, leJour, changer, aller, surSeance, onEffacer,
             </span>
             {raison
               ? <span className="text-[10px] font-black tracking-widest text-white/40">{raison === 'faite' ? mot('faite') : raison === 'blesse' ? mot('blesse') : mot('pris')}</span>
-              : <Bouton plein disabled={ev} onClick={() => surSeance(j)}>{mot('sentrainer')}</Bouton>}
+              : <Bouton plein={j === seancesIci.find(x => !seancePossible(a, x))} disabled={ev} onClick={() => surSeance(j)}>{mot('sentrainer')}</Bouton>}
           </div>
         );
       })}
@@ -2233,7 +2039,7 @@ function DansLeLieu({ lieu, a, ev, leJour, changer, aller, surSeance, onEffacer,
           <button key={j} disabled={fait} onClick={() => aller(l)} className="flex items-center gap-2 text-left disabled:opacity-40">
             <span className="w-1 self-stretch rounded-full" style={{ background: COULEUR[SEANCES[j].stat] }} />
             <span className="flex-1 min-w-0 text-xs"><b>{mot(j)}</b> · {dans(EXOS[exerciceDuJour(a, j)].nom)}</span>
-            <span className="text-[10px] font-black tracking-widest" style={{ color: fait ? undefined : VERT }}>{fait ? mot('faite') : `${nomLieu(l)} ›`}</span>
+            <span className="text-[10px] font-black tracking-widest" style={{ color: fait ? undefined : VERT_T }}>{fait ? mot('faite') : `${nomLieu(l)} ›`}</span>
           </button>
         );
       })}
@@ -2337,7 +2143,7 @@ function DansLeLieu({ lieu, a, ev, leJour, changer, aller, surSeance, onEffacer,
             <span className="text-[10px] text-white/55">{dans(['Les trajets 3 fois plus vite qu’à pied, gratuits', 'Trips 3× faster than walking, free'])}</span>
           </span>
           {a.velo
-            ? <span className="text-[10px] font-black tracking-widest" style={{ color: VERT }}>{mot('possede')}</span>
+            ? <span className="text-[10px] font-black tracking-widest" style={{ color: VERT_T }}>{mot('possede')}</span>
             : <Bouton disabled={a.argent < PRIX_VELO} onClick={() => changer(() => { payer(a, -PRIX_VELO, 'Vélo', 'Bike'); a.velo = true; })}>{PRIX_VELO} BC</Bouton>}
         </div>
         <ListeMateriel a={a} changer={changer} />
@@ -2460,20 +2266,18 @@ function Dialogue({ a, onRepondu }: { a: Athlete; onRepondu: () => void }) {
   const ev = evenement(a.evenement);
   if (!ev) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-black/70
+    <div className="fixed inset-0 z-[80] flex carriere-clair items-end sm:items-center justify-center bg-[#0B2250]/45
                     px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)]">
       <motion.div {...PANNEAU} key={ev.id}
-                  className="w-full max-w-md rounded-2xl border p-4 flex flex-col gap-3 shadow-2xl"
-                  style={{ borderColor: `${VERT}80`, background: 'linear-gradient(160deg, #10251CF7, #0A1410F7)' }}>
-        <span className="text-[10px] font-black tracking-[0.22em]" style={{ color: VERT }}>{dans(ev.qui).toUpperCase()}</span>
-        <p className="text-sm leading-relaxed text-white/90">{dans(ev.texte(a))}</p>
+                  className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-[26px] p-4 flex flex-col gap-3 shadow-2xl bg-gradient-to-b from-[#EAF4FF] to-[#CFE6FF]">
+        <span className="text-[10px] font-black tracking-[0.22em]" style={{ color: VERT_T }}>{dans(ev.qui).toUpperCase()}</span>
+        <p className="text-[15px] font-medium leading-relaxed">{dans(ev.texte(a))}</p>
         <div className="flex flex-col gap-2">
           {ev.choix.map((c, i) => {
             const ok = !c.possible || c.possible(a);
             return (
               <button key={i} disabled={!ok} onClick={() => { if (repondre(a, i)) onRepondu(); }}
-                      className="text-left rounded-xl border border-white/15 bg-white/5 px-3 py-2 disabled:opacity-35
-                                 hover:enabled:bg-white/10 transition-colors">
+                      className="cc-option disabled:opacity-45">
                 <span className="block text-sm font-bold">{dans(c.t)}</span>
                 {c.d && <span className="block text-[11px] text-white/55">{dans(c.d)}</span>}
               </button>
@@ -2511,7 +2315,7 @@ export function FinDeCourseAthlete() {
       <motion.div {...PANNEAU} className="w-full max-w-md flex flex-col items-center gap-3 text-center">
         {r && (
           <>
-            <span className="text-[10px] font-bold tracking-[0.28em]" style={{ color: VERT }}>
+            <span className="text-[10px] font-bold tracking-[0.28em]" style={{ color: VERT_T }}>
               {(r.meeting ? dans(r.meeting) : mot(COMPETITIONS[r.niveau].cle)).toUpperCase()} · {libelleEpreuve(r.epreuve).toUpperCase()}
             </span>
             {r.tour && <span className="text-[10px] font-black tracking-[0.3em] text-white/60">{dans(NOM_DU_TOUR[r.tour])}</span>}
@@ -2529,14 +2333,14 @@ export function FinDeCourseAthlete() {
               <p className="text-xs text-white/65">{dans(['Les deux premiers passent directement. Autres courses simulées.', 'Top two qualify directly. Other races simulated.'])}</p>
             </div>}
             {r.vent != null && (
-              <span className="text-xs" style={{ color: r.homologue ? undefined : '#F5A623' }}>
+              <span className="text-xs" style={{ color: r.homologue ? undefined : OR_T }}>
                 {dans(['Vent', 'Wind'])} {r.vent > 0 ? '+' : ''}{r.vent.toFixed(1)} m/s{!r.homologue && dans([' · trop de vent : record non homologué', ' · wind too strong: not a legal record'])}
               </span>
             )}
-            {r.record && <span className="text-sm font-black" style={{ color: VERT }}>{dans(['RECORD PERSONNEL !', 'PERSONAL BEST!'])}</span>}
+            {r.record && <span className="text-sm font-black" style={{ color: VERT_T }}>{dans(['RECORD PERSONNEL !', 'PERSONAL BEST!'])}</span>}
             {r.blessure && <span className="text-sm font-bold text-red-400">{dans(BLESSURES[r.blessure].nom)} · {dans(['va voir le médecin du sport', 'see the sports doctor'])}</span>}
             {!r.suivant && !r.meeting && (
-              <span className="text-sm" style={{ color: suivant ? VERT : undefined }}>
+              <span className="text-sm" style={{ color: suivant ? VERT_T : undefined }}>
                 {r.selection ? `${mot('qualifie', { c: mot(suivant!.cle) })} · ${dans([`dans ${r.avantLesJeux} semaines`, `in ${r.avantLesJeux} weeks`])}`
                   : r.jeux ? dans(['Les 0.Games sont passés. Tu peux changer de discipline, au tableau de bord.', 'The 0.Games are over. You can switch events, on your dashboard.'])
                   : r.niveau === MONDE && r.chrono !== null && r.place <= 3 && r.avantLesJeux !== undefined ? dans([
@@ -2586,7 +2390,7 @@ function ListeMateriel({ a, changer }: { a: Athlete; changer: (f: () => void) =>
               </span>)}
         </span>
         {r === 'possede'
-          ? <span className="text-[10px] font-black tracking-widest" style={{ color: VERT }}>{mot('possede')}</span>
+          ? <span className="text-[10px] font-black tracking-widest" style={{ color: VERT_T }}>{mot('possede')}</span>
           : <Bouton disabled={!!r} onClick={() => changer(() => { acheter(a, p.id); })}>{u !== null ? `${mot('racheter')} ` : ''}{prixDuMateriel(a, p.prix)} BC</Bouton>}
       </div>
     );

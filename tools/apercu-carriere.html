@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>La Carriere d'athlete, seule</title>
+<link rel="stylesheet" href="/src/index.css">
+<style>html,body,#root{margin:0;height:100%;background:#0B2250;overflow:hidden}</style>
+<!--
+  LA CARRIERE D'ATHLETE SANS PASSER PAR L'ACCUEIL (24/12/2026) : le vrai panneau de l'onglet, la vraie sauvegarde locale.
+  VITE_CANAL=test npx vite --port 5573, puis /tools/apercu-carriere.html    ?langue=en : en anglais
+  Photographier tous les ecrans : node tools/carriere-ecrans.mjs <dossier>
+-->
+<div id="root"></div>
+<script type="module">
+  import React from 'react';
+  import { createRoot } from 'react-dom/client';
+  import { SprinterApp } from '/src/game/engine.ts';
+  import { PanneauAthlete } from '/src/components/screens/CarriereAthlete.tsx';
+  const l = new URLSearchParams(location.search).get('langue');
+  if (l) globalThis.SprinterI18N.setLang(l);
+  void SprinterApp;
+  createRoot(document.getElementById('root')).render(React.createElement(PanneauAthlete));
+</script>
+</html>

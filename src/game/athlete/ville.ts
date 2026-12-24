@@ -646,6 +646,8 @@ const COULEURS_AUTO = ['#C0392B', '#2E86C1', '#F4F6F7', '#1C2833', '#F1C40F', '#
 export type OptionsVille = Options;
 type Options = {
   regieLocale?: boolean;
+  /** Les pixels que l'ecran couvre en bas (« A faire », les boutons) : l'image remonte de la moitie, l'athlete reste au-dessus. */
+  bas?: () => number;
   look: any;
   /** Ou l'on se tient (metres), ou null : devant la maison. */
   depart: P2 | null;
@@ -921,7 +923,7 @@ export class Ville {
 
     const credit = document.createElement('div');
     credit.textContent = '© contributeurs OpenStreetMap · IGN BD TOPO';
-    credit.style.cssText = 'position:absolute;right:6px;bottom:4px;font:10px system-ui;color:rgba(0,0,0,.55);pointer-events:none;z-index:2';
+    credit.style.cssText = 'position:absolute;right:6px;bottom:calc(var(--bas-ville,0px) + 4px);font:10px system-ui;color:#0B2250;text-shadow:0 0 3px #fff,0 0 3px #fff;pointer-events:none;z-index:2';
     hote.appendChild(credit);
 
     this.redimensionner();
@@ -1797,7 +1799,10 @@ export class Ville {
     this.camera.left = -vue / 2; this.camera.right = vue / 2;
     this.camera.top = vue / asp / 2; this.camera.bottom = -vue / asp / 2;
     this.camera.updateProjectionMatrix();
-    this.dos.aspect = asp; this.dos.updateProjectionMatrix();
+    this.dos.aspect = asp;
+    const bas = this.o.bas?.() || 0;
+    if (bas) for (const c of [this.camera, this.dos]) c.setViewOffset(l, h, 0, bas / 2, l, h);   // recalcule la projection
+    else this.dos.updateProjectionMatrix();
     // figee, la boucle ne tourne pas : redessiner une fois a la nouvelle taille
     if (this.enPause && this.construite && this.moi) this.dessinerVille(this.moi,0,performance.now());
   };
@@ -2217,13 +2222,13 @@ export class Ville {
     const k = 0.5, c = document.createElement('canvas');
     c.width = Math.ceil((x1 - x0) * k) + 4; c.height = Math.ceil((z1 - z0) * k) + 4;
     const g = c.getContext('2d')!;
-    g.fillStyle = '#337b92';
+    g.fillStyle = '#7CC6F5';
     for (const polygone of this.donneesEau) {
       g.beginPath();
       for (const [x,z] of polygone) g.lineTo((x-x0)*k+2,(z-z0)*k+2);
       g.closePath(); g.fill();
     }
-    g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 2.2; g.lineCap = 'round'; g.beginPath();
+    g.strokeStyle = '#ffffff'; g.lineWidth = 2.6; g.lineCap = 'round'; g.beginPath();
     for (let i = 0; i < r.xs.length; i++) for (const j of r.adj[i]) if (j > i) {
       g.moveTo((r.xs[i] - x0) * k + 2, (r.zs[i] - z0) * k + 2); g.lineTo((r.xs[j] - x0) * k + 2, (r.zs[j] - z0) * k + 2);
     }
@@ -2243,9 +2248,9 @@ export class Ville {
       const c = this.mini = document.createElement('canvas');
       const T = Ville.TAILLE_MINI, dpr = Math.min(2, window.devicePixelRatio || 1);
       c.width = c.height = T * dpr;
-      // au-dessus des besoins (CarriereAthlete : w-44, ~100 px de haut, en bas a gauche)
-      c.style.cssText = `position:absolute;left:max(env(safe-area-inset-left),0.5rem);bottom:calc(max(env(safe-area-inset-bottom),0.5rem) + 7rem);width:${T}px;height:${T}px;`
-        + 'border-radius:999px;pointer-events:none;z-index:2;box-shadow:0 4px 14px rgba(0,0,0,.45);border:2px solid rgba(255,255,255,.25)';
+      // au-dessus de « A faire », qui donne sa hauteur (--bas-ville, carriere-clair.css)
+      c.style.cssText = `position:absolute;left:max(env(safe-area-inset-left),0.5rem);bottom:calc(var(--bas-ville,0px) + 1.4rem);width:${T}px;height:${T}px;`
+        + 'border-radius:999px;pointer-events:none;z-index:2;box-shadow:0 4px 14px #0b225055;border:3px solid #FFFDF4';
       c.setAttribute('aria-hidden', 'true');
       this.hote.appendChild(c);
     }
@@ -2264,7 +2269,7 @@ export class Ville {
     };
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, T, T);
     g.save(); g.beginPath(); g.arc(R, R, R, 0, Math.PI * 2); g.clip();
-    g.fillStyle = 'rgba(10,22,16,0.82)'; g.fillRect(0, 0, T, T);
+    g.fillStyle = '#B9DFA4'; g.fillRect(0, 0, T, T);
     if (this.fondMini) {
       const b = this.boiteMini, e = m / b.k;
       g.translate(R, R); g.rotate(-angle); g.scale(e, e);
@@ -2274,7 +2279,7 @@ export class Ville {
     for (const l of Object.keys(this.portes) as Lieu[]) {
       const [x, y] = ecran(this.portes[l][0], this.portes[l][1]);
       if ((x - R) ** 2 + (y - R) ** 2 > R * R || l === this.guideLieu) continue;
-      g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillRect(x - 2.5, y - 2.5, 5, 5);
+      g.fillStyle = '#0B2250'; g.fillRect(x - 2.5, y - 2.5, 5, 5);
     }
     if (this.lieuVise && balade(this.lieuVise)) {
       g.strokeStyle = '#67e8f9'; g.lineWidth = 3; g.beginPath(); g.moveTo(R,R);
