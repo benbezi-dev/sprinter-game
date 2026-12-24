@@ -1,0 +1,61 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Jumper — le sautoir en 3D, toujours au meme instant</title>
+<style>html,body{margin:0;height:100%;background:#0b0d14;overflow:hidden}#c{position:fixed;inset:0;width:100%;height:100%;opacity:0}</style>
+<!--
+  LE DECOR DU SAUTOIR 3D, POUR LE COMPARER D'UNE RETOUCHE A L'AUTRE (22/12/2026).
+  Un adversaire saute tout seul (le tirage est fixe), l'image se fige dans le sable, sous le plan large.
+
+  npm run dev, puis /tools/apercu-sautoir-3d.html?plans=1&heure=jour
+    &etape=0..5  le stade      &epreuve=longueur|triple      &arret=0.7  s apres l'impact (ou arret=elan)
+  Rien ne part au serveur : tout appel hors de cette machine est refuse.
+-->
+<div id="hote"><canvas id="c"></canvas></div>
+<script>
+  const vrai = window.fetch.bind(window);
+  window.fetch = (u, o) => {
+    const h = new URL(typeof u === 'string' ? u : (u.url || String(u)), location.href);
+    return /^(blob|data):$/.test(h.protocol) || h.hostname === 'localhost' || h.hostname === '127.0.0.1' ? vrai(u, o) : Promise.reject(new Error('apercu : hors ligne'));
+  };
+  // le meme tirage a chaque chargement
+  let g = 20261222; Math.random = () => { g = (g * 16807) % 2147483647; return g / 2147483647; };
+</script>
+<script type="module">
+  import { SprinterApp, updateLogic } from '/src/game/engine.ts';
+  import { armerConcoursSaut, faireSauterAdversaire, etatSaut } from '/src/game/longueur-course.js';
+  import * as R from '/src/game/course-3d.ts';
+  import { scene3DChargee } from '/src/game/canal.ts';
+  scene3DChargee();   // (la 3D se charge apres la page : canal.ts, SCENE_3D)
+  const q = new URLSearchParams(location.search), { G } = SprinterApp;
+  const cv = document.getElementById('c');
+  const caler = () => { cv.width = innerWidth; cv.height = innerHeight; G.cv = cv; G.dpr = 1; G.VW = cv.width; G.VH = cv.height; G.portrait = innerHeight > innerWidth; };
+  caler(); addEventListener('resize', caler);
+  SprinterApp.load();
+  const triple = q.get('epreuve') === 'triple';
+  armerConcoursSaut(+(q.get('etape') || 0), triple ? 'triple' : 'longueur');
+  const sauter = () => faireSauterAdversaire({ nom: 'Leroy', essai: { metres: triple ? 16.2 : 7.4, vent: 0, mordu: false } });
+  sauter();
+  const arret = q.get('arret') || '0.7';
+  let fige = false, images = 0, ms = [];
+  window.__sautoir = { get fige() { return fige; }, etat: etatSaut, images: () => images, R, G,
+    ms: () => { const t = [...ms].sort((a, b) => a - b); return { mediane: t[t.length >> 1], p95: t[Math.floor(t.length * 0.95)] }; } };
+  // le volet cache gele requestAnimationFrame : la page avance par messages, puis s'arrete
+  const souffler = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); });
+  const dessiner = (dt) => { const t0 = performance.now(); R.rendre(SprinterApp, dt); ms.push(performance.now() - t0); if (ms.length > 240) ms.shift(); images++; };
+  const photo = () => { dessiner(0.0001); return document.querySelector('#hote canvas:not(#c)').toDataURL('image/png'); };
+  window.__sautoir.photo = photo;
+  // le temps de charger le stade et les corps
+  const t0 = performance.now(), attente = +(q.get('chauffe') || 9) * 1000;
+  while (performance.now() - t0 < attente) { dessiner(1 / 60); await new Promise(r => setTimeout(r, 120)); }
+  for (let i = 0; i < 1500 && !fige; i++) {
+    const e = etatSaut(); if (!e) break;
+    updateLogic(1 / 60);
+    fige = arret === 'elan' ? e.phase === 'elan' && e.t > 1 : e.phase === 'reception' && !!e.reception && e.reception.t >= +arret;
+    dessiner(1 / 60); await souffler();
+  }
+  // la camera finit de se poser
+  for (let i = 0; i < 40; i++) { dessiner(1 / 60); await souffler(); }
+  const nom = q.get('photo');
+  if (nom) await fetch(`http://127.0.0.1:5299/f/${nom}`, { method: 'POST', body: photo() });
+  document.title = 'pret'; window.__pret = true;
+</script>

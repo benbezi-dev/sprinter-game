@@ -29,6 +29,7 @@ import {
   SENSATIONS, plancherBassin, dessinerGrains, dessinerOnde, dessinerTrainee,
 } from './longueur-sensations.js';
 import { RAMENE, sousPhaseVol } from './sauts-ramene.js';
+import { DEROULE, regleA } from './sauts-verdict.js';
 
 /** Le signe d'un cote dans le repere du sautoir : la gauche vers -y. */
 const signeCote = (cote) => (cote === 'left' ? -1 : 1);
@@ -39,6 +40,10 @@ const signeCote = (cote) => (cote === 'left' ? -1 : 1);
 // cheville au-dessus de la semelle, et le pivot des cuisses debout.
 const CUISSE = 0.392, JAMBE = 0.380, CHEVILLE = 0.07, PIVOT = 0.85;
 const DEBOUT_Z = 0.87;
+/** Le centre de masse a l'avant-dernier appui, en metres sous la course (WA 2017 : 3 a 5 cm). */
+const ABAISSE_AVANT_DERNIER = 0.045;
+/** Le creux du bassin pendant chaque appel : la planche (3 cm, WA 2017), puis le pas et le saut du triple. */
+const CREUX_TRIPLE = [0.03, 0.12, 0.09];
 
 const lisse = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 const mix = (a, b, t) => a + (b - a) * t;
@@ -138,8 +143,30 @@ export function postureDe(e, r, ech) {
     }
     case 'elan': {
       // Il vient de partir : la posture s'efface en deux dixiemes.
-      P.w = Math.max(0, 1 - e.t / 0.22);
-      return P.w > 0 ? P : null;
+      // LES PIEDS AU SOL A L'ARRET (l'auteur, 09/12, capture 3D : « pose son pied au sol, il n'a rien a faire en
+      // levitation ») : sur la piste d'elan sans vitesse, la foulee du moteur restait figee, un pied en l'air. Tant
+      // qu'il n'a pas pris 1,6 m/s, la posture d'attente — un pied devant, l'autre sur la pointe — reste et s'efface
+      // a mesure qu'il accelere.
+      const arret = 1 - lisse((r.v || 0) / 1.6);
+      if (arret > 1 - Math.max(0, 1 - e.t / 0.22)) {
+        J[A] = [0.14, 0.03, 0.05];
+        J[B] = [-0.20, -0.46, -0.55];
+        BR[A] = [-0.30, 0.10];
+        BR[B] = [0.28, 0.85];
+        P.buste = -0.16;
+        P.leve = -0.03;
+      }
+      P.w = Math.max(0, 1 - e.t / 0.22, arret);
+      if (P.w > 0) return P;
+      // L'AVANT-DERNIER APPUI (rapport WA Londres 2017 : la foulee s'allonge de 6 %, puis la derniere se
+      // raccourcit de 9 %). Le sauteur s'ASSIED un peu sur l'avant-dernier appui — le centre de masse
+      // descend de quelques centimetres, a 2-3 m de la planche —, puis la derniere foulee, courte et vive,
+      // le remonte sur la planche. Seul le bassin bouge : la foulee reste celle du moteur.
+      const D = e.ligne - (r.d + AVANCE_PIED);
+      const k = Math.max(0, 1 - Math.abs(D - 2.4) / 1.6);
+      const E = e.postureElan || (e.postureElan = { w: 1, leve: 0, buste: null, hanche: 0 });
+      E.leve = -ABAISSE_AVANT_DERNIER * ech * k * k * (3 - 2 * k);
+      return E.leve < 0 ? E : null;
     }
     case 'traverse':
       return null;
@@ -155,7 +182,11 @@ export function postureDe(e, r, ech) {
         ? { orteil: e.pose.orteil, u: 0.12 * Math.min(1, e.pose.t / 0.3), charge: Math.min(1, e.pose.t / 0.3) * 0.6 }
         : e.appel;
       const u = a.u, charge = a.charge;
-      const hz = mix(0.82, 0.96, lisse(u)) - 0.10 * charge;
+      // LE CONTACT : la jambe d'appel AMORTIT puis pousse. Le genou plie de 173 a 139 degres a mi-contact
+      // (WA 2017) et le centre de masse descend de 3 cm en longueur ; au triple, l'appui du pas et celui
+      // du saut encaissent la chute du bond d'avant : 18 et 13 cm chez Rojas (WA 2017, triple femmes).
+      const creux = (e.phase === 'pose' ? CREUX_TRIPLE[Math.min(2, (e.bond | 0) + 1)] : CREUX_TRIPLE[Math.min(2, e.bond | 0)]) * ech;
+      const hz = mix(0.82, 0.96, lisse(u)) - 0.10 * charge - creux * Math.sin(Math.PI * Math.min(1, u));
       const pointe = (a.orteil - r.d) * ech;
       const cheville = pointe - 0.16;
       const pied = mix(0.12, -0.95, lisse(u));
@@ -636,6 +667,19 @@ function trait(ctx, api, x0, y0, x1, y1, style, largeur, z = 0) {
   ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
 }
 
+// (le contour d'une chaussure, du bout au talon : a combien de la pointe, et sa demi-largeur)
+const SEMELLE = [[0, 0], [0.004, 0.018], [0.022, 0.036], [0.06, 0.048], [0.105, 0.044], [0.165, 0.031], [0.225, 0.034], [0.268, 0.028], [0.29, 0]];
+/** La marque d'une semelle, la pointe en `xp` : la partie comprise entre `x0` et `x1`. */
+function semelle(ctx, api, xp, y, x0, x1, fill) {
+  ctx.beginPath();
+  for (let i = 0; i < 2 * SEMELLE.length; i++) {
+    const s = i < SEMELLE.length ? 1 : -1, [d, l] = SEMELLE[s > 0 ? i : 2 * SEMELLE.length - 1 - i];
+    const p = api.solid(Math.max(x0, Math.min(x1, xp - d)), y + s * l, 0.007);
+    if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]);
+  }
+  ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+}
+
 /** Un creux ovale dans le sable, a plat : demi-axes `rx` (le long) et `ry`, en metres. */
 function creuser(ctx, api, x, y, rx, ry, c, alpha) {
   if (!(alpha > 0.01)) return;
@@ -661,6 +705,27 @@ function plaquer(ctx, api, im, x0, y0, mw, alpha = 1) {
   ctx.transform((ex[0] - o[0]) / k, (ex[1] - o[1]) / k, (ey[0] - o[0]) / k, (ey[1] - o[1]) / k, o[0], o[1]);
   ctx.drawImage(im, 0, 0);
   ctx.restore();
+}
+
+/**
+ * LE GROS PLAN SUR LA PLANCHE (sauts-verdict.js) : la marque du pied, la ligne qui s'allume, la regle qui avance de la
+ * ligne a la pointe, et la planche qui passe au vert — la ou le pied devait tomber. (La 3D : course-3d/planche-3d.ts.)
+ */
+function mesurerLaPlanche(ctx, api, e, Y) {
+  const v = e.verdict && !e.verdict.fini ? e.verdict : null;
+  if (!v) return;
+  const L = e.ligne, demi = PLANCHE.longueur / 2, xp = L - v.ecart, cy = Y + (e.jambeAppel ? 0.08 : -0.08), m = api.scaleM();
+  const c = v.sorte === 'mordu' ? [248, 113, 113] : [251, 146, 60];
+  const vert = lisse((v.t - DEROULE.conseil) / 0.35) * (0.34 + 0.2 * Math.sin((v.t - DEROULE.conseil) * 5));
+  if (vert > 0.01) dalle(ctx, api, L - PLANCHE.largeur, Y - demi, L, Y + demi, rgb([74, 222, 128], vert), 0.006);
+  // la semelle, avant la ligne et apres elle
+  semelle(ctx, api, xp, cy, -1, L, rgb(c, 0.34));
+  if (xp > L) semelle(ctx, api, xp, cy, L, 9e9, rgb(c, 0.85));
+  trait(ctx, api, L, Y - demi, L, Y + demi, v.sorte === 'mordu' ? rgb(c) : 'rgb(255,255,255)', Math.max(1.5, 0.008 * m), 0.008);
+  if (v.t < DEROULE.regle) return;
+  const x1 = L + (xp - L) * regleA(v.t), yr = cy - 0.14, w = Math.max(2, 0.012 * m);
+  trait(ctx, api, L, yr, x1, yr, rgb(c), w, 0.009);
+  for (const x of [L, x1]) trait(ctx, api, x, yr - 0.035, x, yr + 0.035, rgb(c), w, 0.009);
 }
 
 /**
@@ -707,11 +772,12 @@ export function dessinerSol(ctx, api, e, th) {
           p.actif ? 'rgb(214,206,168)' : 'rgba(170,166,150,0.8)', 0.004);
   }
   // Le pied mordu y laisse sa pointe : c'est ce que le juge regarde.
-  if (e.traceMordue != null && e.traceMordue > L && e.traceMordue < L + PLASTICINE.largeur + 0.3) {
+  if (e.traceMordue != null && e.traceMordue > L && e.traceMordue < L + PLASTICINE.largeur + 0.3 && !(e.verdict && !e.verdict.fini)) {
     const x = Math.min(L + PLASTICINE.largeur - 0.01, e.traceMordue);
     const cy = Y + (e.jambeAppel ? 0.08 : -0.08);
     dalle(ctx, api, L + 0.004, cy - 0.045, x, cy + 0.045, 'rgba(92,80,60,0.75)', 0.006);
   }
+  mesurerLaPlanche(ctx, api, e, Y);
 
   // LA FOSSE. L'image Blender si elle est la, un aplat sinon.
   const s = sableDu(th);

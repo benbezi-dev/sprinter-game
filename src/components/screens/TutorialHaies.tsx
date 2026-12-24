@@ -5,6 +5,7 @@ import { MONTEE, TRANSITION } from '@/lib/mouvement';
 import { Check, X, RotateCcw } from 'lucide-react';
 import { bilanHaies } from '@/game/haies-course.js';
 import { demarrerSequence, pasDuTuto, rangerLeTuto, figerLaPiste } from '@/game/haies-tuto.js';
+import { BandeauPhases } from './BandeauPhases';
 import { HaiesHUD } from './HaiesHUD';
 
 /**
@@ -80,10 +81,10 @@ const HAIES_PAR_SEQUENCE = 2;
  * d'ecrire. Un tutoriel qui recalculerait enseignerait autre chose que le jeu.
  */
 const ETAPES = [
-  { t: 'tutoh_1_t', s: 'tutoh_1_s', juge: 'appel' },
-  { t: 'tutoh_2_t', s: 'tutoh_2_s', juge: 'ciseau' },
-  { t: 'tutoh_3_t', s: 'tutoh_3_s', juge: 'cadence' },
-  { t: 'tutoh_4_t', s: 'tutoh_4_s', juge: 'relance' },
+  { t: 'tutoh_1_t', s: 'tutoh_1_s', phase: 1, juge: 'appel' },
+  { t: 'tutoh_2_t', s: 'tutoh_2_s', phase: 1, juge: 'ciseau' },
+  { t: 'tutoh_3_t', s: 'tutoh_3_s', phase: 2, juge: 'cadence' },
+  { t: 'tutoh_4_t', s: 'tutoh_4_s', phase: 2, juge: 'relance' },
 ] as const;
 
 /** Les notes qui valent une reussite, de chaque cote du geste. */
@@ -233,7 +234,7 @@ export function TutorialHaies({ onClose }: { onClose: (lancer: boolean) => void 
           aussi, et le bas de l'ecran appartient aux touches d'attaque. */}
       <div className="absolute inset-x-0 top-0 h-44 bg-gradient-to-b from-black/75 to-transparent" />
 
-      <div className="relative w-full max-w-lg mx-auto flex items-center gap-3 shrink-0">
+      <div className="relative w-full max-w-lg mx-auto flex items-center landscape:items-start gap-3 shrink-0">
         <div className="flex-1 flex gap-1.5">
           {ETAPES.map((_, i) => (
             <div key={i} className="flex-1 h-1 rounded-full bg-white/15 overflow-hidden">
@@ -248,6 +249,8 @@ export function TutorialHaies({ onClose }: { onClose: (lancer: boolean) => void 
           <X className="w-4 h-4 opacity-70" />
         </button>
       </div>
+
+      {!fini && <BandeauPhases discipline="haies" ici={ETAPES[etape].phase} demo={demo} />}
 
       {!fini && (
         <motion.div key={`t${etape}`} {...MONTEE}

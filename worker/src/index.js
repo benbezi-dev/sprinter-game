@@ -12,7 +12,7 @@ import {
 } from './mot.js';
 import { nettoyerInsta } from './insta.js';
 import { fantomeSauts } from './fantome-sauts.js';
-import { reglerDuelSaut, lireDuelSaut, annoncesSauts, accuserSauts, codeDuelSaut } from './duel-sauts.js';
+import { reglerDuelSaut, lireDuelSaut, annoncesSauts, accuserSauts, codeDuelSaut, DUEL_SAUT_PUBLIC } from './duel-sauts.js';
 export { SalleSauts } from './salle-sauts.js';
 export { SalleDirecte } from './salle.js';
 export { SalleRelais } from './salle-relais.js';
@@ -122,6 +122,7 @@ import {
 } from './identite.js';
 import { alerterRecuperation } from './courriel.js';
 import { versionsDesStores } from './app-version.js';
+import { lireInterrupteurs, poserInterrupteur } from './interrupteurs.js';
 import { empreinteIp, sousLimite, quotaAtteint, noterCodeRate, purgerLimites } from './limites.js';
 import {
   MESSAGE_PLANCHER, sousLePlancher, sousLePlancherTotal, traceIncoherente,
@@ -1538,6 +1539,24 @@ async function servir(request, env, ctx, porteur) {
       return cors(new Response(null, { status: 204 }));
     }
 
+    // Les interrupteurs du jeu : une seule position pour les deux canaux, donc avant l'aiguillage (interrupteurs.js).
+    if (url.pathname === '/interrupteurs' && (request.method === 'GET' || request.method === 'POST')) {
+      let r;
+      try {
+        if (request.method === 'POST') {
+          if (!estAdmin(request, env)) return json({ error: 'refuse' }, 403);
+          let b; try { b = await request.json(); } catch { b = null; }
+          if (!await poserInterrupteur(env.DB, b?.nom, b?.position, Date.now())) return json({ error: 'interrupteur ou position inconnus' }, 400);
+        }
+        r = json(await lireInterrupteurs(env.DB));
+      } catch (e) {
+        console.error('interrupteurs', e);
+        r = json({ error: 'interrupteurs illisibles' }, 503);
+      }
+      r.headers.set('Cache-Control', 'no-store');
+      return r;
+    }
+
     // ------------------------------------------------------------- le canal
     //
     // Un seul worker sert deux mondes. Le code d'acces presente par l'appelant
@@ -2487,11 +2506,11 @@ async function servir(request, env, ctx, porteur) {
             .map(d => sonnerEtPush(env, d, 'defi_saut', canal.test))));
         }
       }
-      // LE DUEL DE SAUT SE REGLE COMME UN DUEL DE COURSE (22/12/2026, canal de
-      // test) : les points, la serie, la piece du vainqueur, et la sonnerie
+      // LE DUEL DE SAUT SE REGLE COMME UN DUEL DE COURSE (22/12/2026 ; pour tous
+      // le 23/12) : les points, la serie, la piece du vainqueur, et la sonnerie
       // chez celui qui a lance. Voir duel-sauts.js. Un echec ici ne perd pas la
       // reponse : elle est deja ecrite, et la rejouer reglera le duel.
-      if (action === 'fantome' && status === 200 && canal.test && !corps.createur && Array.isArray(corps.resultats)) {
+      if (action === 'fantome' && status === 200 && (DUEL_SAUT_PUBLIC || canal.test) && !corps.createur && Array.isArray(corps.resultats)) {
         try {
           if (body.operation === 'lire') corps.duel = corps.resultats.length ? await lireDuelSaut(env.DB, corps.code, name) : null;
           else if (body.operation === 'repondre') {

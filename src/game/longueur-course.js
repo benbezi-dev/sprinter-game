@@ -32,19 +32,21 @@
 --------------------------------------------------------------------------- */
 
 import { SprinterApp, SprinterCore, resetInputRhythm } from './engine';
-import { suivreSaut, dessinerFantome, dessinerFantomeSeul, traceSaut, planDuSaut, imageDuRejeu } from './fantome-saut.js';
+import { suivreSaut, dessinerFantome, dessinerFantomeSeul, traceSaut, planDuSaut, imageDuRejeu, imageFantome } from './fantome-saut.js';
 import './sauts-mots.js'; // les mots des sauts, hors de la table commune
 import { poserLeTempo as tempoBrut, rendreLeTempo as rendreBrut, tempoDuMonde } from './tempo';
 import {
   SENSATIONS, lancerGrains, avancerGrains, lancerOnde, avancerOnde, pousserTrainee, avancerTrainee,
 } from './longueur-sensations.js';
 import { stadeDuSaut } from './sauts-stades.js';
-import { GESTES_SAUT_OUVERTS, SAUTS_RECORDS_DU_MONDE } from './canal';
+import { verdictDe, toucher, regleA, DEROULE, DEBUT_2D } from './sauts-verdict.js';
+import { RENDU_3D, SCENE_3D, suivreRendu, GESTES_SAUT_OUVERTS, SAUTS_RECORDS_DU_MONDE } from './canal';
+import { journaliserJoueur } from './sauts-telemetrie.js';
 import { ELAN, FOSSE, TEMPS_ESSAI } from './longueur.js';
 import {
   AVANCE_PIED, APPEL_MAXI, angleDe, TENUE_MAXI, ANGLE_MIN, ANGLE_PAR_S, RALENTI,
   vol as volDe, hauteurA, sauter, DISTANCE_ENVOL, RAMENE_VISE, RAMENE_TOLERANCE,
-  CISEAU_TOLERANCE, CISEAU_APPUIS, ANGLE_VISE, VITESSE_ELAN_RECORDS, RECORD_LONGUEUR,
+  CISEAU_TOLERANCE, CISEAU_APPUIS, jugerRamene, ANGLE_VISE, VITESSE_ELAN_RECORDS, RECORD_LONGUEUR,
 } from './longueur-jeu.js';
 import {
   RAMENE, estDecale, empreinteDe, rameneOuvert, sousPhaseVol, sousPhaseReception,
@@ -57,7 +59,9 @@ import {
 import {
   postureDe, dessinerSol, piecesDebout, dessinerPiece, prechargerSable,
 } from './longueur-rendu.js';
+import { accorderFoulee, jambeAuSol } from './sauts-attitudes.js';
 import { creerVue, PROFIL } from './sauts-vue.js';
+import { athletesEnAttente, prendreSaPlace } from './sauts-attente.js';
 import {
   creerPresentation, avancerPresentation, presentationFinie, cameraPresentation,
   piecesPresentation, dessinerEchauffement,
@@ -135,6 +139,8 @@ const EPREUVE = {
  * fait quatre centiemes sous le doigt, et le saut se regarde.
  */
 const VOL_RALENTI = 0.75;
+/** Le ralenti de l'impact dans le sable : un tiers, pendant que le bassin se pose. */
+const RALENTI_IMPACT = 0.35;
 
 /*
  * Ce que chaque ramene laisse dans le sable, ou sont les talons par rapport a
@@ -191,6 +197,14 @@ let sauvegarde = null; // ce que l'armement a pris au moteur
 const ecouteurs = new Set();
 
 function annoncer(evt) {
+  // le saut d'un adversaire (faireSauterAdversaire) : l'ecran ne le prend pas pour celui du joueur
+  const P = e && e.pilote;
+  if (P) evt.adversaire = true;
+  // le saut enregistre d'un rival, montre en 3D (jouerFantome) : sa marque et sa fin, comme en 2D
+  if (P && P.rival) {
+    if (evt.type === 'marque') evt = { type: 'fantomeMarque', cm: P.rival.cm };
+    else if (evt.type === 'fin') evt = { type: 'fantomeFin' };
+  }
   for (const f of ecouteurs) { try { f(evt); } catch (err) { /* un ecran ne fait pas tomber le saut */ } }
 }
 
@@ -230,13 +244,54 @@ function angleVise() {
 /* ------------------------------------------------------------ l'armement */
 
 /**
+ * EN 3D OU EN 2D (23/12/2026). Le joueur choisit son rendu, et la 3D peut manquer : pas encore chargee, ou refusee par
+ * l'appareil. Le sautoir ne se pose pas au meme endroit dans les deux (poserLaVue) : le concours retient donc le sien
+ * (`en3D`, recopie dans l'etat pour l'ecran), le reprend a chaque essai (nouveauSauteur), et repasse en 2D
+ * tout de suite si la 3D s'en va au milieu d'un saut. L'image suit (GameCanvas, saut3D.actif).
+ */
+let en3D = false;
+suivreRendu(() => {
+  if (!e || !vue || !en3D || RENDU_3D) return;
+  const G = SprinterApp.G, j = G.player;
+  if (j) vue.rendre(j);
+  poserLaVue();
+  if (j) { j.montre3D = null; G.runners = [j]; vue.poser(j); }
+  if (grosPlan()) e.verdict.t = Math.max(e.verdict.t, DEBUT_2D);
+  placerCamera(true);
+});
+
+/** Ou le sautoir se pose dans le stade, et ce qui s'ecarte pour lui : la tribune, le decor, les adversaires. */
+function poserLaVue() {
+  const G = SprinterApp.G, C = SprinterCore.C;
+  en3D = e.en3D = RENDU_3D && SCENE_3D;
+  // EN 3D, LE SAUTOIR EST DANS LA PELOUSE, a PISTE_Y de la corde, le long de la ligne droite : au-dela du
+  // dernier couloir, la tribune du stade 3D ne recule pas et le cachait derriere les panneaux (27/11)
+  vue = en3D
+    ? creerVue({ rot: 0, pivotLocal: [LIGNE, PISTE_Y], pivotMonde: [LIGNE, PISTE_Y], laneW: C.LANE_W })
+    : LE_LONG
+    ? creerVue({ rot: 0, pivotLocal: [LIGNE, PISTE_Y], pivotMonde: [LIGNE, C.LANE_W * C.LANE_COUNT + AU_DELA], laneW: C.LANE_W })
+    : creerVue({ rot: PROFIL, pivotLocal: [LIGNE, PISTE_Y], pivotMonde: PIVOT_MONDE, laneW: C.LANE_W });
+  // LES ADVERSAIRES, debout entre la piste d'elan et la corde, pres de la marque (en 3D seulement :
+  // la 2D tourne le sautoir, et ses tribunes les cacheraient)
+  e.attente = en3D ? athletesEnAttente(SprinterCore.Runner, e.adversaires, {
+    total: G.track.total, laneW: C.LANE_W, x0: e.depart - 1, y: PISTE_Y + 2.2, cap: -Math.PI / 2,
+  }) : [];
+  e.moi = null;
+  G.ecartTribune = LE_LONG && !en3D ? ECART_TRIBUNE : 0;
+  // Le decor ne se pose pas sur la piste d'elan ni dans la fosse.
+  const debut = Math.min(e.planches[0].x, e.planches[1].x) - ELAN - 8;
+  const fond = FOSSE_X + (FOSSE.fond - FOSSE.debut) + 3;
+  G.zoneReservee = vue.zone([[debut, PISTE_Y - 4.6], [fond, PISTE_Y - 4.6], [debut, PISTE_Y + 3], [fond, PISTE_Y + 3]]);
+}
+
+/**
  * Monter le stade du concours, et ouvrir les portes du moteur.
  *
  * `etape` choisit le stade — les six etapes de Sprinter — et donc le public,
  * la piste et le sable ; au triple saut, elle choisit aussi la planche.
- * `epreuve` : 'longueur' ou 'triple'.
+ * `epreuve` : 'longueur' ou 'triple'. `adversaires` : les noms de ceux qui attendent au bord de la piste.
  */
-export function armerConcoursSaut(etape, epreuve = 'longueur') {
+export function armerConcoursSaut(etape, epreuve = 'longueur', adversaires = []) {
   const A = SprinterApp, G = A.G;
   if (e) nettoyer();
   sauvegarde = { race: G.race, raceKey: G.raceKey, surRetour: G.surRetourAccueil };
@@ -262,34 +317,61 @@ export function armerConcoursSaut(etape, epreuve = 'longueur') {
   prechargerSable(e.theme);
 
   const C = SprinterCore.C;
-  vue = LE_LONG
-    ? creerVue({ rot: 0, pivotLocal: [LIGNE, PISTE_Y], pivotMonde: [LIGNE, C.LANE_W * C.LANE_COUNT + AU_DELA], laneW: C.LANE_W })
-    : creerVue({ rot: PROFIL, pivotLocal: [LIGNE, PISTE_Y], pivotMonde: PIVOT_MONDE, laneW: C.LANE_W });
-  G.ecartTribune = LE_LONG ? ECART_TRIBUNE : 0;
+  e.adversaires = adversaires;
+  poserLaVue();
   // Tout ce que le moteur demande au saut passe par le repere du sautoir : le
   // coureur y revient le temps de la reponse, et retourne au monde apres.
   const local = (fn) => vue.avec(G.player, fn);
   G.sautEnCours = true;
   G.pasSauteur = (j, dt, el) => local(() => {
     pas(j, dt, el);
-    if (e?.fantome) suivreSaut(e.fantome, e, j, dt, C.MODEL_H);
+    if (e?.fantome) { suivreSaut(e.fantome, e, j, dt, C.MODEL_H); if (en3D) poserLeFantome(); }
   });
-  G.appuiSaut = (cote) => local(() => appui(cote));
-  G.relacheSaut = (cote) => local(() => relache(cote));
+  // (pendant le saut d'un adversaire, les paves du joueur sont muets : 'rien', le moteur n'en fait pas une foulee)
+  G.appuiSaut = (cote) => (e && e.pilote ? 'rien' : local(() => appui(cote)));
+  G.relacheSaut = (cote) => (e && e.pilote ? false : local(() => relache(cote)));
   G.viseCamera = () => { const p = local(viseCamera); return vue.monde(p[0], p[1]); };
   G.jaugeSaut = () => local(jauge);
   G.consigneSaut = () => local(consigne);
   G.pavesSaut = pavesDuSaut;
-  // Le decor ne se pose pas sur la piste d'elan ni dans la fosse.
-  const debut = Math.min(LIGNE, lignetriple) - ELAN - 8;
-  const fond = FOSSE_X + (FOSSE.fond - FOSSE.debut) + 3;
-  G.zoneReservee = vue.zone([[debut, PISTE_Y - 4.6], [fond, PISTE_Y - 4.6], [debut, PISTE_Y + 3], [fond, PISTE_Y + 3]]);
   G.obstacles = {
     saut: true,
+    // LE SAUTOIR EN 3D (course-3d/sautoir.ts) : l'etat du saut, et le passage du repere du
+    // sautoir au monde du moteur, en (d, demi) comme un coureur (sauts-vue.js, poser)
+    saut3D: {
+      etat: () => e,
+      /** Ce saut se montre-t-il en 3D ? (GameCanvas ; voir en3D) */
+      actif: () => en3D,
+      // la celebration de l'essai (sauts-gestes.js), connue avant son debut : les clips 3D s'effacent devant elle
+      celebration: () => celebrationPrevue(),
+      // LE CADRE DE LA 2D, pour la camera 3D (course-3d/camera.ts) : le point vise dans le repere du sautoir
+      // (viseLeLong : l'avance qui grandit avec la vitesse, le glissement vers le point de chute) et le zoom
+      // pilote par les phases (cadreLeLong, amorti par zoomer, coup de l'appel et de l'impact compris).
+      cadre: () => (e && G.player ? local(() => ({ vise: viseLeLong(G.player), x: G.player.d, zoom: G.zoomMode || 1 })) : null),
+      fosse: FOSSE,
+      // la longueur du ruban d'appel (course-3d/sautoir.ts, rubanDAppel de longueur-rendu.js)
+      appelMaxi: APPEL_MAXI,
+      monde: (x, y) => { const p = vue.monde(x, y); return [p[0], p[1] - C.LANE_W * 0.5]; },
+    },
     preparer(r, G2, C) {
       if (!e || r !== G2.player) { r.posture = null; return; }
       if (e.phase === 'fantome') return;   // sa posture est dans la trace (pasDuFantome)
-      r.posture = local(() => postureDe(e, r, C.MODEL_H / r.look.h));
+      // (`dLocal` : la place du coureur sur la piste du sautoir, pour les attitudes 3D — course-3d/attitude-saut.ts)
+      r.posture = local(() => {
+        e.dLocal = r.d;
+        // (en travers : la ou il a touche le sable ; ses ecarts a lui, dans le sable, sont dans l'attitude)
+        e.yLocal = C.LANE_W * 0.5 + (e.phase === 'reception' && e.reception ? e.reception.demi0 : r.demi || 0);
+        // en 3D, les dernieres foulees amenent un pied sur la planche (accorderFoulee, sauts-attitudes.js), et c'est ce
+        // pied-la qui saute : `miroir` si le pouce avait designe l'autre. Ni le jeu ni la mesure ne le lisent.
+        if (e.phase === 'attente' || e.phase === 'repos') { e.accord = null; e.miroir = null; r.decalePas = 0; }
+        else if (r.squelette3D) {
+          if (e.phase === 'elan') r.decalePas = accorderFoulee(e.accord || (e.accord = {}), r.stride, Math.PI / r.strideLength(), e.ligne - (r.d + AVANCE_PIED) - 0.10, null, 11);
+          // (l'arret sur image de la planche fige le monde, pas le pouce : le corps continue, au lieu de tout rattraper apres)
+          if (e.phase === 'appel') avancerAppel(e.appel);
+          if (e.phase === 'appel' && e.miroir == null) e.miroir = jambeAuSol(r.stride + (r.decalePas || 0)) !== e.jambeAppel;
+        }
+        return postureDe(e, r, C.MODEL_H / r.look.h);
+      });
     },
     oublier(r) { r.posture = null; },
     sol(ctx, api) {
@@ -363,9 +445,17 @@ export function finirPresentation() {
 /** Le cadre du concours sur la marque, celui ou la presentation arrive. */
 function viseRepos(j) { return [j.d + SENSATIONS.camera.repos.devant, PISTE_Y + 1.0]; }
 
+/** La celebration de cet essai, avant meme qu'elle commence (e.celebration n'est fixee qu'a son debut). */
+function celebrationPrevue() {
+  if (!e) return null;
+  if (e.celebration != null) return e.celebration || null;
+  return GESTES_SAUT_OUVERTS ? celebrationDe(e.resultat, e.celebre) : null;
+}
+
 /** Un athlete neuf sur sa marque : la vitesse, la transition, tout repart. */
 function nouveauSauteur() {
   const A = SprinterApp, G = A.G, C = SprinterCore.C;
+  if (en3D !== (RENDU_3D && SCENE_3D)) poserLaVue();   // (la 3D est arrivee, ou le joueur l'a choisie, entre deux essais)
   // Le triple-sauteur court moins vite : ses deux premiers bonds doivent
   // retomber sur la piste, avant le sable (triple-jeu.js, VITESSE_TRIPLE).
   const plafond = triple() ? vitesseTriple(e.etape, SAUTS_RECORDS_DU_MONDE) : VITESSE_MAX;
@@ -391,7 +481,8 @@ function nouveauSauteur() {
   j.coefBoost = SENSATIONS.elan.poussee;
   j.coefDrag = SENSATIONS.elan.freinage;
   G.player = j;
-  G.runners = [j];
+  G.runners = [j, ...e.attente];
+  G.fantomeSaut = null;
   G.reactShown = true;
   G.transShown = false;
   resetInputRhythm();
@@ -407,7 +498,7 @@ function essaiNeuf() {
     angleEnvol: null, resultat: null, empreinte: null, gerbes: [],
     grains: [], grainsOrigine: null, onde: null, trainee: [], arret: null,
     mesure: null, drapeau: null, traceMordue: null, finAnnoncee: false,
-    demande: { t: 0, frappes: 0 }, celebration: null, celebre: false, rejeu: null,
+    pilote: null, demande: { t: 0, frappes: 0 }, celebration: null, celebre: false, verdict: null, rejeu: null,
   };
 }
 
@@ -456,12 +547,21 @@ export function appelerSauteur({ vent = 0, lignes = [], fantome = null } = {}) {
  * sa marque s'affiche. La camera le suit comme elle suit le joueur. L'ecran
  * apprend sa marque ('fantomeMarque') puis la fin ('fantomeFin') et appelle
  * alors le joueur.
- * @param {{ trace: number[][], cm: number, lignes?: object[] }} saut
+ *
+ * EN 3D, c'est un athlete en entier qui saute (sauterPilote) : sa marque est celle de l'essai, son elan prend la
+ * vitesse de sa trace ; ses gestes sont ceux du saut reussi — la trace, elle, n'a garde que des postures de la 2D.
+ * @param {{ trace: number[][], cm: number, lignes?: object[], nom?: string }} saut
  */
-export function jouerFantome({ trace, cm, lignes = [] }) {
+export function jouerFantome({ trace, cm, lignes = [], nom = '' }) {
   if (!e) return;
   const G = SprinterApp.G;
   nouveauSauteur();
+  if (en3D) {
+    const m = cm / 100, envol = trace.find(i => i[1] >= ELAN * 1000 - 1500);
+    sauterPilote({ nom, essai: { mordu: !cm, metres: m, marque: cm ? m : null, vent: 0 } }, {
+      v: envol && envol[2] > 5000 ? Math.min(VITESSE_MAX, envol[2] / 1000) : undefined, lignes, rival: { cm } });
+    return;
+  }
   const j = G.player;
   j.look = Object.values(SprinterCore.ZEZE)[2];
   j.opacite = 0;   // le moteur ne le dessine pas : dessinerFantomeSeul s'en charge, d'un seul bloc
@@ -470,6 +570,33 @@ export function jouerFantome({ trace, cm, lignes = [] }) {
     rejeu: { ...traceSaut(trace), cm, plan: planDuSaut(trace, ELAN), image: null, temps: 'elan', chocFait: false, marque: null } });
   G.state = 'race';
   placerCamera(true);
+}
+
+/**
+ * LE FANTOME QUI SAUTE EN MEME TEMPS QUE LE JOUEUR, EN 3D : un athlete de plus, a sa droite sur la piste d'elan, dans la
+ * posture de sa trace. Le nom s'ecrit au-dessus de lui en cyan, comme le fantome d'une course (GameCanvas, G.fantomeSaut).
+ */
+function poserLeFantome() {
+  const G = SprinterApp.G, f = e.fantome, im = f.lecture ? imageFantome(f) : null;
+  let r = f.corps;
+  if (!im) {
+    if (r) { G.runners = G.runners.filter(x => x !== r); G.fantomeSaut = f.corps = null; }
+    return;
+  }
+  if (!r) {
+    r = f.corps = new SprinterCore.Runner(f.nom || '', 0, { total: G.track.total });
+    r.repere = { nom: f.nom || '' };
+    r.look = Object.values(SprinterCore.ZEZE)[2];
+    r.trace = true;   // (le moteur ne le fait pas courir : engine.ts)
+    r.lane = 0; r.sauteur = true;
+    G.runners = [...G.runners, r];
+    G.fantomeSaut = r;
+  }
+  r.d = e.depart + im.d;
+  r.demi = PISTE_Y + 1.15 - SprinterCore.C.LANE_W * 0.5;
+  r.v = im.v; r.stride = im.stride; r.drivePitch = im.drivePitch; r.tete = im.tete; r.roulis = im.roulis;
+  // (avant le premier appui, il attend a sa marque comme le joueur, au lieu d'une foulee figee)
+  r.posture = e.phase === 'attente' ? postureDe(e, r, SprinterCore.C.MODEL_H / r.look.h) : im.posture;
 }
 
 /** Un pas du fantome qui saute seul : la trace, le sable, puis le juge. */
@@ -497,7 +624,7 @@ function pasDuFantome(j, dt) {
     secouer(SENSATIONS.secousse.impactMin);
     e.cam.coup = Math.max(e.cam.coup, SENSATIONS.camera.coupImpact);
     arreterLeMonde(SENSATIONS.arret.impact);
-    SprinterApp.Audio_.sfx && SprinterApp.Audio_.sfx('trip');
+    SprinterApp.Audio_.sfx && (x > e.fosseX ? SprinterApp.Audio_.sfx('sable', { gain: 0.7 }) : SprinterApp.Audio_.sfx('trip'));
   }
   if (touche && f.t > P.contact + 0.3) rendreLeTempo();
   const verdict = touche ? P.contact + (f.cm ? 1.05 : 0.55) : P.contact == null ? Math.max(0, P.fin - 1.7) : Infinity;
@@ -533,6 +660,7 @@ function nettoyer() {
   G.consigneSaut = null;
   G.pavesSaut = null;
   G.zoneReservee = null;
+  G.fantomeSaut = null;
   G.ecartTribune = 0;
   if (G.obstacles && G.obstacles.saut) G.obstacles = null;
   G.zoomMode = 1;
@@ -561,6 +689,97 @@ export function rangerConcoursSaut() {
   nettoyer();
 }
 
+/* ------------------------------------------------ le saut d'un adversaire */
+
+/**
+ * UN ADVERSAIRE SAUTE, A L'ECRAN (27/11, « fais aussi sauter les adversaires »).
+ *
+ * Son essai est deja tire (longueur-jeu.js, essaiAdversaire) : on le rejoue
+ * avec la mecanique du joueur — la course, l'appel, le vol, les poses du
+ * triple, le ramene —, pilotee ici (piloter), et il retombe a SA marque
+ * (decoller, contact). Un essai mordu prend son appel par-dessus la ligne.
+ * Il porte sa tenue et son dossard ; le joueur prend sa place au bord de la
+ * piste. Les evenements portent `adversaire` : l'ecran ne les compte pas.
+ *
+ * `fait` : { nom, essai } (avancerJusquAuJoueur). Rend faux si rien n'est arme.
+ */
+export function faireSauterAdversaire(fait) {
+  if (!e) return false;
+  nouveauSauteur();
+  sauterPilote(fait);
+  return true;
+}
+
+/** Le saut pilote de `fait.nom`. `v` : sa vitesse d'elan si on la connait ; `rival` : un saut enregistre (jouerFantome). */
+function sauterPilote(fait, { v: vitesse = undefined, lignes = [], rival = null } = {}) {
+  const G = SprinterApp.G;
+  rendreLeTempo();
+  G.runners = prendreSaPlace({
+    Runner: SprinterCore.Runner, PLAYER_LOOK: SprinterCore.PLAYER_LOOK, attente: e.attente, moi: e.moi || (e.moi = {}),
+    j: G.player, nom: fait.nom, total: G.track.total, laneW: SprinterCore.C.LANE_W,
+  });
+  const essai = fait.essai;
+  const m = essai.metres || 0;
+  // sa vitesse d'elan : celle qui va avec sa marque (8 m vers 10,2 m/s ; 17 m au triple vers 10,3)
+  const v = vitesse || (triple() ? Math.min(11, Math.max(7.5, 3.5 + 0.4 * (m || 15)))
+    : Math.min(11.4, Math.max(7.5, 3.2 + 0.88 * (m || 7.5))));
+  Object.assign(e, essaiNeuf(), {
+    phase: 'attente', horloge: TEMPS_ESSAI, vent: essai.vent || 0, lignes, fantome: null,
+    pilote: {
+      essai, v, rival,
+      // ou se pose son pied d'appel : un peu derriere la ligne, ou par-dessus si l'essai est mordu
+      ecart: essai.mordu ? -0.04 - 0.06 * Math.random() : 0.03 + 0.12 * Math.random(),
+      // ce qu'il tient sur chaque impulsion : l'angle vise, a un degre pres
+      bruits: [0, 1, 2].map(() => (Math.random() - 0.5) * 2 / ANGLE_PAR_S),
+    },
+  });
+  G.state = 'race';
+  placerCamera(true);
+}
+
+/** Il court : il part arrete, a vingt-deux metres de la planche, et prend sa vitesse. */
+function courirPilote(j, dt) {
+  const P = e.pilote;
+  j.v = P.v * (1 - Math.exp(-e.t / 1.1));
+  j.d += j.v * dt;
+  j.stride += j.v * dt * (Math.PI / j.strideLength());
+}
+
+/** Les gestes de l'adversaire, aux instants justes : ce que ferait un bon joueur. */
+function piloter(j) {
+  const P = e.pilote;
+  switch (e.phase) {
+    case 'attente':
+      j.d = Math.max(e.depart, e.ligne - 22);
+      e.phase = 'elan'; e.t = 0;
+      return;
+    case 'elan':
+      if (j.d + AVANCE_PIED >= e.ligne - P.ecart) appui('left');
+      return;
+    case 'appel':
+      if (tenu() >= (angleVise() - ANGLE_MIN) / ANGLE_PAR_S + P.bruits[Math.min(2, e.bond)]) decoller();
+      return;
+    case 'vol': {
+      const v = e.vol;
+      if (v.pose) {
+        // le pied qui touche : le bon, un rien avant le contact
+        if (v.tPose == null && v.duree - v.t <= POSE.avance * 0.5) {
+          v.tPose = v.t; v.tPoseReel = performance.now(); v.cotePose = v.coteAttendu;
+          v.relachePose = null;
+        }
+        return;
+      }
+      // le ciseau, deux foulees en l'air, puis les deux jambes devant
+      if (v.tRamene == null && v.t >= (v.ciseaux + 1) * 0.2 && v.ciseaux < CISEAU_APPUIS) {
+        v.ciseaux++; v.phaseVise += Math.PI; v.dernierCote = v.dernierCote === 'left' ? 'right' : 'left';
+      }
+      if (v.tRamene == null && v.duree - v.t <= RAMENE_VISE) v.tRamene = v.t;
+      return;
+    }
+    default:
+  }
+}
+
 /* ---------------------------------------------------------- les gestes */
 
 /**
@@ -570,6 +789,7 @@ export function rangerConcoursSaut() {
  */
 function appui(cote) {
   if (!e) return null;
+  if (grosPlan()) { passerLeGrosPlan(); return 'rien'; }
   const G = SprinterApp.G, j = G.player;
   switch (e.phase) {
     case 'attente':
@@ -713,7 +933,11 @@ function decoller(h = tenu()) {
     };
   } else {
     const V = volDe(a.vEntree, a.angle);
-    const contact = a.orteil + DISTANCE_ENVOL + V.longueur;
+    let contact = a.orteil + DISTANCE_ENVOL + V.longueur;
+    // L'ADVERSAIRE RETOMBE A SA MARQUE, celle que le concours a tiree : les talons a la marque, moins ce
+    // que le ramene ajoute (contact(), la trace)
+    const P = e.pilote;
+    if (P && !P.essai.mordu) contact = e.ligne + P.essai.metres - jugerRamene(RAMENE_VISE, true).gain;
     e.vol = {
       bond: e.bond, pose: false, t: 0, duree: V.duree, x0: j.d, vx: (contact - j.d) / V.duree, V,
       hauteur: (t) => hauteurA(V, t),
@@ -722,7 +946,12 @@ function decoller(h = tenu()) {
   }
   e.phase = 'vol'; e.t = 0;
   poserLeTempo(VOL_RALENTI);
-  annoncer({ type: 'envol', angle: a.angle, vElan: a.vEntree, bond: e.bond });
+  // LA POUSSEE PARFAITE : le pied dans les vingt derniers centimetres de la planche, et un angle vert ou jaune (les
+  // memes seuils que le ruban et l'eventail). L'ecran la signe MONSTER KICK, la 3D l'allume (course-3d/effets.ts).
+  const [bas, haut] = e.angleVise || [19, 24];
+  const parfaite = e.bond === 0 && !!e.planche && e.planche.ecart >= 0 && e.planche.ecart <= 0.2 && a.angle >= bas - 5 && a.angle <= haut + 5;
+  e.poussee = parfaite;
+  annoncer({ type: 'envol', angle: a.angle, vElan: a.vEntree, bond: e.bond, parfaite });
 }
 
 /**
@@ -759,11 +988,25 @@ function tenu() {
   return e && e.appel ? (performance.now() - e.appel.t0) / 1000 : 0;
 }
 
+/** Ou en est l'impulsion, a l'horloge du pouce : l'angle, le passage au-dessus du pied, l'ecrasement. Rend le temps tenu. */
+function avancerAppel(a) {
+  const h = tenu();
+  a.angle = angleDe(h);
+  // Le bassin passe au-dessus du pied le temps d'atteindre le bon angle ;
+  // tenu plus longtemps, il s'ecrase.
+  const bon = (angleVise() - ANGLE_MIN) / ANGLE_PAR_S;
+  a.u = Math.min(1, h / bon);
+  a.charge = Math.max(0, Math.min(1, (h - bon) / 0.4));
+  return h;
+}
+
 /* ------------------------------------------------------------- le pas */
 
 /** Le pas de simulation du joueur, a la place de stepPlayer. */
 function pas(j, dt, elapsed) {
   if (!e) { j.stepPlayer(dt, elapsed); return; }
+  // LE GROS PLAN SUR LA PLANCHE arrete tout le reste : on revient au sauteur la ou on l'avait laisse
+  if (grosPlan()) { avancerLeGrosPlan(dt); return; }
   e.t += dt;
   e.horlogeT += dt;
   if (e.tour) {
@@ -784,6 +1027,7 @@ function pas(j, dt, elapsed) {
   if (e.drapeau) e.drapeau.age += dt;
   if (j.fallAnim > 0) j.fallAnim = Math.max(0, j.fallAnim - dt / SprinterCore.C.FALL_TIME);
   zoomer(dt);
+  if (e.pilote) piloter(j);
 
   switch (e.phase) {
     case 'repos':
@@ -811,7 +1055,8 @@ function pas(j, dt, elapsed) {
       }
       return;
     case 'elan': {
-      j.stepPlayer(dt, elapsed);
+      if (e.pilote) courirPilote(j, dt);
+      else j.stepPlayer(dt, elapsed);
       // Un sauteur ne sort pas de blocs : il part debout, le buste a peine
       // penche. L'inclinaison du moteur est celle d'un sprinteur.
       j.drivePitch *= 0.4;
@@ -828,13 +1073,7 @@ function pas(j, dt, elapsed) {
     }
     case 'appel': {
       const a = e.appel;
-      const h = tenu();
-      a.angle = angleDe(h);
-      // Le bassin passe au-dessus du pied le temps d'atteindre le bon angle ;
-      // tenu plus longtemps, il s'ecrase.
-      const bon = (angleVise() - ANGLE_MIN) / ANGLE_PAR_S;
-      a.u = Math.min(1, h / bon);
-      a.charge = Math.max(0, Math.min(1, (h - bon) / 0.4));
+      const h = avancerAppel(a);
       const vise = a.orteil + (triple() && e.bond < 2 ? BONDS_JEU[e.bond].envol : DISTANCE_ENVOL);
       j.d = a.d0 + (vise - a.d0) * lisse(a.u);
       j.v = a.vEntree * (1 - 0.5 * a.u);
@@ -951,13 +1190,23 @@ function pas(j, dt, elapsed) {
       // PUIS LES JAMBES CHASSENT LE SABLE DEVANT ELLES — c'est ce qui fait
       // passer le corps par-dessus les pieds au lieu de le laisser retomber
       // en arriere : une seconde gerbe, partie de devant les talons.
-      if (!c.chasse && c.t >= 0.42 && e.empreinte) {
+      // (en 3D, chaque reception a ses instants a elle — sauts-receptions.js, sableDe : le sable suit ce corps-la)
+      if (c.sable3D && e.empreinte) for (const q of c.sable3D) {
+        if (q.fait || c.t < q.t) continue;
+        q.fait = true;
+        const y = e.empreinte.y + q.dy;
+        if (q.sorte === 'chasse') gerbe(q.x, y, 0.95 * q.force);
+        grains(q.sorte === 'pas' ? 'appel' : q.sorte, q.x, y, q.force * (q.sorte === 'pas' ? 2 : 1));
+        if (q.sorte === 'fesses') secouer(SENSATIONS.secousse.fesses);
+        if (q.sorte !== 'chasse') (e.empreinte.suite || (e.empreinte.suite = [])).push({ sorte: q.sorte, x: q.x, y, cap: q.cap, ne: e.empreinte.age });
+      }
+      if (!c.sable3D && !c.chasse && c.t >= 0.42 && e.empreinte) {
         c.chasse = true;
         gerbe(c.talonX + 0.25, e.empreinte.y, 0.85);
         grains('chasse', c.talonX + 0.25, e.empreinte.y, 1);
       }
       // LES FESSES SE POSENT : un petit nuage, et le sol qui repond.
-      if (!c.fesses && c.t >= 0.34 && e.empreinte) {
+      if (!c.sable3D && !c.fesses && c.t >= 0.34 && e.empreinte) {
         c.fesses = true;
         grains('fesses', j.d, e.empreinte.y, 1);
         secouer(SENSATIONS.secousse.fesses);
@@ -968,7 +1217,9 @@ function pas(j, dt, elapsed) {
         annoncer({ type: 'marque', resultat: e.resultat });
       }
       if (e.mesure) e.mesure.a = 1 - lisse((c.t - 2.6) / 0.4);
-      if (c.t >= finReception() && !c.fini) { c.fini = true; annoncer({ type: 'fin', resultat: e.resultat }); }
+      if (grosPlanDu(c)) { ouvrirLeGrosPlan(); return; }
+      // (un essai mordu finit sur son gros plan : rien ne le ramene a l'athlete)
+      if ((c.t >= finReception() || (c.mordu && e.verdict)) && !c.fini) { c.fini = true; annoncer({ type: 'fin', resultat: e.resultat }); }
       return;
     }
     case 'traverse': {
@@ -1061,6 +1312,13 @@ function contact() {
     r.raison = r.mordu ? 'planche' : null;
     r.bonds = [];
   }
+  // L'ADVERSAIRE : le verdict est celui du concours, pas celui de ce saut rejoue
+  const P = e.pilote;
+  if (P) Object.assign(r, {
+    mordu: !!P.essai.mordu, raison: P.essai.mordu ? 'planche' : null, metres: P.essai.metres || 0,
+    marque: P.essai.mordu ? null : P.essai.marque, vent: P.essai.vent,
+    depuisPointe: P.essai.mordu ? r.depuisPointe : e.ligne + P.essai.metres - pl.orteil,
+  });
   // LA TRACE que le juge mesure : depuis la pointe du pied d'appel sur la
   // planche, tout ce que le saut a valu. Mordu ou non, le sable la garde.
   const trace = pl.orteil + r.depuisPointe;
@@ -1071,11 +1329,13 @@ function contact() {
     r.mordu = true; r.raison = 'hors'; r.metres = 0; r.marque = null;
   }
   e.resultat = r;
+  if (!P) journaliserJoueur(r);
   // LA RECEPTION ET SES MARQUES (sauts-ramene.js) : l'empreinte, et les talons
   // — celui de derriere en decale — devant la trace que le juge mesure, qui
   // est la plus proche de la planche : les talons, les fesses ou une main.
   const variante = empreinteDe(r);
-  const y = PISTE_Y + (Math.sin(trace * 7.3) * 0.08);
+  // (en 3D, la marque est sous le corps qui l'a faite)
+  const y = en3D ? SprinterCore.C.LANE_W * 0.5 + (j.demi || 0) : PISTE_Y + (Math.sin(trace * 7.3) * 0.08);
   const talonX = trace + (r.talons || 0);
   const decale = r.variante === 'decale';
   // le pied de devant du decale, et le cote ou part une chute de cote (celui
@@ -1112,9 +1372,9 @@ function contact() {
   secouer(S.secousse.impactMin + (S.secousse.impactMax - S.secousse.impactMin) * Math.max(0, Math.min(1, (choc - 0.6) / 0.65)));
   e.cam.coup = Math.max(e.cam.coup, S.camera.coupImpact * choc);
   // La posture du dernier instant en l'air : la reception s'y fond (postureDe).
-  const P = e.posture;
-  const depart = P ? {
-    jambes: P.jambes.map(a => a.slice()), bras: P.bras.map(a => a.slice()), buste: P.buste, leve: P.leve,
+  const Pv = e.posture;
+  const depart = Pv ? {
+    jambes: Pv.jambes.map(a => a.slice()), bras: Pv.bras.map(a => a.slice()), buste: Pv.buste, leve: Pv.leve,
   } : null;
   e.reception = {
     t: 0, x: j.d, variante, talonX, mordu: r.mordu, depart,
@@ -1124,18 +1384,79 @@ function contact() {
     // et ou etait l'athlete en travers, pour la sortie de cote
     coteDevant, devantX, secondTalon, main, demi0: j.demi,
   };
+  // LE GROS PLAN SUR LA PLANCHE (sauts-verdict.js), pour le joueur seulement : c'est lui qui se corrige
+  e.reception.verdict = P ? null : verdictDe({
+    epreuve: e.epreuve, r, plafond: triple() ? vitesseTriple(e.etape, SAUTS_RECORDS_DU_MONDE) : VITESSE_MAX, transition: j.transGrade,
+  });
   e.phase = 'reception'; e.t = 0;
   e.trainee = [];
   arreterLeMonde(S.arret.impact);
-  SprinterApp.Audio_.sfx && SprinterApp.Audio_.sfx('trip');
+  SprinterApp.Audio_.sfx && (dansLeSable ? SprinterApp.Audio_.sfx('sable', { gain: 0.7 }) : SprinterApp.Audio_.sfx('trip'));
   annoncer({ type: 'contact', resultat: r });
 }
 
+/* --------------------------------------------- le gros plan sur la planche */
+
+/** Est-on en train de regarder la planche ? */
+function grosPlan() { return !!e && !!e.verdict && !e.verdict.fini; }
+
+/**
+ * QUAND IL S'OUVRE. Mordu : le drapeau rouge d'abord, le temps de le comprendre. Appel loin : la marque d'abord, puis
+ * sa celebration s'il en a une.
+ */
+function grosPlanDu(c) {
+  if (e.verdict || !c.verdict) return false;
+  if (c.mordu) return c.t >= 1.7;
+  const cel = celebrationPrevue();
+  return c.t >= (cel ? finReception(cel) - 0.05 : 2.7);
+}
+
+function ouvrirLeGrosPlan() {
+  const v = e.verdict = e.reception.verdict;
+  v.t = en3D ? 0 : DEBUT_2D;
+  v.tics = 0;
+  rendreLeTempo();
+  placerCamera(true);
+  annoncer({ type: 'verdict', verdict: v });
+}
+
+/** Son horloge, et ses sons : deux battements de coeur pendant que le pied arrive, un tic par pas de la regle. */
+function avancerLeGrosPlan(dt) {
+  const v = e.verdict, t0 = v.t, Au = SprinterApp.Audio_;
+  v.t += dt;
+  const passe = (a) => t0 < a && v.t >= a;
+  if (Au && Au.sfx) {
+    if (passe(0.30) || passe(0.95) || passe(DEROULE.regle - 0.05)) Au.sfx('coeur', { gain: 0.65 });
+    if (en3D && passe(DEROULE.pied)) Au.sfx('trip', { gain: 0.4, rate: 0.7 });
+    // douze tics au plus, de plus en plus espaces et de plus en plus aigus : la regle ralentit
+    const pas = Math.min(12, Math.max(3, v.cm)), k = Math.floor(regleA(v.t) * pas);
+    if (k > v.tics && v.t < DEROULE.chiffre) Au.sfx('tic', { gain: 0.3, rate: 0.85 + 0.5 * k / pas });
+    v.tics = Math.max(v.tics, k);
+    if (passe(DEROULE.chiffre)) Au.sfx('trip', { gain: 0.55, rate: v.sorte === 'mordu' ? 0.62 : 1.1 });
+  }
+  if (passe(DEROULE.chiffre)) secouer(0.35);
+  zoomer(dt);
+  if (v.t >= DEROULE.fin) fermerLeGrosPlan();
+}
+
+function fermerLeGrosPlan() {
+  e.verdict.fini = true;
+  annoncer({ type: 'verdict_fin' });
+  // mordu, l'essai est fini : l'ecran passe au suivant. Sinon on revient au sauteur, en coupe franche.
+  if (!e.reception || !e.reception.mordu) placerCamera(true);
+}
+
+/** Un toucher : le premier mene droit au chiffre, le second ferme (l'ecran, ou un pave). */
+export function passerLeGrosPlan() {
+  if (!grosPlan() || e.verdict.t < (en3D ? 0.25 : DEBUT_2D + 0.2)) return;
+  if (toucher(e.verdict)) fermerLeGrosPlan();
+}
+
 /** L'instant ou la reception rend la main : plus tard, le temps de celebrer. */
-function finReception() {
+function finReception(cel = e.celebration) {
   const C = CELEBRATION;
-  if (e.celebration === 'record' || e.celebration === 'monde') return C.debut + C[e.celebration].duree + 0.2;
-  if (e.celebration === 'poing') return C.debut + C.poing.duree + 0.1;
+  if (cel === 'record' || cel === 'monde') return C.debut + C[cel].duree + 0.2;
+  if (cel === 'poing') return C.debut + C.poing.duree + 0.1;
   return 3.2;
 }
 
@@ -1203,6 +1524,8 @@ function viseCamera() {
  */
 function viseLeLong(j) {
   if (e.tour && e.tour.fin == null) return cameraPresentation(e.tour, viseRepos(j), SENSATIONS.camera.repos.zoom).vise;
+  // LE GROS PLAN SUR LA PLANCHE : entre la ligne et la pointe du pied
+  if (grosPlan()) return [e.ligne - e.verdict.ecart / 2, PISTE_Y];
   // L'avance reste courte : dans cette vue, devant l'athlete c'est vers le
   // haut de l'ecran, et plus la camera vise loin, plus il descend sous les
   // paves — la ou se trouve justement la planche qu'il doit voir. Elle
@@ -1250,6 +1573,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 function cadreLeLong() {
   const K = SENSATIONS.camera, j = SprinterApp.G.player;
   if (e.tour && e.tour.fin == null) return [cameraPresentation(e.tour, viseRepos(j), K.repos.zoom).zoom, 12];
+  if (grosPlan()) return [zoomDuGrosPlan(), 2.2];
   switch (e.phase === 'fantome' ? e.rejeu.temps : e.phase) {
     case 'repos': case 'attente': return [K.repos.zoom, K.repos.amorti];
     case 'elan': case 'traverse': case 'casse': {
@@ -1268,8 +1592,15 @@ function cadreLeLong() {
   }
 }
 
+/** Plus l'ecart est petit, plus on s'approche ; et l'on s'approche encore pendant que la regle avance. */
+function zoomDuGrosPlan() {
+  const v = e.verdict;
+  return (v.sorte === 'mordu' ? 14 : 8.5 - 3 * Math.min(1, v.ecart)) * (0.86 + 0.14 * regleA(v.t));
+}
+
 function zoomVise() {
   if (!e) return 1;
+  if (grosPlan() && !LE_LONG) return zoomDuGrosPlan();
   if (LE_LONG) return cadreLeLong()[0];
   const j = SprinterApp.G.player;
   // De profil, le cadre est large et bas : on regarde d'un peu plus loin qu'en
@@ -1316,7 +1647,7 @@ function placerCamera(net) {
  * recalculerait les siennes finirait par mentir.
  */
 function jauge() {
-  if (!e) return null;
+  if (!e || e.pilote) return null;   // (un adversaire saute : rien a lire pour le joueur)
   const j = SprinterApp.G.player;
   if (e.phase === 'elan') {
     const ecart = e.ligne - (j.d + AVANCE_PIED);
@@ -1355,7 +1686,7 @@ function jauge() {
 
 /** La consigne sous les paves, en clef de traduction. */
 function consigne() {
-  if (!e) return null;
+  if (!e || e.pilote) return null;   // (un adversaire saute : rien a lire pour le joueur)
   const j = SprinterApp.G.player;
   switch (e.phase) {
     case 'attente': return 'saut_c_partir';
@@ -1372,6 +1703,7 @@ function consigne() {
 /** Les paves se montrent-ils ? Seulement quand on a quelque chose a y faire. */
 export function pavesDuSaut() {
   if (!e) return true;
+  if (e.pilote) return false;
   return e.phase === 'attente' || e.phase === 'elan' || e.phase === 'appel'
     || e.phase === 'vol' || e.phase === 'pose';
 }

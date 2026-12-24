@@ -14,10 +14,13 @@
    LES MARQUES sont rangees en centimetres dans les colonnes `_ms`, et c'est le
    sens de l'epreuve (epreuves.js) qui dit que la plus grande gagne.
 
-   Canal de test seulement : c'est index.js qui decide de regler un duel ou non.
-   Sans reglement il n'y a pas de ligne, donc rien a lire nulle part.
+   C'est index.js qui decide de regler un duel ou non (DUEL_SAUT_PUBLIC). Sans
+   reglement il n'y a pas de ligne, donc rien a lire nulle part.
 --------------------------------------------------------------------------- */
 import { appliquerDuel, ensureDuelTables } from './duels.js';
+
+/** Au public depuis le 23/12/2026, avec DUEL_SAUT_ALTERNE dans src/game/canal.ts ; `false` : canal de test seul. */
+export const DUEL_SAUT_PUBLIC = true;
 
 const PREFIXE = 'SJ';
 const FORME = /^SJ([A-Z0-9]{6})$/;

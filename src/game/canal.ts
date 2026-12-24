@@ -312,6 +312,12 @@ export function choisirRendu(choix: Rendu) {
   } catch { /* URL non modifiable dans certaines vues natives */ }
   appliquerRendu(choix === '3d', false);
 }
+/**
+ * La scene 3D (course-3d.ts) est-elle chargee ? Elle arrive a part, apres l'ouverture ; GameCanvas le dit ici. Le saut en a
+ * besoin : son sautoir ne se pose pas au meme endroit en 2D et en 3D (longueur-course.js, poserLaVue).
+ */
+export let SCENE_3D = false;
+export function scene3DChargee() { SCENE_3D = true; }
 // Un chargement interrompu ne doit ni annuler un choix plus recent ni
 // remplacer la preference de l'appareil pour la prochaine visite.
 export function repliEn2D() {
@@ -319,11 +325,13 @@ export function repliEn2D() {
 }
 
 /**
- * MON VISAGE (22/12/2026) : la photo du joueur sur la tete de son coureur 3D (game/visage, MonVisage.tsx). Canal de
- * test. Pour ouvrir a tout le monde : `true` ici, et oter 'assets/visage/' de HORS_PRODUCTION (vite.config.ts). Le
- * bouton suit le choix 2D / 3D du joueur (VisageEntree.tsx) : en 2D, le visage ne se verrait nulle part.
+ * MON VISAGE (22/12/2026) : la photo du joueur sur la tete de son coureur 3D (game/visage, MonVisage.tsx). Ce drapeau dit
+ * seulement si le code est dans le paquet. QUI LE VOIT se decide a distance (game/interrupteurs.ts, visageOuvert) : personne,
+ * les versions de test, ou tout le monde — change depuis le suivi, sans republier.
+ * PAS DANS LES APPLIS DES MAGASINS : elles n'ont pas l'autorisation de l'appareil photo (Info.plist, AndroidManifest) ; sur
+ * iPhone, la demander sans cette cle ferme l'application.
  */
-export const VISAGE_PHOTO = EST_TEST;
+export const VISAGE_PHOTO = !EST_ENVELOPPE;
 export const LANCEMENT_DUEL_MARQUES: number =
   typeof __LANCEMENT_DUEL_MARQUES__ === 'number' ? __LANCEMENT_DUEL_MARQUES__ : Infinity;
 declare const __DUREE_DUEL_MARQUES_MS__: number;
@@ -425,17 +433,15 @@ export const TRIPLE_OUVERT = true;
 /**
  * LE SAUT EN HAUTEUR — la troisieme epreuve de Jumper.
  *
- * Meme regime que les sauts horizontaux, et drapeau a part : jouable sur le
- * canal de test, « bientot » partout ailleurs. Il a son ecran, son jeu et son
- * rendu (Hauteur.tsx, hauteur-*.js), charges a la demande derriere
- * `HAUTEUR_OUVERTE && ...` dans Mondes.tsx : ils sortent du build public avec
- * lui. Il ne reste en production que deux crochets du moteur, `cap` et
- * `roulis` — un athlete qui ne suit pas son couloir —, qui valent zero tant que
- * personne ne les pose.
+ * Meme regime que les sauts horizontaux, et drapeau a part. Il a son ecran, son
+ * jeu et son rendu (Hauteur.tsx, hauteur-*.js), charges a la demande derriere
+ * `HAUTEUR_OUVERTE && ...` : ferme, ils sortent du build public avec lui.
  *
- * Pour ouvrir a tout le monde : `true` en dur, et rien d'autre a toucher.
+ * OUVERT A TOUT LE MONDE le 23 decembre 2026, avec la 3D de Jumper (l'auteur :
+ * « on passe aussi les nouveautes qu'on a apportees dans Jumper »). Le serveur
+ * a le sien : HAUTEUR_PUBLIQUE, worker/src/sauts.js. Pour refermer : `EST_TEST`.
  */
-export const HAUTEUR_OUVERTE = EST_TEST;
+export const HAUTEUR_OUVERTE = true;
 
 /**
  * LES GESTES DU SAUTEUR (sauts-gestes.js) : il demande le clap au public
@@ -842,9 +848,11 @@ export function adressePublique(
  *
  * Le fantome de chaque essai de l'adversaire saute seul, puis on repond, essai
  * par essai. Ferme : le fantome part en meme temps que le joueur, comme avant.
- * Sur le canal de test d'abord.
+ *
+ * OUVERT A TOUT LE MONDE le 23/12/2026, avec la 3D de Jumper. Le serveur regle le
+ * duel (points, serie, piece du vainqueur) : DUEL_SAUT_PUBLIC, worker/src/duel-sauts.js.
  */
-export const DUEL_SAUT_ALTERNE = EST_TEST;
+export const DUEL_SAUT_ALTERNE = true;
 
 /**
  * JUMPER, LES CORRECTIFS DU 19/12/2026 (l'auteur : « le saut en longueur doit
@@ -874,6 +882,6 @@ export const JUMPER_CORRECTIFS = true;   // (ouverts au public le 21/12/2026, av
  *  - les B$ de chaque etape de carriere GAGNEE, et leur doublement au bout.
  *
  * Le serveur n'a rien a ouvrir : ce sont les routes /pieces de Sprinter.
- * Pour l'ouvrir au public : `true` ici.
+ * OUVERTS A TOUT LE MONDE le 23/12/2026, avec la 3D de Jumper.
  */
-export const JUMPER_BENBEDOLLARS = EST_TEST;
+export const JUMPER_BENBEDOLLARS = true;

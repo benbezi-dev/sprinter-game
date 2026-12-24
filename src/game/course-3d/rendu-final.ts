@@ -17,6 +17,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Q } from './reglages';
 import { palierProgrammes } from './paliers';
+import { mondeCourant } from '../mondes';
 
 export const BLOOM_DEMANDE = Q.get('bloom') !== '0';
 export const TON_AGX = Q.get('ton') === 'agx';
@@ -63,7 +64,8 @@ function preparer(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Came
 }
 
 /** Le halo est-il actif pour la scene ? Il suit le palier des programmes (paliers.ts), au palier 3 seulement (10/12). */
-function haloActif() { return BLOOM_DEMANDE && palierProgrammes >= 3 && !refuse; }
+// PAS DE HALO DANS JUMPER (9/12/2026, l'auteur : « les assets ont des halos de lumiere, retire-les »)
+function haloActif() { return BLOOM_DEMANDE && palierProgrammes >= 3 && !refuse && mondeCourant() !== 'jumper'; }
 
 /** Dessine l'image de la course : avec halo si demande et si le palier le permet, sinon comme avant. */
 export function dessinerLaCourse(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, noir = 0) {

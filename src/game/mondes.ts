@@ -106,7 +106,7 @@ export const MONDES: Record<Monde, DescriptionMonde> = {
       // Jouable sur le canal de test (canal.ts, LONGUEUR_OUVERTE), annonce
       // « bientot » ailleurs. Son ecran se charge a la demande : Mondes.tsx.
       { cle: 'longueur', nom: 'disc_longueur', jouable: LONGUEUR_OUVERTE, cotes: true },
-      // Meme regime encore : jouable sur le canal de test (HAUTEUR_OUVERTE).
+      // Ouverte a tout le monde le 23/12/2026 (HAUTEUR_OUVERTE).
       { cle: 'hauteur', nom: 'disc_hauteur', jouable: HAUTEUR_OUVERTE, cotes: true },
       // Meme regime que la longueur : jouable sur le canal de test.
       { cle: 'triple', nom: 'disc_triple', jouable: TRIPLE_OUVERT, cotes: true },

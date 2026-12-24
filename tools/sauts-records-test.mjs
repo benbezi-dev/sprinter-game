@@ -6,6 +6,7 @@
 //
 //   node tools/sauts-records-test.mjs
 
+import { STYLES_LONGUEUR, STYLES_TRIPLE } from '../src/game/sauts-profils.js';
 import * as L from '../src/game/longueur-jeu.js';
 import * as T from '../src/game/triple-jeu.js';
 import { marque } from '../src/game/longueur.js';
@@ -61,7 +62,7 @@ titre('LONGUEUR : 8,95 M, ET PAS UN CENTIMETRE DE PLUS');
   ok('la marque d\'un saut au plafond est 8,95', marque(fort) === 8.95);
   let pire = 0;
   for (let etape = 0; etape < 6; etape++) for (let k = 0; k < 4000; k++) {
-    pire = Math.max(pire, L.essaiAdversaire(9.4, etape, alea, L.RECORD_LONGUEUR).metres);
+    for (const style of [null, ...STYLES_LONGUEUR]) pire = Math.max(pire, L.essaiAdversaire(9.4, etape, alea, style, L.RECORD_LONGUEUR).metres);
   }
   ok(`un adversaire hors normes reste sous le record (${pire.toFixed(3)} m)`, pire <= 8.95);
   const P = L.PLATEAU_RECORDS;
@@ -81,6 +82,11 @@ titre('TRIPLE : 18,29 M');
      parfait > 18.15 && parfait < 18.29 + 0.05, parfait.toFixed(3));
   const fort = tripleParfait(11.6 * TRANSITION, VENT_MAX, T.RECORD_TRIPLE);
   ok(`l'elan intergalactique, plafonne, s'arrete au record (${fort.toFixed(3)} m)`, fort <= 18.29 + 1e-9 && fort > 18.2);
+  let pire = 0;
+  for (let etape = 0; etape < 6; etape++) for (let k = 0; k < 2000; k++) {
+    for (const style of [null, ...STYLES_TRIPLE]) pire = Math.max(pire, T.essaiTripleAdversaire(19, etape, alea, style, T.RECORD_TRIPLE).metres);
+  }
+  ok(`un adversaire hors normes reste sous le record (${pire.toFixed(3)} m)`, pire <= 18.29);
   const P = T.PLATEAU_TRIPLE_RECORDS;
   ok('six plateaux convertis, tous sous le record', P.length === 6 && P.every(([a, b]) => a < b && b < 18.29));
   ok('le scolaire ne commence pas avant le sable (13,50 m)', P[0][0] >= 13.5);

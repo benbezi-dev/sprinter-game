@@ -18,6 +18,8 @@ async function appel(name, body, status = 200) {
   assert.equal(res.status, status);
   return res.json();
 }
+// (le duel regle avec la reponse, ouvert a tous le 23/12/2026, est verifie dans duel-sauts.test.mjs)
+const sansDuel = ({ duel, ...reste }) => reste;
 const trace = [10, 60, 110].map(t => [t, t * 5, ...Array(19).fill(0)]);
 const creer = { operation: 'creer', requete: crypto.randomUUID(), essais: [740], trace };
 await appel('Lucie', { ...creer, device_id: 'test-max' }, 403);
@@ -50,9 +52,9 @@ for (const [epreuve, essais, reponse] of [
   assert.equal(verdict.trace, null);
   assert.deepEqual(verdict.resultats[0].essais, reponse);
   assert.equal(verdict.resultats[0].cm, Math.max(...reponse));
-  assert.deepEqual(await appel('Max', r), verdict);
+  assert.deepEqual(sansDuel(await appel('Max', r)), sansDuel(verdict));
   await appel('Max', { ...r, essais: reponse.map(() => 790) }, 409);
-  assert.deepEqual(await appel('Max', lecture), verdict);
+  assert.deepEqual(sansDuel(await appel('Max', lecture)), sansDuel(verdict));
   const bilan = await appel('Lucie', lecture);
   assert.equal(bilan.resultats[0].name, 'Max');
   assert.equal(bilan.resultats[0].moi, 0);
