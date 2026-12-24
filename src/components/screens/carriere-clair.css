@@ -1,0 +1,125 @@
+/* LE STYLE CLAIR DE LA CARRIERE (24/12/2026) — la reference est tools/carriere-v3/ et maquettes-carriere/STYLE-CARRIERE.md.
+   `.carriere-clair` retourne les couleurs des ecrans existants : Tailwind lit `--color-white` pour ses `text-white/70` et
+   ses `bg-white/5`, donc l'encre marine y remplace le blanc sans reecrire chaque ligne. Les ecrans rendus dans <body>
+   (telephone, seances, trajet) restent en dehors et gardent leurs couleurs. */
+.carriere-clair{
+  --color-white:#0B2250; --foreground:#0B2250;
+  --color-amber-200:#8A5200; --color-amber-300:#8A5200; --color-emerald-100:#0A6B39; --color-emerald-200:#0A6B39; --color-emerald-300:#0A6B39;
+  --color-red-200:#B3261E; --color-red-400:#C62F26; --color-sky-200:#1668C2;
+  --vert-texte:#0B7A40; --or-texte:#8A5200; --bourse:#FFF1C4; --carte:#FFFDF4;
+  color:#0B2250; font-family:Outfit,sans-serif;
+}
+.cc-ecran{position:absolute;inset:0;overflow:hidden;isolation:isolate;background:#2b7be4;color:#0B2250;font-family:Outfit,sans-serif;user-select:none;
+  --c:#1E90FF; --ressort:cubic-bezier(.2,1.5,.4,1); --sortie:cubic-bezier(.2,.8,.2,1)}
+.cc-decor{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 0;pointer-events:none}
+.cc-decor.respire{object-position:50% 50%;animation:cc-respire 14s ease-in-out infinite alternate;transform-origin:50% 54%}
+@keyframes cc-respire{to{transform:scale(1.06)}}
+.cc-titre{font-weight:900;font-style:italic;color:#fff;line-height:.95;letter-spacing:-.01em;text-shadow:0 5px 26px #0B2250b0,0 2px 3px #0B225070}
+.cc-sous{color:#fff;font-weight:700;text-shadow:0 1px 8px #0B2250d0}
+.cc-scene{position:absolute;inset:0;pointer-events:none}
+
+.cc-vient{animation:cc-vient .5s var(--ressort,ease-out) backwards;animation-delay:calc(var(--i,0)*45ms)}
+.cc-tombe{animation:cc-tombe .5s var(--ressort,ease-out) backwards;animation-delay:calc(var(--i,0)*45ms)}
+@keyframes cc-vient{from{opacity:0;transform:translateY(46px) scale(.95)}}
+@keyframes cc-tombe{from{opacity:0;transform:translateY(-40px)}}
+
+/* le seul bouton vert de l'ecran : la suite */
+.cc-go{position:relative;overflow:hidden;display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px 16px;text-align:left;border-radius:22px;
+  background:linear-gradient(180deg,#5FF0A0,#25CE73);color:#06301A;font-weight:900;font-style:italic;font-size:21px;line-height:1.05;
+  box-shadow:inset 0 2px 0 #ffffff90,inset 0 -5px 0 #12995090,0 8px 20px #0b225045;transition:transform .12s}
+.cc-go:active{transform:translateY(3px) scale(.985)}
+.cc-go:disabled{filter:saturate(.35);opacity:.75}
+.cc-go.centre{justify-content:center;text-align:center;padding:16px 14px 20px}
+.cc-go::after{content:'';position:absolute;top:-40%;bottom:-40%;width:52px;left:-90px;background:linear-gradient(90deg,transparent,#ffffffa6,transparent);rotate:18deg;animation:cc-brille 3.4s ease-in-out infinite;pointer-events:none}
+@keyframes cc-brille{0%,55%{left:-90px}100%{left:120%}}
+.cc-go small{display:block;font-size:11.5px;font-weight:800;font-style:normal;letter-spacing:.07em;color:#0a4a2b;margin-bottom:2px}
+.cc-go .rond{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:#06301A;color:#5FF0A0}
+.cc-go .rond.urgent{background:#D62D23;color:#fff}
+.cc-go .texte{flex:1;min-width:0}
+.cc-go .texte>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+.cc-carte{background:#FFFDF4;border-radius:18px;box-shadow:0 6px 16px #0b22502b,inset 0 -3px 0 #0b22500f}
+.cc-pilule{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 13px;border-radius:99px;background:#FFFDF4;color:#0B2250;font-weight:900;font-style:italic;font-size:15px;box-shadow:0 4px 12px #0b225038;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cc-rond{width:44px;height:44px;flex:none;border-radius:50%;background:#FFFDF4;color:#0B2250;display:grid;place-items:center;box-shadow:0 4px 12px #0b225038}
+.cc-pilule:active,.cc-rond:active,.cc-choix:active,.cc-tuile:active{transform:scale(.96)}
+.cc-panneau{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#EAF4FF,#CFE6FF);border-radius:28px 28px 0 0;box-shadow:0 -8px 28px #0b225040;
+  padding:14px 12px max(14px,env(safe-area-inset-bottom))}
+.cc-pastille{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:12px;color:#fff;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 74%,white),var(--c));box-shadow:inset 0 -3px 0 #0003}
+.cc-barre{height:9px;border-radius:9px;background:#D3DFF0;overflow:hidden}
+.cc-barre u{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 62%,white),var(--c));box-shadow:inset 0 2px 0 #ffffff70;transition:width .8s var(--sortie,ease-out)}
+.cc-etiquette{display:block;font-size:11px;font-weight:700;letter-spacing:.05em;color:#4A6087;line-height:1.2}
+
+/* creation : une ligne par choix, deja remplie */
+.cc-grille{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cc-choix{display:flex;align-items:center;gap:8px;min-height:56px;padding:7px 8px;text-align:left;transition:transform .15s;min-width:0}
+.cc-choix b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14.5px;font-weight:900;line-height:1.08}
+.cc-choix>span:nth-child(2){flex:1;min-width:0}
+.cc-choix>svg{color:#8CA0C2;flex:none}
+.cc-option{display:block;width:100%;text-align:left;padding:10px 12px;border-radius:16px;background:#FFFDF4;border:3px solid transparent;box-shadow:0 3px 9px #0b22501c}
+.cc-option.la{border-color:#1E90FF;background:#fff}
+
+/* ville : la barre des quatre boutons */
+.cc-dock{display:grid;grid-template-columns:repeat(4,1fr);background:#FFFDF4;color:#0B2250;border-radius:26px 26px 0 0;box-shadow:0 -6px 22px #0b225045;padding:6px 6px max(8px,env(safe-area-inset-bottom));text-align:center;font-weight:900;font-size:13px;font-family:Outfit,sans-serif}
+.cc-dock button{position:relative;min-width:0;transition:transform .12s}.cc-dock button:active{transform:scale(.93)}
+.cc-dock img{display:block;width:54px;height:54px;margin:0 auto;filter:drop-shadow(0 3px 3px #0b225030)}
+.cc-dock span{display:block;white-space:nowrap}
+.cc-dock em{position:absolute;left:calc(50% + 12px);top:0;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:#E0362C;color:#fff;font-style:normal;font-size:12px;line-height:20px;box-shadow:0 0 0 2.5px #FFFDF4}
+.cc-bas{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;gap:10px;pointer-events:none;font-family:Outfit,sans-serif}
+.cc-bas>*{pointer-events:auto}
+.cc-bas .cc-go{width:auto;margin:0 max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left))}
+
+/* semaine : sept jours sur la piste */
+.cc-jour{position:absolute;translate:-50% -100%;display:grid;justify-items:center;gap:3px;padding:0 3px;z-index:3}
+.cc-jour b{background:#FFFDF4;border-radius:99px;font-size:12px;font-weight:900;padding:1px 8px;box-shadow:0 3px 8px #0b225040}
+.cc-jour .bille{position:relative;width:46px;height:46px;border-radius:50% 50% 50% 8px;rotate:-45deg;border:3.5px solid #FFFDF4;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 70%,white),var(--c));color:#fff;display:grid;place-items:center;box-shadow:0 6px 12px #0b225055}
+.cc-jour .bille>svg{rotate:45deg}
+.cc-jour .ok{position:absolute;right:-9px;top:14px;rotate:45deg;width:20px;height:20px;border-radius:50%;background:#0B7A40;border:2.5px solid #FFFDF4;display:grid;place-items:center}
+.cc-jour.choisi{z-index:5}.cc-jour.choisi b{background:#0B2250;color:#fff}.cc-jour.choisi .bille{border-color:#0B2250}
+.cc-jour.ici .bille{animation:cc-saute 1s ease-in-out infinite}
+@keyframes cc-saute{50%{transform:translate(5px,-5px)}}
+.cc-rangee{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end}
+.cc-rangee .cc-jour{position:relative;translate:none}
+
+/* mon athlete */
+.cc-tuile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:66px;padding:7px 4px;text-align:center;position:relative;min-width:0;transition:transform .12s}
+.cc-tuile .cc-pastille{width:30px;height:30px;border-radius:10px}
+.cc-tuile b{font-size:13.5px;font-weight:900;line-height:1.05;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cc-tuile i{font-style:normal;font-size:11.5px;font-weight:700;color:#4A6087;line-height:1.05;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cc-tuile em{position:absolute;right:8px;top:8px;width:12px;height:12px;border-radius:50%;background:#E0362C;box-shadow:0 0 0 2.5px #FFFDF4}
+
+/* telephone couche, tablette, ordinateur : la place est en largeur */
+@media (orientation:landscape){
+  .cc-cote{left:auto;top:0;width:min(56vw,540px);border-radius:28px 0 0 28px;padding:12px max(14px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) 14px;display:flex;flex-direction:column;justify-content:center;overflow-y:auto}
+  .cc-bas{flex-direction:row;align-items:flex-end;gap:12px}
+  .cc-bas .cc-go{flex:1;max-width:400px;margin:0 0 max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+  .cc-dock{margin-left:auto;grid-template-columns:repeat(4,84px);border-radius:24px 0 0 0;padding-right:max(6px,env(safe-area-inset-right))}
+}
+@media (orientation:landscape) and (max-height:520px){
+  .cc-dock img{width:40px;height:40px}.cc-dock{grid-template-columns:repeat(4,76px);font-size:12px}
+  .cc-go{font-size:18px;padding:9px 12px 13px}.cc-go .rond{width:38px;height:38px}.cc-go.centre{padding:11px 12px 15px}
+  .cc-choix{min-height:50px}.cc-tuile{min-height:56px;padding:5px 4px}
+}
+@media (orientation:portrait) and (max-height:700px){
+  .cc-dock img{width:46px;height:46px}.cc-go{font-size:19px}.cc-go.centre{padding:13px 12px 17px}
+  .cc-choix{min-height:52px}.cc-tuile{min-height:60px}.cc-jour .bille{width:42px;height:42px}
+}
+@media (prefers-reduced-motion:reduce){.cc-ecran *,.cc-bas *{animation-duration:.01s!important;animation-iteration-count:1!important}}
+
+/* un seul gris pour ce qui est secondaire, assez fonce pour etre lu */
+.carriere-clair [class*="text-white/"]{color:#3F5478}
+/* les petites lettres des ecrans d'avant se lisent enfin */
+.carriere-clair .text-\[9px\]{font-size:11px}.carriere-clair .text-\[10px\]{font-size:12px}.carriere-clair .text-\[11px\]{font-size:12.5px}
+
+/* la ville : l'image s'arrete au dock (l'athlete reste au-dessus de « A faire »), et ce qui flotte se pose sur --bas-ville */
+.cc-ville{--dock:calc(76px + max(8px,env(safe-area-inset-bottom))); --bas-ville:92px}
+.cc-vue{inset:0; --bas-ville:calc(var(--dock) + 104px)}
+.cc-vue.cc-libre{bottom:calc(var(--dock) + 84px)}
+.cc-compagnon{left:12px;bottom:calc(var(--dock) + var(--bas-ville))}
+.cc-parler{right:12px;bottom:calc(var(--dock) + var(--bas-ville) + 140px)}
+.cc-defi{right:12px;bottom:calc(var(--dock) + var(--bas-ville) + 190px);background:linear-gradient(180deg,#FF8A5B,#F0443A);box-shadow:inset 0 2px 0 #ffffff70,inset 0 -4px 0 #a81f1a90,0 6px 16px #0b225045;font-family:Outfit,sans-serif}
+.cc-joystick{right:max(env(safe-area-inset-right),12px);bottom:calc(var(--dock) + var(--bas-ville))}
+@media (orientation:landscape){
+  .cc-ville{--dock:0px; --bas-ville:96px}.cc-vue{--bas-ville:92px}
+  .cc-vue.cc-libre{bottom:92px}
+  .cc-parler{right:152px;bottom:calc(var(--bas-ville) + 4px)}.cc-defi{right:152px;bottom:calc(var(--bas-ville) + 52px)}
+}
