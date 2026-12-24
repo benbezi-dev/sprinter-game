@@ -103,8 +103,9 @@ const PAS_PAR_S = 1.95, VITESSE_PAS = 1.85;
 // l'axe du couloir a l'approche de la ligne.
 const ECART = 1.15, LONGE = -3.2, REJOINT = -1.5;
 function ecartDuChemin(depuis: number, d: number): number {
-  if (depuis > LONGE - 0.3) return 0;          // (parti pres de la ligne : deja dans l'axe, pas de detour)
-  const ecarte = doux((d - depuis) / (LONGE - depuis));
+  // Parti pres de la ligne (Kerem, Theo, Jayden), il longe deja ses blocs au premier pas : dans l'axe il marchait dessus,
+  // et s'ecarter en cinquante centimetres le faisait pivoter de profil (24/12, vu depuis que la camera montre ses premiers pas).
+  const ecarte = depuis > LONGE - 1 ? 1 : doux((d - depuis) / (LONGE - depuis));
   const revient = doux((d - REJOINT) / (0 - REJOINT));
   return -ECART * ecarte * (1 - revient);
 }
@@ -128,30 +129,46 @@ function trapeze(u: number, a = 0.2): number {
    par-dessus la posture : en 3D seulement — le rendu 2D garde ses postures.
    - LA DEMARCHE : son clip joue tant qu'il avance ; le temps du clip avance
      de la distance faite divisee par l'avancee du clip (m/s, mesuree sur son
-     bassin) : le pied tombe la ou le corps passe. Son poids suit la vitesse.
+     bassin). Un fondu laisse sa place au geste à la ligne.
    - LES ARRIVEES : une suite de clips dans le temps, en fondus de 0,3 s.
    --------------------------------------------------------------------------- */
 
 export const CLIPS = 'modeles/legende/entrees-mixamo.glb';
 
-/** Duree (s) et avancee du bassin (m/s) de chaque demarche (entrees-mixamo.json). */
-const DEMARCHES: Record<string, [number, number]> = {
-  'side-step': [1.467, 0.596], walking: [1.033, 1.841], 'slide-hip-hop-walk': [0.967, 1.144],
-  'strut-walking': [1.433, 0.999], 'happy-walk': [1.1, 1.718], 'standard-walk': [1.167, 1.608],
-  'catwalk-walk-forward': [1.2, 1.04], 'swagger-walk': [2.8, 0.963], 'walk-with-briefcase': [1.033, 1.678],
+// Mesures sur les FBX Mixamo. Le swagger couvre deux cycles gauche/droite.
+// Les pas sont calés sur la distance depuis le départ, même après une image sautée.
+type Pas = { duree: number; avance: number; cycles?: number };
+const DEMARCHES = {
+  'side-step': { duree: 1.467, avance: 0.596 },
+  walking: { duree: 1.033, avance: 1.841 },
+  'slide-hip-hop-walk': { duree: 0.967, avance: 1.144 },
+  'strut-walking': { duree: 1.433, avance: 0.999 },
+  'happy-walk': { duree: 1.1, avance: 1.718 },
+  'standard-walk': { duree: 1.167, avance: 1.613 },
+  'catwalk-walk-forward': { duree: 1.2, avance: 1.038 },
+  'swagger-walk': { duree: 2.8, avance: 0.956, cycles: 2 },
+  'walk-with-briefcase': { duree: 1.033, avance: 1.678 },
+} satisfies Record<string, Pas>;
+
+type Demarche = {
+  nom: keyof typeof DEMARCHES;
+  fin: number;
+  bas?: boolean;
+  haut?: keyof typeof DEMARCHES;
+  danse?: number;
 };
 
 /** Un clip d'une arrivee : `nom` a partir de l'instant `d` de l'entree, lu depuis `t0` dans le clip, a la vitesse
  * `v` ; `boucle` le fait tourner ; `bassin` : la hauteur du bassin prise au clip (1 a terre, 0 en l'air, ou la
  * posture `leve` porte le corps) ; `f` : la duree du fondu depuis le plan precedent (FONDU sinon). `nom: null` rend
  * la main a la posture. */
-type Plan = { d: number; nom: string | null; t0?: number; v?: number; boucle?: number; bassin?: number; f?: number };
+type Plan = { d: number; nom: string | null; t0?: number; v?: number; boucle?: number; bassin?: number; f?: number; masque?: 'haut' };
 
 const FONDU = 0.3;
 function lirePlan(nom: string, p: Plan, t: number, w: number): Geste {
   let tc = (p.t0 || 0) + (t - p.d) * (p.v || 1);
   if (p.boucle) tc = ((tc % p.boucle) + p.boucle) % p.boucle;
-  return { source: CLIPS, nom, t: Math.max(0, tc), w, bassin: p.bassin ?? 1, doigts: true };
+  return { source: CLIPS, nom, t: Math.max(0, tc), w, bassin: p.bassin ?? 1, doigts: true, masque: p.masque };
 }
 /** Les gestes de la suite `plans` a l'instant t : le plan en cours, et le precedent tant que le fondu dure. */
 function suite(plans: Plan[], t: number): Geste[] {
@@ -162,7 +179,12 @@ function suite(plans: Plan[], t: number): Geste[] {
   const cur = plans[i], prev = plans[i - 1];
   const u = prev ? doux((t - cur.d) / (cur.f || FONDU)) : 1;
   if (prev && prev.nom && u < 1) out.push(lirePlan(prev.nom, prev, t, 1));
-  if (cur.nom) out.push(lirePlan(cur.nom, cur, t, u));
+  if (cur.nom) {
+    // Les rotations se fondent successivement, les décalages de hauteur s'ajoutent.
+    // Réduire celui qui sort évite de cumuler les deux flexions à la réception.
+    if (out.length) out[0].bassin = (prev.bassin ?? 1) * (1 - u);
+    out.push(lirePlan(cur.nom, cur, t, u));
+  }
   else if (out.length) out[0].w = 1 - u;      // (le dernier clip s'efface sur la posture)
   return out;
 }
@@ -205,7 +227,7 @@ type Choregraphie = {
   visee?: number;
   jouer: (r: any, t: number, dt: number) => void;
   /** sa demarche Mixamo (DEMARCHES) ; `bas` : les jambes seules, ses bras gardent la posture */
-  demarche?: { nom: string; bas?: boolean };
+  demarche?: Demarche;
   /** son arrivee en clips Mixamo (les dieux) */
   plans?: Plan[];
 };
@@ -228,7 +250,7 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   // bras en pinces qui claquent, en petits pas chasses : le crabe de la plage.
   // A la ligne il se redresse, se tourne vers l'arrivee et la montre, hilare.
   crabe: {
-    duree: 6.2, bulle: [3.8, 6.2], demarche: { nom: 'side-step', bas: true },
+    duree: 6.2, bulle: [3.8, 6.2], demarche: { nom: 'side-step', fin: 3.2, bas: true },
     jouer(r, t, dt) {
       const pince = (u: number): Posture => {
         const pas = Math.sin(u * Math.PI * 2 * 3.0);
@@ -253,24 +275,25 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
     },
   },
 
-  // SORA KANZAKI « KITSUNE » — Kyoto. Il marche sans hate, s'arrete a la ligne,
-  // les pieds joints, et salue d'une reverence (le rei, trente degres, les mains
-  // le long des cuisses). Il se redresse, ferme les yeux un instant, puis les
-  // rouvre sur l'arrivee.
+  // SORA KANZAKI « KITSUNE » — Kyoto. Arrêt net, garde debout, rei puis regard.
+  // Le bassin pivote avec le dos. Les angles absolus des bras reculent avec
+  // les épaules pour maintenir les mains le long des cuisses pendant le salut.
   reverence: {
-    duree: 7.6, bulle: [5.4, 7.6], demarche: { nom: 'walking' },
+    duree: 7.6, bulle: [5.4, 7.6], demarche: { nom: 'walking', fin: 3.6 },
     jouer(r, t, dt) {
       const wm = marcher(r, t, dt, 0, 3.6, -6.2, 0);
-      const joints = p({ jambes: [[0, 0, 0], [0, 0, 0]], bras: [[0.0, 0.03], [0.0, 0.03]], tete: 0.02 });
-      const rei = p({ jambes: [[0, 0, 0], [0, 0, 0]], bras: [[0.32, 0.36], [0.32, 0.36]],
-                      buste: -0.52, tete: -0.28 });
-      const yeuxClos = p({ jambes: [[0, 0, 0], [0, 0, 0]], bras: [[0.02, 0.05], [0.02, 0.05]], tete: -0.20 });
+      const droit = (tete: number) => p({ jambes: [[0, 0, 0], [0, 0, 0]],
+        bras: [[-0.03, 0.06], [-0.03, 0.06]], roule: [0.15, -0.025], buste: -0.10, tete });
+      const rei = p({ jambes: [[0.06, 0.025, 0], [0.06, 0.025, 0]],
+        bras: [[-0.69, -0.39], [-0.69, -0.39]], roule: [0.17, -0.025], buste: -0.87, tete: 0.04 });
       const cles: Cle[] = [
-        { t: 3.6, p: joints }, { t: 4.1, p: joints }, { t: 4.7, p: rei }, { t: 5.5, p: rei },
-        { t: 6.1, p: joints }, { t: 6.5, p: yeuxClos }, { t: 7.0, p: yeuxClos },
-        { t: 7.3, p: p({ jambes: [[0, 0, 0], [0, 0, 0]], tete: 0.08 }) },
+        { t: 3.6, p: droit(0.10) }, { t: 4.10, p: droit(0.10) },
+        { t: 4.78, p: rei }, { t: 5.74, p: rei },
+        { t: 6.52, p: droit(0.025) }, { t: 6.74, p: droit(0.025) },
+        { t: 7.08, p: droit(0.18) }, { t: 7.22, p: droit(0.18) }, { t: 7.56, p: DEBOUT },
       ];
-      poser(r, entre(cles, t), t < 3.4 ? 0 : doux((t - 3.4) / 0.3), wm);
+      const arret = doux((t - 3.25) / 0.35);
+      poser(r, entre(cles, t), arret, wm * (1 - arret));
     },
   },
 
@@ -279,7 +302,7 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   // epaules qui roulent, les bras qui balancent devant lui. Deux tapes sur la
   // poitrine, et il montre la ligne.
   dancehall: {
-    duree: 6.8, bulle: [4.4, 6.6], demarche: { nom: 'slide-hip-hop-walk' },
+    duree: 6.8, bulle: [4.4, 6.6], demarche: { nom: 'slide-hip-hop-walk', fin: 4.4, danse: 2.4 },
     jouer(r, t, dt) {
       let wm = 0;
       if (t < 2.4) wm = marcher(r, t, dt, 0, 2.4, -4.6, -2.0);
@@ -316,21 +339,37 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   // ouverts comme un aigle, un pas lent, une claque sur la cuisse, un genou a
   // terre — puis il se releve, et montre la ligne.
   zeybek: {
-    duree: 7.4, bulle: [5.1, 7.2], demarche: { nom: 'strut-walking' },
+    duree: 7.4, bulle: [5.1, 7.2], demarche: { nom: 'strut-walking', fin: 2.8 },
     jouer(r, t, dt) {
       const wm = marcher(r, t, dt, 0, 2.8, -3.2, 0);
-      const aigle = p({ bras: [[1.55, 1.90], [1.55, 1.90]], roule: [-0.95, -0.35], tete: 0.15, buste: 0.04 });
-      const leve = p({ jambes: [[0.60, 0.10, 0], [-0.04, -0.04, 0]], bras: [[1.55, 1.90], [1.55, 1.90]],
-                       roule: [-0.95, -0.35], tete: 0.18, buste: 0.06 });
-      const claque = p({ brasG: [1.55, 1.90], brasD: [0.25, 0.35], roule: [-0.60, -0.20], tete: 0.05 });
-      const genou = p({ jambes: [[1.45, 0.0, 0], [-0.05, -1.55, 0.10]], bras: [[1.55, 1.90], [1.55, 1.90]],
-                        roule: [-0.95, -0.35], buste: 0.05, leve: -0.42, tete: 0.20 });
+      // Le roulis écarte les bras autour de l'axe de course. Avec un bras déjà
+      // pointé droit devant (1,55 rad), ce roulis n'écartait presque plus le coude.
+      const ailes: Partielle = { bras: [[0.08, 0.32], [0.08, 0.32]], roule: [1.35, 1.85], buste: 0.04, tete: 0.15 };
+      const aigle = p(ailes);
+      const leve = p({ ...ailes, jambes: [[0.60, 0.10, 0], [-0.04, -0.04, 0]], tete: 0.18 });
+      const claque = p({ brasG: [0.08, 0.32], brasD: [0.08, 0.22], roule: [1.35, 1.85], tete: 0.05 });
+      // Angles absolus dans le plan de la piste. La pointe arrière bascule
+      // pendant la descente, le talon reste au-dessus du genou. Le tibia
+      // remonte de 20° du genou vers la cheville et le pied continue vers l'arrière.
+      const bas = p({ ...ailes, jambes: [[1.785, 0, 0], [-0.05, -1.914, -2.05]], leve: -0.46, tete: 0.18 });
+      // Pendant la bascule sur les orteils, le talon doit monter avant que le
+      // bassin ne descende. Courbe du tibia mesurée sur les deux pointes de
+      // Kerem à intervalles de 10 % du pliage (5 % sur la première partie).
+      const plier = (u: number) => {
+        const pose = melanger(aigle, bas, u);
+        const tibia = [0.05, 0.272, 0.43, 0.697, 0.913, 1.109, 1.286, 1.445, 1.587, 1.713, 1.822, 1.914];
+        const rang = u < 0.1 ? 20 * u : 1 + 10 * u;
+        const i = Math.min(tibia.length - 2, Math.floor(rang));
+        pose.jambes[1][1] = -mel(tibia[i], tibia[i + 1], rang - i);
+        return pose;
+      };
       const cles: Cle[] = [
         { t: 2.8, p: DEBOUT }, { t: 3.2, p: DEBOUT }, { t: 3.9, p: aigle }, { t: 4.3, p: leve },
-        { t: 4.6, p: aigle }, { t: 4.75, p: claque }, { t: 5.0, p: aigle }, { t: 5.6, p: genou },
-        { t: 6.1, p: genou }, { t: 6.6, p: aigle }, { t: 6.9, p: POINTE }, { t: 7.3, p: DEBOUT },
+        { t: 4.6, p: aigle }, { t: 4.75, p: claque }, { t: 5.0, p: aigle }, { t: 5.6, p: bas },
+        { t: 6.1, p: bas }, { t: 6.6, p: aigle }, { t: 6.9, p: POINTE }, { t: 7.3, p: DEBOUT },
       ];
-      poser(r, entre(cles, t), t < 2.6 ? 0 : doux((t - 2.6) / 0.3), wm);
+      const pose = t >= 5 && t <= 6.6 ? plier(doux((t - 5) / 0.6) * doux((6.6 - t) / 0.5)) : entre(cles, t);
+      poser(r, pose, t < 2.6 ? 0 : doux((t - 2.6) / 0.3), wm);
     },
   },
 
@@ -339,7 +378,7 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   // sommet du castell et le couronne (« fer l'aleta »). Il la tient, l'agite
   // un peu, et la redescend.
   enxaneta: {
-    duree: 6.2, bulle: [3.6, 6.0], demarche: { nom: 'happy-walk' },
+    duree: 6.2, bulle: [3.6, 6.0], demarche: { nom: 'happy-walk', fin: 2.8 },
     jouer(r, t, dt) {
       const wm = marcher(r, t, dt, 0, 2.8, -5.0, 0);
       const haut = (s: number): Posture => p({
@@ -359,7 +398,7 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   // le regard au loin — l'homme des montagnes qui regarde le sommet, ici
   // l'arrivee.
   atlas: {
-    duree: 7.2, bulle: [4.0, 6.8], demarche: { nom: 'standard-walk' },
+    duree: 7.2, bulle: [4.0, 6.8], demarche: { nom: 'standard-walk', fin: 3.4 },
     jouer(r, t, dt) {
       const wm = marcher(r, t, dt, 0, 3.4, -5.6, 0);
       const coeur = p({ brasD: [0.45, 2.25], roule: [0.25, 0.95], tete: 0.06 });
@@ -378,7 +417,7 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   // quelques pas de legwork, les jambes qui lancent tour a tour, les epaules
   // qui rebondissent. Il s'arrete, montre le ciel, puis la ligne.
   legwork: {
-    duree: 6.4, bulle: [4.2, 6.4], demarche: { nom: 'walking' },
+    duree: 6.4, bulle: [4.2, 6.4], demarche: { nom: 'happy-walk', haut: 'strut-walking', fin: 3.6, danse: 1.3 },
     jouer(r, t, dt) {
       // il marche jusqu'a -3 m, puis avance en dansant jusqu'a la ligne
       let wm = 0;
@@ -413,14 +452,15 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   // foulard des deux mains, leve un pied derriere lui pour verifier le reflet
   // de sa pointe, et hoche la tete, satisfait.
   dandy: {
-    duree: 7.8, bulle: [5.6, 7.6], demarche: { nom: 'catwalk-walk-forward' },
+    duree: 7.8, bulle: [5.6, 7.6], demarche: { nom: 'catwalk-walk-forward', fin: 3.6 },
     jouer(r, t, dt) {
       const wm = marcher(r, t, dt, 0, 3.6, -3.8, 0);
       const foulard = (s: number): Posture => p({
         bras: [[0.85, 2.65 + 0.08 * Math.sin(s * 18)], [0.85, 2.65 - 0.08 * Math.sin(s * 18)]],
         roule: [0.30, 1.00], tete: 0.12,
       });
-      const semelle = p({ jambes: [[0.03, 0.03, 0], [-0.12, -1.75, -0.40]], brasD: [0.50, 0.70], brasG: [0.15, 0.35],
+      // Angle absolu de la pointe. La cheville relâchée prolonge le tibia de 13°.
+      const semelle = p({ jambes: [[0.03, 0.03, 0], [-0.12, -1.75, -1.98]], brasD: [0.50, 0.70], brasG: [0.15, 0.35],
                           buste: 0.05, tete: -0.38 });
       const fier = p({ tete: 0.14, buste: 0.05 });
       const cles: Cle[] = [
@@ -437,7 +477,7 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   // torche, l'autre serrant la tablette contre lui. Il la tient, puis montre
   // l'arrivee.
   liberte: {
-    duree: 7.2, bulle: [4.3, 6.6], demarche: { nom: 'swagger-walk' },
+    duree: 7.2, bulle: [4.3, 6.6], demarche: { nom: 'swagger-walk', fin: 3.4 },
     jouer(r, t, dt) {
       const wm = marcher(r, t, dt, 0, 3.4, -3.4, 0);
       const statue = p({ brasD: [2.85, 3.05], brasG: [0.55, 2.00], roule: [0.15, 0.85], tete: 0.18, buste: 0.05,
@@ -454,7 +494,7 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   // sa montre a gousset, la regarde, la referme d'un coup sec, puis salue d'un
   // chapeau qu'il n'a pas.
   montre: {
-    duree: 7.0, bulle: [5.3, 7.0], demarche: { nom: 'walk-with-briefcase' },
+    duree: 7.0, bulle: [5.3, 7.0], demarche: { nom: 'walk-with-briefcase', fin: 3.4 },
     jouer(r, t, dt) {
       const wm = marcher(r, t, dt, 0, 3.4, -5.7, 0);
       const lit = p({ brasD: [0.55, 1.55], roule: [0.15, 0.55], tete: -0.32 });
@@ -571,37 +611,47 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
   soleil: {
     duree: 7.0, bulle: [3.4, 6.8], plan: 1.7,
     plans: [
-      // (6/12 : « Standing Up » de Mixamo part couche sur le ventre — il se relevait le front au sol ; le lever est
-      // donc un long fondu du genou a terre vers la victoire, le bassin monte avec lui)
-      { d: 0, nom: 'kneeling', boucle: 4.667, bassin: 1 },
-      { d: 1.4, nom: 'victory', t0: 0.15, v: 0.25, bassin: 1, f: 1.8 },
-      { d: 3.2, nom: 'victory', t0: 0.6, bassin: 1, f: 0.6 },
+      // Le genou et les pointes suivent les proportions d'Inti. Le clip de
+      // victoire prend le relais debout, après son impulsion en arrière.
+      { d: 0, nom: 'kneeling', masque: 'haut' },
+      { d: 1.42, nom: null, f: 0.92 },
+      { d: 2.86, nom: 'victory', t0: 0.79, f: 0.64, masque: 'haut' },
+      { d: 3.5, nom: 'victory', t0: 1.43, f: 0.36 },
       { d: 6.6, nom: null },
     ],
     jouer(r, t) {
       r.d = 0; r.demi = 0; r.cap = 0;
-      // (leve 0 : a genoux, le bassin descend par le clip ; le genou de la posture ne sert qu'au rendu 2D)
-      const genou = p({ jambes: [[1.45, 0.0, 0], [-0.05, -1.55, 0.10]], bras: [[0.10, 0.30], [0.10, 0.30]],
-                        buste: -0.30, tete: -0.40 });
-      const leve = p({ bras: [[2.55, 2.85], [2.55, 2.85]], roule: [-0.55, -0.25], buste: 0.10, tete: 0.32,
-                       jambes: [[0.06, 0.04, -0.10], [-0.06, -0.04, -0.10]], leve: 0.02 });
+      const genou = p({ jambes: [[1.79, 0, 0], [-0.05, -1.923, -2.05]], bras: [[0.56, 1.14], [0.18, 0.56]],
+                        leve: -0.46, buste: -0.34, tete: -0.16 });
+      const debout = p({ buste: -0.12, tete: 0.09, bras: [[0.20, 0.74], [0.20, 0.74]] });
+      const leve = p({ bras: [[2.55, 2.85], [2.55, 2.85]], roule: [-0.55, -0.25], buste: -0.08, tete: 0.24 });
       const cles: Cle[] = [
-        { t: 0, p: genou }, { t: 1.4, p: genou }, { t: 3.2, p: DEBOUT }, { t: 3.8, p: leve }, { t: 6.4, p: leve },
+        { t: 0, p: genou }, { t: 1.4, p: genou }, { t: 3.2, p: debout }, { t: 3.8, p: leve }, { t: 6.4, p: leve },
         { t: 6.9, p: DEBOUT },
       ];
-      poser(r, entre(cles, t), 1);
+      const pose = entre(cles, t);
+      if (t > 1.4 && t < 3.2) {
+        // Déplier la jambe de devant avant de ramener le talon arrière.
+        const u = doux((3.2 - t) / 1.8);
+        // Contacts des deux pointes d'Inti, échantillonnés selon le pliage du genou.
+        const tibia = [0.05, 0.315, 0.459, 0.718, 0.931, 1.125, 1.301, 1.459, 1.60, 1.725, 1.832, 1.923];
+        const rang = u < 0.1 ? 20 * u : 1 + 10 * u;
+        const i = Math.min(tibia.length - 2, Math.floor(rang));
+        pose.jambes[1][1] = -mel(tibia[i], tibia[i + 1], rang - i);
+      }
+      poser(r, pose, 1);
     },
   },
 
   // ZENITH « L'ASTRE » — l'apotheose. Il descend de tres haut, lentement,
-  // flottant, en meditation ; il se pose, et se fige dans une pose de heros.
+  // flottant, en meditation. Il se pose et ouvre les bras en V.
   astre: {
     duree: 6.0, bulle: [3.4, 5.8], plan: 1.35, visee: -0.4,
     plans: [
       { d: 0, nom: 'floating', boucle: 3.6, bassin: 0 },
       { d: 2.7, nom: 'falling-to-landing', t0: 0.2, bassin: 1 },
-      { d: 3.6, nom: 'male-dynamic-pose', t0: 0, bassin: 1 },
-      { d: 5.5, nom: null },
+      // Le clip de pose ne contient qu’une image, pieds en l’air. Retour au V du jeu dès la réception.
+      { d: 3.36, nom: null, f: 0.68 },
     ],
     jouer(r, t) {
       r.d = 0; r.demi = 0; r.cap = 0;
@@ -648,7 +698,7 @@ export function entreeDe(l: Lieu): any {
   if (!ch) return { depuis: -6.2, coureur: l.boss };       // l'entree d'Aurel, a defaut
   // (`t`, `duree` : ou en est sa choregraphie, negatif pendant le plan du monument — course-3d/entree-boss.ts)
   const E: any = { coureur: l.boss, plan: ch.plan, visee: ch.visee, cle: l.entree, t: -Infinity, duree: ch.duree,
-                   clips: CLIPS };
+                   clips: CLIPS, sourceGestes: CLIPS };
   let bullePosee = false;
   E.jouer = (r: any, avD: any, dt: number) => {
     // LE PLAN D'OUVERTURE SUR LE MONUMENT (`attente`, posee par lancerLEtape) : le boss
@@ -658,8 +708,7 @@ export function entreeDe(l: Lieu): any {
     if (E.attente && E.plan0 === undefined && (avD.t || 0) > 6) E.plan0 = -E.attente;
     const t = E.attente ? (avD.t || 0) - (E.plan0 === undefined ? Infinity : E.plan0) - E.attente : (avD.t || 0);
     E.t = t;
-    if (t < 0 || !isFinite(t)) { r.d = -40; r.v = 0; r.geste3D = null; avD.reste = 99; return; }
-    const dAvant = r.d;
+    if (t < 0 || !isFinite(t)) { r.d = -40; r.v = 0; r.geste3D = null; r.attitudeBoss = null; avD.reste = 99; return; }
     ch.jouer(r, t, dt);
     // AU 200 ET AU 400 M, LE DETOUR PASSE DE L'AUTRE COTE (24/12) : le depart y est en escalier, et le coureur du couloir
     // interieur attend quatre metres derriere la ligne du boss — juste sur le chemin qui longe ses blocs (`ecartDuChemin`).
@@ -668,19 +717,35 @@ export function entreeDe(l: Lieu): any {
     r.v = 0;
     // LES CLIPS MIXAMO, par-dessus la posture (course-3d/gestes.ts, corps.ts poserLeCorps)
     const gestes: Geste[] = [];
-    if (ch.demarche && DEMARCHES[ch.demarche.nom]) {
-      const [duree, avance] = DEMARCHES[ch.demarche.nom];
-      const pas = Math.abs(r.d - dAvant);
-      const pasOk = dt > 0 && pas < 1;                // (au premier pas, r.d saute de -40 au depart)
-      const v = pasOk ? pas / dt : 0;
-      // le temps du clip : la distance faite sur l'avancee du clip, jamais plus de deux fois sa cadence
-      if (pasOk) E.pasT = ((E.pasT || 0) + Math.min(pas / avance, 2 * dt)) % duree;
-      // son poids suit la vitesse (lisse : la vitesse d'une image a l'autre tremble)
-      const cible = Math.min(1, v / 0.35);
-      E.wPas = (E.wPas || 0) + (cible - (E.wPas || 0)) * Math.min(1, dt * 10);
-      if (E.wPas > 0.01) gestes.push({ source: CLIPS, nom: ch.demarche.nom, t: E.pasT || 0, w: E.wPas, bassin: 1,
-                                       doigts: true, masque: ch.demarche.bas ? 'bas' : undefined });
+    let phase = 0, marche = 0;
+    const pas = ch.demarche;
+    if (pas && t < pas.fin) {
+      // La première image visible peut arriver tard. On prend le vrai départ de la
+      // chorégraphie plutôt que la position hors champ ou le delta de la première image.
+      if (E.depart === undefined) {
+        const debut = { d: 0 };
+        ch.jouer(debut, 0, 0);
+        E.depart = debut.d;
+      }
+      const m: Pas = DEMARCHES[pas.nom];
+      const tours = (r.d - E.depart) / (m.avance * m.duree);
+      phase = 2 * Math.PI * tours * (m.cycles ?? 1);
+      marche = doux(t / 0.23) * doux((pas.fin - t) / 0.32);
+      // Quand ils dansent, le clip accompagne les appuis et cède le haut du corps
+      // à la chorégraphie. Chez Chidi les coups de genou reprennent aussi les jambes.
+      const danse = pas.danse == null ? 0 : doux((t - pas.danse + 0.08) / 0.36);
+      const jambes = l.entree === 'legwork' ? 1 - danse * 0.78 : 1;
+      const tc = (tours % 1) * m.duree;
+      gestes.push({ source: CLIPS, nom: pas.nom, t: tc, w: marche * jambes, bassin: 1,
+        doigts: true, masque: pas.bas || pas.haut || pas.danse != null ? 'bas' : undefined });
+      if (pas.haut || pas.danse != null) {
+        // Le pas bondissant de Chidi et son port de bras de parade ont le même appui.
+        const haut = pas.haut || pas.nom;
+        gestes.push({ source: CLIPS, nom: haut, t: (tours % 1) * DEMARCHES[haut].duree,
+          w: marche * (1 - danse), doigts: true, masque: 'haut' });
+      }
     }
+    r.attitudeBoss = { cle: l.entree, t, phase, marche, duree: ch.duree };
     if (ch.plans) gestes.push(...suite(ch.plans, t));
     r.geste3D = gestes.length ? (gestes.length === 1 ? gestes[0] : gestes) : null;
     // SA BULLE, le temps de sa replique : le moteur la dessine au-dessus de
@@ -698,7 +763,7 @@ export function entreeDe(l: Lieu): any {
     if (t >= ch.duree) {
       // IL REND LA MAIN : debout a la ligne, au repos, dans l'axe de son couloir ;
       // le decompte part et il s'installe dans ses blocs avec les autres.
-      r.posture = null; r.marche = 0; r.pointe = 0; r.geste3D = null;
+      r.posture = null; r.marche = 0; r.pointe = 0; r.geste3D = null; r.attitudeBoss = null;
       r.d = 0; r.demi = 0; r.cap = 0;
       if (G.presente === r) { G.presente = null; G.presBulle = null; }
       avD.reste = 0;

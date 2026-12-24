@@ -10,6 +10,9 @@ import { clone as clonerSquelette } from 'three/examples/jsm/utils/SkeletonUtils
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { poser, type Modele } from '../vedette-3d';
 import { appliquerGeste } from './gestes';
+import { poserAppuisBoss } from './appuis-boss';
+import { appliquerAttitudeBoss } from './attitude-boss';
+import { soutenirDorsaux } from './epaules-boss';
 import { zSol } from '../salle-3d';
 import { OMBRES, Q } from './reglages';
 import { ULTRA } from './paliers';
@@ -1226,7 +1229,12 @@ export function poserLeCorps(App: any, r: any, p: number[], cap: number, lean: n
   }
   poser(c.m, r.squelette);
   // un geste anime (clip UE5) par-dessus la pose du jeu : course-3d/gestes.ts
-  if (r.geste3D) { if (Array.isArray(r.geste3D)) for (const g of r.geste3D) appliquerGeste(c.m, g); else appliquerGeste(c.m, r.geste3D); }
+  const attitude = r.attitudeBoss;
+  if (Array.isArray(r.geste3D)) {
+    for (const g of r.geste3D) appliquerGeste(c.m, g, !!attitude);
+  } else if (r.geste3D) appliquerGeste(c.m, r.geste3D, !!attitude);
+  if (attitude) appliquerAttitudeBoss(c.m, attitude.cle, attitude.t, attitude.phase, attitude.marche, attitude.duree);
+  if (!c.meshy && r.look?.maillage) soutenirDorsaux(c.m, !!attitude);
   repartirTorsions(c.m);   // (os de torsion : course-3d/rig-secondaire.ts)
   const [ex, ey, ez] = App.repereDuCoureur(r, cap, lean, false, false);
   _M.set(ex[0], ey[0], ez[0], 0, ex[1], ey[1], ez[1], 0, ex[2], ey[2], ez[2], 0, 0, 0, 0, 1);
@@ -1237,8 +1245,9 @@ export function poserLeCorps(App: any, r: any, p: number[], cap: number, lean: n
   // (les semelles AVANT les mains : remonter le corps apres les avoir posees les decollait de la piste — Marcus, 2,3 cm)
   // (la danse au sautoir se joue debout sur le tapis, 70 cm plus haut — `danseSol`, hauteur-course.js : le clip
   //  baissait le bassin de 15 cm et, la piste prise pour sol, les pieds restaient enfonces dans le tapis, 8/12)
+  const sol = (salleActive ? zSol(p[0], p[1]) : 0) + (r.danseFete && r.danseSol ? r.danseSol : 0);
   // (le pied d'appel tient le sol par lui-meme : appui-appel.ts — remonter tout le corps le soulevait de huit centimetres a la poussee)
-  if (!r.appuiMontre) poserLesSemelles(c, (salleActive ? zSol(p[0], p[1]) : 0) + (r.danseFete && r.danseSol ? r.danseSol : 0));
+  if (!attitude && !r.appuiMontre) poserLesSemelles(c, sol);
   // les mains a plat derriere la ligne, bras tendus (course-3d/mains-blocs.ts)
   if (r.enBloc > 0) {
     if (r.epauleBloc === undefined) r.epauleBloc = 0;   // (un corps 3D : l'epaule part de BLOC.epaule, pas de celle du rig 2D)
@@ -1254,6 +1263,7 @@ export function poserLeCorps(App: any, r: any, p: number[], cap: number, lean: n
   c.m.racine.visible = true;
   const maintenant = performance.now() / 1000;
   verrouillerPieds(c.m, r, c.tPrec ? maintenant - c.tPrec : 1 / 60);   // (appuis cloues pendant un clip a l'arret)
+  if (attitude) poserAppuisBoss(c, sol, attitude.cle, attitude.t);
   animerMeches(c.m, c.tPrec ? maintenant - c.tPrec : 1 / 60);   // (cheveux : apres la place du corps, pour l'inertie)
   faireFlotter(c, r.v || 0, c.tPrec ? maintenant - c.tPrec : 1 / 60, maintenant);
   c.tPrec = maintenant;
