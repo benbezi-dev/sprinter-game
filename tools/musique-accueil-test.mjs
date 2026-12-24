@@ -17,7 +17,7 @@ let rates=0; const verifier=(ok,quoi,vu)=>{ if(!ok) rates++; console.log((ok?'  
 // `cur` vaut 'accueil' tant qu'un des quatre joue ; lequel, c'est `monde`. `vivants` : les sources d'accueil pas encore finies.
 const ETAT=`const A=SprinterApp.Audio_,a=A.accueil.etat();return {cur:A.cur,monde:a.monde,passage:a.passage,enMemoire:a.enMemoire,vivants:window.__vivants.size,images:window.__images,t:+(A.ctx?A.ctx.currentTime:0).toFixed(1),etat:SprinterApp.G.state,jeu:SprinterApp.G.jeu}`;
 await cmd('Page.enable'); await cmd('Runtime.enable'); await cmd('Network.enable');
-await cmd('Page.addScriptToEvaluateOnNewDocument',{source:`const brut=window.fetch;window.fetch=(e,i)=>{const u=String(e&&e.url||e);if(u.includes('/test/entrer'))return Promise.resolve(new Response(JSON.stringify({ok:true,nom:'Local'}),{status:200,headers:{'Content-Type':'application/json'}}));return brut(e,i)};
+await cmd('Page.addScriptToEvaluateOnNewDocument',{source:`const brut=window.fetch;window.fetch=(e,i)=>{const u=String(e&&e.url||e);if(u.includes('/test/entrer'))return Promise.resolve(new Response(JSON.stringify({ok:true,nom:'Local'}),{status:200,headers:{'Content-Type':'application/json'}}));if(window.__pendre&&u.includes('accueil/'+window.__pendre))return new Promise((_,ko)=>i&&i.signal&&i.signal.addEventListener('abort',()=>ko(new DOMException('','AbortError'))));return brut(e,i)};
 localStorage.setItem('sprinter_acces_test','LOCAL');localStorage.setItem('sprinter_premiers_pas','fait');Error.stackTraceLimit=30;window.__images=0;requestAnimationFrame(function f(){__images++;requestAnimationFrame(f)});window.__son=[];window.__vivants=new Set();const st=AudioBufferSourceNode.prototype.start;AudioBufferSourceNode.prototype.start=function(w,o){const b=this.buffer&&this.buffer.duration,lien=!this.loop&&/musique-accueil/.test(new Error().stack);window.__son.push({w:w||0,o:o||0,b,lien,l:[this.loopStart,this.loopEnd]});if((b>50||lien)&&!(this.context instanceof OfflineAudioContext)){window.__vivants.add(this);this.addEventListener('ended',()=>window.__vivants.delete(this))}return st.apply(this,arguments)};`});
 async function ouvrir(){
   await cmd('Page.navigate',{url:BASE+'/?rendu=2d'}); // (la premiere fois, vite compile tout : selon le Mac, de 3 s a plusieurs minutes)
@@ -29,19 +29,23 @@ const joue=m=>e=>e.cur==='accueil'&&e.monde===m&&!e.passage, seul=m=>e=>joue(m)(
 // Ce que l'on entend vraiment : la musique, prise a la sortie de son bouton de volume.
 const enregistrer=()=>ev(`const A=SprinterApp.Audio_;window.__pris=[];if(!window.__micro){const u=URL.createObjectURL(new Blob(["registerProcessor('micro',class extends AudioWorkletProcessor{process(e){if(e[0][0])this.port.postMessage({t:currentTime,v:e[0][0].slice()});return true}})"],{type:'text/javascript'}));await A.ctx.audioWorklet.addModule(u);window.__micro=new AudioWorkletNode(A.ctx,'micro');A.gain.connect(__micro);__micro.port.onmessage=m=>__pris.push(m.data)}`);
 // Le dernier passage : ou il est tombe dans l'air, et ce qu'on y a entendu, de 1 s avant a 1 s apres.
-const passage=(de,a)=>ev(`const T=(await import('/src/game/musique-accueil.json?import')).default,S=window.__son,i=S.findLastIndex(x=>x.lien),lien=S[i],apres=S[i+1],avant=S.slice(0,i).findLast(x=>x.b>50),sr=SprinterApp.Audio_.ctx.sampleRate;
+const passage=(de,a)=>ev(`const T=(await import('/src/game/musique-accueil.json?import')).default,S=window.__son,i=S.findLastIndex(x=>x.lien),lien=S[i],apres=S[i+1],avant=S.slice(0,i).findLast(x=>x.b>50),A2=SprinterApp.Audio_,sr=A2.ctx.sampleRate;
   const proche=(m,s)=>{const t=T[m].temps;let k=0;t.forEach((x,j)=>{if(Math.abs(x-s)<Math.abs(t[k]-s))k=j});return{k,ms:+((s-t[k])*1000).toFixed(2)}};
   const A=proche('${de}',(avant.o-T['${de}'].marge+lien.w-avant.w)%T['${de}'].duree),B=proche('${a}',apres.o-T['${a}'].marge),trou_ms=+((apres.w-lien.w-lien.b+0.01)*1000).toFixed(2);
   while(SprinterApp.Audio_.ctx.currentTime<apres.w+1.1)await new Promise(r=>setTimeout(r,50));
   const bouts=__pris.filter(x=>x.t>=lien.w-1&&x.t<apres.w+1),y=new Float32Array(bouts.length*128);bouts.forEach((x,j)=>y.set(x.v,j*128));const t0=bouts[0].t,W=Math.round(sr*.05),
   eff=k=>{let s=0;for(let j=k;j<k+W;j++)s+=y[j]*y[j];return Math.sqrt(s/W)},niv=[];for(let k=0;k+W<y.length;k+=W)niv.push(eff(k));const moy=Math.sqrt(niv.reduce((s,x)=>s+x*x,0)/niv.length);
   let coutures=0,ailleurs=0;for(let j=1;j<y.length;j++){const t=t0+j/sr,d=Math.abs(y[j]-y[j-1]),c=[lien.w,apres.w].some(z=>t>z-.001&&t<z+.012);if(c)coutures=Math.max(coutures,d);else ailleurs=Math.max(ailleurs,d)}
-  return {temps:[A.k,B.k],ecart_ms:[A.ms,B.ms],trou_ms,manque:Math.round((apres.w+1-lien.w+1)*sr/128)-bouts.length,creux_dB:+(20*Math.log10(Math.min(...niv)/moy)).toFixed(1),saut:+coutures.toFixed(3),ailleurs:+ailleurs.toFixed(3)}`);
-const bonPassage=r=>r.ecart_ms.every(x=>Math.abs(x)<1.5)&&(r.temps[0]+4)%32===r.temps[1]%32&&Math.abs(r.trou_ms)<0.1&&r.creux_dB>-25&&r.saut<=r.ailleurs*1.2;
+  // un coup de batterie tombe souvent sur le temps : ce que les deux morceaux font eux-memes a cet endroit, au volume entendu
+  let coup=0;for(const [m,k] of [['${de}',A.k],['${a}',B.k]]){const F=window.__fichiers||={},b=F[m]||=await A2.ctx.decodeAudioData(await (await fetch('/src/assets/accueil/'+m+'.mp3')).arrayBuffer()),f=b.getChannelData(0),n=T[m].temps.length;for(const z of [k,(k+(m==='${a}'?n-4:4))%n]){const c=Math.round((T[m].marge+T[m].temps[z])*b.sampleRate);for(let j=c-48;j<c+576;j++)coup=Math.max(coup,Math.abs(f[j]-f[j-1])*A2.gain.gain.value*10**(-5/20))}}
+  // une seconde apres le passage, le son doit etre celui du fichier, echantillon pour echantillon (« exactement comme sur Suno »)
+  let ecart=0,juste=0;{const f=window.__fichiers['${a}'].getChannelData(0),g=A2.gain.gain.value*10**(-5/20),D=Math.round(T['${a}'].duree*sr),m0=Math.round(T['${a}'].marge*sr);for(const x of bouts)if(x.t>apres.w+.1){let k=Math.round((x.t-apres.w+apres.o)*sr);if(k>=m0+D)k-=D;for(let j=0;j<128;j++){const v=f[k+j]*g;ecart+=(x.v[j]-v)**2;juste+=v*v}}}
+  return {fidele_dB:+(10*Math.log10(ecart/juste)).toFixed(0),temps:[A.k,B.k],ecart_ms:[A.ms,B.ms],trou_ms,manque:Math.round((apres.w+1-lien.w+1)*sr/128)-bouts.length,creux_dB:+(20*Math.log10(Math.min(...niv)/moy)).toFixed(1),saut:+coutures.toFixed(3),ailleurs:+ailleurs.toFixed(3),coup:+coup.toFixed(3)}`);
+const bonPassage=r=>r.ecart_ms.every(x=>Math.abs(x)<1.5)&&(r.temps[0]+4)%32===r.temps[1]%32&&Math.abs(r.trou_ms)<0.1&&r.creux_dB>-25&&r.fidele_dB<-60&&r.saut<=Math.max(r.ailleurs,r.coup)*1.2;
 console.log('— les quatre accueils, et tous les passages'); await ouvrir();
 let e=await attendre(seul('sprinter'),120000); verifier(seul('sprinter')(e),'Sprinter joue le sien',e); await enregistrer();
 // Le volume entendu, contre celui du fichier : 5 dB de moins, puis le bouton general de la musique.
-await dodo(4000); e.niveau_dB=await ev(`const A=SprinterApp.Audio_,d=window.__son.findLast(x=>x.b>50),b=await A.ctx.decodeAudioData(await (await fetch('/src/assets/accueil/sprinter.mp3')).arrayBuffer()),f=b.getChannelData(0),sr=b.sampleRate;let v=0,o=0;for(const x of __pris.slice(0,1200)){const k=Math.round((x.t-d.w+d.o)*sr);for(let j=0;j<128;j++){v+=x.v[j]**2;o+=f[k+j]**2}}return +(10*Math.log10(v/o)-20*Math.log10(A.gain.gain.value)).toFixed(2)`); verifier(Math.abs(e.niveau_dB+5)<0.1,'le volume : 5 dB sous le fichier',e.niveau_dB); await ev(`window.__pris=[]`);
+await dodo(4000); e.niveau_dB=await ev(`const A=SprinterApp.Audio_,d=window.__son.findLast(x=>x.b>50),b=await A.ctx.decodeAudioData(await (await fetch('/src/assets/accueil/sprinter.mp3')).arrayBuffer()),f=b.getChannelData(0),sr=b.sampleRate;let v=0,o=0;for(const x of __pris.filter(x=>x.t>d.w+1).slice(0,1000)){const k=Math.round((x.t-d.w+d.o)*sr);for(let j=0;j<128;j++){v+=x.v[j]**2;o+=f[k+j]**2}}return +(10*Math.log10(v/o)-20*Math.log10(A.gain.gain.value)).toFixed(2)`); verifier(Math.abs(e.niveau_dB+5)<0.1,'le volume : 5 dB sous le fichier',e.niveau_dB); await ev(`window.__pris=[]`);
 let de='sprinter';
 for(const m of ['hurdlers','sprinter','jumper','sprinter','thrower','hurdlers','jumper','hurdlers','thrower','jumper','thrower','sprinter']){
   await dodo(1500); await ev(`MO.allerAu('${m}')`); const avant=await ev(ETAT); e=await attendre(seul(m));
@@ -51,12 +55,14 @@ for(const m of ['hurdlers','sprinter','jumper','sprinter','thrower','hurdlers','
 e=await attendre(e=>!e.enMemoire.length,3000); verifier(!e.enMemoire.length,'un seul morceau en memoire',e);
 const s=await ev(`return window.__son.filter(x=>x.b>50).map(x=>+(x.l[1]-x.l[0]).toFixed(2))`); verifier(s.every(x=>x>50),'chaque morceau tourne en boucle',s.length);
 console.log('— changer tres vite');
+// Le moment le plus faible de ce qu'on a entendu depuis que `__pris` est vide, par tranches de 50 ms.
+const creux=()=>ev(`const n=[];for(let k=0;k+19<=__pris.length;k+=19){let s=0;for(const x of __pris.slice(k,k+19))for(const v of x.v)s+=v*v;n.push(s)}return n.length<20?-999:+(10*Math.log10(Math.min(...n)/(n.reduce((a,b)=>a+b)/n.length))).toFixed(1)`);
 for(const [rythme,suite] of [[80,['hurdlers','jumper','thrower','sprinter','jumper']],[700,['thrower','sprinter','hurdlers','thrower','hurdlers']],[250,['sprinter','hurdlers','sprinter']]]){
-  let muet=0; for(const m of suite){ await ev(`MO.allerAu('${m}')`); await dodo(rythme); if((await ev(ETAT)).cur!=='accueil') muet++; }
-  const m=suite.at(-1); e=await attendre(seul(m)); verifier(seul(m)(e)&&!muet,`toutes les ${rythme} ms, il finit sur ${m}, seul, sans silence`,e);
+  let muet=0; await ev(`window.__pris=[]`); for(const m of suite){ await ev(`MO.allerAu('${m}')`); await dodo(rythme); if((await ev(ETAT)).cur!=='accueil') muet++; }
+  const m=suite.at(-1); e=await attendre(seul(m)); e.creux_dB=await creux(); verifier(seul(m)(e)&&!muet&&e.creux_dB>-30,`toutes les ${rythme} ms, il finit sur ${m}, seul, sans silence`,e);
 }
 // Attendre que le passage soit entendu, pas seulement prevu.
-const enPassage=async m=>{ await ev(`MO.allerAu('${m}')`); const p=await attendre(e=>e.passage&&e.monde===m); await dodo(300); return p; };
+const enPassage=async m=>{ await ev(`MO.allerAu('${m}')`); const p=await attendre(e=>e.passage&&e.monde===m); await ev(`const A=SprinterApp.Audio_,d=A.accueil.etat().debut;while(A.ctx.currentTime<d+.3)await new Promise(r=>setTimeout(r,20))`); return p; };
 const fini=e=>e.monde===null&&!e.vivants&&!e.enMemoire.length;
 console.log('— la couture, sur le MP3 decode par le navigateur');
 for(const m of ['sprinter','hurdlers','jumper','thrower']){
@@ -79,6 +85,12 @@ for(const [quoi,avant] of [['pendant que le morceau joue',null],['pendant un pas
   await ev(`SprinterApp.Audio_.toggle()`); await dodo(600); e=await ev(ETAT); verifier(e.cur===null&&fini(e),'coupe '+quoi,e);
   await ev(`SprinterApp.Audio_.toggle()`); e=await attendre(seul(m)); verifier(seul(m)(e),'rendu',e);
 }
+console.log('— couper a la toute fin d\'un passage');
+for(const reste of [.09,.06,.03]){
+  await ev(`MO.allerAu('sprinter')`); await attendre(seul('sprinter')); await ev(`MO.allerAu('hurdlers')`); await attendre(e=>e.passage&&e.monde==='hurdlers');
+  const r=await ev(`const A=SprinterApp.Audio_,fin=A.accueil.etat().fin;window.__pris=[];while(A.ctx.currentTime<fin-${reste})await new Promise(r=>setTimeout(r,2));const t=A.ctx.currentTime;A.toggle();await new Promise(r=>setTimeout(r,500));const y=__pris.flatMap(x=>[...x.v]),n=y.findLastIndex(v=>Math.abs(v)>1e-6),w=Math.round(A.ctx.sampleRate*.003),eff=(a,b)=>Math.sqrt(y.slice(a,b).reduce((s,v)=>s+v*v,0)/(b-a));A.toggle();return {reste_ms:Math.round((fin-t)*1000),bout_dB:+(20*Math.log10(eff(n-w,n)/eff(0,n))).toFixed(1)}`);
+  verifier(r.bout_dB<-15,'le son s\'efface au lieu de claquer',r);
+}
 const vue=await cmd('Page.captureScreenshot',{format:'jpeg',quality:70}); writeFileSync(S+'/accueil-musique.jpg',Buffer.from(vue.result.data,'base64'));
 console.log('— le reseau tombe pendant qu\'un accueil joue');
 const bloquer=urls=>cmd('Network.setBlockedURLs',{urls});
@@ -87,8 +99,13 @@ await cmd('Network.setCacheDisabled',{cacheDisabled:true}); await bloquer(['*ass
 await ev(`MO.allerAu('hurdlers')`); e=await attendre(seul('hurdlers')); verifier(seul('hurdlers')(e),'le reseau revient : Hurdlers joue le sien',e);
 await bloquer(['*assets/accueil/jumper*']); await ev(`MO.allerAu('jumper')`); e=await attendre(e=>e.cur==='s_menu'&&fini(e)); verifier(e.cur==='s_menu'&&fini(e),'Jumper ne vient pas : son ancienne musique, seule',e);
 await ev(`MO.allerAu('hurdlers')`); e=await attendre(seul('hurdlers')); verifier(seul('hurdlers')(e),'retour a Hurdlers',e);
+console.log('— une demande qui ne finit jamais');
+await bloquer([]); await ouvrir(); await attendre(seul('sprinter')); await ev(`window.__pendre='hurdlers'`);
+await ev(`MO.allerAu('hurdlers')`); await dodo(1500); await ev(`MO.allerAu('jumper')`); e=await attendre(seul('jumper'),20000); verifier(seul('jumper')(e),'Hurdlers ne repond pas : Jumper joue quand meme',e);
+await ev(`MO.allerAu('hurdlers')`); e=await attendre(e=>e.cur==='h_menu'&&fini(e),45000); verifier(e.cur==='h_menu'&&fini(e),'et Hurdlers finit par prendre son ancienne musique',e);
 console.log('— le fichier ne vient pas : l\'ancienne musique');
 await bloquer(['*assets/accueil/*']); await ouvrir();
 for(const [m,n] of [['sprinter','menu'],['hurdlers','h_menu'],['jumper','s_menu']]){ if(m!=='sprinter'){await ev(`MO.allerAu('sprinter')`);await dodo(1500);await ev(`MO.allerAu('${m}')`);} e=await attendre(e=>e.cur===n); verifier(e.cur===n&&fini(e),m,e); }
 if(archives) for(const n of ['menu','h_menu','s_menu']) console.log('  archive',n,await ev(`const b=SprinterApp.Audio_.buf['${n}'],c=b.getChannelData(0),v=new DataView(new ArrayBuffer(44+c.length*2)),w=(o,s)=>[...s].forEach((x,i)=>v.setUint8(o+i,x.charCodeAt(0)));w(0,'RIFF');v.setUint32(4,36+c.length*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,b.sampleRate,true);v.setUint32(28,b.sampleRate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,c.length*2,true);for(let i=0;i<c.length;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,c[i]))*32767,true);const r=await fetch('${archives}/${n}.wav',{method:'POST',body:v.buffer});return r.status+' '+b.duration.toFixed(2)+' s'`));
+verifier(!exceptions,'aucune erreur dans la page',exceptions);
 console.log(rates?`\n${rates} RATE(S)`:'\nTout passe.', S+'/accueil-musique.jpg'); ch.kill(); process.exit(rates?1:0);
