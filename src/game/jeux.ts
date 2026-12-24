@@ -26,6 +26,7 @@ import type { RaceKey } from './leaderboard';
 import { allerAu, mondeCourant, type Monde } from './mondes';
 import { EST_TEST, HAIES_OUVERTES, SAUTS_OUVERTS, VEDETTES_LANCEES, TROIS_D_OUVERTE, lieuParDefaut } from './canal';
 import { brancherLesAccueils } from './musique-accueil';
+import { brancherLesStades } from './musique-stades';
 import { habillerLeJoueur, skinPorte, skinGagne, lookDuSkin, avatarPose } from './vestiaire';
 import { VEDETTES, defiPossible, maillageDe } from './vedettes';
 
@@ -114,7 +115,7 @@ Object.assign(SprinterCore.RACES, HAIES);
 
 const G = SprinterApp.G;
 G.jeu = 'sprinter';
-if (EST_TEST) brancherLesAccueils();
+if (EST_TEST) { brancherLesAccueils(); brancherLesStades(); }
 
 // A chaque course construite : des haies si l'epreuve en a, aucune sinon. Le
 // rangement rend au coureur sa foulee de sprinteur ; sans lui, un 100 m couru
