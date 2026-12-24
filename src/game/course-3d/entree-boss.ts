@@ -23,6 +23,8 @@ import { corps, corpsEnRoute, corpsPret, aUnCorps, rapprocherLeCorps, eclairerLa
 import { sourceDe } from './gestes';
 import { rapprocherFichier } from '../chargeur-gltf';
 import { renduDirect } from './rendu-final';
+import { stade } from './stade';
+import { COLOSSE } from '../legende-3d';
 import { sonDeSalle } from './salle-noire';
 
 const ACTIF = Q.get('projecteur') !== '0';
@@ -141,7 +143,8 @@ export function rapprocherLeBoss(chemin: string | null | undefined, clips: strin
  * monument. Appele a chaque image par camera.ts tant que le moteur tient une camera d'entree.
  */
 export function planDuBoss(G: any, T: any, dt: number): typeof plan | null {
-  const E = ACTIF ? enCours(G) : null;
+  // (l'image ou elle finit : le moteur tient encore sa camera d'entree, on garde le plan une image de plus)
+  const E = ACTIF ? enCours(G) || (etat && G.state === 'count' && G.avantDepart && G.avantDepart.entree === etat.E ? etat.E : null) : null;
   if (!E || typeof E.t !== 'number') return null;
   if (!etat || etat.E !== E) {
     const r = (G.runners || []).find((x: any) => x.name === E.coureur);
@@ -278,7 +281,8 @@ export function eclairerLEntree(G: any, dt: number) {
   if (!etat) return;
   const E = enCours(G) === etat.E ? etat.E : null;
   // (une autre course, un retour a l'accueil : tout s'eteint d'un coup)
-  if (G.state !== 'count' || (!E && G.avantDepart && G.avantDepart.entree && G.avantDepart.entree !== etat.E)) { finir(); return; }
+  // (et quitter pendant l'entree : la course suivante s'ouvrait sous le voile)
+  if (G.state !== 'count' || !(G.runners || []).includes(etat.r) || (!E && G.avantDepart && G.avantDepart.entree && G.avantDepart.entree !== etat.E)) { finir(); return; }
   const t = E ? E.t : Infinity, duree = E ? E.duree || 7 : 0, pas = dt || 0.016;
   const voulu = joue && E && t > -NOIR && t < duree - JOUR ? 1 : 0;
   if (!voulu && etat.noir === 0) { if (!E) finir(); return; }
@@ -303,6 +307,7 @@ export function eclairerLEntree(G: any, dt: number) {
   q.uCam.value.copy(camera.position);
   q.uLui.value.set(etat.ou[0], -etat.ou[1], etat.leve);
   v.visible = k > 0;
+  if (etat.noir > 0.5) lesColosses(false);
 
   uVedetteCoul.value.copy(q.uCoul.value);
   // (avant que la lampe s'allume, il n'est qu'une silhouette)
@@ -310,7 +315,10 @@ export function eclairerLEntree(G: any, dt: number) {
   uVedetteForce.value = etat.lampe * k;
   if (!E && etat.noir === 0) finir();
 }
+/** Les dieux geants de l'Olympe (legende-3d.ts) s'effacent : au 200 m, ils se dressaient derriere celui qu'on presente. */
+function lesColosses(la: boolean) { if (stade) for (const o of stade.children) if (o.name === COLOSSE) o.visible = la; }
 function finir() {
+  lesColosses(true);
   rendreLaVedette();
   if (voile) voile.visible = false;
   uVedetteBase.value = 1; uVedetteForce.value = 0;

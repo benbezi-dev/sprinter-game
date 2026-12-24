@@ -305,7 +305,17 @@ outgoingLight += uLisere * uLisereGain * (uLisereCoul * bord * uLisereForce + di
 if (uVedette > 0.5) {
   // (la douche du projecteur, d'en haut, et son contre-jour des deux cotes)
   float douche = max(dot(normalize(normal), normalize(vec3(-0.15, 0.85, 0.45))), 0.0);
-  outgoingLight = outgoingLight * uVedetteBase + uVedetteForce * uLisereGain * (uVedetteCoul * bord * 0.9 + diffuseColor.rgb * 0.40 * douche);
+  // (sous les bras leves, la peau etiree garde une normale presque de profil : le bord y valait 1 sur toute l'aisselle
+  //  d'Hermes. La vraie pente de la surface, lue a l'ecran, dit que ce n'est pas un contour)
+  vec3 vers = normalize(vViewPosition);
+  float pente = abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), vers)) - 0.25;
+  float contour = pow(1.0 - clamp(max(dot(normalize(nonPerturbedNormal), vers), pente), 0.0, 1.0), 2.5);
+  outgoingLight -= uLisere * uLisereGain * uLisereForce * uLisereCoul * (bord - contour);
+  outgoingLight = outgoingLight * uVedetteBase + uVedetteForce * uLisereGain * (uVedetteCoul * contour * 0.9 + diffuseColor.rgb * 0.40 * douche);
+  // (les clairs s'arrondissent sous le seuil du halo, 0,92 — rendu-final.ts : les epaules et la toge d'Hermes, bras leves,
+  //  y passaient et rayonnaient en taches blanches ; la teinte est gardee)
+  float fort = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
+  if (fort > 0.5) outgoingLight *= mix(1.0, (0.5 + 0.36 * (1.0 - exp((0.5 - fort) / 0.36))) / fort, uVedetteForce);
 }
 #include <opaque_fragment>`);
   };
