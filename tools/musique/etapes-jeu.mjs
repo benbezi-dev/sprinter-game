@@ -1,7 +1,9 @@
 // LES MUSIQUES DES STADES, POUR LE JEU : des boucles d'etapes.mjs (WAV 48 kHz, 24 bits) aux MP3 de src/assets/stades/
 // et a leur table (src/game/musique-stades.json).
 //
-//   node tools/musique/etapes.mjs <dossier>          (fabrique les six boucles)
+//   node tools/musique/etapes.mjs <dossier>                         (les six boucles de Sprinter)
+//   node tools/musique/etapes.mjs <dossier> --jeu hurdlers          (celles de Hurdlers)
+//   node tools/musique/etapes.mjs <dossier> --jeu jumper --mains    (celles de Jumper, avec les mains du public)
 //   node tools/musique/etapes-jeu.mjs <dossier>      (les prepare pour le jeu ; demande ffmpeg)
 //
 // Chaque fichier porte un quart de seconde de sa boucle avant et apres : le silence qu'un MP3 ajoute en tete ne tombe
@@ -10,7 +12,7 @@ import fs from 'node:fs';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { NIVEAUX, SR, reglagesDuJeu } from './etapes.mjs';
+import { TOUS, SR, reglagesDuJeu } from './etapes.mjs';
 
 const MARGE = 0.25, OCTETS = 6, TETE = 44;
 const racine = fileURLToPath(new URL('../../', import.meta.url));
@@ -20,7 +22,7 @@ const sortie = racine + 'src/assets/stades/';
 fs.mkdirSync(sortie, { recursive: true });
 
 const table = {};
-await Promise.all(Object.entries(NIVEAUX).map(async ([nom, { musique }], i) => {
+await Promise.all(Object.entries(TOUS).map(async ([nom, { musique }], i) => {
   const son = fs.readFileSync(`${dossier}/${nom}.wav`).subarray(TETE), n = son.length / OCTETS, m = Math.round(MARGE * SR) * OCTETS;
   const attendu = Math.round(16 * 4 * 60 / reglagesDuJeu(musique).bpm * SR);
   if (n !== attendu) throw new Error(`${nom} : ${n} echantillons, ${attendu} attendus`);
@@ -31,5 +33,5 @@ await Promise.all(Object.entries(NIVEAUX).map(async ([nom, { musique }], i) => {
   await tache;
   table[i] = { nom, musique, marge: MARGE, duree: n / SR };
 }));
-fs.writeFileSync(racine + 'src/game/musique-stades.json', JSON.stringify(Object.keys(table).sort().map(k => table[k]), null, 2) + '\n');
+fs.writeFileSync(racine + 'src/game/musique-stades.json', JSON.stringify(Object.keys(table).sort((a, b) => a - b).map(k => table[k]), null, 2) + '\n');
 console.log(Object.values(table).map(t => `${t.nom} ${t.musique} ${t.duree.toFixed(3)} s, ${(fs.statSync(`${sortie}${t.nom}.mp3`).size / 1e6).toFixed(2)} Mo`).join('\n'));
