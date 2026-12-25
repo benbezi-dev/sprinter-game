@@ -21,7 +21,7 @@
 // sont deja ceux qui les tiendront.
 
 import { SprinterApp } from '../engine';
-import type { Lieu } from './etapes';
+import { lieuDuBoss, type Lieu } from './etapes';
 import type { Geste } from '../course-3d/gestes';
 
 type V2 = [number, number];
@@ -690,6 +690,73 @@ const CHOREGRAPHIES: Record<string, Choregraphie> = {
     },
   },
 };
+
+/* ---------------------------------------------------------------------------
+   LES SEPT, A DION (25/12/2026)
+   ---------------------------------------------------------------------------
+   On les connait deja : pas d'arrivee en marchant, sept fois sept secondes. Ils attendent derriere la ligne, et la camera
+   passe de l'un a l'autre en coupe franche, du moins rapide au meneur ; chacun fait LE geste qui l'a fait connaitre,
+   pris dans sa propre entree. Le meneur garde l'image plus longtemps et parle pour tous.
+   `TRANCHE` : l'instant de sa choregraphie ou commence son geste.
+   --------------------------------------------------------------------------- */
+const TRANCHE: Record<string, number> = {
+  crabe: 2.2,         // Kouassi : le coupe-decale
+  reverence: 4.15,    // Sora : le salut
+  dancehall: 2.9,     // Damion : les pas de dancehall
+  zeybek: 5.0,        // Kerem : le genou a terre
+  enxaneta: 3.6,      // Marc : la main tout la-haut
+  atlas: 5.3,         // Yassine : la main en visiere, vers le sommet
+  legwork: 2.0,       // Chidi : le legwork
+  dandy: 4.3,         // Theo : le foulard
+  liberte: 4.0,       // Jayden : la torche
+  montre: 4.2,        // Oliver : la montre
+};
+export const TRANCHE_S = 1.15, MENEUR_S = 2.6;
+export const dureeReunie = (n: number) => (n - 1) * TRANCHE_S + MENEUR_S;
+
+/** L'entree des sept (legende.ts, lancerLEtape). Meme contrat que entreeDe : `coureur` change en route, la camera suit. */
+export function entreeReunie(l: Lieu): any {
+  const ordre = [...l.plateau].reverse().concat(l.boss).map(nom => lieuDuBoss(nom)!).filter(Boolean);
+  const E: any = { coureur: ordre[0].boss, plan: undefined, visee: undefined, cle: l.entree, t: -Infinity, duree: dureeReunie(ordre.length),
+                   coupe: true, reunis: true, sourceGestes: [CLIPS, ...new Set(ordre.flatMap(sourcesDe))] };
+  let i = 0, debut = 0, vu: any = null;
+  const rendre = (r: any) => {
+    r.posture = null; r.marche = 0; r.pointe = 0; r.geste3D = null; r.attitudeBoss = null; r.d = 0; r.demi = 0; r.cap = 0; r.v = 0;
+    const G = SprinterApp.G;
+    if (G.presente === r) { G.presente = null; G.presBulle = null; }
+  };
+  E.jouer = (r: any, avD: any, dt: number) => {
+    if (E.attente && E.plan0 === undefined && (avD.t || 0) > 6) E.plan0 = -E.attente;      // (voir entreeDe)
+    const t = E.attente ? (avD.t || 0) - (E.plan0 === undefined ? Infinity : E.plan0) - E.attente : (avD.t || 0);
+    E.t = t;
+    avD.reste = 99;
+    if (t < 0 || !isFinite(t)) return;
+    const G = SprinterApp.G, dernier = i === ordre.length - 1;
+    // (la camera du moteur garde le couloir de celui qu'elle a vise : elle se repose sur le nouveau)
+    if (vu !== r) { vu = r; debut = t; G.viseCamera = null; }
+    const u = t - debut;
+    // SON CORPS N'EST PAS VENU (reseau lent ; course-3d/entree-boss.ts, pasEncoreLa) : on ne presente pas un couloir vide
+    if (u >= (dernier ? MENEUR_S : r.pasLa ? 0 : TRANCHE_S)) {
+      rendre(r);
+      if (dernier) { avD.reste = 0; return; }
+      i += 1;
+      E.coureur = ordre[i].boss;
+      return;
+    }
+    const qui = ordre[i], ch = CHOREGRAPHIES[qui.entree], tc = Math.min(ch.duree - 0.05, TRANCHE[qui.entree] + u);
+    ch.jouer(r, tc, dt);
+    r.d = 0; r.demi = 0; r.v = 0; r.marche = 0;                      // (sur sa ligne : son geste, sans son chemin)
+    if (qui.entree !== 'crabe') r.cap = 0;                          // (Kouassi danse tourne vers la camera)
+    const gestes = ch.plans ? suite(ch.plans, tc) : [];
+    r.geste3D = gestes.length ? (gestes.length === 1 ? gestes[0] : gestes) : null;
+    r.attitudeBoss = { cle: qui.entree, t: tc, phase: 0, marche: 0, duree: ch.duree, danse: gestes.some(g => g.lateral) };
+    if (dernier && u > 0.35) {
+      if (G.presente !== r) { G.presente = r; G.presBulle = texteDeLaBulle(l); }
+      G.presDepuis = u - 0.35;
+    }
+  };
+  return E;
+}
 
 /** Les choregraphies qui existent, pour le harnais. */
 export const ENTREES = Object.keys(CHOREGRAPHIES);

@@ -294,6 +294,27 @@ const LIEUX = {
     ] }],
   },
 
+  // DION — les boss humains reunis, au pied de l'Olympe (25/12/2026). La basse
+  // orientale, une grille qui ne se resout jamais (la, si bemol, la, sol
+  // mineur), et devant, l'aulos : la flute a anche des jeux antiques, un appel
+  // court qui monte d'un cran a chaque mesure et reste en l'air a la quatrieme.
+  // Une cloche grave sonne chaque demi-mesure, comme un glas.
+  dion: {
+    ...BASE, prog: [[0, MIN], [1, MAJ], [0, MIN], [-2, MIN]], bassPat: BASSE_B2, stabSemi: 1,
+    claps: [1, 3], clapAmp: 0.8,
+    couches: [
+      { instrument: 'anche', octave: 4, amp: 0.21, melodie: [
+        [[0, 0, .75], [1, .75, .25], [0, 1, .5], [-2, 1.5, .5], [0, 2, 1], [3, 3, 1]],
+        [[1, 0, .75], [3, .75, .25], [1, 1, .5], [0, 1.5, .5], [5, 2, 1], [3, 3, 1]],
+        [[7, 0, .75], [8, .75, .25], [7, 1, .5], [5, 1.5, .5], [7, 2, 1], [8, 3, 1]],
+        [[10, 0, .5], [8, .5, .5], [7, 1, .5], [5, 1.5, .5], [1, 2, 2]],
+      ] },
+      { instrument: 'cloche', octave: 2, amp: 0.16, melodie: [
+        [[0, 0, 2], [0, 2, 2]], [[1, 0, 2], [1, 2, 2]], [[0, 0, 2], [0, 2, 2]], [[-2, 0, 2], [1, 2, 2]],
+      ] },
+    ],
+  },
+
   // L'APOTHEOSE — Zenith « l'Astre ». race3 est deja la musique de
   // l'inter galactique : on la garde entiere, accords diminues compris, et
   // un cristal monte les arpeges des accords, une octave au-dessus.
@@ -311,7 +332,7 @@ const LIEUX = {
 // le gain de chaque refrain (voir enAvant)
 const GAIN = {
   menole: 2.3, kyoto: 1.8, kingston: 2.25, izmir: 2.15, barcelone: 3.3, casablanca: 1.8,
-  abuja: 3.5, paris: 2.2, newyork: 1.9, londres: 2.25, karman: 2.35, 'karman-wukong': 1.6,
+  abuja: 3.5, dion: 2.1, paris: 2.2, newyork: 1.9, londres: 2.25, karman: 2.35, 'karman-wukong': 1.6,
   'karman-anansi': 1.65, 'karman-inti': 1.6, apotheose: 3.2,
 };
 export const MUSIQUES_LEGENDE = Object.fromEntries(

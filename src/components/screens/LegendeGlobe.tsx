@@ -36,7 +36,7 @@ import { CarteDuVoyage } from './LegendeCarte';
 
 /** Le vehicule DU GLOBE, etape par etape (le dernier trajet au sol est ailleurs). */
 export type Vol = 'velo' | 'avion' | 'jet' | 'fusee';
-export const VOL: Vol[] = ['velo', 'avion', 'avion', 'jet', 'fusee', 'fusee'];
+export const VOL: Vol[] = ['velo', 'avion', 'avion', 'jet', 'jet', 'fusee', 'fusee'];
 const VOL_NOM: Record<Vol, [string, string]> = {
   velo: ['À VÉLO', 'BY BIKE'], avion: ['VOL DE LIGNE', 'AIRLINER'],
   jet: ['JET PRIVÉ BENBEZI', 'BENBEZI PRIVATE JET'], fusee: ['FUSÉE', 'ROCKET'],

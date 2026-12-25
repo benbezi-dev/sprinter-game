@@ -798,8 +798,14 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     if (Mo && Ent && Ent.attente && Ent.plan0 === undefined && G.state === 'count') Ent.plan0 = avM.t || 0;
     if (Mo && Ent && Ent.attente && Ent.plan0 !== undefined && (avM.t || 0) - Ent.plan0 < Ent.attente && G.state === 'count') {
       const u = Math.min(1, ((avM.t || 0) - Ent.plan0) / Ent.attente), e = u * u * (3 - 2 * u);
-      camPos.set(Mo.xCam - 22 + 10 * e, 7 - 3 * e, 3 + 11 * e);
-      camVise.set(Mo.x, Mo.y, Mo.h * (0.42 + 0.1 * e));
+      if (Mo.axe !== undefined) {
+        // (Dion : dans l'axe de la piste, au ras du sol, entre les deux portes — puis elle s'eleve vers le sommet)
+        camPos.set(Mo.xCam - 34 + 26 * e, Mo.axe, 1.6 + 3.4 * e);
+        camVise.set(Mo.x, Mo.y, Mo.h * (0.34 + 0.2 * e));
+      } else {
+        camPos.set(Mo.xCam - 22 + 10 * e, 7 - 3 * e, 3 + 11 * e);
+        camVise.set(Mo.x, Mo.y, Mo.h * (0.42 + 0.1 * e));
+      }
       survol = true;
     }
     if (tournage?.camera) { tournage.camera(camPos, camVise, vise, G, dt || 0.016, p); survol = survol || !!tournage.survol; }

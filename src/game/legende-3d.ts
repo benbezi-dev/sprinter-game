@@ -16,6 +16,7 @@
 // course 3D reconstruit un peu plus tard.
 
 import * as THREE from 'three';
+import { construireDion, sommetDeDion, OLYMPE_URL } from './dion-3d';
 import { chargeurGLTF } from './chargeur-gltf';
 
 // LES VRAIS MODELES 3D (06/12/2026, l'auteur : « les decors sont mal installes ou mal mis en
@@ -78,6 +79,8 @@ export type ContexteLegende = {
   /** La piste a des virages (200 et 400 m) : rien du decor ne doit deborder dessus. */
   virages: boolean;
   nuages: Nuages | null;
+  /** Une fonction rejouee a chaque image (stade.ts, pubAnim). */
+  animer?: (f: (t: number, camX: number, camY: number) => void) => void;
 };
 
 /** LE MONUMENT, VISIBLE ET A UNE TAILLE QUI SE TIENT (06/12/2026, l'auteur : « rends-les
@@ -134,7 +137,7 @@ function decoupe(im: { im: CanvasImageSource; w: number; h: number; ax: number; 
  *  repere du monde (y retourne), pour que la camera l'y aille chercher au debut de l'etape
  *  (course-3d/camera.ts). `xCam` : la ligne d'arrivee, d'ou part le plan. Remis a null a
  *  chaque stade (stade.ts), pour qu'aucun autre stade n'en herite. */
-export let monumentDuStade: { x: number; y: number; h: number; xCam: number } | null = null;
+export let monumentDuStade: { x: number; y: number; h: number; xCam: number; axe?: number } | null = null;
 export function oublierLeMonument() { monumentDuStade = null; }
 
 /** Construit le decor du lieu dans `stade`. Rend le nombre d'images qui manquaient. */
@@ -288,4 +291,16 @@ export function construireLegende(o: ContexteLegende): number {
     if (n) manque++;
   }
   return manque;
+}
+
+/** DION (dion-3d.ts) : ses images — le tour d'horizon, les quatre dieux, la cite celeste —, puis son decor. Meme retour que
+ *  construireLegende : combien d'images manquent encore. */
+export function construireLeRempart(o: ContexteLegende): number {
+  const imgs = (globalThis as any).SprinterImages, D = o.decors;
+  const olympe = imgs ? imgs.image(OLYMPE_URL) : null;
+  const dieux = D.dieuxSpectateurs('dion').map(d => { const im = imgs && imgs.image(d.url); return im ? { im, w: d.p.w, h: d.p.h, ax: d.p.ax, ay: d.p.ay } : null; });
+  const animer = construireDion({ stade: o.stade, W: o.W, D0: o.D0, D1: o.D1, R: o.R1, hasard: o.hasard, dieux, olympe });
+  if (o.animer) o.animer(animer);
+  if (olympe) monumentDuStade = sommetDeDion(o.D1, o.W);
+  return (olympe ? 0 : 1) + dieux.filter(d => !d).length;
 }
