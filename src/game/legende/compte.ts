@@ -10,9 +10,10 @@
 // victoires a partir du moment ou le message est lu »). Le message prend la
 // place du bouton COMMENCER dans l'onglet CARRIERE (MessageLegende,
 // screens/Legende.tsx) ; le lire met le compte de la Legende a zero, et rien de
-// ce qui a ete gagne avant n'y entre. Qui l'avait deja ouverte avec l'ancienne
-// regle la garde. Le compte de toutes les carrieres, lui, continue tel quel —
-// ce qui suit ne vaut plus que pour lui :
+// ce qui a ete gagne avant n'y entre. SANS EXCEPTION : qui l'avait deja ouverte
+// avec l'ancienne regle lit le message et repart de zero comme tout le monde
+// (l'auteur, 25/12/2026). Le compte de toutes les carrieres, lui, continue tel
+// quel — ce qui suit ne vaut plus que pour lui :
 //
 // CELLES D'AVANT COMPTENT AUSSI (l'auteur, 06/10 : « on comptabilise le
 // nombre de fois le mode carriere deja termine avant »). Rien ne les comptait :
@@ -170,14 +171,9 @@ function messageLu(): { lu: number; depart: number } | null {
   } catch { return null; }
 }
 
-/** Ouverte avec l'ancienne regle, avant que le message existe : on ne la reprend a personne. */
-function dejaOuverte(): boolean {
-  return !messageLu() && legendeDecouverte() && (EST_TEST || carrieresGagnees() >= CARRIERES_REQUISES);
-}
-
-/** Le message reste-t-il a lire ? */
+/** Le message reste-t-il a lire ? Pour tous, meme qui avait deja ouvert la Legende avec l'ancienne regle. */
 export function messageALire(): boolean {
-  return !messageLu() && !dejaOuverte();
+  return !messageLu();
 }
 
 /** Le message est lu : le compte de la Legende part d'ici. Une seule fois par appareil. */
@@ -199,7 +195,7 @@ export function victoiresPourLaLegende(): number {
 
 /** La Legende est-elle gagnee au compte ? */
 export function legendeMeritee(): boolean {
-  return dejaOuverte() || victoiresPourLaLegende() >= CARRIERES_REQUISES;
+  return victoiresPourLaLegende() >= CARRIERES_REQUISES;
 }
 
 // LE FORCAGE DU CANAL DE TEST. 30 carrieres gagnees, ce sont des heures de
