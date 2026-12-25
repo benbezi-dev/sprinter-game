@@ -714,11 +714,10 @@ export class Ville {
   /** LA CAMERA SUIT LE JOYSTICK (24/12/2026), sauf si le joueur la prefere libre ; le doigt sur l'ecran passe toujours devant. */
   private suivi = true;
   private repriseSuivi = 0;      // le doigt vient de tourner la camera : elle attend avant de suivre a nouveau (secondes)
-  private recentrer = false;     // apres une poussee du joystick, elle revient doucement derriere le dos
   private lacet = 0;             // vitesse de rotation, lissee (radians par seconde)
   private allure = 0;            // vitesse du joueur au joystick, lissee (metres par seconde)
   private devantPorte: Lieu | null = null;
-  suivreCamera(oui: boolean) { this.suivi = oui; this.lacet = 0; this.recentrer = false; }
+  suivreCamera(oui: boolean) { this.suivi = oui; this.lacet = 0; }
   private rues:Donnees['routes']=[];
   private distants=new Map<string,{p:Personne;x:number;z:number;cap:number}>();
   etatRue(){const p=this.moi;return p?{x:p.pos.x,z:p.pos.z,cap:Math.atan2(p.dir.z,p.dir.x)}:null}
@@ -1057,7 +1056,7 @@ export class Ville {
   private pivoter(angle: number) {
     if (this.vue === 'derriere') this.capDos += angle;
     else this.azimutVise += angle;
-    this.repriseSuivi = 1.2; this.recentrer = false; this.lacet = 0;
+    this.repriseSuivi = 1.2; this.lacet = 0;
   }
   tourner(sens: 1 | -1) { this.pivoter(sens * Math.PI / 2); }
   /** La camera active : la vue de dessus, ou derriere le joueur. */
@@ -1068,7 +1067,7 @@ export class Ville {
     const v = mode === 'dessus' ? mode : 'derriere';
     const brume = this.scene.fog as THREE.Fog;
     brume.near = v === 'dessus' ? 270 : 18; brume.far = v === 'dessus' ? 480 : 250;
-    this.vue = v; this.lacet = 0; this.recentrer = false; this.initialiserDos = true;
+    this.vue = v; this.lacet = 0; this.initialiserDos = true;
     if (v === 'derriere' && this.moi && mode !== 'rue') this.capDos = Math.atan2(this.moi.dir.z, this.moi.dir.x);
   }
   /** Le joystick : x a droite, y vers le haut de l'ecran, dans [-1, 1]. On marche, puis on court en poussant plus loin. */
@@ -1916,18 +1915,21 @@ export class Ville {
   private relache = (e: KeyboardEvent) => { if (this.touches.delete(e.key) && !this.touches.size && !this.joy) this.stop(); if (e.key === 'Shift' && this.moi) this.moi.court = this.enCourse; };
 
   /** Le joystick se lit depuis la camera : « haut » est toujours devant elle. Elle tourne d'autant plus vite que le pouce
-   * part sur le cote ; tout droit et en arriere, elle ne tourne pas, sinon le joueur tournerait en rond. */
+   * part sur le cote ; tout droit et en arriere, elle ne tourne pas, sinon le joueur tournerait en rond.
+   * LE POUCE LEVE, ELLE NE REVIENT PLUS DERRIERE LE DOS (l'auteur, 25/12/2026 : « la camera est pas agreable ») : chaque
+   * petite poussee de cote faisait pivoter toute la rue d'un quart de tour, le joueur a l'arret. Elle finit son elan. */
   private pasLibre(dt: number, moi: Personne) {
     const sx = +this.touches.has('ArrowRight') - +this.touches.has('ArrowLeft') + (this.joy?.x || 0);
     const sy = +this.touches.has('ArrowUp') - +this.touches.has('ArrowDown') + (this.joy?.y || 0);
     const force = Math.hypot(sx, sy);
     this.manuel = false;
-    if (!force) { moi.marche = false; this.lacet = 0; this.allure = 0; return; }
+    if (!force) { moi.marche = false; this.allure = 0; return; }
     if (this.vue === 'derriere') {
-      const vise = this.suivi && !this.repriseSuivi ? sx / force * Math.min(1, force) * 1.25 : 0;
-      this.lacet += (vise - this.lacet) * (1 - Math.exp(-5 * dt));
+      // (presque droit, elle ne bouge pas : un pouce n'est jamais parfaitement vertical)
+      const cote = sx / force, biais = Math.sign(cote) * Math.max(0, Math.abs(cote) - .2) / .8;
+      const vise = this.suivi && !this.repriseSuivi ? biais * Math.min(1, force) * 1.05 : 0;
+      this.lacet += (vise - this.lacet) * (1 - Math.exp(-3.5 * dt));
       this.capDos += this.lacet * dt;
-      this.recentrer = this.suivi && !this.repriseSuivi;
     }
     const cap = this.vue === 'derriere' ? this.capDos : this.azimut + Math.PI;
     const c = Math.cos(cap), s = Math.sin(cap);
@@ -2062,11 +2064,16 @@ export class Ville {
       if (this.pointeurs.size && this.bouge) this.repriseSuivi = 1.2;
       const libre = this.repriseSuivi > 0;
       this.repriseSuivi = Math.max(0, this.repriseSuivi - dt);
-      if (!this.manuel && !libre && (moi.marche || this.recentrer)) {
-        const vise = Math.atan2(moi.dir.z, moi.dir.x);
-        let d = vise - this.capDos; d = Math.atan2(Math.sin(d), Math.cos(d));
-        this.capDos += d * (1 - Math.exp(-3 * dt));
-        if (!moi.marche && Math.abs(d) < .02) this.recentrer = false;
+      if (!this.touches.size && !this.joy) {
+        // sur un trajet, elle prend le virage en douceur, sans jamais fouetter ; a l'arret, son elan s'eteint
+        let vise = 0;
+        if (moi.marche && !libre) {
+          const d = Math.atan2(moi.dir.z, moi.dir.x) - this.capDos;
+          vise = THREE.MathUtils.clamp(2.2 * Math.atan2(Math.sin(d), Math.cos(d)), -1.7, 1.7);
+        }
+        this.lacet += (vise - this.lacet) * (1 - Math.exp(-7 * dt));
+        if (!vise && Math.abs(this.lacet) < .004) this.lacet = 0;
+        this.capDos += this.lacet * dt;
       }
       const cx = Math.cos(this.capDos), cz = Math.sin(this.capDos);
       if (this.auSol) {
