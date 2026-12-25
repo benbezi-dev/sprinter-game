@@ -148,6 +148,7 @@ function heureDe(e: Edition, phase: string, numero: number): number | null {
  * lancent a la main : l'heure n'y ferme rien, seuls les resultats le font.
  */
 export function defiOuvert(e: Edition | null, maintenant = Date.now(), moi = cleDuJoueur()): Defi | null {
+  if (e?.echelon === 'meeting') return null;   // (pas de demi-finale : rien a remplir)
   if (!e || e.etat !== 'ouverte') return null;
   const { N } = SprinterApp;
   const nomDe = (phase: string, numero: number) => {

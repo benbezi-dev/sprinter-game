@@ -17,6 +17,8 @@
 =========================================================================== */
 import { ecrire, largeur, tailler, type Ecriture } from './pinceau-film';
 
+import type { FormatMeeting } from './meeting';
+
 /* Les couleurs des cartes (`:root` de carte-resultats.mjs). */
 export const C = {
   fond: '#060913', or: '#F8CD4A', or2: '#C9A43A', texte: '#F1F2F6', gris: '#8E97AE',
@@ -48,6 +50,8 @@ export type Carte = {
   titreChampion?: string;
   /** Le drapeau de la zone, pose devant chaque nom (edition nationale). */
   drapeau?: string;
+  /** Un meeting : ses tours ne sont pas ceux d'un championnat, et il donne un vainqueur, pas un titre. */
+  meeting?: FormatMeeting;
   lignes: LigneCarte[];
 };
 
@@ -156,7 +160,8 @@ export function dessinerCarte(cv: HTMLCanvasElement, c: Carte, fr: boolean) {
   peindreFond(ctx);
 
   const finale = c.phase === 'finale';
-  const directs = DIRECTS[c.phase] ?? 0;
+  const mt = c.meeting;
+  const directs = mt ? mt.directs : DIRECTS[c.phase] ?? 0;
   const arr = c.lignes.filter(l => l.ms != null).sort((a, b) => a.ms! - b.ms!);
   const hors = c.lignes.filter(l => l.ms == null);
   const [p1, p2] = arr;
@@ -167,9 +172,9 @@ export function dessinerCarte(cv: HTMLCanvasElement, c: Carte, fr: boolean) {
   const dr = c.drapeau ? c.drapeau + ' ' : '';
 
   // L'ACCROCHE, tiree des chiffres de la course (memes seuils que les cartes).
-  const champion = (c.titreChampion || (fr ? 'Champion de France' : 'French Champion')).split(' ');
+  const champion = (c.titreChampion || (mt ? (fr ? 'Vainqueur du meeting' : 'Meeting winner') : fr ? 'Champion de France' : 'French Champion')).split(' ');
   const [sur, l1, l2] = finale
-    ? [fr ? 'LA FINALE · 8 PARTANTS' : 'THE FINAL · 8 RUNNERS', champion[0], champion.slice(1).join(' ')]
+    ? [fr ? `LA FINALE · ${mt ? c.lignes.length : 8} PARTANTS` : `THE FINAL · ${mt ? c.lignes.length : 8} RUNNERS`, champion[0], champion.slice(1).join(' ')]
     : ec != null && ec < 10 ? ['PHOTO-FINISH', fr ? 'Au millième' : 'By a', fr ? 'près' : 'thousandth']
     : ec != null && ec < 50 ? [fr ? 'UNE POITRINE D\'ÉCART' : 'BY A CHEST', fr ? 'À la' : 'On the', fr ? 'poitrine' : 'dip']
     : fd.length ? [fr ? 'FAUX DÉPART · CARTON ROUGE' : 'FALSE START · RED CARD', fr ? 'Un départ' : 'One start', fr ? 'de trop' : 'too many']
@@ -181,7 +186,7 @@ export function dessinerCarte(cv: HTMLCanvasElement, c: Carte, fr: boolean) {
   // --- le kicker : « SÉRIE 3 / 4 »  …  « SAMEDI 16:00 ».
   const eK: Ecriture = { taille: 26, gras: 700, police: MONO, couleur: C.or, espace: 26 * 0.3 };
   const nomTour = finale ? (fr ? 'FINALE' : 'FINAL')
-    : `${(c.phase === 'series' ? (fr ? 'SÉRIE' : 'HEAT') : (fr ? 'DEMIE' : 'SEMI'))} ${c.numero} / ${COURSES[c.phase] ?? 1}`;
+    : `${(c.phase === 'series' ? (fr ? 'SÉRIE' : 'HEAT') : (fr ? 'DEMIE' : 'SEMI'))} ${c.numero} / ${mt ? mt.courses : COURSES[c.phase] ?? 1}`;
   ecrire(ctx, nomTour, MX, y + 13, eK);
   const { jour, heure } = jourHeure(c.quand, fr);
   if (jour) {
@@ -212,15 +217,16 @@ export function dessinerCarte(cv: HTMLCanvasElement, c: Carte, fr: boolean) {
   y += Math.round(U * 0.9) + 16;
   const m: Morceau[] = [];
   if (p1) {
-    m.push({ t: p1.nom, b: true }, { t: finale ? (fr ? ' est sacré en ' : ' is crowned in ') : (fr ? ' gagne en ' : ' wins in ') },
+    m.push({ t: p1.nom, b: true }, { t: finale && !mt ? (fr ? ' est sacré en ' : ' is crowned in ') : (fr ? ' gagne en ' : ' wins in ') },
            { t: chronoTxt(p1.ms!, fr), b: true });
     if (p2) m.push({ t: ', ' }, { t: `${ecartTxt(ec!, fr)} s`, b: true }, { t: fr ? ' devant ' : ' ahead of ' }, { t: p2.nom, b: true });
     m.push({ t: '.' });
   }
   if (directs && arr.length >= directs) {
+    const enDemie = c.phase === 'series' && !mt;
     m.push({ t: fr
-      ? ` Les ${directs} premiers passent ${c.phase === 'series' ? 'en demi-finale' : 'en finale'}.`
-      : ` The top ${directs} go through to the ${c.phase === 'series' ? 'semi-final' : 'final'}.` });
+      ? ` ${directs > 1 ? `Les ${directs} premiers passent` : 'Le premier passe'} ${enDemie ? 'en demi-finale' : 'en finale'}.`
+      : ` The ${directs > 1 ? `top ${directs} go` : 'winner goes'} through to the ${enDemie ? 'semi-final' : 'final'}.` });
   }
   if (fd.length) m.push({ t: ' ' }, { t: fr ? `${fd.length} faux départ${fd.length > 1 ? 's' : ''}` : `${fd.length} false start${fd.length > 1 ? 's' : ''}`, b: true }, { t: '.' });
   if (ns.length) m.push({ t: ' ' }, { t: fr ? `${ns.length} absent${ns.length > 1 ? 's' : ''}` : `${ns.length} no-show${ns.length > 1 ? 's' : ''}`, b: true }, { t: fr ? ' à l\'appel.' : ' at the call.' });
@@ -293,7 +299,7 @@ export function dessinerCarte(cv: HTMLCanvasElement, c: Carte, fr: boolean) {
     const total = c.lignes.length || PAR_COURSE;
     const on = Math.min(directs, arr.length);
     const eM: Ecriture = { taille: 20, gras: 700, police: MONO, couleur: C.texte, espace: 20 * 0.14 };
-    const txt = fr ? ' QUALIFIÉS DIRECTS' : ' DIRECT QUALIFIERS';
+    const txt = on > 1 ? (fr ? ' QUALIFIÉS DIRECTS' : ' DIRECT QUALIFIERS') : (fr ? ' QUALIFIÉ DIRECT' : ' DIRECT QUALIFIER');
     const lTxt = largeur(ctx, txt, eM) + largeur(ctx, String(on), { ...eM, couleur: C.or });
     const lJ = w - lTxt - 24, lb = (lJ - (total - 1) * 8) / total;
     for (let i = 0; i < total; i++) {
@@ -307,17 +313,25 @@ export function dessinerCarte(cv: HTMLCanvasElement, c: Carte, fr: boolean) {
   }
 
   // --- le pied, colle en bas de la zone lisible.
-  const rep = c.phase === 'series' ? PAR_COURSE * 2 - 2 * 4 : c.phase === 'demies' ? PAR_COURSE - 2 * 2 : 0;
+  const rep = mt ? mt.repeches : c.phase === 'series' ? PAR_COURSE * 2 - 2 * 4 : c.phase === 'demies' ? PAR_COURSE - 2 * 2 : 0;
   let revele = '';
-  if (!finale && (c.revele != null || (c.quand != null && REVELATION_UTC[c.phase] != null))) {
+  if (!finale && (c.revele != null || (!mt && c.quand != null && REVELATION_UTC[c.phase] != null))) {
     const j0 = new Date(c.quand ?? 0); j0.setUTCHours(0, 0, 0, 0);
     const r = jourHeure(c.revele ?? (j0.getTime() + REVELATION_UTC[c.phase] * 60000), fr);
     revele = fr ? `, révélés ${r.jour} à ` : `, revealed ${r.jour} at `;
     revele += '\u0000' + r.heure;
   }
-  const piedM: Morceau[] = finale
+  const piedM: Morceau[] = finale && mt
+    ? (fr ? [{ t: 'Un meeting chaque ' }, { t: 'fin de mois', b: true }, { t: ', les 16 meilleurs de chaque discipline. Heures de Paris.' }]
+          : [{ t: 'One meeting at the ' }, { t: 'end of every month', b: true }, { t: ', the best 16 of each event. Paris time.' }])
+    : finale
     ? (fr ? [{ t: 'Titre porté ' }, { t: 'trois mois', b: true }, { t: ', remis en jeu au prochain championnat. Heures de Paris.' }]
           : [{ t: 'Title held for ' }, { t: 'three months', b: true }, { t: ', back at stake at the next championship. Paris time.' }])
+    // Au meeting, la place suffit : on ne repeche que si la finale n'est pas pleine.
+    : mt && !rep
+    ? [{ t: 'Q', b: true }, { t: fr ? ' qualifié pour la finale. Repêchage au chrono ' : ' qualified for the final. Fastest losers ' },
+       { t: fr ? 'seulement s’il manque un finaliste' : 'only if a finalist is missing', b: true },
+       { t: fr ? '. Heures de Paris.' : '. Paris time.' }]
     : [{ t: 'Q', b: true }, { t: fr ? ' qualifié d\'office. ' : ' qualified directly. ' },
        { t: fr ? `${rep} repêchés` : `${rep} fastest losers`, b: true },
        { t: (fr ? ' au chrono' : ' on time') + revele.split('\u0000')[0] },

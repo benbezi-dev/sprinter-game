@@ -47,7 +47,11 @@ export type Resultat = {
   motif_ms?: number | null;
 };
 
-export type PhaseInfo = { cle: string; nom: string; courses: number };
+export type PhaseInfo = {
+  cle: string; nom: string; courses: number;
+  /** Combien passent directement par course, et combien au chrono (serveur du 25/12/2026 ; absents avant). */
+  directs?: number; repeches?: number;
+};
 
 /**
  * LE MOT DU VAINQUEUR D'UNE COURSE.
@@ -104,7 +108,8 @@ export type RendezVous = {
 
 export type Edition = {
   id: string;
-  echelon: 'national' | 'continental' | 'mondial';
+  /** 'meeting' : une discipline du meeting de fin de mois (game/meeting.ts), sans titre ni medaille. */
+  echelon: 'national' | 'continental' | 'mondial' | 'meeting';
   zone: string;
   zoneNom: string;
   zoneNomEn?: string;
@@ -120,6 +125,8 @@ export type Edition = {
   expressJoueur?: string | null;
   /** « Championnat de France », deja accorde. */
   titre: string;
+  /** Le titre anglais, pour un meeting : il ne se compose pas d'une zone. */
+  titreEn?: string | null;
   /**
    * Le lieu ou l'edition se rejoue, s'il est impose par le serveur : la cle
    * d'un stade ('champdemars'). `null` ou absent : le stade par defaut.

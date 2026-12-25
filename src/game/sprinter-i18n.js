@@ -842,6 +842,7 @@
     champ_officiel:     ['Résultat officiel enregistré', 'Official result recorded'],
     champ_officiel_ko:  ['Résultat non enregistré : {e}', 'Result not recorded: {e}'],
     champ_retour:       ['RETOUR AU CHAMPIONNAT', 'BACK TO THE CHAMPIONSHIP'],
+    champ_retour_meeting: ['RETOUR AU MEETING', 'BACK TO THE MEETING'],
     champ_salle_fermee: ['La salle s’est fermée.', 'The room has closed.'],
     champ_pret_non: ['Attention : ce téléphone n’est pas relié à « {n} ». Tel quel, tu ne pourras que regarder ta course. Relie-le dans MES COURSES avec ton code de récupération, ou ouvre le jeu sur le téléphone où tu as créé ce nom.', 'Warning: this phone is not linked to “{n}”. As it is, you can only watch your race. Link it in MY RACES with your recovery code, or open the game on the phone where you created this name.'],
     champ_reconnexion: ['Connexion perdue — reconnexion… garde l’écran allumé', 'Connection lost — reconnecting… keep the screen on'],
@@ -911,6 +912,8 @@
     champ_continue:  ['CONTINUER', 'CONTINUE'],
     champ_sacre:     ['{n} est sacré — voir le podium', '{n} is crowned — see the podium'],
     champ_titre_duree: ['titre porté trois mois', 'title held for three months'],
+    champ_meeting_titre: ['VAINQUEUR DU MEETING', 'MEETING WINNER'],
+    champ_meeting_vainqueur: ['Vainqueur du meeting : {n}', 'Meeting winner: {n}'],
     // L'entracte : ce qui passe entre deux courses.
     //
     // Les libellés sont courts parce qu'ils se lisent en six secondes, entre
@@ -969,6 +972,7 @@
     // Sous chaque repeche, la raison en quelques mots.
     champ_rep_chrono:       ['repêché au chrono', 'fastest non-qualifier'],
     champ_rep_doffice:      ['tenant du titre, qualifié d’office', 'title holder, qualified by right'],
+    champ_rep_essai:        ['essai : tu vas jusqu’en finale', 'trial: you go through to the final'],
     champ_rep_priorite:     ['a couru : priorité aux joueurs', 'ran the heat: players come first'],
     champ_rep_place_libre:  ['prend une place laissée par un forfait', 'fills a place left by a no-show'],
     champ_rep_organisation: ['choix de l’organisation', 'organisers’ decision'],
@@ -976,9 +980,11 @@
     champ_course_repechage: ['Repêchage', 'Repechage'],
     champ_rv_course: ['PROCHAINE COURSE', 'NEXT RACE'],
     champ_rv_reveal: ['RÉVÉLATION DES REPÊCHÉS', 'FASTEST LOSERS REVEALED'],
+    champ_rv_finalistes: ['LISTE DES FINALISTES', 'FINALISTS ANNOUNCED'],
     champ_rv_sacre:  ['CÉRÉMONIE', 'CEREMONY'],
     champ_quitter:   ['quitter le championnat', 'leave the championship'],
     champ_carte:     ['Titre : {n} · toucher pour tous les résultats', 'Title: {n} · tap for all results'],
+    champ_carte_meeting: ['Vainqueur : {n} · toucher pour tous les résultats', 'Winner: {n} · tap for all results'],
     champ_toutes:    ['TOUTES LES COURSES ({n})', 'ALL RACES ({n})'],
 
     // la sélection : la banderole de l'accueil, puis la scène au gel.
@@ -3064,6 +3070,8 @@
     // la ou le francais rendait '' — et un ecran sans championnat annoncait
     // donc un championnat, en anglais seulement.
     if (!e || !e.titre) return '';
+    // Un meeting n'a pas de zone : le serveur ecrit ses deux titres.
+    if (e.echelon === 'meeting') return index() ? (e.titreEn || e.titre) : e.titre;
     const cle = 'champ_titre_' + (e.echelon === 'mondial' ? 'mondial'
                                 : e.echelon === 'continental' ? 'continental' : 'national');
     return t(cle, { t: e.titre || '', z: e.zoneNomEn || e.zoneNom || e.zone || '' });

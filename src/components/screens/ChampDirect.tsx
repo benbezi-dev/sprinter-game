@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { TenirDansLEcran } from '@/components/TenirDansLEcran';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
+import { ChevronRight } from 'lucide-react';
 import { SprinterApp } from '@/game/engine';
 import { getSavedName } from '@/game/leaderboard';
 import { DUREE, COURBE, MONTEE, VOILE } from '@/lib/mouvement';
 import {
-  useChampDirect, quitterDirect, suivre, versLocal,
+  useChampDirect, quitterDirect, suivre, versLocal, finirLaCelebration,
   type EtatChampDirect,
   echauffer, finirEchauffement, peutSEchauffer, resteEchauffement,
   poserMaBulle,
@@ -15,6 +16,7 @@ import { poserMotDeCourse, BULLES_PRETES, BULLE_MAX, type MotPose } from '@/game
 import { LaisserUnMot } from './MotDuel';
 import { SignalerChampionnat } from './SignalerChampionnat';
 import { MotDuGagnant } from './RejeuChampionnat';
+import { MotNeon, POLICE, coeur, halo, tailleQuiTient } from './CeremonieNeon';
 import { SpectacleOuverture, TitreDeSerie } from './SpectacleOuverture';
 import { useSpectacle } from '@/game/spectacle-ouverture';
 
@@ -47,7 +49,8 @@ export function ChampDirect() {
       {e.etape === 'echauffement' && <BandeauEchauffement key="echauf" />}
       {e.etape === 'entree' && <EntreeEnScene key="entree" e={e} />}
       {e.etape === 'course' && e.role === 'spectateur' && <BandeauSpectateur key="spec" e={e} />}
-      {e.etape === 'fin' && e.resultat && <TableauDArrivee key="fin" e={e} />}
+      {e.etape === 'fin' && e.vainqueur && <VainqueurSurLaPiste key="vainqueur" v={e.vainqueur} e={e} />}
+      {e.etape === 'fin' && e.resultat && !e.vainqueur && <TableauDArrivee key="fin" e={e} />}
       {e.verdictLent && !e.resultat && e.etape !== 'rappel' && <AttenteDuVerdict key="attente" e={e} />}
       {e.reconnexion && e.etape !== 'erreur' && <BandeauReconnexion key="reco" />}
     </AnimatePresence>
@@ -66,18 +69,18 @@ function AttenteDuVerdict({ e }: { e: ReturnType<typeof useChampDirect> }) {
     <motion.div {...VOILE}
       className="absolute inset-0 z-40 flex items-center justify-center bg-black/70 backdrop-blur-sm pointer-events-auto px-6">
       <div className="w-full max-w-xs bg-card/90 border border-white/10 rounded-2xl p-5 flex flex-col items-center gap-3 text-center">
-        <span className="text-[10px] tracking-widest text-foreground/60">CHAMPIONNAT DE FRANCE</span>
+        <span className="text-[10px] tracking-widest text-foreground/60">{e.meeting ? 'MEETING' : 'CHAMPIONNAT DE FRANCE'}</span>
         <span className="font-black font-display text-lg" style={{ color: OR }}>RÉSULTAT OFFICIEL EN ATTENTE</span>
         {e.monChrono != null && (
           <span className="font-mono tabular-nums text-2xl text-foreground">{(e.monChrono / 1000).toFixed(3)} s</span>
         )}
         <span className="text-[11px] text-foreground/70 leading-snug">
-          Ta course est arrivée à la salle. Le classement s'affichera dans le championnat.
+          Ta course est arrivée à la salle. Le classement s'affichera dans {e.meeting ? 'la page du meeting' : 'le championnat'}.
         </span>
         <button onClick={() => quitterDirect()}
           className="px-4 py-2 rounded-full border border-primary/40 bg-primary/10
                      text-primary text-[10px] font-bold tracking-widest active:scale-95 transition">
-          RETOUR AU CHAMPIONNAT
+          {SprinterApp.N.t(e.meeting ? 'champ_retour_meeting' : 'champ_retour')}
         </button>
       </div>
     </motion.div>
@@ -622,6 +625,41 @@ function BandeauSpectateur({ e }: { e: EtatChampDirect }) {
   );
 }
 
+/* ------------------------------------------------- le vainqueur d'un meeting */
+
+/**
+ * LE VAINQUEUR CELEBRE SUR LA PISTE (l'auteur, 25/12/2026 : « pas de podium, celebration direct sur la piste »). La
+ * scene est celle du stade (course-3d/danse-victoire.ts, G.sceneVictoire) ; ici, son nom et son chrono, en bas, sous
+ * ses pieds. Le tableau d'arrivee vient de lui-meme, ou tout de suite avec PASSER.
+ */
+function VainqueurSurLaPiste({ v, e }: { v: Arrivee; e: EtatChampDirect }) {
+  const { N } = SprinterApp;
+  const doux = !!useReducedMotion();
+  const nom = String(v.nom || '').toUpperCase();
+  const large = Math.min(innerWidth - 40, 560), bas = innerHeight < 480;
+  const taille = tailleQuiTient(nom, large * 0.94, bas ? 34 : 52);
+  useEffect(() => { try { SprinterApp.Audio_.sfx('win'); } catch { /* muet */ } }, []);
+  return (
+    <motion.div {...VOILE} className="absolute inset-0 z-40 flex flex-col items-center justify-end text-center pointer-events-none
+                    px-5 pb-[max(env(safe-area-inset-bottom),1.25rem)] bg-gradient-to-t from-black/85 via-black/25 via-35% to-transparent">
+      {e.salle?.champ && (
+        <div className="text-[9px] font-bold tracking-[0.35em] text-white/60 uppercase mb-1.5">{e.salle.champ.titre}</div>
+      )}
+      <MotNeon texte={N.t('champ_meeting_titre')} couleur={ROUGE} taille={bas ? 12 : 15} a={0.2} duree={0.5} doux={doux} espace={3} />
+      <div className="mt-2"><MotNeon texte={nom} couleur={OR} taille={taille} a={0.75} duree={0.5} doux={doux} /></div>
+      <motion.div className="mt-1.5 tabular-nums" style={{ fontFamily: POLICE, fontWeight: 800, fontSize: bas ? 17 : 22, color: coeur(OR), textShadow: halo(OR, 0.4) }}
+        initial={doux ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.4, duration: 0.4 }}>
+        {chrono(v.ms)}
+      </motion.div>
+      <button type="button" onClick={() => finirLaCelebration()}
+        className="pointer-events-auto mt-4 court:mt-2 flex items-center gap-2 min-h-11 whitespace-nowrap rounded-full border border-white/35
+                   bg-black/65 backdrop-blur-md pl-7 pr-5 text-sm font-black tracking-[0.2em] text-white shadow-lg active:scale-95">
+        {N.t('passer_fin')} <ChevronRight size={19} strokeWidth={3} aria-hidden />
+      </button>
+    </motion.div>
+  );
+}
+
 /* ------------------------------------------------------ le tableau d'arrivee */
 
 function chrono(ms: number) {
@@ -729,7 +767,7 @@ function TableauDArrivee({ e }: { e: EtatChampDirect }) {
         <button onClick={() => quitterDirect()}
           className="self-center px-4 py-2 rounded-full border border-primary/40 bg-primary/10
                      text-primary text-[10px] font-bold tracking-widest active:scale-95 transition">
-          {N.t('champ_retour')}
+          {N.t(e.meeting ? 'champ_retour_meeting' : 'champ_retour')}
         </button>
       </div>
       </TenirDansLEcran>

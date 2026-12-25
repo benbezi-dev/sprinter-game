@@ -178,6 +178,13 @@ G.apresConstruction = () => {
   }
 };
 
+// LE RAPPEL D'UN FAUX DEPART (championnat, meeting) remet les coureurs dans leurs blocs sans reconstruire la course :
+// les haies se reposent ici, et le coureur retrouve sa foulee de hurdleur.
+G.apresRappel = () => {
+  const cle = G.race && G.race.key;
+  if (estUneCourseDeHaies(cle)) armerHaies(cle);
+};
+
 // --- le jeu courant ---------------------------------------------------------
 
 let courant: Jeu = 'sprinter';

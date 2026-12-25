@@ -14,6 +14,7 @@ import { suiviDuRelais } from './relais';
 import { monumentDuStade } from '../legende-3d';
 import { EST_TEST } from '../canal';
 import { tailleDuDanseur, instantsDeDanse } from './danse-victoire';
+import { corps } from './corps';
 import { planDeDanse, etroitesse, champDuPlan } from './plans-danse';
 import { couperLeHalo } from './rendu-final';
 import { planDuStarter } from './starter';
@@ -29,6 +30,11 @@ let champStarter = 0, champOuverture = 0;
 // spectateur, ni le tirage entre 3D, 2D, rail, bord et tribune. En direct, pour le spectateur et au rejeu. Sur le canal
 // de test d'abord ; les autres plans restent la pour ?plan=... (pov, spectacle, 2d, rail, bord, tribune).
 const courseDeChampionnat = (G: any) => EST_TEST && !!(G && (G.champDirect || G.rejeu));
+// (le pas de cote du vainqueur filme : l'ecart entre son bassin et son point sur la piste, adouci)
+const _pas = new THREE.Vector3();
+let pasX = 0, pasY = 0, pasDe: any = null;
+/** Le vainqueur d'un meeting qui celebre, a l'arret sur la piste (danse-victoire.ts) ; null tant qu'il court encore. */
+const vainqueurFilme = (G: any) => { const v = G.sceneVictoire?.danseur; return v && v.danseT > 0 && G.runners.includes(v) ? v : null; };
 /** De combien la camera se rapproche a l'arrivee d'une course de championnat (un cinquieme ; a 0,28, sur un telephone
  *  droit, un couloir proche d'elle sortait de l'image). */
 const ARRIVEE_PRES = 0.2;
@@ -775,7 +781,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     // la camera glisse en une seconde a hauteur de buste du danseur, puis s'approche doucement pendant la danse.
     // Elle se place du cote ou il regarde (`face` : 1 vers l'avant de la piste, -1 retourne vers ceux qui sont devant),
     // si bien que les spectateurs, arretes dans son dos, remplissent le fond de l'image.
-    if (pl === G.player && pl.danseFete && pl.danseT > 0) {
+    if (pl === G.player && pl.danseFete && pl.danseT > 0 && !G.sceneVictoire) {
       const e = Math.min(1, pl.danseT), m = e * e * (3 - 2 * e);
       const sens = G.sceneDanse && G.sceneDanse.danseur === pl && G.sceneDanse.face < 0 ? -1 : 1;
       // (en pied, des pointes a la tete : 4,4 m → 3,8 m, objectif a 1,2 m, vise a 0,85 m — a 3 m les pieds sortaient du cadre)
@@ -796,6 +802,26 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       // (au sautoir aussi, 23/12 : elle est dans son dos ; glisser jusque devant lui, c'etait lui passer au travers, et le perdre)
       const coupe = plan || (saut3D && saut3D.epreuve !== 'hauteur');
       camPos.lerp(_c3, coupe ? 1 : m); camVise.lerp(_d3, coupe ? 1 : m);
+    }
+    // LE VAINQUEUR D'UN MEETING CELEBRE (danse-victoire.ts, poserVictoire) : la camera coupe devant lui, qu'il soit moi
+    // ou un autre, assez loin pour ses bras leves, et s'approche doucement
+    const gagnant = vainqueurFilme(G);
+    // (celui qu'on garde dans l'image, plus bas, et que suit la zone d'ombre : le joueur, ou le vainqueur qui celebre)
+    const sujet = gagnant ? ouMontre(T, gagnant) : p;
+    if (gagnant) {
+      const q = sujet, hq = capIci(T.heading(gagnant.d, gagnant.lane)) - virageApres(T, gagnant.lane, gagnant.d);
+      const sens = G.sceneVictoire.face < 0 ? -1 : 1, bx = Math.cos(hq), by = Math.sin(hq);
+      const dist = 5.9 - 0.9 * Math.min(1, gagnant.danseT / 9);
+      // son geste le porte d'un pas de cote : on vise son bassin, en douceur, et non son point sur la piste
+      const bassin = corps.get(gagnant)?.m.os.get('pelvis');
+      if (bassin) {
+        _pas.setFromMatrixPosition(bassin.matrixWorld);
+        const dx = _pas.x - q[0], dy = _pas.y + q[1], loin = Math.hypot(dx, dy) > 2, k = pasDe === gagnant ? 1 - Math.exp(-(dt || 0.016) * 2.5) : 1;
+        pasX += ((loin ? 0 : dx) - pasX) * k; pasY += ((loin ? 0 : dy) - pasY) * k;
+      } else pasX = pasY = 0;
+      pasDe = gagnant;
+      camPos.set(q[0] + pasX + sens * dist * bx + 0.8 * by, -(q[1] + sens * dist * by - 0.8 * bx) + pasY, 1.25);
+      camVise.set(q[0] + pasX, -q[1] + pasY, 1.02);
     }
     // LE PLAN D'OUVERTURE D'UNE ETAPE DE LA LEGENDE (06/12/2026) : tant que le boss attend son
     // entree (`attente`, legende.ts), la camera part de la ligne d'arrivee, cote pelouse, et monte
@@ -862,9 +888,10 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     // voisin quand il revient a sa hauteur)
     const fov = sautSuivi ? (camera.aspect < 1 ? 50 : 40) : saut3D && planSaut && champSaut ? champSaut : spectacle ? champSpec : pov ? (camera.aspect < 1 ? 74 + 38 * ouverturePOV(G) : 62 + 8 * ouverturePOV(G)) + Math.min(1, Math.max(0, (pl.v || 0) / 11)) * 8 : fixe ? champFixe : plan2D ? CHAMP_2D : rail ? (camera.aspect < 1 ? 40 : 32) : champBase + Math.min(1, Math.max(0, (pl.v || 0) / 11)) * 7;
     // (la danse de victoire : le meme champ quel que soit le plan tire — sinon le danseur change de taille d'une course a l'autre)
-    const fete = pl === G.player && pl.danseFete && pl.danseT > 0;
-    couperLeHalo(!!fete && !!planDeDanse(pl.danseFete, instantsDeDanse(pl).t));
+    const fete = pl === G.player && pl.danseFete && pl.danseT > 0 && !gagnant;
+    couperLeHalo(!!gagnant || (!!fete && !!planDeDanse(pl.danseFete, instantsDeDanse(pl).t)));   // (de pres, le halo brulait les blancs)
     if (champOuverture) camera.fov = champOuverture;
+    else if (gagnant) camera.fov = 32;
     else if (planB) camera.fov = planB.champ;
     else if (champBoss && !survol) camera.fov = champBoss;   // le même boss, la même taille, quel que soit le champ d'avant
     else if (champStarter) camera.fov = champStarter;
@@ -880,7 +907,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     // fois un metre en hauteur — 1,07 au sprint, 1,38 a la nuit du molosse a 7°. Le plan 2D etire
     // donc l'image d'autant ; les autres plans gardent un pixel carre.
     camera.updateProjectionMatrix();
-    if (plan2D && etire2D !== 1 && !fete && !planB) {
+    if (plan2D && etire2D !== 1 && !fete && !gagnant && !planB) {
       camera.projectionMatrix.elements[0] *= etire2D;
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     }
@@ -897,7 +924,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     // (en course seulement : pendant le decompte, la presentation d'une vedette vise un autre coureur, voir viseCamera.cri)
     // (ni au gros plan sur la planche : le corps du jeu est encore dans le sable, c'est son appel qu'on regarde)
     if (fo === 0 && G.state === 'race' && !pov && !spectacle && planSaut !== 'planche') {
-      _joueur.set(p[0], -p[1], 1);
+      _joueur.set(sujet[0], -sujet[1], 1);
       camera.updateMatrixWorld();
       let voulu = 0;
       for (let k = 0; k <= 4; k++) {
@@ -911,7 +938,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
       _viseCadre.lerpVectors(camVise, _joueur, corrCadre); camera.lookAt(_viseCadre); camera.updateMatrixWorld();
     } else corrCadre = 0;
     if (OCCULTANTS.length && amsalemActif && !pov && !spectacle) {
-      const vers = _joueur.set(p[0], -p[1], 1).sub(camera.position), loin = vers.length();
+      const vers = _joueur.set(sujet[0], -sujet[1], 1).sub(camera.position), loin = vers.length();
       _rayon.set(camera.position, vers.normalize());
       for (const o of OCCULTANTS) {
         if (!o.parent) continue;
@@ -923,7 +950,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     // LA ZONE D'OMBRE AVANCE PAR PAS D'UN TEXEL : collee au joueur au pixel pres, ses bords
     // « nageaient » a chaque image — le sable de la Plage Paradis clignotait sous les panneaux
     const texel = 28 / Math.max(256, soleil.shadow.mapSize.x);
-    const ox = Math.round((p[0] + 6) / texel) * texel - 6, sy = Math.round(p[1] / texel) * texel;
+    const ox = Math.round((sujet[0] + 6) / texel) * texel - 6, sy = Math.round(sujet[1] / texel) * texel;
     // LE SOLEIL DU COTE DE LA CAMERA, un peu de biais pour le modele (« les personnages sont trop
     // sombres », l'auteur, 23/10) : face a lui, les coureurs n'etaient que des silhouettes noires.
     // Chaque stade garde la hauteur de son soleil ; il tourne avec la camera, sans a-coup.

@@ -2436,6 +2436,7 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     // Et le championnat en direct : un carton rouge ne suit pas le joueur dans
     // sa course suivante.
     G.champDirect = false; G.spectateur = false; G.suivi = null; G.rappel = null;
+    G.sceneVictoire = null;   // (le vainqueur d'un meeting qui celebre sur la piste : champ-direct.ts)
     // Et le defi de la demi : `defi-demie` le pose APRES startLive, comme le
     // rejeu. Une course lancee ensuite le trouve eteint, et son ecran de fin
     // n'est pas celui du defi.
@@ -3260,6 +3261,7 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     // Ceux qui ne sont plus la quittent la piste.
     for (const [id, g] of [...G.lives]) {
       if (voulus.has(id)) continue;
+      if (G.sceneVictoire && G.sceneVictoire.danseur === g.runner) continue;   // (il a gagne et quitte la salle : il celebre jusqu'au bout)
       const i = G.runners.indexOf(g.runner);
       if (i >= 0) G.runners.splice(i, 1);
       // Le fantome designe pointait peut-etre sur lui : stepGhost en redesigne
@@ -3685,6 +3687,16 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     if (r.tapis != null && r.total === 60 && r.d >= L) {
       if (!r.finished) { r.finished = true; r.finishTime = g.fin != null ? g.fin : (g.time || G.elapsed); }
       if (g.fin != null && T >= g.fin) r.finishTime = g.fin;
+      r.apresLigne(dt, 1.15);
+      r.stride += r.v * dt * (Math.PI / r.strideLength());
+      r.drivePitch = 0;
+      return;
+    }
+    // LE VAINQUEUR CELEBRE (meeting, course-3d/danse-victoire.ts) : la course est jugee, plus aucun paquet ne le deplace ;
+    // il s'arrete chez nous comme chez lui, et les autres le regardent
+    if (G.sceneVictoire && r.d >= L) {
+      if (!r.finished) { r.finished = true; r.finishTime = g.fin != null ? g.fin : (g.time || G.elapsed); }
+      r.gesteT = (r.gesteT || 0) + dt;
       r.apresLigne(dt, 1.15);
       r.stride += r.v * dt * (Math.PI / r.strideLength());
       r.drivePitch = 0;
@@ -4568,6 +4580,8 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
     // Le spectateur qui suivait un fautif — un fictif compris — change de couloir.
     else if (G.suivi && R.sortants.has(G.suivi)) G.suivi = premierEnLice();
     for (const r of G.runners) reposer(r);
+    // Un coureur remis a neuf a perdu sa foulee de hurdleur, et les haies gardent la course d'avant (game/jeux.ts).
+    if (G.apresRappel) G.apresRappel();
     if (G.lives) {
       for (const g of G.lives.values()) {
         Object.assign(g, { cible: 0, vEst: 0, depuis: 0, c: null, hist: [[0, 0]],

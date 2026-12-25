@@ -7,8 +7,9 @@ import { estInstallee, estIOS } from '@/game/pwa';
 import { UA_INTEGRE } from '@/game/navigateur';
 import { LivePanel } from './LivePanel';
 import { ChampPanel } from './ChampPanel';
+import { MeetingPanel } from './MeetingPanel';
 import { RelaisPanel } from './RelaisPanel';
-import { RELAIS_OUVERT, TROIS_D_OUVERTE, lieuParDefaut } from '@/game/canal';
+import { EST_TEST, RELAIS_OUVERT, TROIS_D_OUVERTE, lieuParDefaut } from '@/game/canal';
 import { DUELS_OUVERTS } from '@/game/duels';
 import { OneShotTuto, oneShotTutoVu, marquerOneShotTutoVu } from './OneShotTuto';
 import { GraduationCap, Swords } from 'lucide-react';
@@ -271,6 +272,8 @@ export function ChallengePanel() {
       {/* Le championnat n'apparait que si le joueur y est engage. */}
       {/* Le championnat et le relais sont a Sprinter : la selection se tient
           sur les duels de sprint, et le relais ne se court pas avec des haies. */}
+      {/* Le meeting de fin de mois (canal de test) : onze disciplines, sprint et haies, donc dans les deux jeux. */}
+      {EST_TEST && DUELS_OUVERTS && jeu !== 'jumper' && <MeetingPanel />}
       {DUELS_OUVERTS && jeu === 'sprinter' && <ChampPanel />}
       {/* Le relais, ouvert comme le reste. Le drapeau vit dans game/canal :
           a false, le bundler retire tout le panneau du build. */}

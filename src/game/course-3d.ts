@@ -59,7 +59,7 @@ import { chargerLeCorps, chargerLeBloc, corps, poserLeCorps, sourcesEnCache, env
 import { ressources, ressourcesDe, liberer } from './course-3d/memoire';
 import { sourceDe } from './course-3d/gestes';
 import { gestesDuSaut } from './course-3d/gestes-saut';
-import { poserDanse, danseAuSautoir, gesteDeDanse } from './course-3d/danse-victoire';
+import { poserDanse, prechargerLaVictoire, danseAuSautoir, gesteDeDanse } from './course-3d/danse-victoire';
 import { eclairerLaScene } from './course-3d/eclairage-studio';
 import { eclairerLEntree, etatDeLEntree, pasEncoreLa } from './course-3d/entree-boss';
 export { rapprocherLeBoss } from './course-3d/entree-boss';
@@ -211,6 +211,7 @@ export function rendre(App: any, dt: number) {
   }
   cacherDoublure();
   if (refaireLesCartes(scene)) { const e = envDesCorps(); eclairerLesCorps(aJour(e.env), e.force); }
+  if (G.victoirePrevue) prechargerLaVictoire();
   eclairerLaScene(G);   // (le studio trois points pendant la danse : course-3d/eclairage-studio.ts)
   poserLesHaies(G, T, C);
   poserLeSautoir(G, T);
@@ -238,7 +239,8 @@ export function rendre(App: any, dt: number) {
       r.geste3D = r.gesteForce || (r === G.player ? gesteDeDanse(r) || gestesDuSaut(S3.etat(), r, S3.celebration ? S3.celebration() : null) : null);   // (gesteForce : essai a la console)
     }
     // la danse apres la course, a la demande du joueur, et les spectateurs qui le regardent (course-3d/danse-victoire.ts)
-    else if (!(G.obstacles && (G.obstacles.saut3D || G.obstacles.haies3D))) poserDanse(G, r, T);
+    // (et le vainqueur d'un meeting qui celebre sur la piste, haies comprises : `sceneVictoire`)
+    else if (G.sceneVictoire || !(G.obstacles && (G.obstacles.saut3D || G.obstacles.haies3D))) poserDanse(G, r, T);
     if (r === G.player && G.obstacles && G.obstacles.haies3D) G.danseOuverte = false;   // (pas de danse aux haies)
     // LA POSE A CHAQUE IMAGE, LES TRONCS SEULEMENT S'ILS SERVENT (15/12, fluidite) : un corps en maillage
     // n'en dessine aucun, sauf le temoin. pose() remplit le squelette (r.squelette) ; capsulesDesOs en tire

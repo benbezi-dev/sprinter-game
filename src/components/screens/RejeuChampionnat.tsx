@@ -29,6 +29,7 @@ import {
 import { useFiches, type SourceFiches } from '@/game/fiches-champ';
 import { fabriquerLArrivee } from '@/game/affiche-champ';
 import { EPREUVE } from '@/game/trace-affiche';
+import type { FormatMeeting } from '@/game/meeting';
 import { Drapeau } from '@/components/Insignes';
 
 /**
@@ -384,7 +385,7 @@ function Arrivee({ titre, sousTitre, lignes: toutes, course, mot, grille, compet
   titre: string; sousTitre: string;
   lignes: { place: number | null; nom: string; ms: number | null; couloir: number | null;
             motif?: string | null }[];
-  course: { edition: string; phase: string; numero: number } | null;
+  course: { edition: string; phase: string; numero: number; format?: FormatMeeting | null } | null;
   mot: MotDuVainqueur | null;
   competition: string; epreuve: string; quand: number | null;
 }) {
@@ -441,6 +442,7 @@ function Arrivee({ titre, sousTitre, lignes: toutes, course, mot, grille, compet
         phase: course.phase, numero: course.numero, quand,
         revele: SprinterApp.G.rejeuBandeau?.revele ?? null,
         drapeau: fr ? '🇫🇷' : undefined,
+        meeting: course.format || undefined,
         lignes: toutes.map(r => ({ nom: r.nom, ms: r.ms, motif: r.motif ?? null })),
       } : undefined,
       competition: competition || sousTitre,

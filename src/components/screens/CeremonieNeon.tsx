@@ -26,17 +26,17 @@ import type { Horaire, Podium3D, Rang, Reperes } from '@/game/ceremonie-3d';
 const OR = '#F8CD4A';
 const ROUGE = '#ff2433';
 const METAL = { 1: OR, 2: '#d9e6ff', 3: '#ff9a52' } as const;
-const POLICE = 'Outfit, system-ui, sans-serif';
+export const POLICE = 'Outfit, system-ui, sans-serif';
 
 /** Les instants de la ceremonie, en secondes. */
 const T = { titre: 0.3, trace: 0.8, filet: 1.75, bronze: 2.2, argent: 3.4, silence: 4.5, or: 5.2, nom: 5.75, reflet: 7.3, fin: 8.1 } as const;
 const REVELE = { 3: T.bronze, 2: T.argent, 1: T.or } as const;
 
 /** Le halo d'un neon : un coeur presque blanc, puis sa couleur, de plus en plus large. */
-const halo = (c: string, k = 1) =>
+export const halo = (c: string, k = 1) =>
   `0 0 ${1.5 * k}px #fff, 0 0 ${5 * k}px ${c}, 0 0 ${12 * k}px ${c}, 0 0 ${26 * k}px ${c}, 0 0 ${46 * k}px ${c}99`;
 /** Le coeur d'un tube : sa couleur, tiree vers le blanc. */
-const coeur = (c: string) => `color-mix(in srgb, ${c} 38%, white)`;
+export const coeur = (c: string) => `color-mix(in srgb, ${c} 38%, white)`;
 
 /** LE HOQUET DU NEON (le meme que couloir-nom.ts) : allume, coupe, presque, faible, allume. */
 const HOQUET = { opacity: [0, 1, 0.15, 0.85, 0.35, 1], times: [0, 0.2, 0.4, 0.62, 0.8, 1] };
@@ -46,7 +46,7 @@ const chrono = (ms: number | null | undefined) => ms == null ? ''
   : (ms / 1000).toFixed(3).replace('.', SprinterApp.N.getLang() === 'en' ? '.' : ',') + ' s';
 
 /** Un mot en neon, qui s'allume lettre a lettre a partir de `a` secondes (en `duree` secondes pour tout le mot). */
-function MotNeon({ texte, couleur, taille, a, duree, doux, poids = 900, espace = 0, className = '' }: {
+export function MotNeon({ texte, couleur, taille, a, duree, doux, poids = 900, espace = 0, className = '' }: {
   texte: string; couleur: string; taille: number; a: number; duree: number; doux: boolean; poids?: number; espace?: number; className?: string;
 }) {
   const lettres = [...texte];
@@ -72,7 +72,7 @@ function MotNeon({ texte, couleur, taille, a, duree, doux, poids = 900, espace =
 }
 
 /** La plus grande taille de fonte qui tienne `texte` dans `large` pixels, sans jamais deformer les lettres. */
-function tailleQuiTient(texte: string, large: number, max: number, poids = 900, espace = 0, min = 12): number {
+export function tailleQuiTient(texte: string, large: number, max: number, poids = 900, espace = 0, min = 12): number {
   try {
     const c = document.createElement('canvas').getContext('2d');
     if (!c) return max;

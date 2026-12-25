@@ -1,5 +1,6 @@
 import { nomCourt, nomEnLigne } from '@/game/jeux';
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { MONTEE, FONDU, SURGISSEMENT, RESSORT } from '@/lib/mouvement';
 import { Trophy, Loader2, Timer, Flag, Sparkles, Medal, Crown, Play, ChevronRight } from 'lucide-react';
@@ -10,6 +11,7 @@ import {
 import { saluerALAccueil } from '@/game/scene-accueil';
 import { Drapeau, drapeauDe } from '@/components/Insignes';
 import { rejouerCourse, niveauDuLieu } from '@/game/champ-rejeu';
+import { formatMeeting, type FormatMeeting } from '@/game/meeting';
 import { entrerEnDirect } from '@/game/champ-direct';
 import { EST_TEST } from '@/game/canal';
 import { getSavedName } from '@/game/leaderboard';
@@ -274,7 +276,7 @@ function Grille({ e, uneSeule, onToutes }: { e: Edition; uneSeule?: boolean; onT
                 competition={SprinterApp.N.titreEdition(e) || e.titre}
                 quand={rv ? rv.at : null}
                 revele={(e.calendrier || []).find(r => r.phase === e.phase && r.reveal)?.at ?? null}
-                course={{ edition: e.id, phase: e.phase, numero: course }}
+                course={{ edition: e.id, phase: e.phase, numero: course, format: formatMeeting(e) }}
                 mot={mot && { nom: mot.nom, texte: mot.texte, a_voix: mot.a_voix }}
                 bulles={bulles}
                 lieu={e.lieu}
@@ -391,7 +393,7 @@ function BoutonRevoir({ epreuve, arrivees, couloirs, competition, quand, revele,
   /** L'heure de la revelation de la phase, au calendrier (carte de resultats). */
   revele?: number | null;
   /** A quelle course adresser le mot du vainqueur. */
-  course: { edition: string; phase: string; numero: number };
+  course: { edition: string; phase: string; numero: number; format?: FormatMeeting | null };
   /** Le mot deja pose, s'il y en a un. */
   mot: { nom: string; texte: string | null; a_voix: boolean } | null;
   /** Les bulles de presentation de la phase, par cle de joueur. */
@@ -1271,8 +1273,12 @@ export function Championnat({ edition, onQuitter }: {
   // C'est le serveur qui dit ce qui s'est passe, jamais l'ecran qui le devine.
   useEffect(() => {
     let vivant = true;
+    // Le fil d'un meeting se lit par sa zone : le serveur le tient hors du fil commun des championnats.
+    let zone: string | undefined;
+    let cale = false;
     const battre = async () => {
-      const f = await fluxDirect(curseur.current);
+      if (!cale) return;   // (pendant le rattrapage, tout passerait pour nouveau)
+      const f = await fluxDirect(curseur.current, zone);
       if (!vivant || !f) return;
       if (f.annonces.length) {
         curseur.current = f.curseur;
@@ -1284,13 +1290,15 @@ export function Championnat({ edition, onQuitter }: {
           for (const a of miennes) {
             if (vu.current.has(a.id)) continue;
             vu.current.add(a.id);
-            if (a.type === 'reveal-demies' || a.type === 'reveal-finale') setRevelation(a);
+            // (personne de repeche : rien a reveler. C'est le cas ordinaire d'un meeting, ou la place suffit)
+            if ((a.type === 'reveal-demies' || a.type === 'reveal-finale') && a.donnees?.repeches?.length) setRevelation(a);
             // L'annonce `boss` ne declenche RIEN ici, et ce n'est pas un oubli :
             // elle est emise a la cloture, l'instant meme ou ce panneau
             // apparait, si bien que personne n'a l'ecran ouvert pour la
             // recevoir. Elle sert la notification et le fil ; la scene, elle,
             // se declenche sur l'etat — voir l'effet plus bas.
-            if (a.type === 'sacre') setPodium(true);
+            // (un meeting n'a pas de podium : son vainqueur celebre sur la piste, champ-direct.ts)
+            if (a.type === 'sacre' && etat?.echelon !== 'meeting') setPodium(true);
           }
         }
       }
@@ -1305,13 +1313,20 @@ export function Championnat({ edition, onQuitter }: {
     (async () => {
       const etat = await etatEdition(edition);
       if (vivant && etat) setE(etat);
+      if (etat?.echelon === 'meeting') zone = etat.zone;
       for (let page = 0; page < 40; page++) {
-        const f = await fluxDirect(curseur.current);
-        if (!vivant || !f) return;
+        const f = await fluxDirect(curseur.current, zone);
+        if (!vivant) return;
+        if (!f) break;   // (le reseau hoquette : on suivra le fil d'ici, plutot que plus du tout)
         f.annonces.forEach(a => vu.current.add(a.id));
         if (!f.annonces.length || f.curseur === curseur.current) break;
         curseur.current = f.curseur;
       }
+      cale = true;
+      // UN TOUR CLOS PENDANT LE RATTRAPAGE : son annonce vient d'etre marquee vue, et l'etat lu au debut date d'avant.
+      // Sans cette relecture l'ecran restait sur les series, la finale deja ouverte (essai du 25/12, retour de course).
+      const frais = await etatEdition(edition);
+      if (vivant && frais) setE(frais);
     })();
     const t = setInterval(battre, CADENCE_MS);
     return () => { vivant = false; clearInterval(t); };
@@ -1395,12 +1410,16 @@ export function Championnat({ edition, onQuitter }: {
   const enCarte = fini;
   const titre = N.titreEdition(e).toUpperCase() + ' · ' + nomCourt(e.epreuve);
 
-  const lePodium = fini && e.champion && (
+  const lePodium = fini && e.champion && (e.echelon === 'meeting' ? (
+    <p className="text-[12px] font-bold tracking-wide text-[#F8CD4A]">
+      {N.t('champ_meeting_vainqueur', { n: e.champion })}
+    </p>
+  ) : (
     <button onClick={() => setPodium(true)}
             className="text-[11px] font-bold tracking-wide text-primary underline-offset-2 hover:underline">
       {N.t('champ_sacre', { n: e.champion })}
     </button>
-  );
+  ));
   const leFilm = film.genre === 'direct' && (film.phase === 'prete' || film.phase === 'expiree') && (
     <ReviewVideo etat={film} onPartager={partagerLeFilm} />
   );
@@ -1424,7 +1443,9 @@ export function Championnat({ edition, onQuitter }: {
       {/* Trois scenes, et jamais deux a la fois. L'ordre n'est pas celui du
           hasard : l'entree en lice passe avant tout le reste puisqu'elle ouvre
           la competition, le podium apres tout le reste puisqu'il la ferme. */}
-      <AnimatePresence>
+      {/* Dans un portail : la page du meeting a un flou d'arriere-plan, qui enferme un plein ecran `fixed` dans son
+          cadre — il defilait avec elle. */}
+      {createPortal(<AnimatePresence>
         {boss && e.tenant && (
           <Boss t={e.tenant} e={e} onFini={() => setBoss(false)} />
         )}
@@ -1434,10 +1455,10 @@ export function Championnat({ edition, onQuitter }: {
         {!boss && !revelation && podium && e.etat === 'terminee' && !ceremonieSurLaPiste() && (
           <Podium e={e} onFerme={() => setPodium(false)} />
         )}
-      </AnimatePresence>
+      </AnimatePresence>, document.body)}
 
       {enCarte && (
-        <CartePage titre={titre} sous={e.champion ? N.t('champ_carte', { n: e.champion }) : undefined}
+        <CartePage titre={titre} sous={e.champion ? N.t(e.echelon === 'meeting' ? 'champ_carte_meeting' : 'champ_carte', { n: e.champion }) : undefined}
                    icone={<Trophy className="w-4 h-4" />} couleur="text-[#F8CD4A]" cadre="border-[#F8CD4A]/30"
                    ouverte={page} onOuvrir={ouvrirPage} />
       )}
@@ -1500,7 +1521,7 @@ export function Championnat({ edition, onQuitter }: {
             <span className="flex items-center gap-2 text-[10px] tracking-widest text-muted-foreground">
               <Timer className="w-3.5 h-3.5" />
               {elleMattend ? 'TA COURSE'
-                : rv.reveal ? N.t('champ_rv_reveal')
+                : rv.reveal ? N.t(e.echelon === 'meeting' ? 'champ_rv_finalistes' : 'champ_rv_reveal')
                 : rv.ceremonie ? N.t('champ_rv_sacre')
                 : N.t('champ_rv_course')}
             </span>

@@ -80,6 +80,10 @@ export type EtatChampDirect = {
   monChrono: number | null;
   /** Ce qu'annonce l'entree en scene : la competition, la course, mon couloir. */
   annonce: { titre: string; course: string; couloir: number | null } | null;
+  /** Une course de meeting (game/meeting.ts) : on y revient, pas au championnat. */
+  meeting: boolean;
+  /** Le vainqueur d'un meeting pendant qu'il celebre sur la piste ; null ensuite, et le tableau d'arrivee vient. */
+  vainqueur: Arrivee | null;
 };
 
 const VIDE: EtatChampDirect = {
@@ -88,7 +92,7 @@ const VIDE: EtatChampDirect = {
   suivi: null,
   presentes: [],
   mot: null, bulle: null, bulleEtat: 'rien', bulleRefus: null,
-  verdictLent: false, monChrono: null, annonce: null,
+  verdictLent: false, monChrono: null, annonce: null, meeting: false, vainqueur: null,
 };
 
 let etat: EtatChampDirect = VIDE;
@@ -391,6 +395,7 @@ function ecouteurs() {
       verdictRendu();
       if (minuteurVerdict) { clearTimeout(minuteurVerdict); minuteurVerdict = null; }
       publier({ resultat: { classement: r.classement || [], partants: r.partants || 0 },
+                vainqueur: celebrer(r.classement || []),
                 etape: etat.etape === 'rappel' ? 'rappel' : 'fin' });
     },
     onEnregistre: (ok: boolean, erreur: string | null) => publier({ enregistre: { ok, erreur } }),
@@ -448,8 +453,9 @@ export function entrerEnDirect(ed: string, phase: string, course: number,
   SprinterApp.G.champNoir = opts.echelon === 'national' && opts.zone === 'FR' && EPREUVES_EN_SALLE.includes(epreuve as any)
     ? (phase === 'series' ? 'serie' : 'noir') : null;
   entree = { ed, phase, course };
+  SprinterApp.G.victoirePrevue = opts.echelon === 'meeting' && phase === 'finale';   // (ses gestes se chargent pendant la course)
   essaisReconnexion = 0;
-  publier({ ...VIDE, ouvert: true });
+  publier({ ...VIDE, ouvert: true, meeting: opts.echelon === 'meeting' });
   // `publier` : entre apres la course, le mot est a l'ecran avant cette reponse.
   void tousLesBloques().then(() => publier({}));
   void chargerLeSpectacle();
@@ -652,6 +658,45 @@ export function versLocal(t: number): number {
   return salle ? salle.versLocal(t) : t;
 }
 
+/* --------------------------------------------- le vainqueur d'un meeting */
+
+/**
+ * PAS DE PODIUM AU MEETING : LE VAINQUEUR CELEBRE SUR LA PISTE (l'auteur, 25/12/2026).
+ *
+ * La finale jugee, son vainqueur s'arrete, leve les bras et salue, et la camera passe devant lui
+ * (course-3d/danse-victoire.ts lit `G.sceneVictoire`). La salle rend le meme verdict a tous : chacun voit la meme scene
+ * au meme moment, le vainqueur, les battus et les spectateurs. Le tableau d'arrivee vient ensuite, tout seul ou au bouton.
+ */
+const CELEBRATION_MS = 8_000;
+/** Tant qu'il freine encore (un telephone lent, le tapis du 60 m en salle), on l'attend ; sans ses gestes, dix secondes. */
+const ATTENTE_CELEBRATION_MS = 20_000, SANS_GESTE_MS = 10_000;
+let minuteurCelebration: ReturnType<typeof setInterval> | null = null;
+
+function celebrer(classement: Arrivee[]): Arrivee | null {
+  if (!etat.meeting || entree?.phase !== 'finale' || etat.etape === 'rappel') return null;
+  const v = classement.find(l => l.place === 1 && !l.motif && !l.abandon);
+  const G = SprinterApp.G;
+  const r = !v ? null : etat.role === 'coureur' && v.id === etat.moi ? G.player
+    : G.lives?.get(v.id)?.runner || G.fictifs?.get(v.id);
+  if (!v || !r || !G.runners?.includes(r)) return null;   // (il n'est plus sur la piste : le tableau tout de suite)
+  G.sceneVictoire = { danseur: r, face: 1 };
+  if (minuteurCelebration) clearInterval(minuteurCelebration);
+  const debut = Date.now();
+  let depuis: number | null = null;
+  minuteurCelebration = setInterval(() => {
+    const t = Date.now();
+    if (depuis == null && r.danseT > 0) depuis = t;
+    if (depuis != null ? t - depuis >= CELEBRATION_MS : t - debut >= (r.danseFete ? ATTENTE_CELEBRATION_MS : SANS_GESTE_MS)) finirLaCelebration();
+  }, 250);
+  return v;
+}
+
+/** Le tableau d'arrivee. Le vainqueur continue de saluer derriere. */
+export function finirLaCelebration() {
+  if (minuteurCelebration) { clearInterval(minuteurCelebration); minuteurCelebration = null; }
+  if (etat.vainqueur) publier({ vainqueur: null });
+}
+
 /**
  * Quitter la salle. `accueil` ramene le jeu a l'ecran-titre : c'est le cas
  * du bouton ; entrer dans une autre salle ne le demande pas.
@@ -661,11 +706,13 @@ export function quitterDirect(accueil = true) {
   if (veilleEchauffement) { clearInterval(veilleEchauffement); veilleEchauffement = null; }
   if (minuteurReconnexion) { clearTimeout(minuteurReconnexion); minuteurReconnexion = null; }
   if (minuteurVerdict) { clearTimeout(minuteurVerdict); minuteurVerdict = null; }
+  if (minuteurCelebration) { clearInterval(minuteurCelebration); minuteurCelebration = null; }
   entree = null;
   oublierLaScene();
   relacherLEcran();
   lien = null;
-  if (SprinterApp.G) { SprinterApp.G.echauffementChamp = false; SprinterApp.G.champNoir = null; SprinterApp.G.entreeEnScene = null; SprinterApp.G.champFrance = false; SprinterApp.G.tempsMusique = null; }
+  if (SprinterApp.G) { SprinterApp.G.echauffementChamp = false; SprinterApp.G.champNoir = null; SprinterApp.G.entreeEnScene = null; SprinterApp.G.champFrance = false; SprinterApp.G.tempsMusique = null;
+    SprinterApp.G.victoirePrevue = false; SprinterApp.G.sceneVictoire = null; }
   if (salle) {
     const s = salle; salle = null;
     s.ecouter({});

@@ -25,7 +25,8 @@ export function eclairerLaScene(G: any) {
   if (!ACTIF) return;
   const maintenant = performance.now() / 1000, dt = tPrec ? Math.min(0.1, maintenant - tPrec) : 0;
   tPrec = maintenant;
-  const voulu = G?.sceneDanse && G.player && G.player.danseT > 0 ? 1 : 0;
+  const v = G?.sceneVictoire?.danseur;   // (le vainqueur d'un meeting, qui n'est pas toujours le joueur)
+  const voulu = v ? (v.danseT > 0 ? 1 : 0) : G?.sceneDanse && G.player && G.player.danseT > 0 ? 1 : 0;
   if (!base && !voulu) return;
   if (!base) {
     const e = envDesCorps();

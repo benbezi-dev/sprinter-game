@@ -29,6 +29,7 @@
 // a la place du joueur et on le fait avancer par `stepAI` (voir `G.rejeu` dans
 // engine.ts). Personne n'appuie, tout le reste fonctionne sans le savoir.
 
+import type { FormatMeeting } from './meeting';
 import { tousLesBloques } from './moderation';
 import { programmerLeFilm, arreterLeFilm } from './film-course';
 import { EPREUVES_EN_SALLE } from './jeux';
@@ -250,7 +251,7 @@ export type Intitule = {
    * qu'on vient de voir qui a gagne. Encore faut-il savoir a quelle course
    * l'adresser — le rejeu, lui, ne connait que huit chronos.
    */
-  course?: { edition: string; phase: string; numero: number } | null;
+  course?: { edition: string; phase: string; numero: number; format?: FormatMeeting | null } | null;
   /** Le mot que le vainqueur a deja pose, s'il l'a fait. */
   mot?: MotDuVainqueur | null;
   /**
@@ -617,7 +618,8 @@ export function rejouerCourse(
       mode: intitule.ralenti,
       premier: reguliers.length ? Math.min(...reguliers) : null,
       dernier: reguliers.length ? Math.max(...reguliers) : null,
-      metres: Number(epreuve) || 100,
+      // ('400h' et '200s' ne sont pas des nombres : la distance se lit sur la piste)
+      metres: Number(epreuve) || Math.round(SprinterApp.G.track?.total || 0) || 100,
       // Avec un faux depart, le ralenti du depart attend la seconde mise en
       // route : le rappel se joue a vitesse normale.
       armer: fautifs.length ? 'apres-rappel' : 'tout-de-suite',

@@ -95,6 +95,8 @@ export const PHASES_DANSES: Record<string, Phases> = {
   // la video entiere, puis l'accroupi — le genou qui bat, la main qui monte et redescend — en aller-retour ; boucle posee
   // par tools/assets/danse-video/exporter.py, sa derniere image est sa premiere)
   Cant_sleep: { intro: [0, 157 / 30], boucle: [157 / 30, 207 / 30], tours: 4 },
+  // (la celebration du vainqueur d'un meeting, plus bas : les bras en V, le salut a la tribune, et elle reprend)
+  Victory_Cheer: { intro: [0, 5.8], boucle: [0, 5.8], tours: 1 },
 };
 /** La taille debout du danseur, en metres de la piste (c'est l'unite des plans). */
 export function tailleDuDanseur(r: any): number {
@@ -173,8 +175,32 @@ function capVers(T: any, r: any, cible: any): number {
   return angle(Math.atan2(q[1] - p[1], q[0] - p[0]) - base);
 }
 
+// LE VAINQUEUR CELEBRE SUR LA PISTE (meeting, l'auteur, 25/12/2026 : « pas de podium, celebration direct sur la piste ») :
+// la finale tranchee par la salle, champ-direct.ts pose `G.sceneVictoire = { danseur }` — moi, un autre joueur ou un
+// adversaire invente. Il s'arrete, leve les bras et salue ; les autres le regardent ; la camera passe devant lui
+// (camera.ts). La meme chose sur les telephones de tous ceux qui sont dans la salle, haies comprises.
+const CELEBRATION = 'Victory_Cheer';
+/** Les clips de la celebration viennent des la presentation de la finale (`G.victoirePrevue`). */
+export function prechargerLaVictoire(): void { sourceDe(DANSES); sourceDe(GESTES); }
+
+function poserVictoire(G: any, r: any, T: any, vainqueur: any): void {
+  prechargerLaVictoire();
+  G.danseOuverte = false;
+  if (r !== vainqueur) { if (!regarder(G, r, T, vainqueur, false)) r.geste3D = null; return; }
+  if (!r.danseFete && r.finished && corps.get(r) && r.squelette && lancer(r, CELEBRATION)) {
+    // il se tourne vers ceux qui sont devant lui, s'ils sont les plus nombreux ; au 60 m en salle, il revient du tapis de face
+    const autres = (G.runners || []).filter((o: any) => o !== r && o.finished), salle = auTapis(r);
+    const devant = autres.filter((o: any) => o.d > r.d + 1).length;
+    G.sceneVictoire.face = salle || (autres.length && devant > autres.length / 2) ? -1 : 1;
+    r.capDanse = salle ? null : G.sceneVictoire.face < 0 ? Math.PI : 0;
+  }
+  if (r.capDanse != null) r.cap = r.capDanse * doux((r.danseT || 0) / 0.6);
+  if (r.danseFete && r.danseT > 0) r.geste3D = gesteDeDanse(r);
+}
+
 /** A chaque image, pour chaque coureur d'une course plate : la danse du joueur, les spectateurs, les reponses. */
 export function poserDanse(G: any, r: any, T: any): void {
+  if (G.sceneVictoire) { poserVictoire(G, r, T, G.sceneVictoire.danseur); return; }
   if (r === G.player) {
     sourceDe(DANSES); sourceDe(GESTES);                          // (le premier appel lance le chargement, des le depart)
     // (avant la ligne : une nouvelle course, rien ne reste de la scene d'avant)
@@ -195,58 +221,7 @@ export function poserDanse(G: any, r: any, T: any): void {
       G.sceneDanse = { danseur: r, debut: G.elapsed, face: salle || (autres.length && devant > autres.length / 2) ? -1 : 1 };
       r.capDanse = salle ? null : G.sceneDanse.face < 0 ? Math.PI : 0;
     }
-  } else {
-    const s = G.sceneDanse;
-    if (s && s.danseur && r.finished && r.regardeDanse !== s.danseur) {
-      r.regardeDanse = s.danseur;
-      r.humeur = NOMS_HUMEURS[Math.floor(Math.random() * NOMS_HUMEURS.length)];
-      r.repond = r.humeur === 'revanche' && !!corps.get(r) && !!r.squelette && Math.random() < PART_QUI_REPOND;
-      r.reponseA = null; r.gesteNom = null; r.gesteAncien = null; r.nbGestes = 0;
-    }
-    if (r.regardeDanse) {
-      // il se tourne vers le danseur en ralentissant (de dos, il ne regardait rien)
-      const w = doux(1 - (r.v || 0) / 2.5);
-      r.cap = capVers(T, r, r.regardeDanse) * w;
-      // la revanche finit parfois en danse, apres un ou deux gestes (la danse du joueur dure environ sept secondes)
-      if (r.repond && !r.danseFete && (r.v || 0) < 0.05) {
-        if (r.reponseA == null) r.reponseA = horloge() + 2.5 + Math.random() * 2;
-        else if (horloge() >= r.reponseA && lancer(r, REPONSES[Math.floor(Math.random() * REPONSES.length)])) r.gesteNom = null;
-      }
-      // L'HUMEUR, A L'ARRET (4/12, l'auteur : « pas fluide, mouvements hasardeux et saccades, ils ont l'air demembres ou
-      // fous ») : avant, chaque geste etait coupe a 2,6 s (ils durent 3,5 a 8,5 s), retombait sur la pose du jeu, et
-      // l'humeur changeait au hasard — et cinq clips tordaient le corps premium (sanglot, ecrase, pointe, toise, montre :
-      // le bras traversait le torse). Maintenant : clips lisses (#lisse), joues en entier (6 s au plus), enchaines en
-      // fondu de 0,6 s sans repasser par la pose du jeu, une seule humeur — qui change au plus une fois — et rien tant
-      // qu'il marche (les jambes du clip glissaient sur la piste).
-      if (!r.danseFete && (r.v || 0) >= 1.2 && r.gesteNom) { r.gesteNom = null; r.gesteAncien = null; r.geste3D = null; }
-      if (!r.danseFete && (r.v || 0) < 1.2) {
-        const maintenant = horloge();
-        const fini = r.gesteNom && maintenant - r.gesteDebut >= r.gesteDuree - FONDU;
-        if ((!r.gesteNom && (r.v || 0) < 0.3) || fini) {
-          r.nbGestes = (r.nbGestes || 0) + 1;
-          if (r.nbGestes === 2 && Math.random() < 0.5) {
-            const autres = NOMS_HUMEURS.filter((h) => h !== r.humeur);
-            r.humeur = autres[Math.floor(Math.random() * autres.length)];
-          }
-          const liste = HUMEURS[r.humeur] || HUMEURS.defaite;
-          let nom = liste[Math.floor(Math.random() * liste.length)];
-          if (nom === r.gestePrec && liste.length > 1) nom = liste[(liste.indexOf(nom) + 1) % liste.length];
-          const d = dureeDuGeste(GESTES, nom);
-          if (d > 0) {
-            r.gesteAncien = r.gesteNom ? { nom: r.gesteNom, debut: r.gesteDebut, duree: r.gesteDuree } : null;
-            r.gesteNom = nom; r.gestePrec = nom; r.gesteDebut = maintenant; r.gesteDuree = Math.min(d, 6);
-          }
-        }
-        if (r.gesteNom) {
-          const tc = maintenant - r.gesteDebut, x = doux(tc / FONDU), a = r.gesteAncien;
-          const nouveau = { source: GESTES, nom: r.gesteNom, t: tc, w: x, bassin: 1, doigts: 'repos' as const };
-          if (a && x < 1) r.geste3D = [{ source: GESTES, nom: a.nom, t: Math.min(maintenant - a.debut, a.duree), w: 1, bassin: 1, doigts: 'repos' as const }, nouveau];
-          else { r.gesteAncien = null; r.geste3D = nouveau; }
-        }
-        return;
-      }
-    }
-  }
+  } else if (regarder(G, r, T, G.sceneDanse && G.sceneDanse.danseur, true)) return;
   // le danseur (joueur ou spectateur) : fondu d'entree d'une demi-seconde, puis le clip une fois ; la derniere pose tient
   if (r.capDanse != null && r === G.player) r.cap = r.capDanse * doux((r.danseT || 0) / 0.6);
   if (!r.danseFete || !(r.danseT > 0)) return;
@@ -255,4 +230,58 @@ export function poserDanse(G: any, r: any, T: any): void {
   // (sur un corps Meshy, ses clips sont les siens : les doigts suivent le clip — 4/12)
   // (doigts 'repos' — les 40 os de doigts des clips Meshy tordaient les mains de nos corps, l'auteur 3/12 : « les doigts ont
   // pas de sens » ; les poings du jeu, eux, faisaient des moignons : la main reste ouverte, au repos)
+}
+
+/** Un spectateur de la scene : il s'arrete, se tourne vers le danseur et joue son humeur. Vrai s'il est a l'arret (sa pose est faite). */
+function regarder(G: any, r: any, T: any, danseur: any, repliques: boolean): boolean {
+  if (danseur && r.finished && r.regardeDanse !== danseur) {
+    r.regardeDanse = danseur;
+    r.humeur = NOMS_HUMEURS[Math.floor(Math.random() * NOMS_HUMEURS.length)];
+    r.repond = repliques && r.humeur === 'revanche' && !!corps.get(r) && !!r.squelette && Math.random() < PART_QUI_REPOND;
+    r.reponseA = null; r.gesteNom = null; r.gesteAncien = null; r.nbGestes = 0;
+  }
+  if (r.regardeDanse) {
+    // il se tourne vers le danseur en ralentissant (de dos, il ne regardait rien)
+    const w = doux(1 - (r.v || 0) / 2.5);
+    r.cap = capVers(T, r, r.regardeDanse) * w;
+    // la revanche finit parfois en danse, apres un ou deux gestes (la danse du joueur dure environ sept secondes)
+    if (r.repond && !r.danseFete && (r.v || 0) < 0.05) {
+      if (r.reponseA == null) r.reponseA = horloge() + 2.5 + Math.random() * 2;
+      else if (horloge() >= r.reponseA && lancer(r, REPONSES[Math.floor(Math.random() * REPONSES.length)])) r.gesteNom = null;
+    }
+    // L'HUMEUR, A L'ARRET (4/12, l'auteur : « pas fluide, mouvements hasardeux et saccades, ils ont l'air demembres ou
+    // fous ») : avant, chaque geste etait coupe a 2,6 s (ils durent 3,5 a 8,5 s), retombait sur la pose du jeu, et
+    // l'humeur changeait au hasard — et cinq clips tordaient le corps premium (sanglot, ecrase, pointe, toise, montre :
+    // le bras traversait le torse). Maintenant : clips lisses (#lisse), joues en entier (6 s au plus), enchaines en
+    // fondu de 0,6 s sans repasser par la pose du jeu, une seule humeur — qui change au plus une fois — et rien tant
+    // qu'il marche (les jambes du clip glissaient sur la piste).
+    if (!r.danseFete && (r.v || 0) >= 1.2 && r.gesteNom) { r.gesteNom = null; r.gesteAncien = null; r.geste3D = null; }
+    if (!r.danseFete && (r.v || 0) < 1.2) {
+      const maintenant = horloge();
+      const fini = r.gesteNom && maintenant - r.gesteDebut >= r.gesteDuree - FONDU;
+      if ((!r.gesteNom && (r.v || 0) < 0.3) || fini) {
+        r.nbGestes = (r.nbGestes || 0) + 1;
+        if (r.nbGestes === 2 && Math.random() < 0.5) {
+          const autres = NOMS_HUMEURS.filter((h) => h !== r.humeur);
+          r.humeur = autres[Math.floor(Math.random() * autres.length)];
+        }
+        const liste = HUMEURS[r.humeur] || HUMEURS.defaite;
+        let nom = liste[Math.floor(Math.random() * liste.length)];
+        if (nom === r.gestePrec && liste.length > 1) nom = liste[(liste.indexOf(nom) + 1) % liste.length];
+        const d = dureeDuGeste(GESTES, nom);
+        if (d > 0) {
+          r.gesteAncien = r.gesteNom ? { nom: r.gesteNom, debut: r.gesteDebut, duree: r.gesteDuree } : null;
+          r.gesteNom = nom; r.gestePrec = nom; r.gesteDebut = maintenant; r.gesteDuree = Math.min(d, 6);
+        }
+      }
+      if (r.gesteNom) {
+        const tc = maintenant - r.gesteDebut, x = doux(tc / FONDU), a = r.gesteAncien;
+        const nouveau = { source: GESTES, nom: r.gesteNom, t: tc, w: x, bassin: 1, doigts: 'repos' as const };
+        if (a && x < 1) r.geste3D = [{ source: GESTES, nom: a.nom, t: Math.min(maintenant - a.debut, a.duree), w: 1, bassin: 1, doigts: 'repos' as const }, nouveau];
+        else { r.gesteAncien = null; r.geste3D = nouveau; }
+      }
+      return true;
+    }
+  }
+  return false;
 }
