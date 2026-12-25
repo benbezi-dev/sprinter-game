@@ -16,7 +16,7 @@
 
 import { useEffect, useState } from 'react';
 import { getDeviceId, getSavedName, NOM_CHANGE } from './leaderboard';
-import { avecAcces, codeAcces, EST_TEST } from './canal';
+import { avecAcces, codeAcces, EST_TEST, CARRIERE_ATHLETE_OUVERTE } from './canal';
 import { SprinterApp } from './engine';
 import { salonCourant } from './salon-direct';
 
@@ -28,7 +28,8 @@ const WS_BASE = API_BASE.replace(/^http/, 'ws');
  * ou il est disponible tout de suite — celui qu'on cherche pour un direct.
  */
 export type Activite = 'menu' | 'course' | 'duel' | 'direct' | 'championnat' | 'relais';
-export type Present = { nom: string; quoi: Activite; depuis: number };
+/** `niveau` : celui de sa Carriere d'athlete (0 scolaire … 6 0.Games) ; absent sans carriere, ou d'une version qui ne le dit pas. */
+export type Present = { nom: string; quoi: Activite; depuis: number; niveau?: number | null };
 export type Presences = { n: number; joueurs: Present[]; le: number };
 
 /** Vingt-cinq secondes, comme la boite : sous la minute que les relais tolerent. */
@@ -50,6 +51,7 @@ let nomOuvert = '';
 /** Combien de fois on a retente de faire reconnaitre un nom refuse. */
 let essaisNom = 0;
 let derniere: Activite = 'menu';
+let dernierNiveau: number | null = null;
 /**
  * Le verdict du serveur sur le nom de la liaison ouverte : reserve ET relie a
  * cet appareil, ou pas. `null` tant qu'il n'a rien dit.
@@ -75,6 +77,18 @@ export function activiteDuJeu(): Activite {
   return 'course';
 }
 
+/**
+ * Son niveau de Carriere d'athlete, lu dans la sauvegarde du telephone (athlete/carriere.ts). Lu ici a la main :
+ * importer la Carriere la ferait entrer dans le jeu de tous. Les vieilles sauvegardes (v1) attendent d'etre rouvertes.
+ */
+function niveauDeCarriere(): number | null {
+  if (!CARRIERE_ATHLETE_OUVERTE) return null;
+  try {
+    const a = JSON.parse(localStorage.getItem('sprinter_athlete_v1') || 'null');
+    return a?.v === 2 && Number.isInteger(a.niveau) ? a.niveau : null;
+  } catch { return null; }
+}
+
 function arreterBattement() {
   clearInterval(battement); battement = null;
 }
@@ -92,11 +106,11 @@ function replanifier() {
 }
 
 function envoyerQuoi() {
-  const q = activiteDuJeu();
-  if (q === derniere) return;
-  derniere = q;
+  const q = activiteDuJeu(), niveau = niveauDeCarriere();
+  if (q === derniere && niveau === dernierNiveau) return;
   if (ws && ws.readyState === WebSocket.OPEN) {
-    try { ws.send(JSON.stringify({ t: 'quoi', q })); } catch { /* la fermeture suivra */ }
+    // retenu seulement une fois parti : change pendant l'ouverture, il repartira a la sonde suivante
+    try { ws.send(JSON.stringify({ t: 'quoi', q, niveau })); derniere = q; dernierNiveau = niveau; } catch { /* la fermeture suivra */ }
   }
 }
 
@@ -110,8 +124,10 @@ function brancher() {
 
   const nom = (getSavedName() || '').trim();
   derniere = activiteDuJeu();
+  dernierNiveau = niveauDeCarriere();
   let url = `${WS_BASE}/presence/${encodeURIComponent(appareil)}?quoi=${derniere}`;
   if (nom) url += `&nom=${encodeURIComponent(nom)}`;
+  if (dernierNiveau !== null) url += `&niveau=${dernierNiveau}`;
 
   let s: WebSocket;
   try { s = new WebSocket(avecAcces(url)); }

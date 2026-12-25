@@ -4,6 +4,7 @@ import { adversaire, dejaCouru, nomsEpreuves } from '@/game/athlete/defis-rue';
 import { calendrier, lumiere, nomsSaisons, moments } from '@/game/athlete/calendrier-visuel';
 import { commencerActivite, finirActivite, secondesActivite, DUREE_BOULOT } from '@/game/athlete/activites';
 import { RencontreVoisin } from './Voisinage';
+import { PastilleEnLigne, ListeEnLigne } from './EnLigneCarriere';
 import { estVoisin, QUARTIER, VOISINS, type VoisinId } from '@/game/athlete/quartier';
 import { CoachSemaine, Portefeuille, RencontreCoach, Rythme } from './RythmeCarriere';
 import { TrajetCompetition } from './TrajetCompetition';
@@ -1286,6 +1287,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   const [vise, setVise] = useState<Lieu | null>(null);
   // MA SEMAINE (SemaineAthlete.tsx) : les sept jours d'un seul regard
   const [semaine, setSemaine] = useState(false);
+  const [enLigne, setEnLigne] = useState(false);                      // les vrais joueurs connectes
   const [carte, setCarte] = useState(false);
   const [bloque, setBloque] = useState(false);
   const adulte = etape(a) === 'adulte';
@@ -1361,7 +1363,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
   const exSon=seance && exerciceDuJour(a,seance);
   useBandeSon(ville,pret,heureDe(a)<390 || heureDe(a)>=1200,dedans,lieu,!!defi,
     !exSon?null:exSon==='cotes'?'foret':exSon==='muscu'||exSon==='gainage'?'salle':a.coach?'stade':'foret');
-  const fige = !!(defi || graphismes || rencontre || a.activite || lieu || seance || ev || tel || personne || dedans || semaine || fiche || carte || a.retraite);
+  const fige = !!(defi || graphismes || rencontre || a.activite || lieu || seance || ev || tel || personne || dedans || semaine || fiche || carte || enLigne || a.retraite);
   useEffect(() => { if (fige) setReglages(false); }, [fige]);
   // une histoire peut attendre des l'ouverture (la toute premiere scene) : la ville se dessine d'abord derriere elle,
   // sinon elle restait un aplat bleu, figee avant sa premiere image
@@ -1549,6 +1551,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
           <button onClick={() => setTel('banque')} className="cc-pilule" aria-label={`${soldeCarriere(a)} Benbedollars`}><img src={icArgent} alt="" className="size-6 -ml-1" />{soldeCarriere(a)} B$</button>
           <button onClick={() => setReglages(true)} aria-label={dans(['Réglages', 'Settings'])} className="cc-rond ml-auto"><Settings size={21} strokeWidth={2.5}/></button>
         </div>
+        <PastilleEnLigne ouvrir={() => setEnLigne(true)} />
         {/* vue legere, un lieu choisi : la place est aux trajets (a pied, velo, bus) */}
         {!(leger && vise) && <div className="cc-bas z-[4]">
           <button className="cc-go" onClick={faire}>
@@ -1573,6 +1576,7 @@ function VieEnVille({ a, onFermer, onEffacer }: { a: Athlete; onFermer: () => vo
           </nav>
         </div>}
       </>}
+      {enLigne && <Feuille titre={dans(['Joueurs en ligne', 'Players online'])} onFermer={() => setEnLigne(false)}><ListeEnLigne a={a} /></Feuille>}
       {/* LES REGLAGES : tout ce qui n'est pas l'histoire (le temps, la camera, l'image, sortir) */}
       {reglages && !fige && pret && (
         <Feuille titre={dans(['Réglages', 'Settings'])} sous={`${mot('semaine', { n: a.semaine })} · ${dans(nomsSaisons[instant.index])} · ${dans(moments[phaseDuJour.moment])}`} onFermer={() => setReglages(false)}>

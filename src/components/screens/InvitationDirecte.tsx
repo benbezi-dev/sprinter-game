@@ -183,11 +183,12 @@ export function InvitationDirecte() {
       <motion.div
         key="voile"
         initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-        className="fixed inset-x-0 top-0 h-64 z-[69] pointer-events-none
+        className="fixed inset-x-0 top-0 h-64 z-[71] pointer-events-none
                    bg-gradient-to-b from-black/80 to-transparent"
       />
       {/* Le centrage est a part : motion ecrase le translate de ce qu'il anime. */}
-      <div key={inv.id} className="fixed z-[70] inset-x-0 flex justify-center pointer-events-none"
+      {/* Au-dessus de la Carriere d'athlete (portail en z-70) : dessous, le defi sonnait sans se voir. */}
+      <div key={inv.id} className="fixed z-[72] inset-x-0 flex justify-center pointer-events-none"
            style={{ top: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}>
         <motion.section
           aria-label={N.t('live_invit_titre')}
