@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { baseD1 } from './d1-sqlite.mjs';
 import {
   ensureChampTables, etatEdition, contexteCourse, enregistrerCourse, cloturerEcheances, courirSansPersonne,
-  cloturerAuxHeures, tenirLesExpress, avancerExpress, medaillesDe, editionsDe, recapMondial,
+  cloturerAuxHeures, cloturerPhase, tenirLesExpress, avancerExpress, medaillesDe, editionsDe, recapMondial,
 } from '../src/championnats.js';
 import { formatDe } from '../src/championnats-config.js';
 import {
@@ -253,4 +253,77 @@ test('l essai : recommencer remplace le precedent, sans toucher au championnat a
   assert.equal((await etatMeeting(db, 'moi')).essai.edition, b.edition);
   assert.equal((await essaiMeeting(db, { cle: 'moi', nom: 'Moi' }, 'longueur')).erreur, 'epreuve inconnue');
   assert.equal((await essaiMeeting(db, { cle: 'anonyme', nom: 'Anonyme' }, '100')).erreur, 'nom invalide');
+});
+
+/** Seize joueurs classes et confirmes courent leurs series ; `chrono(i)` donne le temps du i-eme de sa serie, ou null. */
+async function series(ep, nb, chrono) {
+  const db = await base(), s = soireeDu('2027-01-29');
+  await classer(db, ep, nb, { le: s.cloture - JOUR });
+  await annoncerMeeting(db, s.debut - 30 * JOUR);
+  for (let i = 1; i <= nb; i++) await repondreMeeting(db, 'j' + i, true, ep, s.cloture - HEURE);
+  await passage(db, s.cloture + MIN);
+  await passage(db, s.cloture + JOUR + MIN);
+  const id = (await etatMeeting(db, 'j1', s.debut)).meeting.disciplines.find(d => d.epreuve === ep).edition;
+  let e = await etatEdition(db, id);
+  for (const c of new Set(e.partants.map(p => p.course))) {
+    const x = await contexteCourse(db, id, 'series', c);
+    const vrais = x.grille.filter(g => !g.fictif), rang = g => vrais.indexOf(g);
+    const w = await enregistrerCourse(db, { edition: id, phase: 'series', course: c, chronos: x.grille.map(g => {
+      const ms = g.fictif ? g.ms : chrono(rang(g), c);
+      return ms == null ? { cle: g.cle, ms: null, motif: 'forfait' } : { cle: g.cle, ms };
+    }) });
+    assert.ok(!w.erreur, JSON.stringify(w));
+  }
+  const q = await cloturerPhase(db, id, { test: true });
+  e = await etatEdition(db, id);
+  const annonce = await db.prepare(`SELECT titre FROM champ_annonces WHERE edition = ? AND type = 'reveal-finale'`).bind(id).first();
+  return { q, e, finale: e.partants.filter(p => p.phase === 'finale'), titre: annonce && annonce.titre };
+}
+
+test('finale pleine : les quatre premiers de chaque serie, aucun repechage', async () => {
+  // La serie 2 est bien plus lente : au chrono, elle n'aurait presque personne en finale.
+  const { q, finale, titre } = await series('60', 16, (i, c) => 6500 + i * 10 + (c === 2 ? 900 : 0));
+  assert.equal(finale.length, 8);
+  assert.equal(q.repeches.length, 0, JSON.stringify(q.repeches));
+  assert.deepEqual([1, 2].map(c => q.directs.filter(d => d.course === c).length), [4, 4]);
+  assert.equal(titre, 'Les finalistes — Finale');
+});
+
+test('en salle : les deux premiers de chacune des trois series, aucun repechage', async () => {
+  const { q, finale } = await series('200s', 16, (i, c) => 21000 + i * 50 + c);
+  assert.equal(finale.length, 6);
+  assert.equal(q.repeches.length, 0);
+  assert.deepEqual([1, 2, 3].map(c => q.directs.filter(d => d.course === c).length), [2, 2, 2]);
+});
+
+test('il manque des finalistes : repechage au chrono, et seulement pour les places libres', async () => {
+  // Trois arrivants dans la serie 2 : une place libre, pour le 5e de la serie 1.
+  const { q, finale, titre } = await series('60', 16, (i, c) => (c === 2 && i > 2 ? null : 6500 + i * 10));
+  assert.equal(finale.length, 8);
+  assert.equal(q.directs.length, 7);
+  assert.deepEqual(q.repeches.map(r => [r.course, r.ms]), [[1, 6540]]);
+  assert.equal(titre, 'Les repêchés — Finale');
+});
+
+test('un adversaire invente ne prend pas la place d un joueur qui a couru', async () => {
+  // Dix joueurs, tous plus lents que les six inventes : huit vont en finale, au chrono.
+  const { finale, q } = await series('60', 10, (i, c) => 7100 + i * 10 + c);
+  assert.equal(finale.length, 8);
+  assert.equal(finale.filter(p => p.invente).length, 0);
+  assert.ok(q.repeches.length > 0);
+});
+
+test('l essai : battu, je vais quand meme en finale, a huit', async () => {
+  for (const ep of ['100', '400s']) {
+    const db = await base(), t0 = Date.now();
+    const r = await essaiMeeting(db, { cle: 'moi', nom: 'Moi' }, ep, t0);
+    const c = (await etatEdition(db, r.edition)).partants.find(p => p.name_key === 'moi').course;
+    const x = await contexteCourse(db, r.edition, 'series', c);
+    await enregistrerCourse(db, { edition: r.edition, phase: 'series', course: c, chronos: x.grille.map(g => ({ cle: g.cle, ms: g.fictif ? g.ms : 59000 })) });
+    await avancerExpress(db, r.edition, 'series', t0 + 10 * MIN);
+    const e = await etatEdition(db, r.edition), finale = e.partants.filter(p => p.phase === 'finale');
+    assert.equal(e.phase, 'finale');
+    assert.equal(finale.length, formatMeeting(ep).phases[1].parCourse, ep);
+    assert.ok(finale.some(p => p.name_key === 'moi'), ep);
+  }
 });

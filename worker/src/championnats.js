@@ -2913,7 +2913,8 @@ export async function etatEdition(db, id) {
     phase: e.phase, etat: e.etat,
     phaseNom: cfg ? cfg.nom : e.phase,
     phaseIndex: iPhase,
-    phases: format.phases.map(p => ({ cle: p.cle, nom: p.nom, courses: p.courses })),
+    phases: format.phases.map(p => ({ cle: p.cle, nom: p.nom, courses: p.courses,
+                                      directs: p.directsParCourse || 0, repeches: p.repechages || 0 })),
     courses: cfg ? cfg.courses : 0,
     parCourse: cfg ? cfg.parCourse : 0,
     directsParCourse: cfg ? cfg.directsParCourse : 0,
@@ -3610,6 +3611,12 @@ export async function cloturerPhase(db, edition, { test = false } = {}) {
 
   const q = qualifier(courses, cfg, dOffice);
   const suivante = format.phases[iPhase + 1];
+  // L'essai d'un meeting : aucune place de repechage a ceder, celui qui repete prend celle du plus lent des qualifies.
+  while (estMeeting(e.echelon) && q.directs.length + q.repeches.length > suivante.courses * suivante.parCourse) {
+    const lent = q.directs.reduce((a, b) => (b.ms > a.ms ? b : a));
+    q.directs.splice(q.directs.indexOf(lent), 1);
+    q.elimines.push(lent);
+  }
 
   // PRIORITE AUX VRAIS JOUEURS, ET UNE PHASE SUIVANTE PLEINE (26/09).
   //
@@ -3770,7 +3777,7 @@ export async function cloturerPhase(db, edition, { test = false } = {}) {
   await annoncer(db, {
     edition, echelon: e.echelon, zone: e.zone,
     type: suivante.cle === 'finale' ? 'reveal-finale' : 'reveal-demies',
-    titre: 'Les repêchés — ' + suivante.nom,
+    titre: (q.repeches.length || !estMeeting(e.echelon) ? 'Les repêchés — ' : 'Les finalistes — ') + suivante.nom,
     // « au chrono » n'est plus vrai de tous : la raison de chacun est dans
     // `donnees.repeches[].motif`, et l'ecran la dit.
     texte: q.repeches.length
@@ -3788,7 +3795,8 @@ export async function cloturerPhase(db, edition, { test = false } = {}) {
       repeches: q.repeches.map(r => ({
         nom: r.nom, course: r.course, place: r.place, ms: r.ms,
         doffice: !!r.doffice,
-        motif: r.doffice ? 'doffice' : (r.motif || 'chrono'),
+        // (dans une edition d'essai, c'est celui qui l'a lancee qui passe d'office : il ne defend aucun titre)
+        motif: r.doffice ? (r.cle === e.express_joueur ? 'essai' : 'doffice') : (r.motif || 'chrono'),
       })),
       elimines: q.elimines.length,
       grille: grille.map((c, i) => ({ course: i + 1, joueurs: c.map(j => j.nom) })),

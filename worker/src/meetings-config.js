@@ -48,19 +48,26 @@ const FINALES_A_MIN = 120;
 /** L'anneau de la salle n'a que six couloirs : trois series, et une finale a six. */
 const ANNEAU = new Set(['200s', '400s']);
 
-/** Seize partants, deux series de huit, une finale de huit : les deux premiers de chaque serie et quatre au chrono. */
+/**
+ * Seize partants, deux series de huit, une finale de huit : les quatre premiers
+ * de chaque serie. PAS DE REPECHAGE QUAND LA FINALE EST PLEINE (l'auteur,
+ * 25/12) : « pas de repechage si 8 personnes qualifiees et confirmees, sinon
+ * oui ». Une place que personne n'a gagnee (forfait, carton rouge), ou qu'un
+ * adversaire invente a prise, va au meilleur chrono des joueurs restes dehors :
+ * c'est cloturerPhase qui complete, `repechages` ne compte que les places reservees.
+ */
 const FORMAT_MEETING = {
   partants: 16,
   phases: [
-    { cle: 'series', nom: 'Séries', courses: 2, parCourse: 8, directsParCourse: 2, repechages: 4 },
+    { cle: 'series', nom: 'Séries', courses: 2, parCourse: 8, directsParCourse: 4, repechages: 0 },
     { cle: 'finale', nom: 'Finale', courses: 1, parCourse: 8, directsParCourse: 0, repechages: 0, podium: 3 },
   ],
 };
-/** Sur l'anneau : trois series (6, 5, 5), le premier de chacune et trois au chrono, finale a six. */
+/** Sur l'anneau : trois series (6, 5, 5), les deux premiers de chacune, finale a six. Meme regle de repechage. */
 const FORMAT_MEETING_ANNEAU = {
   partants: 16,
   phases: [
-    { cle: 'series', nom: 'Séries', courses: 3, parCourse: 6, directsParCourse: 1, repechages: 3 },
+    { cle: 'series', nom: 'Séries', courses: 3, parCourse: 6, directsParCourse: 2, repechages: 0 },
     { cle: 'finale', nom: 'Finale', courses: 1, parCourse: 6, directsParCourse: 0, repechages: 0, podium: 3 },
   ],
 };

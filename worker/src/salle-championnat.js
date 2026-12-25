@@ -416,7 +416,9 @@ export class SalleChampionnat {
     const dernierFictif = Math.max(0, ...this.engages().filter(c => c.fictif).map(c => c.cible || 0));
     // Sans fictif, aucun delai : le verdict tombe des le dernier chrono.
     this.finFictifsA = dernierFictif ? Date.now() + dernierFictif + 500 : 0;
-    if (dernierFictif) this.plus_tard(dernierFictif + 500, () => this.peutTrancher());
+    // (l'echeance se leve AVANT de trancher : un minuteur sonne souvent une ou deux millisecondes trop tot, la
+    //  comparaison refusait, plus rien ne la refaisait, et la course attendait les trois minutes de l'abandon)
+    if (dernierFictif) this.plus_tard(dernierFictif + 500, () => { this.finFictifsA = 0; this.peutTrancher(); });
     this.plus_tard(ABANDON_MS, () => this.fermerLaCourse(n));
     this.peutTrancher();
   }
