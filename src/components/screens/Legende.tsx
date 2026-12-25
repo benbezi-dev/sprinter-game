@@ -137,7 +137,7 @@ export function PanneauLegende({ onEpreuve }: { onEpreuve?: (e: Epreuve) => void
             // Le meilleur chrono gagnant de l'etape, tous lieux tires confondus.
             const meilleurs = e.lieux.map(l => m.meilleurs[l.cle]).filter((t): t is number => !!t);
             const meilleur = meilleurs.length ? Math.min(...meilleurs) : null;
-            const lieux = e.lieux.length > 1 ? e.lieux.map(l => l.nom).join(' · ') : e.lieux[0].nom;
+            const lieux = [...new Set(e.lieux.map(l => l.nom))].join(' · ');   // (la ligne de Karman a quatre maitres : son nom une fois)
             const bosses = e.lieux.map(l => l.boss).join(' · ');
             return (
               <div key={i} className={`flex items-center gap-2 rounded-md px-2 py-1.5 border border-white/5 bg-black/25
