@@ -8,9 +8,9 @@ import { drapeauDe } from '@/components/Insignes';
 import { getSavedName } from '@/game/leaderboard';
 import { CARRIERES_REQUISES, carrieresGagnees, type ChoixCarriere } from '@/game/legende/compte';
 import { EST_TEST, RENDU_3D } from '@/game/canal';
-import { CLIPS } from '@/game/legende/entrees';
+import { sourcesDe } from '@/game/legende/entrees';
 import { inscrireLesStades } from '@/game/legende/stades';
-import { ETAPES, type Transport } from '@/game/legende/etapes';
+import { ETAPES, type Lieu, type Transport } from '@/game/legende/etapes';
 import { EPREUVES, choisirEpreuve, epreuveChoisie, type Epreuve } from '@/game/legende/epreuve';
 import {
   commencerLaLegende, recommencerLaLegende, lancerLEtape, conclureLEtape, etapeSuivante, rangerLaLegende,
@@ -102,15 +102,15 @@ export function RetourAuChoix({ mode, onRetour }: { mode: ChoixCarriere; onRetou
    pour les six etapes, et chacune a ses chronos. */
 
 /** Le corps 3D d'un boss et les clips d'entree descendent d'avance : l'entree les attend (course-3d/entree-boss.ts). */
-function rapprocherLeBossDe(boss: string) {
+function rapprocherLeBossDe(l: Lieu) {
   if (!RENDU_3D) return;
   inscrireLesStades();   // (ses maillages n'entrent dans VEDETTES qu'avec les stades de la Legende)
-  import('@/game/course-3d').then(m => m.rapprocherLeBoss((globalThis as any).SprinterCore?.VEDETTES?.[boss]?.maillage, CLIPS))
+  import('@/game/course-3d').then(m => m.rapprocherLeBoss((globalThis as any).SprinterCore?.VEDETTES?.[l.boss]?.maillage, sourcesDe(l)))
     .catch(() => { /* la course reste en 2D */ });
 }
 
 export function PanneauLegende({ onEpreuve }: { onEpreuve?: (e: Epreuve) => void }) {
-  useEffect(() => { rapprocherLeBossDe(ETAPES[0].lieux[0].boss); }, []);   // (la premiere etape n'a qu'un lieu)
+  useEffect(() => { rapprocherLeBossDe(ETAPES[0].lieux[0]); }, []);   // (la premiere etape n'a qu'un lieu)
   const [annonce, setAnnonce] = useState(false);
   const [epreuve, setEpreuve] = useState<Epreuve>(epreuveChoisie);
   const m = memoire(epreuve);
@@ -222,7 +222,7 @@ function AfficheVS({ onPartir, onFermer }: { onPartir: () => void; onFermer: () 
   // son n'etait pas pret) : elle doit etre la au pistolet
   useEffect(() => { void chargerLaMusiqueDuLieu(lieu.cle); }, [lieu.cle]);
   // et le corps 3D du boss, pendant qu'on lit l'affiche
-  useEffect(() => { rapprocherLeBossDe(lieu.boss); }, [lieu.boss]);
+  useEffect(() => { rapprocherLeBossDe(lieu); }, [lieu.boss]);
   const partir = () => { void chargerLaMusiqueDuLieu(lieu.cle); setVoyage(true); };
 
   return (

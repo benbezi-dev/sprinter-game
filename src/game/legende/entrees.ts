@@ -710,6 +710,9 @@ function texteDeLaBulle(l: Lieu): string {
   return l.replique.vo || (en ? l.replique.en : l.replique.fr);
 }
 
+/** Les fichiers de gestes de son entree : ceux de tous, et les siens (la danse de Kouassi). */
+export const sourcesDe = (l: Lieu): string[] => [CLIPS, ...new Set((CHOREGRAPHIES[l.entree]?.plans || []).flatMap(p => p.source || []))];
+
 /**
  * L'entree d'un boss, telle que engine.ts la joue (`avantDepart.entree`) :
  * `jouer` est appele a chaque image tant que `avD.reste` reste positif.
@@ -719,7 +722,7 @@ export function entreeDe(l: Lieu): any {
   if (!ch) return { depuis: -6.2, coureur: l.boss };       // l'entree d'Aurel, a defaut
   // (`t`, `duree` : ou en est sa choregraphie, negatif pendant le plan du monument — course-3d/entree-boss.ts)
   const E: any = { coureur: l.boss, plan: ch.plan, visee: ch.visee, cle: l.entree, t: -Infinity, duree: ch.duree, coupe: !!ch.coupe,
-                   clips: CLIPS, sourceGestes: [CLIPS, ...new Set((ch.plans || []).flatMap(p => p.source || []))] };
+                   sourceGestes: sourcesDe(l) };
   let bullePosee = false;
   E.jouer = (r: any, avD: any, dt: number) => {
     // LE PLAN D'OUVERTURE SUR LE MONUMENT (`attente`, posee par lancerLEtape) : le boss

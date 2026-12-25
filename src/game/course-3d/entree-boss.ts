@@ -123,8 +123,9 @@ export function etatDeLEntree(G: any, aLImage: boolean): 'attend' | 'prete' | 's
   if (!aLImage) return attendu > SANS_IMAGE_S ? 'sans' : 'attend';
   const runners: any[] = G.runners || [], lui = runners.find((r) => r.name === E.coureur);
   if (!lui) return 'prete';
-  const clips = E.clips ? sourceDe(E.clips) : false;  // (les demander en meme temps que lui)
-  const sansLui = corpsEnRoute(lui) || clips === null;
+  // (les demander en meme temps que lui ; TOUS les siens : sans le fichier de sa danse, Kouassi restait plante sur la ligne)
+  const clips = (E.sourceGestes || []).map((s: string) => sourceDe(s));
+  const sansLui = corpsEnRoute(lui) || clips.includes(null);
   const autres = (!sansLui || attendu > SEUL_S) && lesAutres(G, lui, sansLui ? 1 : 2);
   const manque = sansLui || autres && attendu < (runners.some((r) => r !== lui && corpsPret(r)) ? ATTENTE_AUTRES_S : AU_MOINS_UN_S);
   if (!sansLui && !aUnCorps(lui)) return 'sans';
@@ -136,9 +137,9 @@ export function etatDeLEntree(G: any, aLImage: boolean): 'attend' | 'prete' | 's
   return 'prete';
 }
 /** Des l'affiche de l'etape : le corps du boss et les clips d'entree descendent pendant qu'on la lit. */
-export function rapprocherLeBoss(chemin: string | null | undefined, clips: string) {
+export function rapprocherLeBoss(chemin: string | null | undefined, clips: string[]) {
   if (chemin) rapprocherLeCorps(chemin);
-  void rapprocherFichier(((import.meta as any).env?.BASE_URL || '/').replace(/\/?$/, '/') + clips);
+  for (const c of clips) void rapprocherFichier(((import.meta as any).env?.BASE_URL || '/').replace(/\/?$/, '/') + c);
 }
 
 /**
