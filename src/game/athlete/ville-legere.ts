@@ -64,6 +64,7 @@ export class VilleLegere implements VueVille {
   changerDeVue(_v: 'dessus' | 'derriere' | 'rue') {}
   tourner(_s: 1 | -1) {}
   joystick(_x: number, _y: number) {}
+  suivreCamera(_oui: boolean) { /* pas de camera sur la carte */ }
   detruire() { this.arrete = true; }
 }
 
@@ -78,3 +79,7 @@ const CLE = 'sprinter_athlete_leger';
 /** Le choix du joueur (garde sur l'appareil) ; sans 3D possible, la vue legere quoi qu'il en soit. */
 export const vueLegere = () => { try { return localStorage.getItem(CLE) === '1' || !troisDPossible(); } catch { return !troisDPossible(); } };
 export const choisirVueLegere = (oui: boolean) => { try { if (oui) localStorage.setItem(CLE, '1'); else localStorage.removeItem(CLE); } catch { /* stockage ferme */ } };
+/** La camera suit le joystick, sauf si le joueur l'a choisie libre (Reglages). */
+const CLE_SUIVI = 'sprinter_athlete_camera_libre';
+export const cameraSuit = () => { try { return localStorage.getItem(CLE_SUIVI) !== '1'; } catch { return true; } };
+export const choisirCameraSuit = (oui: boolean) => { try { if (oui) localStorage.removeItem(CLE_SUIVI); else localStorage.setItem(CLE_SUIVI, '1'); } catch { /* stockage ferme */ } };

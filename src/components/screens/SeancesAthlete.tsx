@@ -1,13 +1,14 @@
 import type { DateJeu } from '@/game/athlete/calendrier-visuel';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { ArrowLeft, ArrowRight, Dumbbell, HeartPulse, Target, TriangleAlert, Zap } from 'lucide-react';
 import { profilGraphique } from '@/game/athlete/graphismes';
 import { SprinterApp, SprinterCore } from '@/game/engine';
 import {
   type Athlete, type Jour, type Exercice, type Stat, type Seance as ResultatSeance,
   intervenant, plafondEffectif, COMPETITIONS, ageQuiOuvre, niveauMaxDe, exigePourMonter, MONDE, SEANCES, BLESSURES, exerciceDuJour, faireLaSeance, humeurDe, HUMEURS,
 } from '@/game/athlete/regles';
-import { mot, dans, EXOS } from '@/game/athlete/mots';
+import { mot, dans, lang, EXOS } from '@/game/athlete/mots';
 import { lookDe, apparenceDe } from '@/game/athlete/apparence';
 import { tenue, GARDE_ROBE_DE_DEPART } from '@/game/athlete/garde-robe';
 import { cheminDe } from '@/game/athlete/corps-gens';
@@ -22,6 +23,8 @@ import { CLUB_PARTENAIRE, logoDuClub } from '@/game/athlete/partenaires';
 import { PENTE_BORD, creerSeance3D, type Pinceaux } from '@/game/athlete/seance-3d';
 import { ELAN_CARRIERE_OUVERT, EST_TEST } from '@/game/canal';
 import { ChoixTechnique } from './ChoixTechnique';
+import { AthleteEnScene, DecorStade, POSES, useEcran } from './CarriereClair';
+import { cadrer } from './EcranResultat';
 
 /* ---------------------------------------------------------------------------
    LES SEANCES : UN MINI-JEU PAR VRAI EXERCICE, JOUE PAR L'ATHLETE
@@ -54,7 +57,9 @@ import { ChoixTechnique } from './ChoixTechnique';
 --------------------------------------------------------------------------- */
 
 const VERT = '#3DDC84';
-const COULEUR: Record<Stat, string> = { vitesse: '#FF5A5F', force: '#F5A623', technique: '#4AA8FF', endurance: VERT };
+// l'habillage suit maquettes-carriere/STYLE-CARRIERE.md : la scene plein ecran, des cartes creme, un seul bouton vert
+const COULEUR: Record<Stat, string> = { vitesse: '#FF5147', force: '#FF9416', technique: '#1E90FF', endurance: '#1FBF6B' };
+const ICONE: Record<Stat, typeof Zap> = { vitesse: Zap, force: Dumbbell, technique: Target, endurance: HeartPulse };
 const borne = (v: number) => Math.max(0, Math.min(1, v));
 
 /* ================================================================ la scene */
@@ -815,16 +820,15 @@ function useAppuis(surAppui: (c: Cote, t: number) => void, surLache?: (c: Cote) 
 
 function Zones({ zone, attendu, libelles = ['←', '→'] }: { attendu?:Cote; zone: (c: Cote) => object; libelles?: [string, string] }) {
   return (
-    <div className="grid grid-cols-2 gap-2 p-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] h-[clamp(84px,21dvh,168px)] shrink-0 bg-[#0A1410]">
-      {(['g', 'd'] as const).map((c, i) => (
-        <button key={c} {...zone(c)} style={attendu===c ? {borderColor:VERT, color:VERT, backgroundColor:'#103526'} : undefined} aria-label={libelles[i].length>1 ? libelles[i] : c==='g' ? dans(['Gauche','Left']) : dans(['Droite','Right'])}
-                className="rounded-2xl border border-white/15 bg-gradient-to-b from-white/[0.12] to-white/[0.03] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] active:from-white/30 active:to-white/10 active:border-white/40 active:shadow-[0_0_24px_rgba(61,220,132,0.35)] active:scale-[0.97] transition-[transform,box-shadow] duration-75 font-black text-3xl text-white/70 select-none">
-          {libelles[i].length>1 ? <span className="block text-base font-black">{libelles[i]}</span> : <>
-            <span className="block text-3xl leading-none">{libelles[i]}</span>
-            <span className="block mt-1 text-[11px] leading-none uppercase tracking-[.15em]">{c==='g'?dans(['Gauche','Left']):dans(['Droite','Right'])}</span>
-          </>}
-        </button>
-      ))}
+    <div data-zones className="cc-zones grid grid-cols-2 gap-2.5">
+      {(['g', 'd'] as const).map((c, i) => {
+        const nom = c === 'g' ? dans(['Gauche','Left']) : dans(['Droite','Right']), Fleche = c === 'g' ? ArrowLeft : ArrowRight;
+        return (
+          <button key={c} {...zone(c)} aria-label={libelles[i].length>1 ? libelles[i] : nom} className={`cc-appui ${attendu===c ? 'attendu' : ''}`}>
+            {libelles[i].length>1 ? libelles[i] : <><Fleche size={40} strokeWidth={3.2} /><span>{nom}</span></>}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -844,24 +848,25 @@ function useCadence() {
   };
 }
 
-/** Le bandeau par-dessus la scene : un grand chiffre, une ligne. */
+/** Le bandeau par-dessus la scene : un grand chiffre, une ligne. Vert : c'est bon ; rouge : corrige. */
 function Bandeau({ grand, petit, couleur, haut }: { grand?: React.ReactNode; petit?: React.ReactNode; couleur?: string; haut?: React.ReactNode }) {
+  const etat = couleur === VERT ? 'bon' : couleur && couleur !== '#fff' ? 'non' : '';
   return (
-    <div className="absolute top-2 inset-x-0 flex flex-col items-center gap-0.5 pointer-events-none text-center px-3">
-      {haut && <span className="text-[10px] font-black tracking-[0.3em] text-white px-2 py-0.5 rounded-full bg-black/45">{haut}</span>}
-      {grand !== undefined && <span className="font-black font-display text-4xl tabular-nums text-white" style={{ textShadow: '0 2px 10px rgba(0,0,0,.55)' }}>{grand}</span>}
-      {petit && <span className="text-sm font-black px-2 py-0.5 rounded-full bg-black/45" style={{ color: couleur || '#fff' }}>{petit}</span>}
+    <div className="cc-bandeau">
+      {haut && <span className="cc-note">{haut}</span>}
+      {grand !== undefined && <span className="cc-titre text-[52px] tabular-nums">{grand}</span>}
+      {petit && <span className={`cc-note grande ${etat}`}>{petit}</span>}
     </div>
   );
 }
 
 /** Une jauge d'allure : la zone a tenir, et ou l'on est. */
-function JaugeAllure({ v, lo, hi, couleur }: { v: number; lo: number; hi: number; couleur: string }) {
+function JaugeAllure({ v, lo, hi }: { v: number; lo: number; hi: number }) {
   const ok = v >= lo && v <= hi;
   return (
-    <div className="absolute bottom-2 inset-x-6 h-4 rounded-full bg-black/40 overflow-hidden">
-      <div className="absolute inset-y-0" style={{ left: `${lo / 14 * 100}%`, width: `${(hi - lo) / 14 * 100}%`, background: `${VERT}88` }} />
-      <div className="absolute inset-y-0 w-1.5 -ml-0.5 rounded-full" style={{ left: `${Math.min(14, v) / 14 * 100}%`, background: ok ? couleur : '#FF5A5F' }} />
+    <div className="cc-jauge absolute bottom-3 inset-x-5 h-6">
+      <i style={{ left: `${lo / 14 * 100}%`, width: `${(hi - lo) / 14 * 100}%` }} />
+      <b className={ok ? '' : 'non'} style={{ left: `${Math.min(14, v) / 14 * 100}%` }} />
     </div>
   );
 }
@@ -886,7 +891,7 @@ function Lancee({ fini, scene }: JeuProps) {
   });
   const { zone } = useAppuis((cote, ts) => { const bon = c.appui(cote, ts); if (bon && debut.current && ts - debut.current >= 3 && ts - debut.current <= 6) bons.current++; });
   const cad = c.cadence(performance.now() / 1000);
-  return { haut: t < 3 ? dans(['L’ÉLAN', 'BUILD-UP']) : dans(['ZONE LANCÉE', 'FLYING ZONE']), grand: `${cad}`, petit: `${mot('appuis', { n: cad })} · ${Math.ceil((t < 3 ? 3 : 6) - t)} s`, zone };
+  return { haut: t < 3 ? dans(['L’élan', 'Build-up']) : dans(['Zone lancée', 'Flying zone']), grand: `${cad}`, petit: `${mot('appuis', { n: cad })} · ${Math.ceil((t < 3 ? 3 : 6) - t)} s`, zone };
 }
 
 /** Gammes : des notes descendent ; a chaque note tapee a temps, l'athlete fait l'educatif. */
@@ -943,21 +948,21 @@ function Gammes({ fini, couleur, scene }: JeuProps) {
   const pistes = (
     <div className="absolute inset-x-4 bottom-2 h-[23%] grid grid-cols-2 gap-2">
       {(['g', 'd'] as const).map(c => (
-        <div key={c} className="relative rounded-lg bg-black/35 overflow-hidden">
-          <div className="absolute inset-x-0 bottom-3 h-1 bg-white/70" />
+        <div key={c} className="relative rounded-2xl bg-[#FFFDF4]/80 overflow-hidden">
+          <div className="absolute inset-x-0 bottom-3 h-1 bg-[#0B2250]" />
           {notes.current.filter(n => n.c === c && n.t > t - 0.3 && n.t < t + AVANCE).map((n, i) => (
-            <div key={i} className="absolute left-1/2 -ml-4 w-8 h-3.5 rounded-full"
-                 style={{ bottom: `calc(${((n.t - t) / AVANCE) * 100}% + 7px)`, background: n.vu ? VERT : couleur, boxShadow: n.vu ? undefined : `0 0 8px ${couleur}` }} />
+            <div key={i} className="absolute left-1/2 -ml-5 w-10 h-4 rounded-full"
+                 style={{ bottom: `calc(${((n.t - t) / AVANCE) * 100}% + 7px)`, background: n.vu ? '#25CE73' : couleur, boxShadow: 'inset 0 -2px 0 #0003' }} />
           ))}
         </div>
       ))}
     </div>
   );
-  return { haut: enCours ? dans(EDUCATIFS[enCours.ed].nom).toUpperCase() : '', grand: `${touches.current} / ${notes.current.length}`, zone, extra: pistes };
+  return { haut: enCours ? dans(EDUCATIFS[enCours.ed].nom) : '', grand: `${touches.current} / ${notes.current.length}`, zone, extra: pistes };
 }
 
 /** Virage : la cadence fait la vitesse ; trop vite, la courbe pousse dehors ; trop lent, on perd. */
-function Virage({ fini, couleur, scene }: JeuProps) {
+function Virage({ fini, scene }: JeuProps) {
   const c = useCadence();
   const temps=useRef(0), x = useRef(0.5), dedans = useRef(0), total = useRef(0);
   const [, maj] = useState(0);
@@ -977,9 +982,9 @@ function Virage({ fini, couleur, scene }: JeuProps) {
   const { zone } = useAppuis((cote, ts) => { c.appui(cote, ts); });
   const cad = c.cadence(performance.now() / 1000);
   return {
-    haut: dans(['VIRAGE', 'BEND']), grand: `${cad} / s`, couleur: cad >= 6 && cad <= 9 ? VERT : '#FF5A5F',
+    haut: dans(['Virage', 'Bend']), grand: `${cad} / s`, couleur: cad >= 6 && cad <= 9 ? VERT : '#FF5A5F',
     petit: `${cad>9?dans(['Ralentis','Slower']):cad<6?dans(['Accélère','Faster']):dans(['Maintiens','Hold'])} · 6–9 ${dans(['appuis/s','taps/s'])} · ${Math.ceil(10-temps.current)} s`,
-    zone, extra: <JaugeAllure v={cad} lo={6} hi={9} couleur={couleur} />,
+    zone, extra: <JaugeAllure v={cad} lo={6} hi={9} />,
   };
 }
 
@@ -1048,16 +1053,16 @@ function Cotes({ fini, scene }: JeuProps) {
   const reste=Math.max(0,(repos?pause.current:debutRep.current+8)-t0.current);
   const metres=Math.floor(dist.current);
   const suivant:Cote=dernier.current==='g'?'d':'g';
-  const conseil=erreurs.current>t0.current ? (suivant==='d' ? dans(['À droite →','Right →']) : dans(['← À gauche','← Left']))
+  const conseil=erreurs.current>t0.current ? (suivant==='d' ? dans(['À droite','Right']) : dans(['À gauche','Left']))
     : cible.current===60 ? dans(['Ligne en vue','Finish ahead']) : dans(['Alterne gauche et droite','Alternate left and right']);
   const fondu=repos?borne((.36-reste)/.30):rep?borne(1-(t0.current-debutRep.current)/.26):0;
   return {
-    haut: `${dans(['MONTÉE','REP'])} ${repos?rep:rep+1} / 4`,
+    haut: `${dans(['Montée','Rep'])} ${repos?rep:rep+1} / 4`,
     grand: `${metres} / 60 m`, couleur: erreurs.current>t0.current?'#ffcd67':undefined,
     petit: repos ? `${dans(['Récupération','Recovery'])} · ${Math.ceil(reste)} s` : `${reste.toFixed(1)} s · ${conseil}`,
     attendu: repos || cible.current===60 || !dernier.current ? undefined : suivant,
-    zone,extra:<><div className="absolute bottom-4 inset-x-5 h-2.5 rounded-full bg-black/50 overflow-hidden"><div className="h-full bg-[#3ddc84]" style={{width:100*dist.current/60+'%'}}/></div>
-      <div className="absolute inset-0 bg-[#091713] pointer-events-none" style={{opacity:fondu}}/></>,
+    zone,extra:<><div className="cc-jauge absolute bottom-3 inset-x-5 h-5"><i style={{left:0,width:100*dist.current/60+'%'}}/></div>
+      <div className="absolute inset-0 bg-[#CFE6FF] pointer-events-none" style={{opacity:fondu}}/></>,
   };
 }
 
@@ -1105,13 +1110,13 @@ function Muscu({ fini, scene }: JeuProps) {
   });
   const vert = appuye.current && prof.current>=ZONE[0] && prof.current<=ZONE[1];
   const jauge = (
-    <div className="absolute right-3 top-14 bottom-3 w-5 rounded-full bg-black/40 overflow-hidden">
-      <div className="absolute inset-x-0" style={{ top: `${ZONE[0] * 100}%`, height: `${(ZONE[1] - ZONE[0]) * 100}%`, background: `${VERT}AA` }} />
-      <div className="absolute inset-x-0 h-1.5 -mt-0.5 bg-white" style={{ top: `${Math.min(1, prof.current) * 100}%` }} />
+    <div className="cc-jauge debout absolute right-3 top-[calc(var(--tete)+104px)] [@media(max-height:500px)]:top-[calc(var(--tete)+8px)] bottom-3 w-7">
+      <i style={{ top: `${ZONE[0] * 100}%`, height: `${(ZONE[1] - ZONE[0]) * 100}%` }} />
+      <b style={{ top: `${Math.min(1, prof.current) * 100}%` }} />
     </div>
   );
   return {
-    haut: `${pompes ? dans(['POMPES', 'PUSH-UPS']) : 'SQUAT'} ${Math.min(5, rep + (monte.current ? 0 : 1))} / 5`, grand: undefined,
+    haut: `${pompes ? dans(['Pompes', 'Push-ups']) : 'Squat'} ${Math.min(5, rep + (monte.current ? 0 : 1))} / 5`, grand: undefined,
     petit: msg || (vert?dans(['Relâche !','Release!']):dans(['Maintiens puis relâche dans le vert','Hold, release in green'])), couleur:vert?VERT:'#fff', zone,
     maintien: monte.current ? dans(['Remontée…','Rising…']) : vert ? dans(['Relâche !','Release!']) : dans(['Maintenir','Hold']), extra:jauge,
   };
@@ -1160,19 +1165,19 @@ function Bonds({ fini, couleur, scene }: JeuProps) {
   const delai = prochain ? prochain.t-t : 0;
   const cible = prochain && (
     <div className="absolute inset-x-3 bottom-4 grid grid-cols-2 gap-2">
-      <div className="relative justify-self-center rounded-full w-12 h-12 border-2 border-white bg-black/55 grid place-items-center text-2xl"
-        style={{gridColumn:prochain.c==='g'?1:2,backgroundColor:delai<=.12?VERT:undefined}}>
-        {prochain.c==='g'?'←':'→'}
-        <span className="absolute inset-0 border-[3px] rounded-full" style={{borderColor:couleur,transform:`scale(${1+borne(delai/.5)*.65})`}} />
+      <div className={`relative justify-self-center rounded-full w-14 h-14 grid place-items-center text-[#0B2250] shadow-[0_4px_12px_#0b225055] ${delai<=.12 ? 'bg-[#5FF0A0]' : 'bg-[#FFFDF4]'}`}
+        style={{gridColumn:prochain.c==='g'?1:2}}>
+        {prochain.c==='g' ? <ArrowLeft size={28} strokeWidth={3.4} /> : <ArrowRight size={28} strokeWidth={3.4} />}
+        <span className="absolute inset-0 border-4 rounded-full" style={{borderColor:couleur,transform:`scale(${1+borne(delai/.5)*.65})`}} />
       </div>
     </div>
   );
-  return { haut: dans(['BONDISSEMENTS', 'BOUNDING']), grand: `${bons.current} / ${contacts.current.length}`,
-    petit: prochain && (delai<=.12 ? dans(['Tape !','Tap!']) : prochain.c==='g' ? mot('gauche') : mot('droite')), zone, extra:cible };
+  return { haut: dans(['Bondissements', 'Bounding']), grand: `${bons.current} / ${contacts.current.length}`,
+    petit: prochain && (delai<=.12 ? dans(['Tape !','Tap!']) : prochain.c==='g' ? dans(['Gauche','Left']) : dans(['Droite','Right'])), zone, extra:cible };
 }
 
 /** Gainage : le corps penche ; corriger a gauche et a droite pour rester aligne. */
-function Gainage({ fini, couleur, scene }: JeuProps) {
+function Gainage({ fini, scene }: JeuProps) {
   const [, maj] = useState(0);
   const ang = useRef(0), v = useRef(0), dedans = useRef(0), total = useRef(0), pousse = useRef(0), t0 = useRef(0);
   const e = scene.current;
@@ -1192,20 +1197,20 @@ function Gainage({ fini, couleur, scene }: JeuProps) {
   const { zone } = useAppuis(c => { v.current += c === 'g' ? -0.35 : 0.35; });
   const a = ang.current;
   const niveau = (
-    <div className="absolute bottom-3 left-1/2 -ml-24 w-48 h-6 rounded-full bg-black/40">
-      <div className="absolute left-1/2 top-0 bottom-0 w-12 -ml-6 rounded-full" style={{ background: `${VERT}55` }} />
-      <div className="absolute top-1 bottom-1 w-4 -ml-2 rounded-full" style={{ left: `${50 + a * 45}%`, background: Math.abs(a) < 0.25 ? couleur : '#FF5A5F' }} />
+    <div className="cc-jauge absolute bottom-3 left-1/2 -ml-[120px] w-60 h-7">
+      <i style={{ left: '37.5%', width: '25%' }} />
+      <b className={Math.abs(a) < 0.25 ? '' : 'non'} style={{ left: `${50 + a * 45}%` }} />
     </div>
   );
   return {
-    haut: dans(['PLANCHE', 'PLANK']), grand: `${Math.max(0, 20 - t0.current).toFixed(0)} s`,
-    petit: Math.abs(a) < 0.25 ? dans(['Aligné', 'Straight']) : a < 0 ? dans(['Corrige à droite →', 'Tap right →']) : dans(['← Corrige à gauche', '← Tap left']),
+    haut: dans(['Planche', 'Plank']), grand: `${Math.max(0, 20 - t0.current).toFixed(0)} s`, couleur: Math.abs(a) < 0.25 ? VERT : '#FF5A5F',
+    petit: Math.abs(a) < 0.25 ? dans(['Aligné', 'Straight']) : a < 0 ? dans(['Corrige à droite', 'Tap right']) : dans(['Corrige à gauche', 'Tap left']),
     zone, extra: niveau,
   };
 }
 
 /** Une zone d'allure a tenir, sur une ou plusieurs repetitions ; la fatigue alourdit la foulee. */
-function Allure({ fini, couleur, scene, reps, duree, zones }: JeuProps & { reps: number; duree: number; zones: [number, number][] }) {
+function Allure({ fini, scene, reps, duree, zones }: JeuProps & { reps: number; duree: number; zones: [number, number][] }) {
   const c = useCadence();
   const [etat, setEtat] = useState({ rep: 0, e: 0, repos: false });
   const dedans = useRef(0), total = useRef(0);
@@ -1228,10 +1233,10 @@ function Allure({ fini, couleur, scene, reps, duree, zones }: JeuProps & { reps:
   const { zone } = useAppuis((cote, ts) => { if (!etat.repos) c.appui(cote, ts); });
   const cad = c.cadence(performance.now() / 1000), [lo, hi] = zones[Math.min(reps - 1, etat.rep)];
   return {
-    haut: reps > 1 ? `${dans(['RÉPÉTITION', 'REP'])} ${etat.rep + 1} / ${reps}` : dans(['TEMPO', 'TEMPO']),
+    haut: reps > 1 ? `${dans(['Répétition', 'Rep'])} ${etat.rep + 1} / ${reps}` : dans(['Tempo', 'Tempo']),
     grand: etat.repos ? '…' : `${cad}`, couleur: etat.repos ? undefined : cad >= lo && cad <= hi ? VERT : '#FF5A5F',
     petit: etat.repos ? `${dans(['Récupération', 'Recovery'])} · ${Math.ceil(duree+2.5-etat.e)} s` : `${cad<lo?dans(['Accélère','Faster']):cad>hi?dans(['Ralentis','Slower']):dans(['Maintiens','Hold'])} · ${Math.ceil(lo)}–${hi} ${dans(['appuis/s', 'taps/s'])} · ${Math.ceil(duree-etat.e)} s`,
-    zone, extra: <JaugeAllure v={cad} lo={lo} hi={hi} couleur={couleur} />,
+    zone, extra: <JaugeAllure v={cad} lo={lo} hi={hi} />,
   };
 }
 
@@ -1255,18 +1260,20 @@ function EnJeu({ ex, fini, couleur, scene }: { ex: Exclude<Exercice, 'departs' |
   const r = JEUX[ex].jeu({ fini, couleur, scene });
   return (
     <>
-      <div className="relative flex-1 min-h-0 overflow-hidden pointer-events-none">
+      <div className="relative flex-1 min-h-0 pointer-events-none">
         <Bandeau haut={r.haut} grand={r.grand} petit={r.petit} couleur={r.couleur} />
         {r.extra}
       </div>
-      {r.maintien ? <div className="h-[clamp(84px,21dvh,168px)] p-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] bg-[#0A1410]">
-        <button {...r.zone('g')} className="h-full w-full rounded-2xl bg-white/10 border border-white/25 text-lg font-black uppercase tracking-widest active:bg-emerald-500/25">{r.maintien}</button>
+      {r.maintien ? <div data-zones className="cc-zones">
+        <button {...r.zone('g')} className={`cc-appui !text-[22px] ${r.couleur === VERT ? 'attendu' : ''}`}>{r.maintien}</button>
       </div> : <Zones zone={r.zone} attendu={r.attendu} libelles={r.libelles} />}
     </>
   );
 }
 
 /* ================================================================ la seance */
+
+const JOURS: Record<Jour, [string, string]> = { lundi: ['Lundi', 'Monday'], mercredi: ['Mercredi', 'Wednesday'], vendredi: ['Vendredi', 'Friday'], samedi: ['Samedi', 'Saturday'] };
 
 export function SeanceJeu(p: { jour: Jour; a: Athlete; onFin: () => void; exercice?: Exercice }) {
   // `exercice` : imposer l'exercice (l'apercu tools/apercu-seances.html) ; sinon, le programme du jour
@@ -1291,7 +1298,7 @@ function SeanceDessinee({ jour, a, onFin, ex, exercice }: { exercice?: Exercice;
   const e = EXOS[ex];
   // le lieu decide du decor : seul, les seances de piste se font au parc
   const decor: Decor = !a.club && JEUX[ex].decor === 'piste' ? 'parc' : !a.club && ex === 'muscu' ? 'tapis' : JEUX[ex].decor;
-  const couleur = COULEUR[SEANCES[jour].stat];
+  const stat = SEANCES[jour].stat, couleur = COULEUR[stat], Icone = ICONE[stat];
   // le corps MakeHuman de la ville (corps-gens.ts), dans sa tenue d'entrainement ; les facettes en attendant
   const [aspect] = useState(() => {
     const l = lookDe(apparenceDe(a), false, tenue((a.garde || GARDE_ROBE_DE_DEPART).porte.entrainement));
@@ -1334,64 +1341,53 @@ function SeanceDessinee({ jour, a, onFin, ex, exercice }: { exercice?: Exercice;
   }, [ex]);
 
   return createPortal(
-    <div className="fixed inset-0 z-[85] flex flex-col bg-[#0A1410] text-foreground select-none" style={{touchAction:phase==='fini'?'pan-y':'none'}}>
-      <div className="px-4 pt-[max(env(safe-area-inset-top),0.75rem)] pb-2 flex flex-col gap-0.5 max-w-lg w-full mx-auto shrink-0">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex flex-col gap-0.5">
-            <span className="text-[10px] font-black tracking-[0.22em]" style={{ color: couleur }}>
-              {mot(jour)} · {mot(SEANCES[jour].stat).toUpperCase()}
-            </span>
-            <h2 className="font-black font-display text-2xl leading-tight">{dans(e.nom)}</h2>
-          </div>
-          {ex === 'cotes' && cameraDisponible && (
-            <div role="group" aria-label={dans(['Caméra', 'Camera'])} className="flex shrink-0 rounded-xl bg-white/10 p-0.5">
-              {[false, true].map(side => (
-                <button key={String(side)} type="button" aria-pressed={profil === side}
-                  onClick={() => { scene.current.profilCote = side; setProfil(side); }}
-                  className={`min-h-11 min-w-14 rounded-[10px] px-3 text-xs font-black ${profil === side ? 'bg-[#3ddc84] text-black' : 'text-white/80'}`}>
-                  {side ? dans(['Profil', 'Side']) : dans(['Dos', 'Rear'])}
-                </button>
-              ))}
-            </div>
-          )}
+    <div data-seance className="cc-seance carriere-clair" style={{touchAction:phase==='fini'?'pan-y':'none'}}>
+      <div className="cc-seance-tete">
+        <span className="cc-pastille !w-11 !h-11 !rounded-[14px]" style={{ ['--c' as any]: couleur }}><Icone size={23} strokeWidth={2.8} /></span>
+        <div className="flex-1 min-w-0">
+          <h2 className="cc-titre text-[26px] truncate pr-1">{dans(e.nom)}</h2>
+          <p className="cc-sous text-[13px] leading-tight mt-0.5">{dans(JOURS[jour])} · {dans(a.club ? e.serie : e.seul)}</p>
         </div>
-        <p className="text-xs text-white/70">{dans(a.club ? e.serie : e.seul)}</p>
-        {/* l'humeur teinte la seance (regles.ts, HUMEURS) : on le dit avant de jouer */}
-        {phase === 'pret' && HUMEURS[humeurDe(a)].seance !== 1 && (
-          <p className="text-[11px] font-black" style={{ color: HUMEURS[humeurDe(a)].couleur }}>{dans(HUMEURS[humeurDe(a)].nom)} · {dans(HUMEURS[humeurDe(a)].dit)}</p>
+        {ex === 'cotes' && cameraDisponible && (
+          <div role="group" aria-label={dans(['Caméra', 'Camera'])} className="flex shrink-0 rounded-[15px] bg-[#FFFDF4] p-0.5 shadow-[0_4px_12px_#0b225038]">
+            {[false, true].map(side => (
+              <button key={String(side)} type="button" aria-pressed={profil === side}
+                onClick={() => { scene.current.profilCote = side; setProfil(side); }}
+                className={`min-h-11 min-w-12 rounded-[13px] px-2.5 text-[13px] font-black ${profil === side ? 'bg-[#0B2250] text-[#fff]' : ''}`}>
+                {side ? dans(['Profil', 'Side']) : dans(['Dos', 'Rear'])}
+              </button>
+            ))}
+          </div>
         )}
       </div>
 
-      <div className={`relative flex-1 min-h-0 flex overflow-hidden ${phase==='fini'?'flex-col [@media(max-height:500px)_and_(orientation:landscape)]:flex-row':'flex-col'}`}>
-      <div className={phase==='fini' ? 'relative flex-1 min-h-0' : 'absolute inset-x-0 top-0'} style={{bottom:phase==='jeu'?'clamp(84px,21dvh,168px)':0}}>
+      <div className={`relative flex-1 min-h-0 flex ${phase==='fini'?'flex-col [@media(max-height:500px)_and_(orientation:landscape)]:flex-row':'flex-col'}`}>
+      <div className={phase==='fini' ? 'relative flex-1 min-h-0' : 'absolute inset-x-0 top-0'} style={{bottom:phase==='fini'?0:'calc(var(--zones) - 26px)'}}>
         <Scene date={a} etat={scene} sur3D={ex === 'cotes' ? setCameraDisponible : undefined}/>
       </div>
       {phase === 'jeu' ? <EnJeu ex={ex} fini={finir} couleur={couleur} scene={scene} /> : phase==='fini' && res ? (
-        <div className="shrink-0 max-h-[52%] [@media(max-height:500px)_and_(orientation:landscape)]:max-h-full [@media(max-height:500px)_and_(orientation:landscape)]:w-[45%] overflow-y-auto touch-pan-y bg-[#0A1713] border-t border-white/10">
-          <div className="flex flex-col items-center gap-2 text-center px-4 py-3 pb-[max(env(safe-area-inset-bottom),.75rem)]">
-            <Bilan a={a} res={res} onFin={onFin} />
-          </div>
+        <div className="cc-seance-fin">
+          <Bilan a={a} res={res} onFin={onFin} />
         </div>
       ) : (
-        <div className="relative flex-1 min-h-0 overflow-hidden">
-          <div className="absolute inset-x-0 bottom-0 p-4 pb-[max(env(safe-area-inset-bottom),1rem)] flex flex-col items-center gap-3 text-center bg-gradient-to-t from-black/80 to-transparent">
-            {phase === 'pret' && (
-              <>
-                <p className="text-sm text-white max-w-xs leading-relaxed" style={{ textShadow: '0 1px 4px rgba(0,0,0,.6)' }}>{dans(!a.club && e.jeuSeul ? e.jeuSeul : e.jeu)}</p>
-                <button onClick={() => {
-                  // l'attente est finie : le corps quitte sa pose d'attente pour l'exercice
-                  const c = scene.current.corps;
-                  c.debout = 0; c.enBloc = 0;
-                  if (ex !== 'muscu' && ex !== 'gainage') c.posture = { w: 0 };
-                  enCours.current = true;
-                  setPhase('jeu');
-                }}
-                        className="rounded-2xl px-12 py-4 text-xl font-black tracking-widest text-black shadow-2xl" style={{ background: VERT }}>
-                  {mot('go')}
-                </button>
-              </>
+        <div className="cc-seance-avant">
+          {/* l'humeur teinte la seance (regles.ts, HUMEURS) : on le dit avant de jouer */}
+          <div className="landscape:flex-1 min-w-0">
+            <p className="text-[15.5px] font-bold leading-snug">{dans(!a.club && e.jeuSeul ? e.jeuSeul : e.jeu)}</p>
+            {HUMEURS[humeurDe(a)].seance !== 1 && (
+              <p className="text-[13px] font-bold text-[#4A6087] mt-1 flex items-start gap-1.5"><i className="w-2.5 h-2.5 mt-1 shrink-0 rounded-full" style={{ background: HUMEURS[humeurDe(a)].couleur }} />{dans(HUMEURS[humeurDe(a)].nom)} · {dans(HUMEURS[humeurDe(a)].dit)}</p>
             )}
           </div>
+          <button onClick={() => {
+            // l'attente est finie : le corps quitte sa pose d'attente pour l'exercice
+            const c = scene.current.corps;
+            c.debout = 0; c.enBloc = 0;
+            if (ex !== 'muscu' && ex !== 'gainage') c.posture = { w: 0 };
+            enCours.current = true;
+            setPhase('jeu');
+          }} className="cc-go centre !text-[26px]">
+            {mot('go')}
+          </button>
         </div>
       )}
       </div>
@@ -1412,31 +1408,44 @@ function ConseilPlafond({a}: {a: Athlete}) {
     : suite ? dans([`Pour atteindre ${mot(suite.cle)}, vise le podium et ${exigePourMonter(a.niveau)} de moyenne${age ? ' dès ' + age + ' ans' : ''}.`,
       `Reach ${mot(suite.cle)} with a podium and a ${exigePourMonter(a.niveau)} average${age ? ' from age ' + age : ''}.`])
     : dans(['Qualités au maximum. Vise ton record personnel.', 'Full potential reached. Go for a personal best.']);
-  return <div className="rounded-xl border border-emerald-300/30 bg-emerald-400/10 px-4 py-2 text-sm text-center max-w-sm">
-    <strong className="text-emerald-200">{dans(['Maîtrise · +1 en réputation', 'Mastery · +1 reputation'])}</strong>
-    <p className="text-white/85 mt-1">{dans(['Plafond atteint', 'Cap reached'])} · {max}/100. {objectif}</p>
+  return <div className="cc-carte w-full px-3.5 py-2.5 text-[14px] font-medium leading-snug">
+    <strong className="block text-[16px] font-black text-[var(--vert-texte)]">{dans(['Maîtrise · +1 en réputation', 'Mastery · +1 reputation'])}</strong>
+    <p>{dans(['Plafond atteint', 'Cap reached'])} · {max}/100. {objectif}</p>
   </div>;
 }
 
 function Bilan({ a, res, onFin }: { a: Athlete; res: { score: number; r: ResultatSeance | null }; onFin: () => void }) {
+  // la seance finit pendant qu'on tape sur le bas de l'ecran : le bouton n'ecoute qu'une fois les doigts poses
+  const pret = useRef(false);
+  useEffect(() => { const t = setTimeout(() => { pret.current = true; }, 900); return () => clearTimeout(t); }, []);
+  const r = res.r, note = Math.round(res.score * 100), gains = r && !r.blessure && !r.maitrise ? (Object.entries(r.gains) as [Stat, number][]) : [];
   return (
-    <>
-      <span className="font-black font-display text-[clamp(18px,5.6vw,28px)] text-white">{mot('score', { n: Math.round(res.score * 100) })}</span>
-      {res.r?.blessure
-        ? <span className="text-red-400 font-bold">{res.r.type ? dans(BLESSURES[res.r.type].nom) : mot('blessure_s')} · {a.blessure} {dans(['sem. d’arrêt', 'wk out'])}</span>
-        : res.r?.maitrise ? <ConseilPlafond a={a}/> : res.r && (
-          <div className="flex flex-wrap justify-center gap-x-3 gap-y-1">
-            {Object.entries(res.r.gains).map(([k, v]) => (
-              <span key={k} className="font-black" style={{ color: COULEUR[k as Stat] }}>{mot(k)} +{v}</span>
-            ))}
+    <div className="w-full flex flex-col gap-2.5">
+      <div className="flex items-center gap-3 text-left">
+        <b className="cc-tombe shrink-0 w-[72px] h-[72px] rounded-full bg-[#FFFDF4] flex items-center justify-center font-black text-[25px] tabular-nums"
+          style={{ boxShadow: `0 6px 16px #0b225030, inset 0 0 0 6px ${res.score >= 0.7 ? '#1FBF6B' : res.score >= 0.4 ? '#FF9416' : '#FF5147'}` }}>{note}</b>
+        <div className="min-w-0">
+          <h3 className="font-black italic text-[25px] leading-none">{res.score >= 0.7 ? dans(['Belle séance !', 'Great session!']) : dans(['Séance faite', 'Session done'])}</h3>
+          <p className="text-[13.5px] font-medium text-[#4A6087] mt-1">{dans(['Qualité de la séance, sur 100', 'Session quality, out of 100'])}</p>
+        </div>
+      </div>
+      {r?.blessure
+        ? <div className="cc-carte px-3.5 py-3 flex items-center gap-2.5 text-[15.5px] font-black leading-tight text-[#B3261E]"><HeartPulse size={22} strokeWidth={2.8} className="shrink-0" />
+            <span>{r.type ? dans(BLESSURES[r.type].nom) : mot('blessure_s')} · {a.blessure} {dans(['sem. d’arrêt', 'wk out'])}</span></div>
+        : r?.maitrise ? <ConseilPlafond a={a}/> : gains.length > 0 && (
+          <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(2, gains.length)}, 1fr)` }}>
+            {gains.map(([k, v], i) => { const I = ICONE[k]; return (
+              <div key={k} className="cc-carte cc-vient px-2.5 py-2 flex items-center gap-2.5 text-left" style={{ ['--i' as any]: i + 1 }}>
+                <span className="cc-pastille" style={{ ['--c' as any]: COULEUR[k] }}><I size={20} strokeWidth={2.8} /></span>
+                <span className="min-w-0"><span className="block text-[12.5px] font-bold text-[#4A6087] leading-tight">{mot(k)}</span>
+                  <b className="block text-[19px] font-black leading-none tabular-nums">+{lang() === 'fr' ? String(v).replace('.', ',') : v}</b></span>
+              </div>); })}
           </div>
         )}
-      {res.r && !res.r.blessure && <span className="text-xs text-[#8aedc0]">{intervenant(a).nom} · +{intervenant(a).bonus} % {dans(['inclus avant plafond', 'included before cap'])}</span>}
-      {res.r?.gene && <span className="text-amber-300 text-sm font-bold">⚠ {dans(BLESSURES[res.r.gene].gene)}</span>}
-      <button onClick={onFin} className="mt-1 rounded-xl px-8 py-3 font-black tracking-widest text-black" style={{ background: VERT }}>
-        {mot('continuer')}
-      </button>
-    </>
+      {r?.gene && <p className="flex items-center justify-center gap-1.5 text-[14px] font-bold text-[#8A5200]"><TriangleAlert size={17} strokeWidth={2.8} className="shrink-0" />{dans(BLESSURES[r.gene].gene)}</p>}
+      {r && !r.blessure && <p className="text-center text-[13px] font-medium text-[#4A6087]">{intervenant(a).nom} · +{intervenant(a).bonus} % {dans(['inclus avant plafond', 'included before cap'])}</p>}
+      <button onClick={() => { if (pret.current) onFin(); }} className="cc-go centre">{dans(['Continuer', 'Continue'])}</button>
+    </div>
   );
 }
 
@@ -1480,11 +1489,11 @@ export function DepartsEnPiste({ a, jour, onFin, ex = 'departs', apercu = false 
         if (virage) {
           const t = e.temps;
           scores.current.push(e.fauxDepart || e.abandon || t === null ? 0 : noteVirage(t));
-          setDernier(e.fauxDepart ? mot('faux') : t === null ? dans(['Arrêté', 'Stopped']) : `80 m : ${t.toFixed(2)} s`);
+          setDernier(e.fauxDepart ? null : t === null ? dans(['Arrêté', 'Stopped']) : `80 m : ${t.toFixed(2)} s`);
         } else {
         const s = e.fauxDepart || e.abandon || r === null ? 0 : borne((0.35 - r) / 0.22);
         scores.current.push(s);
-        setDernier(e.fauxDepart ? mot('faux') : r === null ? dans(['Trop tard', 'Too late']) : `${dans(['Réaction', 'Reaction'])} ${r.toFixed(3)} s`);
+        setDernier(e.fauxDepart ? null : r === null ? dans(['Trop tard', 'Too late']) : `${dans(['Réaction', 'Reaction'])} ${r.toFixed(3)} s`);
         }
         minuteur = window.setTimeout(() => {
           const n = scores.current.length;
@@ -1514,20 +1523,36 @@ export function DepartsEnPiste({ a, jour, onFin, ex = 'departs', apercu = false 
   }, []);
 
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col items-center pointer-events-none text-foreground
+    <div data-seance className="carriere-clair fixed inset-0 z-[60] flex flex-col items-center pointer-events-none
                     pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)] px-4">
-      {/* sous le bandeau de course et la reaction du jeu, qui tiennent le haut de l'ecran */}
-      <span className="relative mt-[11.5rem] px-3 py-1 rounded-full bg-black/60 text-[10px] font-black tracking-[0.22em]" style={{ color: COULEUR[SEANCES[jour].stat] }}>
-        {mot(jour)} · {dans(EXOS[ex].nom).toUpperCase()}
+      {/* sous le bandeau de course et la reaction du jeu, qui tiennent le haut de l'ecran ; couche, a droite : au milieu, le decompte */}
+      <span className="cc-note grande mt-[17.5rem] landscape:self-end landscape:mt-[3rem]"><i className="w-3 h-3 rounded-full" style={{ background: COULEUR[SEANCES[jour].stat] }} />
+        {dans(EXOS[ex].nom)} · {dans(['Essai', 'Attempt'])} {Math.min(ESSAIS, essai + 1)} / {ESSAIS}
       </span>
-      <span className="relative mt-1 text-xs font-black tracking-[0.3em] text-white/80">{dans(['ESSAI', 'ATTEMPT'])} {Math.min(ESSAIS, essai + 1)} / {ESSAIS}</span>
-      {dernier && <span className="relative mt-2 font-black font-display text-2xl text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">{dernier}</span>}
-      {res && (
-        <div className="pointer-events-auto mt-auto w-full max-w-sm rounded-2xl bg-[#0A1410]/95 border border-white/10 p-4 flex flex-col items-center gap-3 text-center">
-          {/* la carriere se rouvre a l'accueil, la ou on l'a laissee */}
-          <Bilan a={a} res={res} onFin={() => { if (!apercu) demanderReouverture(); onFin(); }} />
-        </div>
-      )}
+      {dernier && <span key={essai} className="cc-titre cc-tombe text-[34px] mt-3 text-center landscape:self-end landscape:text-[26px]">{dernier}</span>}
+      {/* la carriere se rouvre a l'accueil, la ou on l'a laissee */}
+      {res && <FinEnPiste a={a} jour={jour} ex={ex} essais={ESSAIS} res={res} onFin={() => { if (!apercu) demanderReouverture(); onFin(); }} />}
+    </div>
+  );
+}
+
+/** La piste s'efface : l'athlete devant le stade peint, et le bilan (le cadre de l'ecran de fin de course). */
+function FinEnPiste({ a, jour, ex, essais, res, onFin }: { a: Athlete; jour: Jour; ex: 'departs' | 'virage'; essais: number; res: { score: number; r: ResultatSeance | null }; onFin: () => void }) {
+  const { large, h } = useEcran(), stat = SEANCES[jour].stat, Icone = ICONE[stat];
+  const bras = res.score >= 0.7 && !res.r?.blessure;
+  const cadre = cadrer(large ? 0.16 : 104 / h, large ? 0.98 : (h - 262) / h, bras);
+  const [look] = useState(() => lookDe(apparenceDe(a), false, tenue((a.garde || GARDE_ROBE_DE_DEPART).porte.entrainement)));
+  return (
+    <div className="cc-ecran pointer-events-auto">
+      <DecorStade />
+      <AthleteEnScene look={look} pose={bras ? POSES.bras : POSES.pret} x={large ? -0.24 : 0} y={cadre.y} secours={null}
+        plan={{ vise: [0, 1.05, 0], dist: cadre.dist, angle: -0.16, plongee: -0.05, champ: 25 }} />
+      {/* (32 px en haut : le bandeau « version de test » s'y pose) */}
+      <header className="absolute z-[2] top-[calc(env(safe-area-inset-top)+36px)] left-[max(12px,env(safe-area-inset-left))] right-3 flex items-center gap-2.5">
+        <span className="cc-pastille !w-11 !h-11 !rounded-[14px]" style={{ ['--c' as any]: COULEUR[stat] }}><Icone size={23} strokeWidth={2.8} /></span>
+        <div><h2 className="cc-titre text-[26px]">{dans(EXOS[ex].nom)}</h2><p className="cc-sous text-[13px] leading-tight mt-0.5">{dans(JOURS[jour])} · {essais} {dans(['essais', 'attempts'])}</p></div>
+      </header>
+      <div className="cc-panneau cc-cote"><Bilan a={a} res={res} onFin={onFin} /></div>
     </div>
   );
 }

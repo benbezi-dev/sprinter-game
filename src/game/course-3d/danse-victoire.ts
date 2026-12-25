@@ -68,6 +68,7 @@ function lancer(r: any, nom: string): boolean {
   if (!(duree > 0)) return false;
   // LA DANSE COURTE BOUCLE (4/12) : Toumouler dure 3,3 s — les perdants avaient a peine le temps d'arriver et de faire
   // un geste. Elle repasse jusqu'a durer au moins 6,5 s ; `danseFin` est la fin de la scene (engine.ts l'attend).
+  r.danseQuittee = false;   // (le bouton « Passer » : la course ou l'essai finit tout de suite, RaceHUD.tsx)
   r.danseFete = nom; r.danseDuree = duree; r.danseT = 0; r.danseFin = duree * Math.max(1, Math.ceil(6.5 / duree));
   const ph = phasesDe(nom, duree);
   if (ph) r.danseFin = ph.total;

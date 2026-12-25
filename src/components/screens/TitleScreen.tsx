@@ -25,6 +25,7 @@ import { rafraichirPieces, usePieces } from '@/game/pieces';
 import { NOM_CHANGE, getSavedName } from '@/game/leaderboard';
 import { bienvenueVue, BIENVENUE_CLOSE } from './Bienvenue';
 import { BanderoleSelection } from './Selection';
+import { qualiteDuJoueur } from '@/game/qualite';
 import { ID_PASTILLES, poserLaRangee } from '@/hooks/use-pastilles';
 import { BanderoleEdition } from './BanderoleEdition';
 // Charge a la demande, pour la raison expliquee dans App.tsx : un import
@@ -239,7 +240,7 @@ export function TitleScreen() {
   // ouvrir l'onglet montre d'abord le choix entre les deux, la Legende fermee
   // avant les 30. Canal de test seulement, et Sprinter seulement.
   const [carriere, setCarriere] = useState<ChoixCarriere | null>(() => carriereDeLaVisite);
-  const choisirCarriere = (c: ChoixCarriere | null) => { carriereDeLaVisite = c; setCarriere(c); };
+  const choisirCarriere = (c: ChoixCarriere | null) => { carriereDeLaVisite = c; setCarriere(c); setVientDeCasser(false); };
   // Le panneau classique, fissure tant que la Legende n'est pas decouverte.
   // Pendant le chargement du module, le panneau se montre intact.
   const fissurer = (panneau: React.ReactNode) => !legendeOffre || decouverte ? panneau : (
@@ -248,8 +249,8 @@ export function TitleScreen() {
         onCasse={() => {
           marquerLegendeDecouverte();
           setDecouverte(true);
-          setVientDeCasser(true);
           choisirCarriere('legende');
+          setVientDeCasser(true);
         }}>
         {panneau}
       </LegendeFissures>
@@ -598,7 +599,7 @@ export function TitleScreen() {
               {TABS.map(t => (
                 <button
                   key={t.id}
-                  onClick={() => { if (t.id === 'career' && choixOffert) choisirCarriere(null); setTab(t.id); }}
+                  onClick={() => { if (t.id === 'career') { setDecouverte(LEGENDE_OUVERTE && legendeDecouverte()); if (choixOffert) choisirCarriere(null); } setTab(t.id); }}
                   className={`flex-1 py-2 rounded-xl font-bold tracking-widest text-[10px] md:text-xs transition-all
                     ${tab === t.id
                       ? 'bg-primary text-background shadow-[0_0_15px_rgb(var(--primaire-rgb)/0.25)]'
@@ -673,11 +674,13 @@ export function TitleScreen() {
                 Sprinter seulement : la Legende se court en sprint, Hurdlers garde
                 la sienne. Canal de test seulement (LEGENDE_OUVERTE). */}
             {tab === 'career' && auChoix && (
+              <div className={qualiteDuJoueur() === 'economie' ? 'mc-calme' : undefined}>
               <Suspense fallback={null}>
                 {decouverte && <ChoixDeCarriere ouverte={legendeOuverte} onChoisir={choisirCarriere} />}
                 {!decouverte && <ChoixDeCarriere ouverte={false} cachee onChoisir={choisirCarriere} />}
                 {athleteOffre && <div className="mt-2 md:mt-3"><CarteAthlete onChoisir={() => choisirCarriere('athlete')} /></div>}
               </Suspense>
+              </div>
             )}
 
             {tab === 'career' && athleteChoisie && (

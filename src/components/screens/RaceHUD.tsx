@@ -5,6 +5,7 @@ import { impactsOuverts } from '@/game/impact-parfait';
 import { SprinterApp, useGameStore } from '@/game/engine';
 import { motion, AnimatePresence } from 'motion/react';
 import { SURGISSEMENT } from '@/lib/mouvement';
+import { ChevronRight } from 'lucide-react';
 import { useRecord, s2 } from '@/game/record';
 import { DEPART_STARTER } from '@/game/canal';
 import { lireRejeu } from '@/game/champ-rejeu';
@@ -96,21 +97,36 @@ function RoueDesDanses({ N }: { N: any }) {
   );
 }
 
+/** QUITTER LA DANSE (l'auteur, 24/12 : « on ne peut pas quitter la danse, on est oblige d'attendre jusqu'a la fin ») :
+ *  le meme bouton « PASSER » a la course et aux sauts, en bas, la ou etait « Danser ». La course ou l'essai finit aussitot. */
+function QuitterLaDanse({ N }: { N: any }) {
+  return (
+    <button type="button" onClick={() => { const p = SprinterApp.G.player; if (p) p.danseQuittee = true; }}
+      className="pointer-events-auto absolute left-1/2 -translate-x-1/2 bottom-[max(env(safe-area-inset-bottom),1.25rem)] z-[60]
+                 flex items-center gap-2 min-h-12 whitespace-nowrap rounded-full border border-white/35 bg-black/65 backdrop-blur-md
+                 pl-7 pr-5 py-3 text-sm font-black tracking-[0.2em] text-white shadow-lg active:scale-95">
+      {N.t('passer_fin')} <ChevronRight size={19} strokeWidth={3} aria-hidden />
+    </button>
+  );
+}
+
 /** LA ROUE AU SAUTOIR (Jumper, 8/12) : la meme roue, tant que le moteur du saut l'ouvre (course-3d/danse-victoire.ts,
  *  danseAuSautoir). L'ecran du concours (Longueur.tsx) ne se redessine pas a chaque image : elle regarde le moteur. */
 export function DanseAuSautoir() {
   const [ouverte, setOuverte] = React.useState(false);
+  const [danse, setDanse] = React.useState(false);
   React.useEffect(() => {
     let id = 0;
     const regarder = () => {
       const G = SprinterApp.G;
       setOuverte(!!G.danseOuverte && !(G.player && G.player.danseFete));
+      setDanse(!!(G.player && G.player.danseFete && !G.player.danseQuittee));
       id = requestAnimationFrame(regarder);
     };
     id = requestAnimationFrame(regarder);
     return () => cancelAnimationFrame(id);
   }, []);
-  return ouverte ? <RoueDesDanses N={SprinterApp.N} /> : null;
+  return danse ? <QuitterLaDanse N={SprinterApp.N} /> : ouverte ? <RoueDesDanses N={SprinterApp.N} /> : null;
 }
 
 export function RaceHUD() {
@@ -334,7 +350,7 @@ export function RaceHUD() {
       {/* PASSER L'APRES-LIGNE (l'auteur, 18/11) : la ligne franchie, aller tout de suite a l'ecran de fin. Pas en
           direct ni en championnat (c'est la salle qui tranche), ni au rejeu, ni au saut (pas de ligne). */}
       {isRace && player?.finished && !rejeu && !SprinterApp.G.champDirect && !SprinterApp.G.liveOn
-        && !SprinterApp.G.sautEnCours && (
+        && !SprinterApp.G.sautEnCours && !player.danseFete && (
         <button type="button"
           onClick={() => { SprinterApp.G.passerFin = SprinterApp.G.player; }}
           className="pointer-events-auto absolute right-[max(env(safe-area-inset-right),1rem)] top-[150px] landscape:top-[90px]
@@ -346,6 +362,7 @@ export function RaceHUD() {
 
       {/* DANSER (la roue des danses, plus haut) : la ligne passee, tant que le moteur l'ouvre (G.danseOuverte). */}
       {isRace && player?.finished && !rejeu && SprinterApp.G.danseOuverte && !player.danseFete && <RoueDesDanses N={N} />}
+      {isRace && player?.finished && !rejeu && player.danseFete && !player.danseQuittee && <QuitterLaDanse N={N} />}
 
       {/* Le verdict de chaque haie. Rien hors d'une course de haies. */}
       {isRace && <HaiesHUD />}

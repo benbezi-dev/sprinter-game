@@ -1731,14 +1731,14 @@ import { auStarter, rythmeDuStarter } from './depart-starter';
         const j = 's_' + name;
         if (!MUSIQUES_SAUTS[j]) return name;
         if (!this.buf[j]) this.buf[j] = this.morceauFini(j) || this.buildHaies(MUSIQUES_SAUTS[j]);
-        return j;
+        return this.stades ? this.stades.nom(j, G.levelIdx) : j;
       }
       const h = 'h_' + name;
-      // Sprinter : les stades enregistres (musique-stades.ts, canal de test), s'ils sont branches.
+      // Les stades enregistres (musique-stades.ts, canal de test), s'ils sont branches : ici et dans les deux autres jeux.
       if (G.jeu !== 'hurdlers' && this.stades) return this.stades.nom(name, G.levelIdx);
       if (G.jeu !== 'hurdlers' || !MUSIQUES_HAIES[h]) return name;
       if (!this.buf[h]) this.buf[h] = this.morceauFini(h) || this.buildHaies(MUSIQUES_HAIES[h]);
-      return h;
+      return this.stades ? this.stades.nom(h, G.levelIdx) : h;
     },
     music(name) {
       if (!this.ok || !this.on) return;
