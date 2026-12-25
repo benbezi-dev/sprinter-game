@@ -61,8 +61,10 @@ ok('les stades ouverts viennent avant les stades fermes',
 // du suivant.
 const i18n = lire('src/game/sprinter-i18n.js');
 const bloc = i18n.slice(i18n.indexOf('const LEVEL_NAMES = ['));
-const noms = [...bloc.slice(0, bloc.indexOf('];')).matchAll(/\['([^']+)',\s*'([^']+)'\]/g)]
-  .map(m => [m[1], m[2]]);
+// La liste est evaluee telle quelle (un nom a apostrophe s'ecrit entre guillemets doubles), puis les stades qui portent
+// leur nom avec eux (`noms`) s'y ajoutent, comme le fait sprinter-app.js au chargement.
+const noms = new Function(`return ${bloc.slice(bloc.indexOf('['), bloc.indexOf('];') + 1)}`)();
+STADES.forEach((s, i) => { if (s.noms) noms[6 + i] = s.noms; });
 ok('six etapes plus un nom par stade hors serie',
    noms.length === 6 + STADES.length, `${noms.length} noms pour ${6 + STADES.length} attendus`);
 
@@ -228,7 +230,7 @@ for (const f of FICHIERS) {
 const app = lire('src/game/sprinter-app.js');
 const theme = app.slice(app.indexOf('    danube: {'));
 ok('le theme du Danube ne porte que des couleurs et des drapeaux de rendu',
-   !/logo|embleme|emblem|sponsor|marque/i.test(theme.slice(0, theme.indexOf('\n    }'))));
+   !/logo|embleme|emblem|sponsor|marque/i.test(sansCommentaires(theme.slice(0, theme.indexOf('\n    }')))));
 
 console.log(e ? `\n${e} echec(s)\n` : '\nTout passe.\n');
 process.exit(e ? 1 : 0);

@@ -13,6 +13,8 @@
 // le joueur choisirait « Enregistrer », et il rangerait un fichier vide.
 // D'ou le premier test, qui compte les octets et pas les intentions.
 
+import { sansExtension } from './paquet-jeu.mjs';
+
 const OCTETS = 4096;
 let e = 0;
 const ok = (n, c, d) => { console.log(`   ${c ? '✓' : '✗'} ${n}${c || !d ? '' : ' — ' + d}`); if (!c) e++; };
@@ -84,6 +86,7 @@ console.log('║  LA VIDEO DE LA COURSE — par ou elle sort                    
 console.log('╚══════════════════════════════════════════════════════════════╝');
 
 poserLeTelephone({ partageDispo: true });
+sansExtension();
 const { Review } = await import('../src/game/review.ts');
 
 titre('SUR TELEPHONE, ELLE PASSE PAR LA FEUILLE DE PARTAGE');

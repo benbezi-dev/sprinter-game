@@ -21,6 +21,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { avantDepart } from '../worker/src/depart.js';
+import { commeVite } from './paquet-jeu.mjs';
 
 let e = 0;
 const ok = (n, c, d) => { console.log(`   ${c ? '✓' : '✗'} ${n}${c || !d ? '' : ' — ' + d}`); if (!c) e++; };
@@ -51,7 +52,10 @@ async function moteurDe(canal) {
   await build({
     entryPoints: [entree], outfile: sortie, bundle: true,
     format: 'esm', platform: 'node', logLevel: 'silent',
+    ...commeVite,
     define: {
+      // DEV : un harnais ne doit rien compter dans les vraies statistiques (tunnel.ts, stats.ts)
+      'import.meta.env.DEV': 'true', '__LANCEMENT_3D__': '0',
       'import.meta.env.VITE_CANAL': JSON.stringify(canal),
       'import.meta.env.BASE_URL': '"/"',
       'import.meta.env.VITE_ENVELOPPE': 'undefined',
@@ -70,7 +74,7 @@ function jusquAuSignal(M, attente) {
   const A = M.SprinterApp, G = A.G;
   const entendu = [];
   A.Audio_.sfx = n => entendu.push(n);
-  A.Audio_.starter = n => { entendu.push(n); return 0; };
+  A.Audio_.starter = n => { entendu.push(n); return 1; };   // (0 : le pistolet pas pret, et le jeu ajoute son signal)
   A.Audio_.music = () => {};
 
   A.startOneShot(['100'], { levelIdx: 0 });
@@ -78,15 +82,17 @@ function jusquAuSignal(M, attente) {
 
   const debut = G.countT;
   const dit = [];
-  let pas = 0;
+  let pas = 0, gestes = 0;
   // Un soixantieme de seconde par tour, comme la boucle du jeu ; le garde-fou
   // est a trente secondes de jeu, bien au-dela du plus long depart possible.
   while (G.state === 'count' && pas < 60 * 30) {
     M.updateLogic(1 / 60);
+    // LES GESTES D'AVANT LE 3 (l'auteur, 02/10) : `countT` attend, rien ne se compte encore. Ils ont leur garde-fou a eux.
+    if (G.state === 'count' && G.countT === debut) { if (++gestes > 60 * 10) break; continue; }
     dit.push(G.depart ? G.depart.dit : 0);
     pas++;
   }
-  return { entendu, debut, dit, etat: G.state, secondes: pas / 60,
+  return { entendu, debut, dit, etat: G.state, secondes: pas / 60, gestes: gestes / 60,
            flash: G.flash, longueur: G.depart ? G.depart.duree : null };
 }
 
@@ -106,6 +112,7 @@ const c = jusquAuSignal(jeu);
 ok('le decompte part de zero', Math.abs(c.debut) < 1e-9, `part de ${c.debut}`);
 ok('le signal tombe trois secondes plus tard',
    Math.abs(c.secondes - 3) <= 1 / 60 + 1e-9, `${c.secondes.toFixed(3)} s`);
+ok('avant le 3, les gestes durent moins de quatre secondes', c.gestes > 0 && c.gestes < 4, `${c.gestes.toFixed(2)} s`);
 ok('un bip par seconde franchie, jamais sur la premiere',
    compte(c.entendu, 'beep') === 2, `${compte(c.entendu, 'beep')} bips`);
 ok('et le signal, une seule fois, au bout',

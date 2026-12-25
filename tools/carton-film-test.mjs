@@ -21,6 +21,8 @@
 // C'est ce que verifie l'essai du gel : on regarde QUELLE image le montage
 // recoit, pas seulement qu'il en recoit une.
 
+import { sansExtension } from './paquet-jeu.mjs';
+
 let e = 0;
 const ok = (n, c, d) => { console.log(`   ${c ? '✓' : '✗'} ${n}${c || !d ? '' : ' — ' + d}`); if (!c) e++; };
 const titre = t => console.log(`\n── ${t} ${'─'.repeat(Math.max(0, 54 - t.length))}`);
@@ -114,6 +116,7 @@ function poserLAppareil() {
 }
 
 poserLAppareil();
+sansExtension();
 const { Review, CARTON_MS } = await import('../src/game/review.ts');
 
 /**

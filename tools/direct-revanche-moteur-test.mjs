@@ -24,6 +24,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { buildSync, transformSync } from 'esbuild';
+import { commeVite } from './paquet-jeu.mjs';
 
 const RACINE = path.resolve(import.meta.dirname, '..');
 const JEU = path.join(RACINE, 'src', 'game');
@@ -66,8 +68,12 @@ function chargerLeMoteur() {
   globalThis.__META = { env: { VITE_CANAL: '', BASE_URL: '/' } };
 
   for (const f of ['sprinter-i18n.js', 'sprinter-core.js', 'sprinter-app.js']) {
-    const src = fs.readFileSync(path.join(JEU, f), 'utf8').replace(/import\.meta/g, '__META');
-    new Function(src).call(globalThis);
+    // (en paquet : sprinter-app.js importe d'autres fichiers du jeu)
+    const { outputFiles } = buildSync({
+      entryPoints: [path.join(JEU, f)], bundle: true, write: false, format: 'iife', platform: 'node', logLevel: 'silent',
+      loader: commeVite.loader, define: { 'import.meta': '__META' },
+    });
+    new Function(outputFiles[0].text).call(globalThis);
   }
   return globalThis.SprinterApp;
 }
@@ -85,8 +91,9 @@ console.log('╚═════════════════════�
 titre('LA REVANCHE TRANSMET-ELLE ?');
 
 const engine = fs.readFileSync(path.join(JEU, 'engine.ts'), 'utf8');
-const source = (engine.match(/function pousserPosition\(\) \{[\s\S]*?\n\}/) || [])[0];
-ok('pousserPosition est bien la ou on le lit', !!source);
+const lue = (engine.match(/function pousserPosition\(\) \{[\s\S]*?\n\}/) || [])[0];
+ok('pousserPosition est bien la ou on le lit', !!lue);
+const source = transformSync(lue, { loader: 'ts' }).code;   // (sans ses types)
 
 // La remise a zero doit etre posee AU COUP DE PISTOLET, la ou `G.elapsed` lui
 // aussi repart : c'est tout le correctif, et c'est ce qui doit rester vrai.

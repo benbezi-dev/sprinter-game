@@ -100,7 +100,8 @@ for (const cle of ['200s', '400s']) {
   KC.Runner.prototype.tapisRecord = null;
   if (Math.abs(hRecord - 6.5) > 0.15 || Math.abs(hLent - 1.5) > 0.15) throw new Error(`tapis, haies : ${hRecord} ${hLent}`);
   const a = new KC.Runner('T', 0, { total: 100 }); a.finished = true; a.d = 100; a.v = 10; a.apresLigne(0.1, 1.15);
-  if (a.v > 9) throw new Error('le tapis ne vaut qu au 60 m');
+  // Ailleurs, pas de tapis : on ralentit sans s'arreter net (l'auteur, 08/11), et aucun choc.
+  if (!(a.v < 10 && a.v > 9) || a.auTapisT != null || a.chocGeste) throw new Error(`le tapis ne vaut qu au 60 m : ${a.v} ${a.chocGeste}`);
   KC.Runner.prototype.tapis = null;
   console.log('tapis du 60 m : OK');
 }

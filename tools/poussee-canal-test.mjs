@@ -53,6 +53,7 @@ import { build } from 'esbuild';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { commeVite } from './paquet-jeu.mjs';
 
 let e = 0;
 const ok = (n, c, d) => { console.log(`   ${c ? '✓' : '✗'} ${n}${c || !d ? '' : ' — ' + d}`); if (!c) e++; };
@@ -108,7 +109,10 @@ async function jeuDe(canal) {
   await build({
     entryPoints: [entree], outfile: sortie, bundle: true,
     format: 'esm', platform: 'node', logLevel: 'silent',
+    ...commeVite,
     define: {
+      // DEV : un harnais ne doit rien compter dans les vraies statistiques (tunnel.ts, stats.ts)
+      'import.meta.env.DEV': 'true', '__LANCEMENT_3D__': '0',
       'import.meta.env.VITE_CANAL': JSON.stringify(canal),
       'import.meta.env.BASE_URL': '"/"',
       'import.meta.env.VITE_ENVELOPPE': 'undefined',

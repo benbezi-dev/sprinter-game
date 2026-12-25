@@ -21,6 +21,7 @@ import { build } from 'esbuild';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { commeVite } from './paquet-jeu.mjs';
 
 let e = 0;
 const ok = (n, c, d) => { console.log(`   ${c ? '✓' : '✗'} ${n}${c || !d ? '' : ' — ' + d}`); if (!c) e++; };
@@ -53,13 +54,7 @@ async function jeuDe(canal) {
   await build({
     entryPoints: [entree], outfile: sortie, bundle: true,
     format: 'esm', platform: 'node', logLevel: 'silent',
-    loader: { '.mp3': 'empty' }, plugins: [{
-      name: 'precharge-vide',
-      setup(b) {
-        b.onResolve({ filter: /^virtual:precharge$/ }, () => ({ path: 'liste', namespace: 'precharge' }));
-        b.onLoad({ filter: /.*/, namespace: 'precharge' }, () => ({ contents: 'export default { ordinaire: [], ultra: [] }' }));
-      },
-    }],
+    ...commeVite,
     define: {
       '__LANCEMENT_3D__': '0',
       'import.meta.env.VITE_CANAL': JSON.stringify(canal),
