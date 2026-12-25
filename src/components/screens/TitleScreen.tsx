@@ -73,6 +73,9 @@ const PanneauLegende = /* @__PURE__ */ lazy(() => import('./Legende')
   .then(m => ({ default: m.PanneauLegende })));
 const ChoixDeCarriere = /* @__PURE__ */ lazy(() => import('./Legende')
   .then(m => ({ default: m.ChoixDeCarriere })));
+// Le message qui lance le compte des 10 (25/12/2026).
+const MessageLegende = /* @__PURE__ */ lazy(() => import('./Legende')
+  .then(m => ({ default: m.MessageLegende })));
 const RetourAuChoix = /* @__PURE__ */ lazy(() => import('./Legende')
   .then(m => ({ default: m.RetourAuChoix })));
 // La carriere classique qui se fissure jusqu'a la Legende (19/12/2026).
@@ -99,7 +102,7 @@ import { estHalloween } from '@/game/theme-accueil';
 import { MascotteAccueil, MASCOTTE_OUVERTE } from '@/components/MascotteFin';
 // Sans import lui-meme, et appele seulement derriere `LEGENDE_OUVERTE && ...` :
 // en production l'appel se replie et le bundler le retire.
-import { legendeAccessible, legendeDecouverte, marquerLegendeDecouverte, fissures, fissuresVues, type ChoixCarriere } from '@/game/legende/compte';
+import { legendeAccessible, legendeDecouverte, marquerLegendeDecouverte, messageALire, fissures, fissuresVues, type ChoixCarriere } from '@/game/legende/compte';
 import { epreuveChoisie } from '@/game/legende/epreuve';
 
 // LA CARRIERE CHOISIE POUR LA VISITE (canal de test). Hors du composant : elle
@@ -258,13 +261,17 @@ export function TitleScreen() {
   const [distanceLegende, setDistanceLegende] = useState(epreuveChoisie);   // le titre dit la distance du panneau
   const [decouverte, setDecouverte] = useState(() => LEGENDE_OUVERTE && legendeDecouverte());
   const [vientDeCasser, setVientDeCasser] = useState(false);
-  const legendeMeritee_ = legendeOffre && legendeAccessible();
+  // Le message d'abord : il tient la place de la carriere classique tant qu'il
+  // n'est pas lu, et c'est lui qui lance le compte des 10 (25/12/2026).
+  const [aLire, setALire] = useState(() => LEGENDE_OUVERTE && messageALire());
+  const messageMontre = legendeOffre && aLire;
+  const legendeMeritee_ = legendeOffre && !aLire && legendeAccessible();
   const legendeOuverte = legendeMeritee_ && decouverte;
   const aCasser = legendeMeritee_ && !decouverte;
   // La carriere d'athlete, troisieme carte du choix (canal de test, Sprinter).
   const athleteOffre = CARRIERE_ATHLETE_OUVERTE && !autre;
   const choixOffert = (legendeOffre && decouverte) || athleteOffre;
-  const auChoix = choixOffert && carriere === null && !aCasser;
+  const auChoix = choixOffert && carriere === null && !aCasser && !messageMontre;
   const legendeChoisie = legendeOuverte && carriere === 'legende';
   const athleteChoisie = athleteOffre && carriere === 'athlete';
   const [tableauSauts, setTableauSauts] = useState<TableauSaut | null>(null);
@@ -724,7 +731,13 @@ export function TitleScreen() {
               </Suspense>
             )}
 
-            {tab === 'career' && choixOffert && !auChoix && !athleteChoisie && (
+            {tab === 'career' && messageMontre && !athleteChoisie && (
+              <Suspense fallback={null}>
+                <MessageLegende onLu={() => { setALire(false); setDecouverte(legendeDecouverte()); }} />
+              </Suspense>
+            )}
+
+            {tab === 'career' && choixOffert && !auChoix && !messageMontre && !athleteChoisie && (
               <Suspense fallback={null}>
                 <RetourAuChoix mode={legendeChoisie ? 'legende' : 'classique'} onRetour={() => choisirCarriere(null)} />
               </Suspense>
@@ -737,7 +750,7 @@ export function TitleScreen() {
               </Suspense>
             )}
 
-            {tab === 'career' && !sauts && !auChoix && !legendeChoisie && !athleteChoisie && fissurer(<>
+            {tab === 'career' && !sauts && !auChoix && !messageMontre && !legendeChoisie && !athleteChoisie && fissurer(<>
             {/* Les meilleurs parcours, resserres.
                 Cette carte poussait COMMENCER sous la ligne de flottaison : il
                 fallait derouler pour lancer une course, sur l'ecran dont c'est

@@ -6,7 +6,15 @@
 // Gagnee jusqu'au bout, parce qu'une carriere ne se termine pas autrement :
 // elle s'arrete a la premiere defaite.
 //
-// ET CELLES D'AVANT COMPTENT AUSSI (l'auteur, 06/10 : « on comptabilise le
+// LES 10 SE COMPTENT A PARTIR DU MESSAGE (l'auteur, 25/12/2026 : « les 10
+// victoires a partir du moment ou le message est lu »). Le message prend la
+// place du bouton COMMENCER dans l'onglet CARRIERE (MessageLegende,
+// screens/Legende.tsx) ; le lire met le compte de la Legende a zero, et rien de
+// ce qui a ete gagne avant n'y entre. Qui l'avait deja ouverte avec l'ancienne
+// regle la garde. Le compte de toutes les carrieres, lui, continue tel quel —
+// ce qui suit ne vaut plus que pour lui :
+//
+// CELLES D'AVANT COMPTENT AUSSI (l'auteur, 06/10 : « on comptabilise le
 // nombre de fois le mode carriere deja termine avant »). Rien ne les comptait :
 // on les RETROUVE une fois, a la premiere ouverture du jeu qui porte ce
 // fichier, dans ce que l'appareil a garde (`estimerLesCarrieresDAvant`). Ce
@@ -150,9 +158,48 @@ export function poserLesCarrieresDAvant(plusRapide: (epreuve: string) => number 
   return c.avant;
 }
 
+/* ------------------------------------------------ le message, et le compte */
+
+const CLE_MESSAGE = 'sprinter_legende_message_v1';
+
+/** Ce que l'appareil retient du message : quand il a ete lu, et le compte des carrieres a ce moment. */
+function messageLu(): { lu: number; depart: number } | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(CLE_MESSAGE) || 'null');
+    return d && typeof d === 'object' && entier(d.lu) ? { lu: entier(d.lu), depart: entier(d.depart) } : null;
+  } catch { return null; }
+}
+
+/** Ouverte avec l'ancienne regle, avant que le message existe : on ne la reprend a personne. */
+function dejaOuverte(): boolean {
+  return !messageLu() && legendeDecouverte() && (EST_TEST || carrieresGagnees() >= CARRIERES_REQUISES);
+}
+
+/** Le message reste-t-il a lire ? */
+export function messageALire(): boolean {
+  return !messageLu() && !dejaOuverte();
+}
+
+/** Le message est lu : le compte de la Legende part d'ici. Une seule fois par appareil. */
+export function lireLeMessage(quand: number = Date.now()): void {
+  if (!messageALire()) return;
+  try {
+    localStorage.setItem(CLE_MESSAGE, JSON.stringify({ lu: quand, depart: lireCompte().total }));
+    localStorage.removeItem(CLE_FISSURES_VUES);   // la vitre repart intacte
+    localStorage.removeItem(CLE_DECOUVERTE);
+  } catch { /* sans stockage : il se relira a la prochaine ouverture */ }
+}
+
+/** Les carrieres gagnees depuis que le message est lu : celles qui ouvrent la Legende. */
+export function victoiresPourLaLegende(): number {
+  const m = messageLu();
+  // `total` seul : les carrieres retrouvees d'avant (`avant`) n'y entrent jamais.
+  return m ? Math.max(0, lireCompte().total - m.depart) : 0;
+}
+
 /** La Legende est-elle gagnee au compte ? */
 export function legendeMeritee(): boolean {
-  return carrieresGagnees() >= CARRIERES_REQUISES;
+  return dejaOuverte() || victoiresPourLaLegende() >= CARRIERES_REQUISES;
 }
 
 // LE FORCAGE DU CANAL DE TEST. 30 carrieres gagnees, ce sont des heures de
@@ -230,6 +277,7 @@ export function fissuresDEssai(): number | null {
           localStorage.setItem(CLE_ESSAI, String(n));
           localStorage.removeItem(CLE_DECOUVERTE);
           localStorage.removeItem(CLE_FISSURES_VUES);
+          localStorage.removeItem(CLE_MESSAGE);   // et le message se relit
         }
       } else localStorage.removeItem(CLE_ESSAI);
     }
@@ -240,7 +288,7 @@ export function fissuresDEssai(): number | null {
 
 /** Combien de fissures porte la carriere classique (30 = elle casse). */
 export function fissures(): number {
-  return Math.min(CARRIERES_REQUISES, fissuresDEssai() ?? carrieresGagnees());
+  return Math.min(CARRIERES_REQUISES, fissuresDEssai() ?? victoiresPourLaLegende());
 }
 
 /** Les fissures deja vues : les suivantes se dessinent sous les yeux du joueur. */

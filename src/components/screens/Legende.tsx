@@ -6,7 +6,7 @@ import { PANNEAU, VOILE } from '@/lib/mouvement';
 import { SprinterApp, useGameStore } from '@/game/engine';
 import { drapeauDe } from '@/components/Insignes';
 import { getSavedName } from '@/game/leaderboard';
-import { CARRIERES_REQUISES, carrieresGagnees, type ChoixCarriere } from '@/game/legende/compte';
+import { CARRIERES_REQUISES, carrieresGagnees, lireLeMessage, victoiresPourLaLegende, type ChoixCarriere } from '@/game/legende/compte';
 import { EST_TEST, RENDU_3D } from '@/game/canal';
 import { sourcesDe } from '@/game/legende/entrees';
 import { inscrireLesStades } from '@/game/legende/stades';
@@ -59,7 +59,7 @@ const ICONES: Record<Transport, typeof Bike> = { velo: Bike, voiture: Car, car: 
 
 export function ChoixDeCarriere({ ouverte, cachee = false, onChoisir }:
   { ouverte: boolean; cachee?: boolean; onChoisir: (c: ChoixCarriere) => void }) {
-  const k = carrieresGagnees();
+  const k = victoiresPourLaLegende();
   const carte = 'w-full rounded-2xl border-2 px-4 py-4 md:py-5 flex items-center gap-3 text-left shadow-2xl';
   return (
     <div className="w-full flex flex-col gap-2 md:gap-3">
@@ -109,6 +109,31 @@ export function ChoixDeCarriere({ ouverte, cachee = false, onChoisir }:
           </span>
         </div>
       )}
+    </div>
+  );
+}
+
+/* LE MESSAGE QUI LANCE LE COMPTE (l'auteur, 25/12/2026 : « les 10 victoires a
+   partir du moment ou le message est lu »). Il prend la place de la carriere
+   classique et de son bouton COMMENCER, une seule fois : personne ne court une
+   carriere sans l'avoir lu. Le bouton met le compte a zero (compte.ts). */
+export function MessageLegende({ onLu }: { onLu: () => void }) {
+  return (
+    <div data-message-legende className="w-full rounded-2xl border-2 px-4 py-5 md:py-7 flex flex-col items-center gap-2 md:gap-3 text-center shadow-2xl"
+         style={{ borderColor: OR, background: 'linear-gradient(160deg, #2A1C40F2, #0B0A1AF2)', boxShadow: `0 0 26px ${OR}33` }}>
+      <Crown size={34} color={OR} />
+      <span className="text-[10px] md:text-xs font-bold tracking-widest text-foreground/70">{mot('msg_nouveau')}</span>
+      <h2 className="font-black font-display text-2xl md:text-3xl tracking-wide leading-tight" style={{ color: OR }}>{mot('titre')}</h2>
+      <p className="text-sm md:text-base text-foreground/90 leading-snug">{mot('msg_texte', { n: CARRIERES_REQUISES })}</p>
+      <p className="text-sm md:text-base font-bold tabular-nums" style={{ color: OR }}>
+        {mot('msg_depart')} {mot('victoires', { k: 0, n: CARRIERES_REQUISES })}
+      </p>
+      {carrieresGagnees() > 0 && <p className="text-[11px] md:text-sm text-foreground/65 leading-snug">{mot('msg_avant')}</p>}
+      <button onClick={() => { lireLeMessage(); onLu(); }}
+              className="mt-1 w-full py-3 md:py-4 rounded-xl font-black font-display text-lg md:text-xl tracking-widest text-black hover:brightness-110 transition-[filter]"
+              style={{ background: OR }}>
+        {mot('msg_ok')}
+      </button>
     </div>
   );
 }

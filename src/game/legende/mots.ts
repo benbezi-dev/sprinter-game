@@ -13,6 +13,12 @@ const MOTS: Record<string, [string, string]> = {
   classique_sous: ['6 étapes · ton épreuve', '6 stages · your event'],
   ferme:        ['Ouvre après {n} carrières gagnées', 'Opens after {n} careers won'],
   victoires:    ['{k} / {n} victoires', '{k} / {n} wins'],
+  // le message qui lance le compte (25/12/2026)
+  msg_nouveau:  ['NOUVEAU MODE', 'NEW MODE'],
+  msg_texte:    ['Gagne {n} fois la carrière classique pour l’ouvrir.', 'Win the classic career {n} times to unlock it.'],
+  msg_depart:   ['Le compte commence maintenant.', 'The count starts now.'],
+  msg_avant:    ['Tes carrières gagnées avant ce message ne comptent pas.', 'Careers you won before this message don’t count.'],
+  msg_ok:       ['C’EST PARTI', 'LET’S GO'],
   commencer:    ['COMMENCER', 'START'],
   plus_loin:    ['Plus loin : étape {n} sur 7', 'Furthest: stage {n} of 7'],
   accomplies:   ['Légende accomplie ×{n}', 'Legend completed ×{n}'],

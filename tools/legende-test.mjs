@@ -103,9 +103,31 @@ ok('et par epreuve', c.par['100'] === 2 && c.par['200'] === 1, JSON.stringify(c.
 ok('la premiere et la derniere sont datees', c.premiere === 1000 && c.derniere === 3000);
 
 for (let i = 0; i < 6; i++) C.compterCarriere('110h');
-ok('a 9 la Legende reste fermee', C.carrieresGagnees() === 9 && !C.legendeMeritee());
 C.compterCarriere('400');
-ok('a 10 elle s ouvre', C.carrieresGagnees() === 10 && C.legendeMeritee());
+ok('10 gagnees sans avoir lu le message : fermee, et le message attend',
+   C.carrieresGagnees() === 10 && !C.legendeMeritee() && C.messageALire() && C.fissures() === 0);
+
+titre('LES 10 SE COMPTENT A PARTIR DU MESSAGE (25/12/2026)');
+
+memoire.set('sprinter_legende_fissures_vues_v1', '7');   // des felures vues avec l'ancienne regle
+C.lireLeMessage(4000);
+ok('lu : il ne revient plus, et le compte part de zero', !C.messageALire() && C.victoiresPourLaLegende() === 0 && !C.legendeMeritee());
+ok('la vitre repart intacte', C.fissures() === 0 && C.fissuresVues() === 0);
+ok('le compte de toutes les carrieres, lui, reste', C.carrieresGagnees() === 10);
+for (let i = 0; i < 9; i++) C.compterCarriere('100');
+ok('9 depuis le message : fermee, 9 felures', C.victoiresPourLaLegende() === 9 && C.fissures() === 9 && !C.legendeMeritee());
+C.lireLeMessage(9000);
+ok('le relire ne remet rien a zero', C.victoiresPourLaLegende() === 9);
+C.compterCarriere('200');
+ok('10 depuis le message : elle s ouvre', C.victoiresPourLaLegende() === 10 && C.legendeMeritee());
+
+memoire.clear();
+C.lireLeMessage(1);
+C.compterCarriere('100');
+memoire.set('sprinter_web_v1', JSON.stringify({ runs: { '100': Array(10).fill(61) } }));
+C.poserLesCarrieresDAvant(() => null);
+ok('les carrieres retrouvees d avant n y entrent jamais', C.carrieresGagnees() === 10 && C.victoiresPourLaLegende() === 1 && !C.legendeMeritee());
+memoire.clear();
 
 titre('UN COMPTE POURRI NE S OUVRE PAS TOUT SEUL');
 
@@ -171,7 +193,7 @@ ok('on ne cherche qu une fois', C.poserLesCarrieresDAvant(plusRapide) === 0 && C
 C.compterCarriere('200', 6000);
 ok('les suivantes s ajoutent, les retrouvees restent', C.carrieresGagnees() === 6 && C.lireCompte().avant === 4);
 memoire.set(CLE, JSON.stringify({ total: 3, par: { '100': 3 }, premiere: 1, derniere: 2, avant: 7 }));
-ok('7 retrouvees + 3 comptees : la Legende est ouverte', C.carrieresGagnees() === 10 && C.legendeMeritee());
+ok('7 retrouvees + 3 comptees font 10, sans ouvrir la Legende', C.carrieresGagnees() === 10 && !C.legendeMeritee());
 memoire.clear();
 
 /* -------------------------------------------------------------- le tirage */
@@ -494,10 +516,18 @@ memoire.clear();
 ok('sur /test, ?fissures= reste un essai', (globalThis.location = { search: '?fissures=6' }, Ct.fissures() === 6 && Ct.legendeAccessible() === false));
 memoire.clear();
 delete globalThis.location;
+for (let i = 0; i < 12; i++) Cp.compterCarriere('100');
+ok('12 carrieres avant le message : fermee', Cp.legendeAccessible() === false && Cp.messageALire());
+memoire.set('sprinter_legende_decouverte_v1', '1');
+ok('deja ouverte avec l ancienne regle : gardee, sans message', Cp.legendeAccessible() === true && !Cp.messageALire());
+memoire.set(CLE, JSON.stringify({ total: 4 }));
+ok('decouverte sur /test sans les 10 : fermee, le message attend', Cp.legendeAccessible() === false && Cp.messageALire());
+Cp.lireLeMessage();
+ok('...et le lire la recache', !Cp.legendeDecouverte());
 for (let i = 0; i < 9; i++) Cp.compterCarriere('100');
-ok('9 carrieres : toujours fermee', Cp.legendeAccessible() === false);
+ok('9 depuis le message : toujours fermee', Cp.legendeAccessible() === false);
 Cp.compterCarriere('200');
-ok('10 carrieres : ouverte', Cp.legendeAccessible() === true);
+ok('10 depuis le message : ouverte', Cp.legendeAccessible() === true);
 memoire.clear();
 const { M: Lp } = await paquet('deroule-prod', [`export * from '${src('legende/legende.ts')}';`], 'production');
 Lp.commencerLaLegende(6);
