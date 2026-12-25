@@ -4,6 +4,7 @@
 //
 //   node tools/hauteur-test.mjs
 
+import { readFileSync } from 'node:fs';
 import {
   MONTANTS, BARRE, TAPIS, RECORDS, progressionValide, tempsEssai, lireHauteur, cm,
 } from '../src/game/hauteur.js';
@@ -304,6 +305,18 @@ titre('LES PLATEAUX');
   ok('le joueur moyen ne gagne pas le championnat du monde', niveau(3, moyen) < PLATEAU[3].niveaux[1]);
   ok('le bon joueur y joue la medaille', niveau(3, bon) > PLATEAU[3].niveaux[0] + 0.05);
   ok('la station intergalactique demande le meilleur', niveau(5, bon) < PLATEAU[5].niveaux[1] + 0.03);
+}
+
+titre('LE DECOR DE L ACCUEIL A TOUT CE QUE LE DESSIN LUI DEMANDE');
+{
+  // (25/12/2026 : il lui manquait `trace`, et l'erreur figeait le jeu entier)
+  const lire = (f) => readFileSync(new URL('../src/game/' + f, import.meta.url), 'utf8');
+  const demandes = new Set([...lire('hauteur-rendu.js').matchAll(/\bS\.([a-zA-Z]+)/g)].map((x) => x[1]));
+  const reperes = lire('hauteur-course.js').match(/export const REPERES = \{([^}]*)\}/)[1];
+  const decor = lire('scene-hauteur.js').match(/const sautoir = \{([^}]*)\}/)[1];
+  const donnes = new Set([...`${reperes},${decor}`.matchAll(/(?:^|,)\s*([a-zA-Z0-9]+)\s*(?=[:,]|$)/g)].map((x) => x[1]));
+  const manque = [...demandes].filter((x) => !donnes.has(x));
+  ok('rien ne manque', demandes.size >= 7 && !manque.length, manque.join(', '));
 }
 
 console.log(e ? `\n   ${e} ECHEC(S)\n` : '\n──────────────────────────────────────────────────────────────\n   TOUT PASSE.\n');

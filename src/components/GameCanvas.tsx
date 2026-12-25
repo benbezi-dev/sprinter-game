@@ -271,7 +271,15 @@ export function GameCanvas() {
     poserQualite();
     const oublierQualite = suivreQualite(poserQualite);
     const accueilEconome = () => qualiteDuJoueur() === 'economie' && SprinterApp.G.state === 'title';
+    // UNE ERREUR DE DESSIN N'ARRETE PLUS LE JEU (25/12/2026) : le decor d'accueil du saut en hauteur en levait une, l'image
+    // suivante n'etait jamais demandee, et le concours restait fige. L'image ratee est perdue, la boucle continue.
     const frame = (now: number, redessin = false) => {
+      try { image(now, redessin); } catch (err) {
+        if (!redessin) rafRef.current = requestAnimationFrame(frame);
+        throw err;
+      }
+    };
+    const image = (now: number, redessin: boolean) => {
       // UNE IMAGE SUR DEUX SUR UN ECRAN A 120 HZ : soixante par seconde, calees sur l'ecran (game/cadence-ecran.ts).
       // Le temps du jeu n'en depend pas : `lastTime` ne bouge qu'aux images dessinees, le pas suivant couvre l'ecart.
       if (!redessin && !cadence(now)) { rafRef.current = requestAnimationFrame(frame); return; }

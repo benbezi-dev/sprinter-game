@@ -116,8 +116,8 @@ export function chemin(s) {
 }
 /** Le J en pointilles, pour le dessin 2D. */
 const TRACE_J = Array.from({ length: Math.ceil((L2 + L3) / 0.9) }, (_, i) => chemin(L1 + 0.45 + 0.9 * i)).map((p) => [p.x, p.y]);
-/** Les reperes de l'athlete sur le tartan : la marque et le debut de la courbe. */
-export const REPERES = { marque: MARQUE, courbe: DEBUT_COURBE, centre: CENTRE, rayon: RAYON_J, L1, L2, L3 };
+/** Les reperes de l'athlete sur le tartan : la marque, le debut de la courbe, et le J que dessinerSol parcourt. */
+export const REPERES = { marque: MARQUE, courbe: DEBUT_COURBE, trace: TRACE_J, centre: CENTRE, rayon: RAYON_J, L1, L2, L3 };
 
 /**
  * LES DEUX DERNIERS APPUIS (Londres 2017) : le centre de masse descend de 2 a
