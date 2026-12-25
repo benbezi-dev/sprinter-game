@@ -67,7 +67,7 @@ import type { RaceKey } from './leaderboard';
 import { suivreTunnel, etapeTunnel, mesurerFinIntro } from './tunnel';
 import { premiereArrivee } from './premiers-pas';
 import { contexteDeLaCourse } from './contexte-course';
-import { DUEL_MARQUES_OUVERT, NOEL_OUVERT, NOEL_EQUIPES_OUVERT } from './canal';
+import { DUEL_MARQUES_OUVERT, NOEL_OUVERT, NOEL_EQUIPES_OUVERT, RENDU_3D } from './canal';
 import { compterCarriere, poserLesCarrieresDAvant } from './legende/compte';
 import { crediterEtape } from './pieces';
 import { jouerLeFauxDepart, rangerLeFauxDepart } from './faux-depart';
@@ -186,6 +186,13 @@ SprinterApp.G.onRaceRecorded = (race: string, t: number, mode: string, level: nu
   if (NOEL_OUVERT && avent && Number.isInteger(avent.n) && t != null && !SprinterApp.G.rejeu) {
     import('./avent').then(m => m.arrivee(avent.n, t)).catch(() => { /* */ });
   }
+};
+
+// UNE ETAPE DE LA LEGENDE (finishRace, `horsClassement`) : on y court sur une allure a part, son chrono n'entre donc ni a
+// l'historique, ni au TOP 500, ni aux records. L'arrivee se compte, et la fete de la course d'avant ne traine pas.
+SprinterApp.G.onArriveeHorsClassement = () => {
+  if (!SprinterApp.G.rejeu) etapeTunnel('arrivee');
+  jugerLaCourse('', null, null);
 };
 
 // Meme crochet, pour une CARRIERE gagnee de bout en bout : le compte qui
@@ -958,6 +965,28 @@ const ATTITUDES_S = 2.6;
 // le temps que les premieres images de la course aient tout demande ; douze
 // au plus. Et les attitudes qui suivent ne descendent pas sous ATTITUDES_MIN_S.
 const ATTENTE_STADE_MIN_S = 0.25, ATTENTE_STADE_MAX_S = 12, ATTITUDES_MIN_S = 0.8;
+// L'ENTREE D'UN BOSS DE LA LEGENDE L'ATTEND EN 3D (24/12, l'auteur : « pas de transformation pendant la presentation ou
+// pendant l'intro »), deux fois plus longtemps que le stade (course-3d/entree-boss.ts, etatDeLEntree). S'il n'est pas la
+// au plafond, pas de presentation : le decompte part. L'attente se compte a la montre, une demi-seconde par image au
+// plus : la fabrication du stade, qui peut figer un telephone plusieurs secondes, n'en est pas.
+const ATTENTE_BOSS_MAX_S = 24;
+function bossEnRoute(): boolean {
+  const E = G.avantDepart && G.avantDepart.entree, g = globalThis as any;
+  // (`__course3DEnVol` n'existe que si la course doit se dessiner en 3D : GameCanvas.tsx. En 2D, l'entree se joue en 2D)
+  // (et on peut passer en 2D en cours de route — Parametres, ou le secours sans 3D : canal.ts, RENDU_3D)
+  if (!E || !E.cle || E.tantPis || !RENDU_3D || g.__course3DEnVol === undefined) return false;
+  const la = performance.now();
+  E.attendu = (E.attendu || 0) + Math.min(0.5, (la - (E.vuA ?? la)) / 1000);
+  E.vuA = la;
+  const etat = g.__course3DEnVol ? 'attend' : g.__etatDeLEntree ? g.__etatDeLEntree(G) : 'sans';
+  if (etat === 'prete') return false;
+  if (etat === 'attend' && E.attendu < ATTENTE_BOSS_MAX_S) return true;
+  E.tantPis = true;
+  const lui = (G.runners || []).find((r: any) => r.name === E.coureur);
+  if (lui) { lui.d = 0; lui.v = 0; }                 // (il attendait hors du cadre : legende.ts, lancerLEtape)
+  G.avantDepart.reste = 0;
+  return false;
+}
 // Le public compose d'avance, par image : a l'ouverture, et a l'accueil.
 const OUVERTURE_PUBLIC_MS = 2, ACCUEIL_PUBLIC_MS = 1;
 // Le son, fabrique de meme : voir plus bas, et Audio_.avancer (sprinter-app.js).
@@ -1339,9 +1368,11 @@ export function updateLogic(dt: number) {
       // `attenteStade`, et ses douze secondes en duraient trente sur un
       // processeur bride quatre fois (04/10, « l'animation au demarrage est
       // tres longue voire bloquee »).
-      G.enPreparation = performance.now() - G.debutAttente < ATTENTE_STADE_MAX_S * 1000
+      const attente = performance.now() - G.debutAttente, boss = bossEnRoute();
+      G.enPreparation = (attente < ATTENTE_STADE_MAX_S * 1000
         && (G.attenteStade < ATTENTE_STADE_MIN_S || G.attenteImages < 3
-            || stadeEnPreparation(G.debutAttente));
+            || stadeEnPreparation(G.debutAttente)))
+        || boss;
       if (G.enPreparation) {
         SprinterApp.followCam(dt);
         publierLePassage({ countT: -99 });

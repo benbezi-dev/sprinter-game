@@ -1,7 +1,8 @@
-// LES SIX ETAPES DE LA LEGENDE — ou l'on court, contre qui, et comment on y va.
+// LES SEPT ETAPES DE LA LEGENDE — ou l'on court, contre qui, et comment on y va.
 //
 // La meme echelle que la carriere classique (LEVELS, sprinter-core.js) : la
-// cour d'ecole, le regional, le national, le mondial, 0.Games, l'apotheose.
+// cour d'ecole, le regional, le national, le mondial, 0.Games, l'apotheose — et,
+// entre le mondial et 0.Games, Dion : les boss humains reunis (voir DION).
 // Ce qui change, c'est le monde autour. Chaque etape a un LIEU reel, que la
 // carte situe, et un BOSS — un adversaire par plateau, qu'on reconnait en
 // ombre chinoise, a la maniere de Street Fighter (decision de l'auteur,
@@ -55,13 +56,15 @@ export type Lieu = {
 };
 
 export type Etape = {
-  /** 0 a 5, comme `G.levelIdx` en carriere. */
+  /** 0 a 6. */
   rang: number;
   intitule: [string, string];
   /** Le moyen d'ARRIVER a cette etape (decision de l'auteur). */
   transport: Transport;
   /** Un lieu, ou trois entre lesquels tirer. */
   lieux: Lieu[];
+  /** Les boss humains y courent ENSEMBLE : sept sont tires avant chaque depart (tirage.ts, tirerLesSept). */
+  reunis?: boolean;
 };
 
 const MENOLE: Lieu = {
@@ -316,14 +319,54 @@ const APOTHEOSE: Lieu = {
   plateau: ['Sirius', 'Orion', 'Nova', 'Pulsar', 'Andromède', 'Comète'],
 };
 
+// DION, AU PIED DE L'OLYMPE (l'auteur, 25/12/2026 : « ajoute un niveau dans la carriere des legendes avant les dieux : une
+// course contre tous les boss humains [...] un stade dans un pays au choix avec un decor qui fait monter la pression avant
+// de passer chez les dieux », puis « 8 coureurs avec toi y compris »). Dion existe : la cite sacree des Macedoniens, en
+// Grece, ou l'on courait pour Zeus au pied de la montagne des dieux. Apres elle il n'y a plus que le ciel.
+//
+// SEPT PLACES POUR DIX BOSS. Ceux qui courent sont tires avant CHAQUE depart, et la cinematique le montre
+// (LegendeTirage.tsx). Ce qui est ecrit ici (`boss`, `plateau`) n'est donc qu'une affiche de reserve : lieuReuni() pose la
+// vraie. La replique est celle du meneur, au nom des sept.
+export const DION: Lieu = {
+  cle: 'dion', nom: 'Dion', pays: 'Au pied de l’Olympe, Grèce', drapeau: 'gr',
+  geo: [40.176, 22.491],
+  theme: 'nuit',
+  boss: 'Oliver Hart', surnom: ['Les Sept', 'The Seven'],
+  bio: ['Ils t’ont tous affronté seuls. Ce soir ils courent ensemble, et derrière eux il n’y a plus que les dieux.',
+        'Each of them faced you alone. Tonight they run together, and beyond them there are only the gods.'],
+  replique: { vo: '', fr: 'Personne ne monte là-haut.', en: 'No one goes up there.' },
+  entree: 'rempart',
+  plateau: ['Kouassi', 'Sora Kanzaki', 'Marc Puig', 'Yassine Benali', 'Théo Garnier', 'Jayden Brooks'],
+};
+
 export const ETAPES: Etape[] = [
   { rang: 0, intitule: ['L’innocence', 'Innocence'], transport: 'velo', lieux: [MENOLE] },
   { rang: 1, intitule: ['Régional', 'Regional'], transport: 'voiture', lieux: [KYOTO, KINGSTON, IZMIR] },
   { rang: 2, intitule: ['National', 'National'], transport: 'car', lieux: [BARCELONE, CASABLANCA, ABUJA] },
   { rang: 3, intitule: ['Mondial', 'World'], transport: 'avion', lieux: [PARIS, NEW_YORK, LONDRES] },
-  { rang: 4, intitule: ['0.Games', '0.Games'], transport: 'fusee', lieux: [KARMAN, KARMAN_WUKONG, KARMAN_ANANSI, KARMAN_INTI] },
-  { rang: 5, intitule: ['L’apothéose', 'Apotheosis'], transport: 'fusee', lieux: [APOTHEOSE] },
+  { rang: 4, intitule: ['Le dernier rempart', 'The last rampart'], transport: 'avion', lieux: [DION], reunis: true },
+  { rang: 5, intitule: ['0.Games', '0.Games'], transport: 'fusee', lieux: [KARMAN, KARMAN_WUKONG, KARMAN_ANANSI, KARMAN_INTI] },
+  { rang: 6, intitule: ['L’apothéose', 'Apotheosis'], transport: 'fusee', lieux: [APOTHEOSE] },
 ];
+
+/** L'etape ou les boss humains courent ensemble. */
+export const RANG_REUNIS = ETAPES.findIndex(e => e.reunis);
+
+/** Les boss humains, du premier rencontre au dernier : ceux des etapes d'avant Dion. */
+export const BOSS_HUMAINS: Lieu[] = ETAPES.slice(0, RANG_REUNIS).flatMap(e => e.lieux);
+
+/** Combien de boss prennent le depart a Dion : huit couloirs, dont celui du joueur. */
+export const PLACES_REUNIS = 7;
+
+/** Le lieu d'ou vient un boss (son drapeau, son surnom, son entree), par son nom. */
+export function lieuDuBoss(nom: string): Lieu | undefined {
+  return ETAPES.flatMap(e => e.lieux).find(l => l.cle !== DION.cle && l.boss === nom);
+}
+
+/** Dion et ses sept partants, du plus rapide au moins rapide : le premier est le meneur, au couloir 5 comme tout boss. */
+export function lieuReuni(sept: Lieu[]): Lieu {
+  return { ...DION, boss: sept[0].boss, plateau: sept.slice(1).map(l => l.boss) };
+}
 
 /**
  * D'ou part le joueur, avant la premiere etape : le quartier, a velo jusqu'a la

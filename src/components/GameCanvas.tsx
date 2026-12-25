@@ -32,7 +32,10 @@ function adapterLeRendu() {
   if (!RENDU_3D) {
     rendu3D?.afficher(false);
   } else if (!rendu3D) {
-    import('@/game/course-3d').then(m => { rendu3D = m; scene3DChargee(); }).catch(repliEn2D);
+    // (`__course3DEnVol` : le moteur de la course 3D arrive encore. L'entree d'un boss de la Legende l'attend — engine.ts)
+    (globalThis as any).__course3DEnVol = true;
+    import('@/game/course-3d').then(m => { rendu3D = m; scene3DChargee(); }).catch(repliEn2D)
+      .finally(() => { (globalThis as any).__course3DEnVol = false; });
   }
 }
 // LE REPERE DU JOUEUR EN 3D : un chevron jaune et « TOI » au-dessus de sa tete — le seul nom
@@ -366,7 +369,10 @@ export function GameCanvas() {
       let en3D = !!scene && (((EPREUVES_3D.has(G.raceKey) && !(G.raceKey === '4x100' && relais2D())) || /^nuit-/.test(G.raceKey)) && jeuCourant() !== 'jumper'
         && (G.state === 'race' || G.state === 'count' || G.state === 'falseout' || scenette || generique3D) || saut3D);
       if (scene && !en3D) scene.afficher(false);
-      if (G.state === 'open' || accueilSansScene) {
+      // L'ENTREE D'UN BOSS N'A PAS DE VERSION 2D : le moteur de la course 3D arrive encore, on garde le fond de
+      // l'ouverture plutot qu'un stade et des coureurs dessines, qui se changeraient en 3D (engine.ts, bossEnRoute)
+      const bossAttend = !rendu3D && RENDU_3D && G.state === 'count' && !!G.enPreparation && !!G.avantDepart?.entree?.cle;
+      if (G.state === 'open' || accueilSansScene || bossAttend) {
         const g = ctx.createLinearGradient(0, 0, 0, G.VH);
         g.addColorStop(0, '#0a0f1c'); g.addColorStop(1, '#05070d');
         ctx.fillStyle = g; ctx.fillRect(0, 0, G.VW, G.VH);

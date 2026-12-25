@@ -1,0 +1,112 @@
+{
+ "side-step": {
+  "duree": 1.467,
+  "avance": 0.596,
+  "pistes": 53
+ },
+ "walking": {
+  "duree": 1.033,
+  "avance": 1.841,
+  "pistes": 53
+ },
+ "slide-hip-hop-walk": {
+  "duree": 0.967,
+  "avance": 1.144,
+  "pistes": 53
+ },
+ "strut-walking": {
+  "duree": 1.433,
+  "avance": 0.999,
+  "pistes": 53
+ },
+ "happy-walk": {
+  "duree": 1.1,
+  "avance": 1.718,
+  "pistes": 53
+ },
+ "standard-walk": {
+  "duree": 1.167,
+  "avance": 1.613,
+  "pistes": 53
+ },
+ "walker-walk": {
+  "duree": 3.7,
+  "avance": 0.142,
+  "pistes": 53
+ },
+ "catwalk-walk-forward": {
+  "duree": 1.2,
+  "avance": 1.038,
+  "pistes": 53
+ },
+ "swagger-walk": {
+  "duree": 2.8,
+  "avance": 0.956,
+  "pistes": 53
+ },
+ "walk-with-briefcase": {
+  "duree": 1.033,
+  "avance": 1.678,
+  "pistes": 53
+ },
+ "flying": {
+  "duree": 2.633,
+  "avance": 8.108,
+  "pistes": 53
+ },
+ "falling-to-landing": {
+  "duree": 1.067,
+  "avance": 0.09,
+  "pistes": 53
+ },
+ "victory": {
+  "duree": 4.5,
+  "avance": 0,
+  "pistes": 53
+ },
+ "floating": {
+  "duree": 3.6,
+  "avance": 0,
+  "pistes": 53
+ },
+ "hard-landing": {
+  "duree": 2,
+  "avance": 0.087,
+  "pistes": 53
+ },
+ "chest-thump": {
+  "duree": 2.833,
+  "avance": 0,
+  "pistes": 53
+ },
+ "swinging": {
+  "duree": 1.967,
+  "avance": 2.708,
+  "pistes": 53
+ },
+ "swing-to-land": {
+  "duree": 2.033,
+  "avance": 2.879,
+  "pistes": 53
+ },
+ "taunt-gesture": {
+  "duree": 1.967,
+  "avance": 0,
+  "pistes": 53
+ },
+ "kneeling": {
+  "duree": 4.667,
+  "avance": 0,
+  "pistes": 53
+ },
+ "standing-up": {
+  "duree": 11.4,
+  "avance": 0.005,
+  "pistes": 53
+ },
+ "male-dynamic-pose": {
+  "duree": 0.033,
+  "avance": 0,
+  "pistes": 53
+ }
+}

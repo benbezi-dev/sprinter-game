@@ -28,6 +28,6 @@ export const PORTRAITS: Record<string, string> = {
 };
 
 /** La couleur de chaque etape : le soleil de la plage, le vermillon des torii,
- *  la terre cuite du national, le bleu du mondial, l'or de l'Olympe, le violet
- *  de l'apotheose. */
-export const TEINTES = ['#F6C343', '#E5482E', '#D9822B', '#2F7BE0', '#E8B84A', '#9B6BFF'];
+ *  la terre cuite du national, le bleu du mondial, le rouge sang de Dion, l'or
+ *  de l'Olympe, le violet de l'apotheose. */
+export const TEINTES = ['#F6C343', '#E5482E', '#D9822B', '#2F7BE0', '#E0344F', '#E8B84A', '#9B6BFF'];

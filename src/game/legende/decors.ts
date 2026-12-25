@@ -29,6 +29,8 @@ import kyoto from '@/assets/legende/decors/kyoto.webp?url';
 import barcelone from '@/assets/legende/decors/barcelone.webp?url';
 import casablanca from '@/assets/legende/decors/casablanca.webp?url';
 import apotheose from '@/assets/legende/decors/apotheose.webp?url';
+// l'Olympe vu de Dion : un relief calcule (tools/olympe-rendu.mjs) ; en 3D, tout l'horizon est dans dion-3d.ts
+import dion from '@/assets/legende/decors/dion.webp?url';
 // l'arene-asteroide de l'apotheose : image FLUX.1-schnell, modele TRELLIS.2
 // (voir areneFlottante)
 import arene from '@/assets/legende/decors/arene.webp?url';
@@ -80,7 +82,7 @@ type Pose = {
 // Les images, par lieu. Une cle absente : le stade reste sans monument.
 const IMAGES: Record<string, string> = {
   menole, kyoto, kingston, izmir, barcelone, casablanca, abuja,
-  newyork, londres, apotheose, arene,
+  newyork, londres, apotheose, arene, dion,
   torii, cabine, morris,
   toro, sakura, kiosque, jerk, cesme, simit, trencadis, drac, fanous, zellige, tambours,
   etal, baobab, terrasse, wallace, reverbere, taxi, borne, hotdog, boite, bus, garde,
@@ -98,6 +100,7 @@ const POSES: Record<string, Partial<Pose>> = {
   karman: { part: 1, large: 0.62 },
   barcelone: { large: 0.5 },
   apotheose: { large: 0.5 },
+  dion: { x: [0.62, 0.60], part: 1, large: 0.95 },
 };
 
 // Les quatre lieux de l'Olympe (un par maitre tire au sort) partagent le
@@ -186,6 +189,7 @@ const VOILE_DES_DIEUX = 0.82;
 
 /** Les dieux qui ne courent pas a l'etape `lieu` (vide hors de l'Olympe). */
 export function dieuxSpectateurs(lieu: string): { url: string; p: Piece }[] {
+  if (lieu === 'dion') return Object.values(DIEUX);   // (au pied de leur montagne, ils sont quatre a regarder)
   if (!lieu.startsWith('karman')) return [];
   return Object.keys(DIEUX).filter(k => k !== lieu).map(k => DIEUX[k]);
 }
@@ -271,7 +275,7 @@ export function lointainDe(lieu: string) {
   if (PREMIER_PLAN[cle]?.img === cle) return null;
   if (cle !== 'paris' && cle !== 'karman' && !IMAGES[cle]) return null;
   const pose: Pose = { ...POSE_PAR_DEFAUT, ...(POSES[cle] || {}) };
-  const dieux = dieuxSpectateurs(lieu);
+  const dieux = lieu === 'dion' ? [] : dieuxSpectateurs(lieu);   // (en 2D, la montagne tient tout le ciel)
   return function lointain(ctx: CanvasRenderingContext2D, api: any, th: any, sm: any[], rOut: number, horizon: number) {
     // les colosses d'abord : ils sont plus loin que le temple
     if (dieux.length) {
@@ -587,6 +591,13 @@ export function decorDuLieu3D(lieu: string) {
 export function imageDuDecor(cle: string): { im: CanvasImageSource; w: number; h: number; ax: number; ay: number; largeurM: number } | null {
   const R = piece(cle);
   return R ? { im: R.im, w: R.p.w, h: R.p.h, ax: R.p.ax, ay: R.p.ay, largeurM: largeurDe(cle) } : null;
+}
+
+/** La taille reelle d'une piece (manifeste, legende_pieces.py), en metres, pour poser son
+ *  modele 3D (legende-3d.ts) sans attendre son image. */
+export function tailleDuDecor(cle: string): { hauteurM: number; largeurM: number } | null {
+  const p = (manifeste as any)?.pieces?.[cle];
+  return p && p.hauteur_m ? { hauteurM: p.hauteur_m as number, largeurM: (p.largeur_m as number) || 1 } : null;
 }
 
 /** Les objets typiques du lieu (CULTURE), pour le bord de route des voyages

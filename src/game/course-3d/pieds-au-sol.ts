@@ -53,7 +53,10 @@ export function verrouillerPieds(m: any, r: any, dt: number) {
   if (!ACTIF) return;
   const e = etatDe(m);
   if (!e) return;
-  const actif = !!r.geste3D && (r.v || 0) < 0.3;
+  // Un salut du haut du corps ne doit pas clouer les jambes de la posture
+  // au sol pendant la remontée du genou. Le boss qui avance a aussi r.v = 0.
+  const libre = r.attitudeBoss && (r.attitudeBoss.marche > 0 || r.attitudeBoss.danse || r.geste3D?.masque === 'haut');
+  const actif = !!r.geste3D && !libre && (r.v || 0) < 0.3;
   const h = Math.min(0.05, Math.max(1 / 240, dt || 1 / 60));
   m.racine.updateMatrixWorld(true);
   const modele: THREE.Object3D = m.racine.children[0];

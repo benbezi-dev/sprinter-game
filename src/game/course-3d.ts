@@ -57,7 +57,10 @@ import { videoPub, stade, themeVu, formeVue, stadeVu, construireLeStade, ruelle,
 import { poserAttitude, placeMontree, placeAuSable } from './course-3d/attitude-saut';
 import { chargerLeCorps, chargerLeBloc, corps, poserLeCorps, sourcesEnCache, envDesCorps, eclairerLesCorps } from './course-3d/corps';
 import { ressources, ressourcesDe, liberer } from './course-3d/memoire';
+import { sourceDe } from './course-3d/gestes';
 import { gestesDuSaut } from './course-3d/gestes-saut';
+import { eclairerLEntree, etatDeLEntree, pasEncoreLa } from './course-3d/entree-boss';
+export { rapprocherLeBoss } from './course-3d/entree-boss';
 import { refaireLesCartes, aJour } from './course-3d/cartes-lumiere';
 import { poserLesHaies } from './course-3d/haies';
 import { poserLeSautoir } from './course-3d/sautoir';
@@ -104,6 +107,7 @@ export function ecranDe(App: any, r: any, haut = 1.28): { x: number; y: number }
   if (!camera || !r || !T || !toile || toile.style.display === 'none') return null;
   // (la vue du coureur : il n'est pas dessine, et l'oeil recule pour montrer les voisins — « TOI » flottait sur la piste vide)
   if (r === G.player && vuePOV(G)) return null;
+  if (pasEncoreLa(G, r)) return null;
   const p = ouMontre(T, r);
   const v = _ecran.set(p[0], -p[1], (r.look && r.look.h ? r.look.h : 1.75) * haut).project(camera);
   if (v.z > 1 || v.z < -1) return null;
@@ -142,6 +146,9 @@ export function rendre(App: any, dt: number) {
     chargerLeBloc();
     chargerLePublic();
   }
+  // Profiter du plan du monument pour charger Mixamo avant le premier appui.
+  const sourceEntree = G.avantDepart?.entree?.sourceGestes;
+  if (sourceEntree && G.avantDepart.reste > 0) for (const s of sourceEntree) sourceDe(s);
   // le stade de l'etape en cours (le theme a l'heure ou l'on joue, comme le dessin 2D)
   // (l'eclairage de l'heure rend un nouvel objet : c'est le theme brut qui dit si l'etape a change)
   // le stade force passe lui aussi par l'heure (?stade=plage&heure=nuit), comme App.theme()
@@ -205,6 +212,7 @@ export function rendre(App: any, dt: number) {
   const pov = vuePOV(G);
   for (const r of tous) {
     if (!r || !r.look) continue;
+    if (pasEncoreLa(G, r)) continue;   // (l'entree d'un boss : personne en tubes — course-3d/entree-boss.ts)
     if (pov && r === G.player && !cameraTenue && presente < 0) continue;   // (au spectacle et a l'appel des noms, on le regarde de l'exterieur)
     if (CDF_OUVERT && pasEncoreNe(r)) continue;   // (il sort de la lumiere a son tour)
     let p = ouCourt(T, r);
@@ -307,6 +315,7 @@ export function rendre(App: any, dt: number) {
 
   if (CDF_OUVERT) poserLeStarter(G, T);   // (le starter du Championnat de France : course-3d/starter.ts)
   const pl = cadrer(G, T, dt, nuitDuMolosse);
+  eclairerLEntree(G, dt);   // (le boss sous son projecteur : course-3d/entree-boss.ts)
   indicesPOV(G, pov, dt);
   poserSaLigne(G, T, pov);
   // la foule : ou est la camera (dans le repere du monde), ou est le joueur, l'arrivee passee
@@ -371,3 +380,5 @@ export function rendre(App: any, dt: number) {
 
 // (le spectacle d'ouverture ne s'annonce que si la 3D est la : spectacle-ouverture.ts, spectaclePossible)
 (globalThis as any).__course3D = true;
+/** (engine.ts) L'entree d'un boss attend-elle encore un corps ? */
+(globalThis as any).__etatDeLEntree = (G: any) => etatDeLEntree(G, visible && !!renderer);

@@ -67,6 +67,10 @@ function preparer(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Came
 // PAS DE HALO DANS JUMPER (9/12/2026, l'auteur : « les assets ont des halos de lumiere, retire-les »)
 function haloActif() { return BLOOM_DEMANDE && palierProgrammes >= 3 && !refuse && mondeCourant() !== 'jumper'; }
 
+/** L'image est dessinee droit a l'ecran, sans tampon : ses couleurs sont deja celles de l'ecran (entree-boss.ts).
+ * PAS DE HALO DANS JUMPER (9/12/2026, l'auteur : « les assets ont des halos de lumiere, retire-les ») */
+export const renduDirect = () => !haloActif();
+
 /** Dessine l'image de la course : avec halo si demande et si le palier le permet, sinon comme avant. */
 export function dessinerLaCourse(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, noir = 0) {
   if (!haloActif()) { r.render(scene, camera); return; }

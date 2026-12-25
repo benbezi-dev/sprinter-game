@@ -13,6 +13,7 @@ import { nCouloirs } from '../course-3d';
 import { suiviDuRelais } from './relais';
 import { CDF_OUVERT, EST_TEST } from '../canal';
 import { planDuStarter } from './starter';
+import { planDuBoss } from './entree-boss';
 import { cameraDuSpectacle } from './spectacle-3d';
 import { largeurDuPlan, centreDuPlan } from './planche-3d';
 
@@ -83,6 +84,7 @@ export function vueSpectacle(G: any, T: any): boolean {
   return SPECTACLE_FORCE;
 }
 let specCoupe = false, specPlan = '', specVariante: 'rail' | 'face' = 'rail', specPour: unknown = null, champSpec = 40;
+import { monumentDuStade } from '../legende-3d';
 
 // LES PLANS DE CAMERA (« plusieurs plans de camera sur les courses, choisis au hasard » ;
 // « garde cette vue aussi », « alterne entre les vues », l'auteur, 23/10) : la camera 3D (a la
@@ -110,6 +112,41 @@ let etire2D = 1;
 const CHAMP_2D = 28;
 // une entree de boss a eu lieu dans ce decompte : pas de survol (voir rendre)
 let entreeVue = false;
+// le boss etait-il filme a l'image d'avant (entree-boss.ts)
+let bossFilme = false;
+// L'ENTREE D'UN BOSS (24/12) : son champ a lui (0 : pas d'entree en cours), et l'angle d'ou on le regarde
+let champBoss = 0;
+let angleBoss: { lui: any; t: number; a: number } | null = null;
+/**
+ * L'ANGLE D'OU L'ON VOIT LE BOSS SANS PERSONNE DEVANT. Il longe les blocs d'un voisin pour rejoindre sa ligne : de trois
+ * quarts, la camera passait au travers de ce voisin. On garde l'angle voulu tant que rien n'est entre elle et lui ;
+ * sinon, le plus proche qui laisse 75 cm de part et d'autre du regard (a defaut, celui qui en laisse le plus).
+ * f et l : la place d'un coureur devant le boss et a son cote, dans le repere de sa course.
+ */
+function angleLibre(G: any, T: any, lui: any, c: number[], axe: number, aye: number, ex: number, ey: number, D: number, voulu: number) {
+  const genants: number[][] = [];
+  for (const r of G.runners || []) {
+    if (r === lui) continue;
+    const q = ouCourt(T, r), x = q[0] - c[0], y = q[1] - c[1], f = x * axe + y * aye, l = x * ex + y * ey;
+    if (f > -0.6 && f < D + 1.6 && Math.abs(l) < D + 1) genants.push([f, l]);
+  }
+  let mieux = voulu, marge = -1;
+  for (let k = 0; k <= 34; k++) {
+    // voulu, puis de part et d'autre, de plus en plus loin
+    const a = voulu + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 0.07;
+    if (Math.abs(a) > Math.max(0.75, voulu)) continue;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    let m = 9;
+    for (const [f, l] of genants) {
+      // jusqu'a un pas derriere la camera : elle avance avec lui, elle y sera l'instant d'apres
+      const s = Math.max(0.5, Math.min(D + 0.9, f * ca + l * sa));
+      m = Math.min(m, Math.hypot(f - s * ca, l - s * sa));
+    }
+    if (m >= 0.75) return a;
+    if (m > marge + 0.02) { marge = m; mieux = a; }
+  }
+  return mieux;
+}
 const camPos = new THREE.Vector3(), camVise = new THREE.Vector3();
 const _starterPos = new THREE.Vector3(), _starterVise = new THREE.Vector3();
 let retourStarter = false;
@@ -568,8 +605,20 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     // Dans la salle deja noire, cadrer le coureur annonce par sa fiche.
     // G.presente suit la meme horloge en direct et en rejeu.
     const portrait = G.champNoir === 'noir' && G.presente;
-    const entree = G.state === 'count' && (portrait || typeof G.viseCamera === 'function' || criEnCours) && !nuitDuMolosse;
-    if (entree) {
+    // (le boss de la Legende qui rend la main est deja debout sur sa ligne : le moteur tient sa camera une image de trop)
+    const avB = G.avantDepart, bossParti = !!(avB && avB.entree && avB.entree.jouer && avB.reste <= 0);
+    // (celui qui tient sa pose jusqu'au bout se releve hors du cadre : une coupe franche, pas le glissement)
+    if (bossParti && avB.entree.coupe) { avB.entree.coupe = false; camPret = false; }
+    const entree = G.state === 'count' && (portrait || typeof G.viseCamera === 'function' || criEnCours) && !nuitDuMolosse && !bossParti;
+    // UN BOSS DE LA LEGENDE A SON PLAN A LUI, sous le projecteur (entree-boss.ts) ; on y entre et on en sort en coupe franche
+    const planB = entree ? planDuBoss(G, T, dt || 0.016) : null;
+    champBoss = 0;
+    if (!!planB !== bossFilme) { bossFilme = !!planB; camPret = false; solPret = false; retourStarter = !planB; }
+    if (planB) {
+      entreeVue = true;
+      if (volLance) volPlonge = -2;
+      voulu.copy(planB.pos); vise.copy(planB.vise);
+    } else if (entree) {
       entreeVue = true;
       // le cri arrive pendant le survol deja lance : le survol cede, la camera glisse vers lui
       if (volLance) volPlonge = -2;
@@ -596,6 +645,35 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
         const tour = 0.32 + 0.3 * Math.sin(tt * 0.55 - 0.6), dx = axe * Math.cos(tour) + ex * Math.sin(tour), dy = aye * Math.cos(tour) + ey * Math.sin(tour);
         voulu.set(c[0] + dx * D, -(c[1] + dy * D), 1.45 + 0.15 * Math.sin(tt * 0.4));
         vise.set(c[0], -c[1], 1.15);
+      } else if (lui.attitudeBoss) {
+        // Trois quarts avant, à l'intérieur du couloir. De profil, les autres
+        // partants masquaient le genou de Kerem et le salut de Sora.
+        const { cle, t } = lui.attitudeBoss;
+        const u = Math.min(1, Math.max(0, (t - 2.6) / 1.2));
+        // (il marche : tous du même côté. Kouassi et Sora, pris de plus loin sur le côté, obligeaient la caméra
+        // à changer de côté en route, au travers du voisin ; elle s'ouvre une fois qu'il est sur sa ligne)
+        const angle = 0.48 + (cle === 'crabe' ? 0.06 : cle === 'reverence' ? 0.20 : 0) * u * u * (3 - 2 * u);
+        // Une envergure complète en portrait et les mains levées en paysage.
+        const D = Math.max(camera.aspect < 1 ? 3.05 : 3.75, 1.78 / camera.aspect);
+        const libre = angleLibre(G, T, lui, c, axe, aye, ex, ey, D, angle);
+        if (!angleBoss || angleBoss.lui !== lui || t < angleBoss.t) {
+          // DU MONUMENT A LUI, EN COUPE FRANCHE : glisser depuis l'autre bout du stade mangeait la première seconde,
+          // les premiers pas des uns et toute la descente du ciel des dieux
+          angleBoss = { lui, t, a: libre }; camPret = false;
+        } else {
+          const pas = 1.5 * (t - angleBoss.t);
+          angleBoss.a += Math.max(-pas, Math.min(pas, libre - angleBoss.a)); angleBoss.t = t;
+        }
+        champBoss = camera.aspect < 1 ? 56 : 46;
+        const dx = axe * Math.cos(angleBoss.a) + ex * Math.sin(angleBoss.a);
+        const dy = aye * Math.cos(angleBoss.a) + ey * Math.sin(angleBoss.a);
+        const vol = Math.max(0, lui.posture?.leve || 0);
+        voulu.set(c[0] + dx * D, -(c[1] + dy * D), 1.17 + vol);
+        // EN PAYSAGE, LE BANDEAU QUI LE PRESENTE TIENT LA GAUCHE (Legende.tsx, PresentationBoss) et passait devant lui
+        // (l'auteur, 25/12) : la camera tourne un peu vers la gauche, il se tient a droite. Elle ne se deplace pas : aucun
+        // voisin ne vient de plus devant lui. La part est celle de la demi-largeur d'image, la meme sur tous les ecrans.
+        const cote = camera.aspect < 1 ? 0 : 0.36 * D * Math.tan(champBoss * Math.PI / 360) * camera.aspect;
+        vise.set(c[0] - cote * dy, -(c[1] + cote * dx), 1.06 + vol);
       } else {
         const D = 11 / z;
         voulu.set(c[0] + ex * D + axe * D * 0.3, -(c[1] + ey * D + aye * D * 0.3), 1.6);
@@ -694,7 +772,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     if (!survol) {
       // le rail roule avec le peloton, ses cibles glissent deja (railC, railD) : lisse en plus, il trainait d'un metre et demi
       // (au saut, un changement de plan est une COUPE, pas un travelling : longueur, triple)
-      const lisse = coupeSaut ? 1 : camPret && !(rail && G.state === 'race') && !(pov && G.state === 'race') && !(spectacle && specPlan === 'rail') ? 1 - Math.exp(-(dt || 0.016) * 6) : 1;
+      const lisse = coupeSaut || planB ? 1 : camPret && !(rail && G.state === 'race') && !(pov && G.state === 'race') && !(spectacle && specPlan === 'rail') ? 1 - Math.exp(-(dt || 0.016) * 6) : 1;
       if (coupeSaut) { coupeSaut = false; if (champSaut) camera.fov = champSaut; }
       camPos.lerp(voulu, lisse); camVise.lerp(vise, lisse);
       camPret = true;
@@ -710,6 +788,26 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     if (champO) { volLance = true; volPlonge = -2; survol = false; serre = 0; }
     else if (champOuverture) { camPret = false; retourStarter = true; }
     champOuverture = champO;
+    // LE PLAN D'OUVERTURE D'UNE ETAPE DE LA LEGENDE (06/12/2026) : tant que le boss attend son
+    // entree (`attente`, legende.ts), la camera part de la ligne d'arrivee, cote pelouse, et monte
+    // en grue en regardant le monument du lieu — il se leve au-dessus des gradins du virage. A la
+    // fin du plan, elle coupe sur l'entree du boss (24/12 : le lissage la ramenait en une seconde, et la mangeait).
+    const avM = G.avantDepart, Mo = monumentDuStade;
+    // Le plan ne part qu'une fois le monument en place (`plan0`, que l'entree du boss attend aussi).
+    const Ent = avM && avM.entree;
+    if (Mo && Ent && Ent.attente && Ent.plan0 === undefined && G.state === 'count') Ent.plan0 = avM.t || 0;
+    if (Mo && Ent && Ent.attente && Ent.plan0 !== undefined && (avM.t || 0) - Ent.plan0 < Ent.attente && G.state === 'count') {
+      const u = Math.min(1, ((avM.t || 0) - Ent.plan0) / Ent.attente), e = u * u * (3 - 2 * u);
+      if (Mo.axe !== undefined) {
+        // (Dion : dans l'axe de la piste, au ras du sol, entre les deux portes — puis elle s'eleve vers le sommet)
+        camPos.set(Mo.xCam - 34 + 26 * e, Mo.axe, 1.6 + 3.4 * e);
+        camVise.set(Mo.x, Mo.y, Mo.h * (0.34 + 0.2 * e));
+      } else {
+        camPos.set(Mo.xCam - 22 + 10 * e, 7 - 3 * e, 3 + 11 * e);
+        camVise.set(Mo.x, Mo.y, Mo.h * (0.42 + 0.1 * e));
+      }
+      survol = true;
+    }
     if (tournage?.camera) { tournage.camera(camPos, camVise, vise, G, dt || 0.016, p); survol = survol || !!tournage.survol; }
     camera.position.copy(camPos);
     // le toit des tribunes s'efface quand la camera le survole (vue 2D), jamais pendant le survol d'avant-course
@@ -750,6 +848,8 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     // voisin quand il revient a sa hauteur)
     const fov = sautSuivi ? (camera.aspect < 1 ? 50 : 40) : saut3D && planSaut && champSaut ? champSaut : spectacle ? champSpec : pov ? (camera.aspect < 1 ? 74 + 38 * ouverturePOV(G) : 62 + 8 * ouverturePOV(G)) + Math.min(1, Math.max(0, (pl.v || 0) / 11)) * 8 : fixe ? champFixe : plan2D ? CHAMP_2D : rail ? (camera.aspect < 1 ? 40 : 32) : champBase + Math.min(1, Math.max(0, (pl.v || 0) / 11)) * 7;
     if (champOuverture) camera.fov = champOuverture;
+    else if (planB) camera.fov = planB.champ;
+    else if (champBoss && !survol) camera.fov = champBoss;   // le même boss, la même taille, quel que soit le champ d'avant
     else if (champStarter) camera.fov = champStarter;
     else if (retourStarter) { camera.fov = fov; retourStarter = false; }
     else if (finActive && champNom > 0) camera.fov = champNom;
@@ -759,7 +859,7 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
     // fois un metre en hauteur — 1,07 au sprint, 1,38 a la nuit du molosse a 7°. Le plan 2D etire
     // donc l'image d'autant ; les autres plans gardent un pixel carre.
     camera.updateProjectionMatrix();
-    if (plan2D && etire2D !== 1) {
+    if (plan2D && etire2D !== 1 && !planB) {
       camera.projectionMatrix.elements[0] *= etire2D;
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     }

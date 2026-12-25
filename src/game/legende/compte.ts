@@ -1,6 +1,6 @@
 // LE COMPTE DES CARRIERES GAGNEES — la clef de la carriere Legende.
 //
-// La Legende ne s'ouvre qu'apres 30 carrieres classiques gagnees jusqu'au
+// La Legende ne s'ouvre qu'apres 10 carrieres (30 jusqu au 21/12) classiques gagnees jusqu'au
 // bout, toutes epreuves confondues (decision de l'auteur : 99 le 6 octobre
 // 2026, baisse a 30 le 7).
 // Gagnee jusqu'au bout, parce qu'une carriere ne se termine pas autrement :
@@ -14,13 +14,11 @@
 // (`avant`) pour qu'on sache toujours ce qui a ete compte et ce qui a ete
 // retrouve.
 //
-// IL COMPTE SUR LES DEUX CANAUX. La Legende ne se voit que sur le canal de
-// test (LEGENDE_OUVERTE, canal.ts), mais le jour ou elle ouvrira, les
-// carrieres courues d'ici la devront deja y etre — comme les series de duels,
-// que le serveur comptait pendant que la flamme restait eteinte. Ce fichier
-// n'importe rien et ne dessine rien : il part dans le build public et n'y pese
-// que quelques centaines d'octets. Le harnais (tools/legende-test.mjs) le
-// charge seul.
+// IL COMPTE SUR LES DEUX CANAUX, et depuis le 17/12/2026 la Legende s'ouvre
+// sur les deux (LEGENDE_OUVERTE, canal.ts) : les carrieres courues avant y sont
+// deja. Ce fichier ne dessine rien et n'importe que le canal (EST_TEST : la
+// Legende libre et la porte `?legende=99` restent au canal de test). Le
+// harnais (tools/legende-test.mjs) le charge seul, sur les deux canaux.
 //
 // SUR L'APPAREIL SEULEMENT : perdu au changement de telephone, et modifiable
 // par qui ouvre la console — la meme reserve que les skins gagnes
@@ -28,8 +26,10 @@
 // (sprinter-game.com et /test/) : ils partagent ce compte. L'application
 // installee a le sien.
 
+import { EST_TEST } from '../canal';
+
 /** Le seuil d'ouverture de la Legende. */
-export const CARRIERES_REQUISES = 30;
+export const CARRIERES_REQUISES = 10;   // 30 jusqu au 21/12/2026 : l auteur la baisse a 10
 
 const CLE = 'sprinter_carrieres_gagnees_v1';
 
@@ -163,10 +163,10 @@ export function legendeMeritee(): boolean {
 // La clef a change le meme jour (`_v2`) : les appareils forces par l'ancien
 // bouton la revoient fermee.
 //
-// CES FONCTIONS NE SONT APPELEES QUE DERRIERE `LEGENDE_OUVERTE && ...`
-// (TitleScreen.tsx, Legende.tsx) : en production la condition se replie en
-// `false` a la compilation et le bundler les retire — la porte n'existe pas
-// hors du canal de test. Ce fichier, lui, n'importe toujours rien.
+// LA PORTE RESTE AU CANAL DE TEST. Tant que la Legende ne vivait que la,
+// LEGENDE_OUVERTE suffisait a la cacher ; ouverte a tous (17/12/2026), elle est
+// tenue par `EST_TEST && ...` dans legendeAccessible : en production la
+// condition se replie en `false` et `?legende=99` n'ouvre rien.
 const CLE_FORCE = 'sprinter_legende_force_v2';
 
 export function legendeForcee(): boolean {
@@ -185,15 +185,81 @@ export function legendeForcee(): boolean {
  * carrieres. A appeler derriere `LEGENDE_OUVERTE && ...`.
  */
 export function legendeAccessible(): boolean {
-  return LIBRE_SUR_LE_CANAL_DE_TEST || legendeMeritee() || legendeForcee();
+  const essai = fissuresDEssai();
+  if (essai !== null) return essai >= CARRIERES_REQUISES;
+  return LIBRE_SUR_LE_CANAL_DE_TEST || legendeMeritee() || (EST_TEST && legendeForcee());
+}
+
+/* --------------------------------------- la carriere qui se fissure */
+
+// LA LEGENDE SE DECOUVRE (l'auteur, 19/12/2026) : « tu dois passer 30 fois le
+// mode carriere classique pour acceder au mode carriere de legende. Et a chaque
+// fois que tu te rapproches, le mode carriere classique se fissure et finit par
+// casser et par faire decouvrir le mode carriere des legendes. » Avant d'etre
+// decouverte, la Legende ne se montre pas : ni carte, ni compte. La carriere
+// classique a son aspect de toujours, et chaque carriere gagnee y ajoute une
+// fissure (screens/LegendeFissures.tsx). A la 30e, elle casse une fois pour
+// toutes ; l'appareil retient qu'elle est decouverte.
+const CLE_DECOUVERTE = 'sprinter_legende_decouverte_v1';
+const CLE_FISSURES_VUES = 'sprinter_legende_fissures_vues_v1';
+const CLE_ESSAI = 'sprinter_legende_fissures_essai';
+
+/** La Legende a-t-elle deja casse la carriere classique sur cet appareil ? */
+export function legendeDecouverte(): boolean {
+  try { return localStorage.getItem(CLE_DECOUVERTE) === '1'; } catch { return false; }
+}
+
+export function marquerLegendeDecouverte(): void {
+  try { localStorage.setItem(CLE_DECOUVERTE, '1'); } catch { /* sans stockage */ }
+}
+
+/**
+ * L'ESSAI DES FISSURES, pour l'auteur sur le canal de test : `?fissures=12`
+ * montre la carriere comme apres 12 victoires (et oublie la decouverte, pour
+ * revoir la casse a 30) ; `?fissures=-1` rend le vrai compte. Retenu sur
+ * l'appareil. Canal de test seulement : en production, rien ne s'y ouvre.
+ */
+export function fissuresDEssai(): number | null {
+  if (!EST_TEST) return null;
+  try {
+    const q = new URLSearchParams(location.search).get('fissures');
+    if (q !== null) {
+      const n = Math.round(Number(q));
+      if (Number.isFinite(n) && n >= 0) {
+        if (localStorage.getItem(CLE_ESSAI) !== String(n)) {
+          localStorage.setItem(CLE_ESSAI, String(n));
+          localStorage.removeItem(CLE_DECOUVERTE);
+          localStorage.removeItem(CLE_FISSURES_VUES);
+        }
+      } else localStorage.removeItem(CLE_ESSAI);
+    }
+    const v = localStorage.getItem(CLE_ESSAI);
+    return v === null ? null : Math.max(0, Number(v) || 0);
+  } catch { return null; }
+}
+
+/** Combien de fissures porte la carriere classique (30 = elle casse). */
+export function fissures(): number {
+  return Math.min(CARRIERES_REQUISES, fissuresDEssai() ?? carrieresGagnees());
+}
+
+/** Les fissures deja vues : les suivantes se dessinent sous les yeux du joueur. */
+export function fissuresVues(): number {
+  try { return Math.max(0, Number(localStorage.getItem(CLE_FISSURES_VUES)) || 0); } catch { return 0; }
+}
+
+export function retenirFissuresVues(n: number): void {
+  try { localStorage.setItem(CLE_FISSURES_VUES, String(n)); } catch { /* sans stockage */ }
 }
 
 // OUVERTE A TOUS SUR LE CANAL DE TEST, le temps de l'essayer (l'auteur,
 // 07/10/2026 : « ouvre la carriere legende dans le mode test pour que je
-// puisse le tester »). La Legende n'existe que la (LEGENDE_OUVERTE) : la
-// regle des 30 ne s'y voit donc plus. Remettre `false` pour revoir la carte
-// fermee et son compte.
-const LIBRE_SUR_LE_CANAL_DE_TEST = true;
+// puisse le tester »). La regle des 30 ne s'y voit donc pas.
+// SUR LE CANAL DE TEST SEULEMENT (17/12/2026) : c'etait `true` en dur, du temps
+// ou la Legende n'existait que la ; ouverte a tous, `true` l'aurait donnee a
+// chaque joueur sans une carriere gagnee. `false` pour revoir, sur /test, la
+// carte fermee et son compte.
+const LIBRE_SUR_LE_CANAL_DE_TEST = EST_TEST;
 
 /* ------------------------------------------------ le choix de l'onglet */
 
