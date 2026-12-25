@@ -24,7 +24,7 @@ import { HAIES } from './haies.js';
 import { armerHaies, rangerHaies } from './haies-course.js';
 import type { RaceKey } from './leaderboard';
 import { allerAu, mondeCourant, type Monde } from './mondes';
-import { EST_TEST, HAIES_OUVERTES, SAUTS_OUVERTS, VEDETTES_LANCEES, TROIS_D_OUVERTE, lieuParDefaut } from './canal';
+import { HAIES_OUVERTES, SAUTS_OUVERTS, VEDETTES_LANCEES, TROIS_D_OUVERTE, lieuParDefaut } from './canal';
 import { brancherLesAccueils } from './musique-accueil';
 import { brancherLesStades } from './musique-stades';
 import { habillerLeJoueur, skinPorte, skinGagne, lookDuSkin, avatarPose } from './vestiaire';
@@ -117,7 +117,9 @@ Object.assign(SprinterCore.RACES, HAIES);
 
 const G = SprinterApp.G;
 G.jeu = 'sprinter';
-if (EST_TEST) brancherLesAccueils();
+// La musique des quatre accueils : pour tout le monde depuis le 25/12/2026 (l'auteur : « ajoute la musique de l'accueil »).
+// Refermer : `if (EST_TEST)` ici, et 'assets/accueil/' remis dans HORS_PRODUCTION (vite.config.ts).
+brancherLesAccueils();
 // Les musiques des stades : pour tout le monde depuis le 24/12/2026 (l'auteur : « passe tout sur main »).
 brancherLesStades();
 
