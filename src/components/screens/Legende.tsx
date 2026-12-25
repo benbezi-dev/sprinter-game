@@ -10,18 +10,19 @@ import { CARRIERES_REQUISES, carrieresGagnees, type ChoixCarriere } from '@/game
 import { EST_TEST, RENDU_3D } from '@/game/canal';
 import { sourcesDe } from '@/game/legende/entrees';
 import { inscrireLesStades } from '@/game/legende/stades';
-import { ETAPES, type Lieu, type Transport } from '@/game/legende/etapes';
+import { ETAPES, lieuDuBoss, type Lieu, type Transport } from '@/game/legende/etapes';
 import { EPREUVES, choisirEpreuve, epreuveChoisie, type Epreuve } from '@/game/legende/epreuve';
 import {
   commencerLaLegende, recommencerLaLegende, lancerLEtape, conclureLEtape, etapeSuivante, rangerLaLegende,
   memoire, lieuDeLEtape, rangEnCours, epreuveEnCours, chronoDuBoss, type Verdict,
-  reprisesDeLaLegende, recalerLesContinues, reprendreLEtape,
+  reprisesDeLaLegende, recalerLesContinues, reprendreLEtape, tirageAMontrer, tirageMontre,
 } from '@/game/legende/legende';
 import { Reprises } from './Reprises';
 import { LigneEpreuves } from './ChoixEpreuves';
 import { mot, chrono, dans } from '@/game/legende/mots';
 import { CarteClassique, CarteLegende } from './CartesCarriere';
 import { GlobeDuVoyage } from './LegendeGlobe';
+import { TirageDesBoss } from './LegendeTirage';
 import { chargerLaMusiqueDuLieu } from '@/game/legende/musiques';
 import { CinematiqueKarman } from './LegendeKarman';
 import { CinematiqueVoyage, CinematiqueApotheose, CinematiqueSacre } from './LegendeCinematiques';
@@ -95,17 +96,19 @@ export function RetourAuChoix({ mode, onRetour }: { mode: ChoixCarriere; onRetou
    ===========================================================================
    A cote de la carriere classique, pas a sa place (l'auteur, 07/10/2026).
    Meme ossature que la carriere classique — une carte de
-   ce qu'on a fait, puis le gros bouton —, mais la carte est l'echelle des six
+   ce qu'on a fait, puis le gros bouton —, mais la carte est l'echelle des sept
    etapes : ou l'on court, contre qui, et le meilleur chrono gagnant de chacune.
    La distance se choisit comme dans la carriere classique, juste au-dessus du
    gros bouton (23/12/2026 : le 200 et le 400 m ; le 100 m seul avant). Elle vaut
-   pour les six etapes, et chacune a ses chronos. */
+   pour les sept etapes, et chacune a ses chronos. */
 
 /** Le corps 3D d'un boss et les clips d'entree descendent d'avance : l'entree les attend (course-3d/entree-boss.ts). */
 function rapprocherLeBossDe(l: Lieu) {
   if (!RENDU_3D) return;
   inscrireLesStades();   // (ses maillages n'entrent dans VEDETTES qu'avec les stades de la Legende)
-  import('@/game/course-3d').then(m => m.rapprocherLeBoss((globalThis as any).SprinterCore?.VEDETTES?.[l.boss]?.maillage, sourcesDe(l)))
+  // (a Dion ils sont sept, le meneur d'abord)
+  const tous = l.cle === 'dion' ? [l.boss, ...l.plateau].map(b => lieuDuBoss(b)!).filter(Boolean) : [l];
+  import('@/game/course-3d').then(m => tous.forEach(x => m.rapprocherLeBoss((globalThis as any).SprinterCore?.VEDETTES?.[x.boss]?.maillage, sourcesDe(x))))
     .catch(() => { /* la course reste en 2D */ });
 }
 
@@ -137,8 +140,8 @@ export function PanneauLegende({ onEpreuve }: { onEpreuve?: (e: Epreuve) => void
             // Le meilleur chrono gagnant de l'etape, tous lieux tires confondus.
             const meilleurs = e.lieux.map(l => m.meilleurs[l.cle]).filter((t): t is number => !!t);
             const meilleur = meilleurs.length ? Math.min(...meilleurs) : null;
-            const lieux = e.lieux.length > 1 ? e.lieux.map(l => l.nom).join(' · ') : e.lieux[0].nom;
-            const bosses = e.lieux.map(l => l.boss).join(' · ');
+            const lieux = [...new Set(e.lieux.map(l => l.nom))].join(' · ');   // (la ligne de Karman a quatre maitres : son nom une fois)
+            const bosses = e.reunis ? mot('qui_sept') : e.lieux.map(l => l.boss).join(' · ');
             return (
               <div key={i} className={`flex items-center gap-2 rounded-md px-2 py-1.5 border border-white/5 bg-black/25
                                        ${atteinte ? '' : 'opacity-45'}`}>
@@ -161,7 +164,7 @@ export function PanneauLegende({ onEpreuve }: { onEpreuve?: (e: Epreuve) => void
           {[mot('regle_perte'), m.accomplies ? mot('accomplies', { n: m.accomplies }) : ''].filter(Boolean).join(' · ')}
         </p>
 
-        {/* LE CANAL DE TEST PART D'OU IL VEUT : six boutons pour essayer une
+        {/* LE CANAL DE TEST PART D'OU IL VEUT : sept boutons pour essayer une
             etape sans courir celles d'avant. Pas en production (EST_TEST). */}
         {EST_TEST && <div className="flex items-center justify-center gap-1.5">
           <span className="text-[8px] font-bold tracking-[0.18em] text-white/45 mr-1">{mot('essai')}</span>
@@ -212,12 +215,14 @@ function AfficheVS({ onPartir, onFermer }: { onPartir: () => void; onFermer: () 
   const lieu = lieuDeLEtape(rang);
   const depuis = rang === 0 ? 'San-Pédro' : lieuDeLEtape(rang - 1).nom;
   const teinte = TEINTES[rang];
-  const Icone = rang >= 1 && rang <= 3 ? Plane : ICONES[e.transport];
+  const Icone = rang >= 1 && rang <= 4 ? Plane : ICONES[e.transport];
   const drapeau = drapeauDe(lieu.drapeau);
   // Le voyage passe entre l'affiche et la course : a velo, en voiture, en car,
   // en avion (LegendeCinematiques.tsx), la montee vers Karman
   // (LegendeKarman.tsx), puis vers l'apotheose.
   const [voyage, setVoyage] = useState(false);
+  // QUI VA COURIR ? passe d'abord, une fois par tirage (LegendeTirage.tsx)
+  const [tirage, setTirage] = useState(tirageAMontrer);
   // la musique du lieu se charge des l'affiche (et encore au depart, si le
   // son n'etait pas pret) : elle doit etre la au pistolet
   useEffect(() => { void chargerLaMusiqueDuLieu(lieu.cle); }, [lieu.cle]);
@@ -231,7 +236,7 @@ function AfficheVS({ onPartir, onFermer }: { onPartir: () => void; onFermer: () 
     <motion.div {...VOILE}
                 className="fixed inset-0 z-50 pointer-events-auto"
                 style={{ background: `radial-gradient(130% 70% at 50% 42%, ${teinte}30, #07050F 72%), #07050F` }}>
-      <TenirDansLEcran className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain py-6 court:py-3
+      {tirage ? <TirageDesBoss teinte={teinte} onFin={() => { tirageMontre(); setTirage(false); }} /> : <TenirDansLEcran className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain py-6 court:py-3
                            px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)]">
       <motion.div {...PANNEAU} className="resultat-couche w-full max-w-md flex flex-col items-center gap-4 text-center">
         <span className="text-[10px] font-bold tracking-[0.28em]" style={{ color: teinte }}>
@@ -248,7 +253,7 @@ function AfficheVS({ onPartir, onFermer }: { onPartir: () => void; onFermer: () 
           <Icone size={16} color={teinte} />
           {rang === 1 || rang === 2
             ? mot('trajet_vol', { v: mot('vol_ligne'), d: depuis, t: mot(rang === 1 ? 'sol_voiture' : 'sol_car') })
-            : mot('depuis', { t: mot(rang === 3 ? 'vol_jet' : e.transport), d: depuis })}
+            : mot('depuis', { t: mot(rang === 3 || rang === 4 ? 'vol_jet' : e.transport), d: depuis })}
         </span>
 
         {/* LE VS. Le boss a la place d'honneur, a droite, dans sa couleur. */}
@@ -262,14 +267,21 @@ function AfficheVS({ onPartir, onFermer }: { onPartir: () => void; onFermer: () 
           <span className="font-black font-display text-3xl italic" style={{ color: teinte }}>{mot('contre')}</span>
           <div className="rounded-2xl border-2 pb-4 pt-2 px-2 flex flex-col items-center overflow-hidden"
                style={{ borderColor: `${teinte}CC`, background: `linear-gradient(160deg, ${teinte}33, #0E0A1A)` }}>
-            {PORTRAITS[lieu.boss] && (
+            {e.reunis ? (
+              <span className="grid grid-cols-5 gap-1 mb-1 w-full">
+                {[lieu.boss, ...lieu.plateau].map((b, i) => (
+                  <img key={b} src={PORTRAITS[b]} alt={b} className={`object-cover object-top rounded-md ${i === 0 ? 'col-span-2 row-span-2 w-full h-full' : 'w-full aspect-square'}`}
+                       style={{ background: `radial-gradient(circle at 50% 35%, ${teinte}88, #0A0C18)` }} />
+                ))}
+              </span>
+            ) : PORTRAITS[lieu.boss] && (
               <img src={PORTRAITS[lieu.boss]} alt="" className="w-24 h-24 object-cover object-top rounded-xl mb-1"
                    style={{ background: `radial-gradient(circle at 50% 35%, ${teinte}55, #0A0C18)` }} />
             )}
             <span className="text-[10px] font-bold tracking-[0.18em]" style={{ color: teinte }}>
               « {dans(lieu.surnom).toUpperCase()} »
             </span>
-            <span className="font-black font-display text-xl leading-tight text-white uppercase">{lieu.boss}</span>
+            {!e.reunis && <span className="font-black font-display text-xl leading-tight text-white uppercase">{lieu.boss}</span>}
             <span className="text-[10px] text-white/60 mt-0.5">{mot('a_battre', { s: chrono(chronoDuBoss(rang)) })}</span>
           </div>
         </div>
@@ -286,9 +298,9 @@ function AfficheVS({ onPartir, onFermer }: { onPartir: () => void; onFermer: () 
           </button>
         </div>
       </motion.div>
-      </TenirDansLEcran>
-      {voyage && (rang === 4 ? <CinematiqueKarman lieu={lieu.cle} onFin={onPartir} />
-                : rang === 5 ? <CinematiqueApotheose onFin={onPartir} />
+      </TenirDansLEcran>}
+      {voyage && (lieu.cle.startsWith('karman') ? <CinematiqueKarman lieu={lieu.cle} onFin={onPartir} />
+                : lieu.cle === 'apotheose' ? <CinematiqueApotheose onFin={onPartir} />
                 : <CinematiqueVoyage rang={rang} onFin={onPartir} />)}
     </motion.div>
   );
@@ -307,6 +319,7 @@ export function PresentationBoss() {
   const [visible, setVisible] = useState(false);
   const [parle, setParle] = useState(false);
   const [attend, setAttend] = useState(false);   // (son corps 3D charge : la piste est vide, on dit pourquoi)
+  const [vu, setVu] = useState<string | null>(null);   // (a Dion, celui des sept que la camera regarde)
   React.useEffect(() => {
     // L'entree vit dans la boucle du jeu, pas dans React : on la relit.
     const id = window.setInterval(() => {
@@ -314,18 +327,23 @@ export function PresentationBoss() {
       const avD = G.avantDepart;
       setVisible(!!(avD && avD.entree && avD.reste > 0 && (avD.t || 0) > 0.3));
       setParle(!!G.presBulle);
+      const E = avD && avD.entree;
+      setVu(E && E.reunis && E.t >= 0 ? E.coureur : null);
       setAttend(!!(G.enPreparation && avD && avD.entree && (avD.entree.attendu || 0) > 1.2));
     }, 100);
     return () => window.clearInterval(id);
   }, []);
   const rang = rangEnCours();
-  const lieu = lieuDeLEtape(rang);
+  const etape = lieuDeLEtape(rang), reunis = !!ETAPES[rang].reunis;
+  const lieu = (vu && lieuDuBoss(vu)) || etape;
+  const nom = reunis && !vu ? etape.nom : lieu.boss;
+  const ordre = reunis ? [...etape.plateau].reverse().concat(etape.boss) : [];
   const teinte = TEINTES[rang];
   const drapeau = drapeauDe(lieu.drapeau);
   // Sa replique est dans la bulle, dans sa langue ; sa traduction vient ici,
   // le temps qu'il parle — sauf s'il parle deja la langue du joueur.
   const trad = dans([lieu.replique.fr, lieu.replique.en]);
-  const traduction = parle && lieu.replique.vo && lieu.replique.vo !== trad ? trad : '';
+  const traduction = parle && !reunis && lieu.replique.vo && lieu.replique.vo !== trad ? trad : '';
   return (
     <AnimatePresence>
       {attend && !visible && (
@@ -333,7 +351,7 @@ export function PresentationBoss() {
                     className="absolute left-0 right-0 bottom-[18%] z-20 pointer-events-none flex justify-center">
           <span className="px-4 py-2 rounded-xl text-sm font-black tracking-wide text-white animate-pulse"
                 style={{ background: 'rgba(10,8,22,0.85)', borderLeft: `4px solid ${teinte}` }}>
-            {mot('arrive', { b: lieu.boss })}
+            {reunis ? mot('arrivent') : mot('arrive', { b: lieu.boss })}
           </span>
         </motion.div>
       )}
@@ -341,12 +359,13 @@ export function PresentationBoss() {
         <motion.div key="presentation"
                     initial={{ opacity: 0, x: -40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -40 }}
                     transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                    className="absolute left-0 right-0 bottom-[18%] z-20 pointer-events-none
+                    className="absolute left-0 right-0 bottom-[18%] landscape:bottom-[10%] z-20 pointer-events-none
                                px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)]">
-          <div className="max-w-md rounded-2xl border-l-4 px-4 py-3 shadow-2xl flex gap-3 items-start"
+          {/* (en paysage il garde la gauche : le boss se tient a droite, course-3d/camera.ts) */}
+          <div className="max-w-md landscape:max-w-[min(28rem,40vw)] rounded-2xl border-l-4 px-4 py-3 shadow-2xl flex gap-3 items-start"
                style={{ borderColor: teinte, background: 'linear-gradient(100deg, rgba(10,8,22,0.92), rgba(10,8,22,0.55))' }}>
-            {PORTRAITS[lieu.boss] && (
-              <img src={PORTRAITS[lieu.boss]} alt="" className="w-16 h-16 shrink-0 object-cover object-top rounded-xl"
+            {PORTRAITS[nom] && (
+              <img src={PORTRAITS[nom]} alt="" className="w-16 h-16 landscape:max-md:w-12 landscape:max-md:h-12 shrink-0 object-cover object-top rounded-xl"
                    style={{ background: `radial-gradient(circle at 50% 35%, ${teinte}55, #0A0C18)` }} />
             )}
             <div className="min-w-0">
@@ -354,11 +373,15 @@ export function PresentationBoss() {
               {drapeau && <span className="mr-1.5">{drapeau}</span>}
               {lieu.pays.toUpperCase()}
             </div>
-            <div className="font-black font-display text-3xl leading-[0.95] uppercase text-white">{lieu.boss}</div>
+            <div className="font-black font-display text-3xl leading-[0.95] uppercase text-white">{nom}</div>
             <div className="text-sm font-black italic tracking-wide" style={{ color: teinte }}>
               « {dans(lieu.surnom).toUpperCase()} »
             </div>
-            <div className="mt-1 text-[11px] leading-snug text-white/75">{dans(lieu.bio)}</div>
+            {vu ? (
+              <div className="mt-1.5 flex gap-1">
+                {ordre.map((b, i) => <span key={b} className="h-1 w-4 rounded-full" style={{ background: i <= ordre.indexOf(vu) ? teinte : 'rgba(255,255,255,0.22)' }} />)}
+              </div>
+            ) : <div className="mt-1 text-[11px] leading-snug text-white/75">{dans(lieu.bio)}</div>}
             {traduction && (
               <div className="mt-1 text-[12px] leading-snug italic text-white">« {traduction} »</div>
             )}
@@ -451,7 +474,7 @@ export function FinDEtapeLegende() {
           {v.gagne && !v.accomplie && (
             <button onClick={suivante}
                     className="flex-1 py-3 rounded-xl font-black tracking-widest text-sm text-black hover:opacity-90 transition-opacity"
-                    style={{ background: TEINTES[Math.min(5, v.rang + 1)] }}>
+                    style={{ background: TEINTES[Math.min(TEINTES.length - 1, v.rang + 1)] }}>
               {mot('suivante')}
             </button>
           )}

@@ -179,19 +179,19 @@ titre('LE TIRAGE, UNE FOIS PAR CARRIERE');
 
 const { M: T } = await paquet('tirage', [
   `export * from '${src('legende/tirage.ts')}';`,
-  `export { ETAPES, DEPART } from '${src('legende/etapes.ts')}';`,
+  `export { ETAPES, DEPART, DION, RANG_REUNIS, BOSS_HUMAINS, PLACES_REUNIS, lieuReuni, lieuDuBoss } from '${src('legende/etapes.ts')}';`,
 ]);
 
-ok('six etapes', T.ETAPES.length === 6);
+ok('sept etapes, chacune a son rang', T.ETAPES.length === 7 && T.ETAPES.every((x, i) => x.rang === i));
 ok('les transports de la consigne',
-   T.ETAPES.map(x => x.transport).join(',') === 'velo,voiture,car,avion,fusee,fusee',
+   T.ETAPES.map(x => x.transport).join(',') === 'velo,voiture,car,avion,avion,fusee,fusee',
    T.ETAPES.map(x => x.transport).join(','));
 ok('le regional se tire entre Kyoto, Kingston, Izmir',
    T.ETAPES[1].lieux.map(l => l.cle).join(',') === 'kyoto,kingston,izmir');
 ok('le national se tire entre Espagne, Maroc, Nigeria',
    T.ETAPES[2].lieux.map(l => l.drapeau).join(',') === 'es,ma,ng');
 ok('l Olympe a quatre maitres : Hermes, Sun Wukong, Anansi, Inti',
-   T.ETAPES[4].lieux.map(l => l.boss).join(',') === 'Hermès,Sun Wukong,Anansi,Inti');
+   T.ETAPES[5].lieux.map(l => l.boss).join(',') === 'Hermès,Sun Wukong,Anansi,Inti');
 ok('le mondial entre Paris, New York, Londres',
    T.ETAPES[3].lieux.map(l => l.cle).join(',') === 'paris,newyork,londres');
 ok('chaque lieu a son boss et six autres couloirs',
@@ -205,7 +205,7 @@ ok('la premiere etape est a San-Pedro', T.ETAPES[0].lieux[0].pays.startsWith('Sa
 const vus = new Set();
 for (let i = 0; i < 20000; i++) {
   const t = T.tirer();
-  vus.add(`${t[1]}-${t[2]}-${t[3]}-${t[4]}`);
+  vus.add(`${t[1]}-${t[2]}-${t[3]}-${t[5]}`);
   if (t.some((v, k) => v < 0 || v >= T.ETAPES[k].lieux.length)) { ok('un tirage hors des lieux', false, t.join(',')); break; }
 }
 ok('les 108 combinaisons regional x national x mondial x Olympe sortent', vus.size === 108, `${vus.size} vues`);
@@ -216,26 +216,64 @@ const t0 = T.tirer(() => 0.5);
 ok('un lieu se relit tel que tire', T.lieuDe(t0, 1).cle === 'kingston' && T.lieuDe(t0, 2).cle === 'casablanca'
    && T.lieuDe(t0, 3).cle === 'newyork', `${T.lieuDe(t0, 1).cle} ${T.lieuDe(t0, 2).cle} ${T.lieuDe(t0, 3).cle}`);
 
+titre('DION : SEPT BOSS HUMAINS SUR DIX, HUIT AU DEPART AVEC LE JOUEUR');
+
+ok('juste avant les dieux', T.RANG_REUNIS === 4 && T.ETAPES[4].reunis === true && T.ETAPES[4].lieux[0].cle === 'dion'
+   && T.ETAPES[5].lieux.every(l => l.cle.startsWith('karman')));
+ok('dix boss humains, aucun dieu', T.BOSS_HUMAINS.length === 10
+   && !T.BOSS_HUMAINS.some(l => ['Hermès', 'Sun Wukong', 'Anansi', 'Inti', 'Zénith'].includes(l.boss)), T.BOSS_HUMAINS.map(l => l.boss).join(','));
+ok('sept places : huit couloirs avec le joueur', T.PLACES_REUNIS === 7);
+const sortis = new Map(), rangDe = l => T.ETAPES.findIndex(x => x.lieux.includes(l));
+let propres = true, ranges = true;
+for (let i = 0; i < 6000; i++) {
+  const s = T.tirerLesSept();
+  if (s.length !== 7 || new Set(s.map(l => l.boss)).size !== 7) propres = false;
+  if (s.some((l, k) => k > 0 && rangDe(l) > rangDe(s[k - 1]))) ranges = false;
+  s.forEach(l => sortis.set(l.boss, (sortis.get(l.boss) || 0) + 1));
+}
+ok('sept boss differents a chaque tirage', propres);
+ok('du plus fort au moins fort : le meneur vient du mondial quand il y en a un', ranges);
+ok('chacun court aussi souvent que les autres (70 % des departs)', sortis.size === 10 && [...sortis.values()].every(v => Math.abs(v / 6000 - 0.7) < 0.04),
+   [...sortis].map(([b, v]) => `${b} ${(v / 60).toFixed(0)}`).join(' '));
+const reuni = T.lieuReuni(T.tirerLesSept());
+ok('l affiche de Dion porte les sept tires', reuni.cle === 'dion' && reuni.plateau.length === 6 && [reuni.boss, ...reuni.plateau].every(b => T.lieuDuBoss(b)));
+
 /* -------------------------------------------------------------- les stades */
 
 titre('LES STADES : LE BOSS EST LE PLUS RAPIDE, A COTE DU JOUEUR');
 
 const { M: S } = await paquet('stades', [
-  `export { stadeDe, DIFFICULTE } from '${src('legende/stades.ts')}';`,
+  `export { stadeDe, DIFFICULTE, inscrireLesStades, poserLesPartants, indexDuLieu } from '${src('legende/stades.ts')}';`,
   `export { ETAPES } from '${src('legende/etapes.ts')}';`,
 ]);
 ok('trois distances, une difficulte par etape', Object.keys(S.DIFFICULTE).join() === DISTANCES.join()
-   && DISTANCES.every(d => S.DIFFICULTE[d].length === 6));
+   && DISTANCES.every(d => S.DIFFICULTE[d].length === 7));
+await import(src('sprinter-core.js'));
+const K = globalThis.SprinterCore;
 for (const d of DISTANCES) {
   const D = S.DIFFICULTE[d], en3D = x => x * CONVERSION[d];
   ok(`${d} m : chaque boss plus rapide que le precedent`, D.every((x, i) => i === 0 || x.boss < D[i - 1].boss));
   ok(`${d} m : le boss court sous le plateau de son etape`, D.every(x => x.boss < x.plateau[0] && x.plateau[0] < x.plateau[1]));
-  ok(`${d} m : la premiere etape sous la finale ZEZE, l apotheose au-dessus`, ZEZE[d] > 0 && en3D(D[0].boss) > ZEZE[d] && en3D(D[5].boss) < ZEZE[d],
-     `${en3D(D[0].boss).toFixed(2)} / ZEZE ${ZEZE[d]} / ${en3D(D[5].boss).toFixed(2)}`);
+  ok(`${d} m : la premiere etape sous la finale ZEZE, l apotheose au-dessus`, ZEZE[d] > 0 && en3D(D[0].boss) > ZEZE[d] && en3D(D.at(-1).boss) < ZEZE[d],
+     `${en3D(D[0].boss).toFixed(2)} / ZEZE ${ZEZE[d]} / ${en3D(D.at(-1).boss).toFixed(2)}`);
   ok(`${d} m : personne sous le record du monde`, D.every(x => en3D(x.boss) > RECORD[d]));
 }
 const tous = S.ETAPES.flatMap((e, rang) => e.lieux.map(l => ({ l, rang, s: S.stadeDe(l, rang) })));
-ok('quinze lieux', tous.length === 15, `${tous.length}`);
+ok('seize lieux', tous.length === 16, `${tous.length}`);
+const dion = tous.find(({ l }) => l.cle === 'dion');
+ok('a Dion, sept chronos fixes : le meneur devant, personne a moins de deux centiemes d un autre', DISTANCES.every(d => {
+  const c = Object.entries(dion.s.cibles[d]).sort((a, b) => a[1] - b[1]);
+  return c.length === 7 && c[0][0] === dion.l.boss && c.every((x, i) => i === 0 || (x[1] - c[i - 1][1]) * CONVERSION[d] >= 0.02);
+}), JSON.stringify(dion.s.cibles['100']));
+{
+  S.inscrireLesStades();
+  const l2 = { ...dion.l, boss: 'Théo Garnier', plateau: ['Oliver Hart', 'Chidi Okafor', 'Marc Puig', 'Damion Clarke', 'Sora Kanzaki', 'Kouassi'] };
+  S.poserLesPartants(l2, 4);
+  const lvl = K.LEVELS[S.indexDuLieu(dion.l)];
+  ok('un nouveau tirage change les partants et leurs chronos, pas la difficulte', lvl.names[3] === 'Théo Garnier' && lvl.names.length === 7
+     && DISTANCES.every(d => lvl.cibles[d]['Théo Garnier'] === S.DIFFICULTE[d][4].boss && Object.keys(lvl.cibles[d]).length === 7
+       && Object.values(lvl.cibles[d]).sort().join() === Object.values(dion.s.cibles[d]).sort().join()));
+}
 ok('le boss est 4e de la liste : couloir 5, a droite du joueur (couloir 4)',
    tous.every(({ l, s }) => s.names[3] === l.boss && s.names.length === 7));
 ok('son chrono est fixe (cibles) et vaut celui de l etape',
@@ -250,10 +288,11 @@ ok('les clefs des stades sont uniques', new Set(tous.map(({ s }) => s.cle)).size
 titre('CHAQUE BOSS A SON ENTREE, SA PRESENTATION ET SA REPLIQUE');
 
 const { M: En } = await paquet('entrees', [
-  `export { ENTREES, dureeDeLEntree } from '${src('legende/entrees.ts')}';`,
+  `export { ENTREES, dureeDeLEntree, dureeReunie, entreeReunie } from '${src('legende/entrees.ts')}';`,
   `export { ETAPES } from '${src('legende/etapes.ts')}';`,
 ]);
-const lieux = En.ETAPES.flatMap(e => e.lieux);
+const lieux = En.ETAPES.filter(e => !e.reunis).flatMap(e => e.lieux);
+ok('a Dion, les sept defilent en moins de dix secondes', En.dureeReunie(7) > 6 && En.dureeReunie(7) < 10, `${En.dureeReunie(7)}`);
 ok('quinze entrees, une par boss', En.ENTREES.length === 15 && new Set(lieux.map(l => l.entree)).size === 15,
    En.ENTREES.join(','));
 ok('chaque boss joue une entree qui existe', lieux.every(l => En.ENTREES.includes(l.entree)),
@@ -285,7 +324,7 @@ for (const d of DISTANCES)
      L.DIFFICULTE[d].map((_, i) => L.chronoDuBoss(i, d).toFixed(2)).join(' '));
 ok('sans choix, c est le 100 m : la plage annonce 8,99 s converties', pres(L.chronoDuBoss(0), 8.99 * CONVERSION['100']));
 ok('un rang hors echelle reste dans l echelle',
-   pres(L.chronoDuBoss(-3), L.chronoDuBoss(0)) && pres(L.chronoDuBoss(99), L.chronoDuBoss(5)));
+   pres(L.chronoDuBoss(-3), L.chronoDuBoss(0)) && pres(L.chronoDuBoss(99), L.chronoDuBoss(6)));
 globalThis.location = { search: '?rendu=2d' };
 const { M: L2 } = await deroule('deroule-2d');
 delete globalThis.location;
@@ -307,8 +346,8 @@ const arrivee = (t, gagne) => {
   return L.conclureLEtape();
 };
 memoire.clear();
-L.commencerLaLegende(5);
-ok('ESSAI 6 part de l apotheose, et se sait un essai', L.rangEnCours() === 5 && L.parcoursDEssai());
+L.commencerLaLegende(6);
+ok('ESSAI 7 part de l apotheose, et se sait un essai', L.rangEnCours() === 6 && L.parcoursDEssai());
 let v = arrivee(9.9, true);
 ok('l essai gagne montre le sacre...', v.gagne && v.accomplie);
 ok('...mais n ecrit rien : ni accomplie, ni plus loin, ni record', !memoire.has(CLE_L)
@@ -326,6 +365,25 @@ const cle0 = L.lieuDeLEtape(0).cle;
 ok('elle, elle compte : plus loin = 1 et son chrono est garde',
    L.memoire().plusLoin === 1 && L.memoire().meilleurs[cle0] === 10.2, memoire.get(CLE_L));
 ok('relire le verdict de la meme course ne recompte rien', L.conclureLEtape() === v);
+memoire.clear();
+
+titre('QUI VA COURIR ? UNE FOIS PAR TIRAGE, ET UN TIRAGE NEUF A CHAQUE DEPART DE DION');
+
+L.commencerLaLegende(1);
+const tb = L.tirageDesBoss();
+ok('au regional, trois candidats et un partant', tb.candidats.length === 3 && tb.partants.length === 1 && tb.partants[0].boss === L.lieuDeLEtape(1).boss);
+ok('la cinematique est a montrer...', L.tirageAMontrer());
+L.tirageMontre();
+ok('...puis plus, meme si l etape se reprend', !L.tirageAMontrer() && (L.reprendreLEtape(), !L.tirageAMontrer()));
+L.commencerLaLegende(3); L.tirageMontre(); arrivee(9.9, true); L.etapeSuivante();
+ok('a l etape suivante elle revient', L.rangEnCours() === 4 && L.tirageAMontrer());
+const td = L.tirageDesBoss(), affiche = L.lieuDeLEtape(4);
+ok('a Dion : dix candidats, sept partants, le meneur annonce en dernier', td.candidats.length === 10 && td.partants.length === 7 && td.partants[6].boss === affiche.boss);
+ok('ceux qu on annonce sont ceux qui courent', [affiche.boss, ...affiche.plateau].sort().join() === td.partants.map(x => x.boss).sort().join());
+ok('relire l affiche rend le meme lieu (le globe repartait sans fin)', L.lieuDeLEtape(4) === affiche);
+const tirages = new Set();
+for (let i = 0; i < 40; i++) { L.reprendreLEtape(); const l = L.lieuDeLEtape(4); tirages.add([l.boss, ...l.plateau].sort().join()); }
+ok('reprendre Dion retire les sept, et la cinematique repasse', tirages.size > 10 && L.tirageAMontrer(), `${tirages.size} plateaux sur 40`);
 memoire.clear();
 
 titre('LE 200 ET LE 400 M : CHACUN SA LEGENDE');
@@ -412,8 +470,8 @@ Cp.compterCarriere('200');
 ok('10 carrieres : ouverte', Cp.legendeAccessible() === true);
 memoire.clear();
 const { M: Lp } = await paquet('deroule-prod', [`export * from '${src('legende/legende.ts')}';`], 'production');
-Lp.commencerLaLegende(5);
-ok('en production, ESSAI 6 repart de la plage (pas d essai)', Lp.rangEnCours() === 0 && !Lp.parcoursDEssai());
+Lp.commencerLaLegende(6);
+ok('en production, ESSAI 7 repart de la plage (pas d essai)', Lp.rangEnCours() === 0 && !Lp.parcoursDEssai());
 Lp.rangerLaLegende();
 memoire.clear();
 

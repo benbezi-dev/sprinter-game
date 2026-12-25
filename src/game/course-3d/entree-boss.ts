@@ -49,6 +49,7 @@ const COULEURS: Record<string, number> = {
   fil: 0xffb01e,          // Anansi : l'or du kente
   soleil: 0xffa216,       // Inti : le soleil
   astre: 0xb08cff,        // Zenith : la nebuleuse
+  rempart: 0xff5a3c,      // les sept de Dion : la braise
 };
 const NEUTRE = 0xfff1dc;
 
@@ -102,7 +103,7 @@ const entreeAVenir = (G: any) => {
 export function pasEncoreLa(G: any, r: any): boolean {
   const E = entreeAVenir(G);
   if (!E) return false;
-  if (G.avantDepart.reste > 0) return !(E.prete || E.images) || !corpsPret(r);
+  if (G.avantDepart.reste > 0) return (r.pasLa = !(E.prete || E.images) || !corpsPret(r));   // (`pasLa` : legende/entrees.ts, entreeReunie, le passe)
   if (!r.secours) r.secours = true;                  // (le decompte est parti : avec ce qu'on a)
   return false;
 }

@@ -20,7 +20,7 @@
 // relit donc toujours par la clef (`indexDuLieu`), jamais en dur.
 
 import { nomDeLaMusique } from './musiques';
-import { ETAPES, type Lieu } from './etapes';
+import { ETAPES, DION, type Lieu } from './etapes';
 import { EPREUVES, type Epreuve } from './epreuve';
 // LES CORPS DES BOSS, faits dans Tripo et rigges par vedette_tripo.py. Sous
 // src/assets/legende/ et non dans public/ : hors du canal de test, le greffon
@@ -63,15 +63,17 @@ import chidiGlb from '@/assets/legende/boss/chidi.glb?url';
  * de frappe egale au 100 m, le premier boss du 400 m aurait deja battu la finale ZEZE : on ne tient pas 45 s la
  * cadence de dix.
  * En 3D (table x CONVERSION_ADVERSAIRES) les boss courent :
- *   100 m : 10,51  10,39  10,28  10,16  10,04   9,84
- *   200 m : 20,44  20,28  20,14  20,01  19,89  19,65   (ZEZE : 19,90 a 20,20)
- *   400 m : 45,56  45,38  45,22  45,08  44,90  44,49   (ZEZE : 45,00 a 45,20)
+ *   100 m : 10,51  10,39  10,28  10,16  10,10  10,04   9,84
+ *   200 m : 20,44  20,28  20,14  20,01  19,95  19,89  19,65   (ZEZE : 19,90 a 20,20)
+ *   400 m : 45,56  45,38  45,22  45,08  44,99  44,90  44,49   (ZEZE : 45,00 a 45,20)
+ * (le cinquieme est celui de Dion, ajoute le 25/12/2026 entre le mondial et l'Olympe : les autres n'ont pas bouge)
  */
 export const DIFFICULTE: Record<Epreuve, { plateau: [number, number]; boss: number }[]> = { '100': [
   { plateau: [9.11, 9.39], boss: 8.99 },      // la plage
   { plateau: [9.01, 9.29], boss: 8.89 },      // le regional
   { plateau: [8.91, 9.19], boss: 8.79 },      // le national
   { plateau: [8.81, 9.09], boss: 8.69 },      // le mondial
+  { plateau: [8.67, 8.85], boss: 8.64 },      // Dion — les boss humains reunis
   { plateau: [8.71, 8.99], boss: 8.59 },      // Karman — Hermes
   { plateau: [8.50, 8.75], boss: 8.42 },      // l'apotheose, gardee
 ], '200': [
@@ -79,6 +81,7 @@ export const DIFFICULTE: Record<Epreuve, { plateau: [number, number]; boss: numb
   { plateau: [17.61, 17.91], boss: 17.48 },
   { plateau: [17.49, 17.79], boss: 17.36 },
   { plateau: [17.38, 17.68], boss: 17.25 },
+  { plateau: [17.24, 17.45], boss: 17.20 },
   { plateau: [17.28, 17.58], boss: 17.15 },
   { plateau: [17.04, 17.30], boss: 16.94 },
 ], '400': [
@@ -86,12 +89,23 @@ export const DIFFICULTE: Record<Epreuve, { plateau: [number, number]; boss: numb
   { plateau: [36.13, 36.56], boss: 35.93 },
   { plateau: [36.00, 36.43], boss: 35.80 },
   { plateau: [35.89, 36.32], boss: 35.69 },
+  { plateau: [35.68, 35.98], boss: 35.62 },
   { plateau: [35.75, 36.18], boss: 35.55 },
   { plateau: [35.39, 35.75], boss: 35.23 },
 ] };
 
 /** Le remplissage des gradins (fouleDe, sprinter-app.js), de la plage a l'apotheose. */
-const FOULE = [0.12, 0.55, 0.78, 0.97, 1.0, 1.0];
+const FOULE = [0.12, 0.55, 0.78, 0.97, 1.0, 1.0, 1.0];
+
+/**
+ * A DION, SEPT CHRONOS FIXES, un par place : aucun des sept n'est du remplissage. Le meneur court `boss`, les six autres se
+ * suivent dans la fourchette `plateau`, serres : on se bat contre un mur, pas contre un seul homme. Le chrono va a la
+ * place et non au nom, pour que la course soit aussi dure quel que soit le tirage (tirage.ts, tirerLesSept).
+ */
+function chronosReunis(l: Lieu, e: Epreuve, rang: number): Record<string, number> {
+  const { boss, plateau: [lo, hi] } = DIFFICULTE[e][rang];
+  return Object.fromEntries([l.boss, ...l.plateau].map((nom, i) => [nom, i === 0 ? boss : +(lo + (hi - lo) * (i - 1) / 5).toFixed(3)]));
+}
 
 // LES CARNATIONS DE CHAQUE LIEU. Le tirage d'un plateau (lookFor) puise dans
 // une liste nommee ; celles-ci s'ajoutent a SKIN_POOL a l'inscription. Un
@@ -109,7 +123,7 @@ const CARNATIONS: Record<string, string[]> = {
 const POOL_DU_LIEU: Record<string, string> = {
   menole: 'legende-ci', kyoto: 'legende-jp', kingston: 'legende-jm', izmir: 'legende-tr',
   // l'Olympe : des coureurs de toutes les legendes, toutes les carnations
-  karman: 'divers', 'karman-wukong': 'divers', 'karman-anansi': 'divers', 'karman-inti': 'divers',
+  dion: 'divers', karman: 'divers', 'karman-wukong': 'divers', 'karman-anansi': 'divers', 'karman-inti': 'divers',
   barcelone: 'legende-es', casablanca: 'legende-ma', abuja: 'legende-ng',
 };
 
@@ -304,6 +318,20 @@ const THEME_DU_LIEU: Record<string, Record<string, unknown>> = {
              trackA: [58, 60, 66], trackB: [52, 54, 60], lane: [250, 206, 40], kerb: [250, 250, 250] },
   londres: { panels: [[200, 16, 46], [250, 250, 250], [1, 33, 105]],                   // le vert anglais
              trackA: [26, 82, 52], trackB: [22, 74, 46], lane: [250, 250, 250], kerb: [250, 250, 250] },
+  // DION (25/12/2026) : l'orage sur la montagne des dieux. Un ciel presque noir qui s'ouvre sur un horizon de braise, une
+  // piste de marbre noir aux lignes d'or, des panneaux rouge sang, des gradins bas en pierre. La montagne, les steles des
+  // quatre dieux, les colonnes et les feux sont dans dion-3d.ts. Pas d'heure du jour : il y fait toujours nuit.
+  dion: {
+    heure: false, moment: 'nuit', stars: 0, clouds: false, tonte: false, tourbillons: false, pinceau: false, village: false,
+    arbres: null, projecteurs: false, lointain: null, musique: null,
+    skyTop: [10, 7, 20], skyBot: [92, 22, 26],
+    grass: [44, 40, 42], grassEdge: [32, 28, 32],
+    trackA: [40, 34, 42], trackB: [33, 28, 36], lane: [232, 188, 104], kerb: [168, 34, 40],
+    tread: [112, 104, 104], riser: [78, 70, 74], roof: [58, 50, 56], barrier: [150, 120, 74],
+    panels: [[150, 24, 32], [26, 20, 28], [196, 150, 72]],
+    crowdLo: [34, 22, 28], crowdHi: [190, 150, 120],
+    accent: [226, 60, 66], dust: [150, 110, 96],
+  },
   karman: OLYMPE, 'karman-wukong': OLYMPE, 'karman-anansi': OLYMPE, 'karman-inti': OLYMPE,
   // L'APOTHEOSE (l'auteur, 07/10, image de reference, version retenue) : une
   // piste translucide dans une nebuleuse — pervenche, ses lignes en fins
@@ -342,6 +370,17 @@ function themeDuLieu(l: Lieu): string {
   return nom;
 }
 
+const nomsAuxCouloirs = (l: Lieu) => [...l.plateau.slice(0, 3), l.boss, ...l.plateau.slice(3)];
+/** Les chronos fixes d'un lieu, distance par distance : celui de son boss ; a Dion, ceux des sept. */
+const ciblesDe = (l: Lieu, rang: number) => Object.fromEntries(EPREUVES.map(e =>
+  [e, l.cle === DION.cle ? chronosReunis(l, e, rang) : { [l.boss]: DIFFICULTE[e][rang].boss }]));
+
+/** Dion change d'affiche a chaque depart (legende.ts) : ses partants et leurs chronos se posent dans le stade deja inscrit. */
+export function poserLesPartants(l: Lieu, rang: number): void {
+  const K = (globalThis as any).SprinterCore, i = indexDuLieu(l);
+  if (i >= 0) Object.assign(K.LEVELS[i], { names: nomsAuxCouloirs(l), cibles: ciblesDe(l, rang) });
+}
+
 /** L'entree d'un lieu dans la table des etapes du moteur. */
 export function stadeDe(l: Lieu, rang: number): any {
   // LE BOSS AU COULOIR 5, juste a droite du joueur (couloir 4) : buildLevel
@@ -349,7 +388,7 @@ export function stadeDe(l: Lieu, rang: number): any {
   // du 5. C'est la place de Meba-Mickael Zeze et d'Aurel Manga dans leurs
   // defis — et celle pour laquelle leur entree a ete reglee (entrerEnBoss,
   // engine.ts : son chemin evite le couloir 6).
-  const names = [...l.plateau.slice(0, 3), l.boss, ...l.plateau.slice(3)];
+  const names = nomsAuxCouloirs(l);
   return {
     cle: CLE(l), name: l.nom, theme: l.theme,
     // la musique du lieu (musiques.ts), chargee a l'affiche ; sans elle, celle de l'etape
@@ -365,7 +404,7 @@ export function stadeDe(l: Lieu, rang: number): any {
     foule: FOULE[rang],
     // une distance de la Legende, un plateau et un chrono de boss (epreuve.ts) ; le moteur lit ceux de la course
     plateau: Object.fromEntries(EPREUVES.map(e => [e, DIFFICULTE[e][rang].plateau])),
-    cibles: Object.fromEntries(EPREUVES.map(e => [e, { [l.boss]: DIFFICULTE[e][rang].boss }])),
+    cibles: ciblesDe(l, rang),
     names,
   };
 }

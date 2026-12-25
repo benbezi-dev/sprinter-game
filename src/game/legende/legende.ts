@@ -1,4 +1,4 @@
-// LA CARRIERE LEGENDE — le deroule : six etapes, une a la fois.
+// LA CARRIERE LEGENDE — le deroule : sept etapes, une a la fois.
 //
 // LE MODE SE POSE SUR LE ONE SHOT, il ne s'en fabrique pas un autre — la
 // regle de la nuit du molosse et des defis de vedettes (Halloween.tsx,
@@ -19,12 +19,12 @@
 
 import { SprinterApp, SprinterCore } from '../engine';
 import { LEGENDE_OUVERTE, RENDU_3D, EST_TEST } from '../canal';
-import { ETAPES, type Lieu } from './etapes';
+import { ETAPES, BOSS_HUMAINS, RANG_REUNIS, lieuReuni, type Lieu } from './etapes';
 import { epreuveChoisie, type Epreuve } from './epreuve';
-import { tirer, lieuDe, type Tirage } from './tirage';
-import { inscrireLesStades, indexDuLieu, DIFFICULTE } from './stades';
+import { tirer, tirerLesSept, lieuDe, type Tirage } from './tirage';
+import { inscrireLesStades, indexDuLieu, poserLesPartants, DIFFICULTE } from './stades';
 import { poserEtape } from './etat';
-import { entreeDe } from './entrees';
+import { entreeDe, entreeReunie } from './entrees';
 import { lointainDe, premierPlanDe, preparerLeLointain } from './decors';
 import { legendeAccessible } from './compte';
 
@@ -32,7 +32,13 @@ type Parcours = {
   /** La distance de toute la Legende : on n'en change pas en route. */
   epreuve: Epreuve;
   tirage: Tirage;
-  /** L'etape en cours, de 0 a 5. */
+  /** Les sept boss qui courent a Dion, du plus rapide au moins rapide ; retires avant chaque depart. */
+  sept: Lieu[] | null;
+  /** Dion et ces sept-la : le MEME objet tant que le tirage tient (le globe de l'affiche repart quand son lieu change). */
+  reuni: Lieu | null;
+  /** « Qui va courir ? » (LegendeTirage.tsx) : l'etape dont la cinematique a deja ete vue, -1 sinon. */
+  presentee: number;
+  /** L'etape en cours, de 0 a 6. */
   rang: number;
   /** L'etape d'ou ce parcours est parti : 0 pour une vraie Legende, plus pour un ESSAI. */
   depuis: number;
@@ -54,7 +60,7 @@ const CLE = 'sprinter_legende_v1';
 const cleDe = (e: Epreuve) => (e === '100' ? CLE : `${CLE}_${e}`);
 
 type Memoire = {
-  /** La plus loin qu'une Legende soit allee : 0 a 6 (6 = accomplie). */
+  /** La plus loin qu'une Legende soit allee : 0 a 7 (7 = accomplie). */
   plusLoin: number;
   /** Combien de Legendes accomplies. */
   accomplies: number;
@@ -71,7 +77,7 @@ export function memoire(e: Epreuve = epreuveEnCours()): Memoire {
     if (d.meilleurs && typeof d.meilleurs === 'object') {
       for (const k of Object.keys(d.meilleurs)) { const t = n(d.meilleurs[k]); if (t) meilleurs[k] = t; }
     }
-    return { plusLoin: Math.min(6, Math.floor(n(d.plusLoin))), accomplies: Math.floor(n(d.accomplies)), meilleurs };
+    return { plusLoin: Math.min(ETAPES.length, Math.floor(n(d.plusLoin))), accomplies: Math.floor(n(d.accomplies)), meilleurs };
   } catch {
     return { plusLoin: 0, accomplies: 0, meilleurs: {} };
   }
@@ -92,8 +98,33 @@ export function legendeDebloquee(): boolean {
 
 /** Le lieu de l'etape `rang` dans la Legende en cours (ou le premier tirage venu). */
 export function lieuDeLEtape(rang: number): Lieu {
+  if (parcours && parcours.reuni && rang === RANG_REUNIS) return parcours.reuni;
   return lieuDe(parcours ? parcours.tirage : tirer(() => 0), rang);
 }
+
+/**
+ * LES SEPT DE DION, tires en arrivant a l'etape et de nouveau a chaque reprise (l'auteur, 25/12/2026 : « une cinematique
+ * avant chaque depart entre les boss pour savoir qui va courir »). Ailleurs le boss est celui du tirage de la carriere :
+ * une etape reprise garde le sien, et sa cinematique, deja vue, ne repasse pas.
+ */
+function preparerLesSept(alea: () => number = Math.random) {
+  if (!parcours || parcours.rang !== RANG_REUNIS) return;
+  parcours.sept = tirerLesSept(alea);
+  parcours.reuni = lieuReuni(parcours.sept);
+  parcours.presentee = -1;
+}
+
+/** Les boss entre qui l'etape en cours se decide, et ceux qui courent (les partants, dans l'ordre ou on les annonce). */
+export function tirageDesBoss(): { candidats: Lieu[]; partants: Lieu[] } {
+  const rang = rangEnCours();
+  if (parcours && parcours.sept && rang === RANG_REUNIS) {
+    // (le meneur en dernier : on finit par le plus rapide)
+    return { candidats: BOSS_HUMAINS, partants: [...parcours.sept].reverse() };
+  }
+  return { candidats: ETAPES[rang].lieux, partants: [lieuDeLEtape(rang)] };
+}
+export function tirageAMontrer(): boolean { return !!parcours && parcours.presentee !== parcours.rang; }
+export function tirageMontre() { if (parcours) parcours.presentee = parcours.rang; }
 
 /** La distance de la Legende en cours, ou celle du panneau quand on n'en court aucune. */
 export function epreuveEnCours(): Epreuve { return parcours ? parcours.epreuve : epreuveChoisie(); }
@@ -110,8 +141,9 @@ export function commencerLaLegende(depuis = 0, alea: () => number = Math.random,
   if (!LEGENDE_OUVERTE) return;
   // partir plus loin que la plage : canal de test seulement (ouverte a tous le 17/12/2026)
   const d = EST_TEST ? Math.max(0, Math.min(ETAPES.length - 1, Math.floor(depuis) || 0)) : 0;
-  parcours = { epreuve, tirage: tirer(alea), rang: d, depuis: d, chronos: [],
+  parcours = { epreuve, tirage: tirer(alea), sept: null, reuni: null, presentee: -1, rang: d, depuis: d, chronos: [],
                id: nouveauParcours(), continues: 0, pubs: 0 };
+  preparerLesSept(alea);
 }
 
 /**
@@ -145,6 +177,7 @@ export function recalerLesContinues(n: number) { if (parcours) parcours.continue
 export function reprendreLEtape(parPub: boolean) {
   if (!parcours) return;
   if (parPub) parcours.pubs += 1; else parcours.continues += 1;
+  preparerLesSept();
 }
 
 /** La duree du plan d'ouverture sur le monument, en secondes. */
@@ -160,6 +193,8 @@ export function lancerLEtape(): boolean {
   const lieu = lieuDeLEtape(parcours.rang);
   const idx = indexDuLieu(lieu);
   if (idx < 0) return false;
+  const reunis = !!ETAPES[parcours.rang].reunis;
+  if (reunis) poserLesPartants(lieu, parcours.rang);
   const G = SprinterApp.G;
   // Le retour a l'accueil remballe la Legende, par quelque chemin qu'il
   // arrive — le bouton de fin, l'abandon, le retour arriere du telephone.
@@ -183,11 +218,12 @@ export function lancerLEtape(): boolean {
   // meilleur ») : la camera tiree au sort cadre souvent la piste de haut, sans un coin de ciel,
   // et le monument du lieu ne se voyait jamais. Comme a la television, l'etape s'ouvre donc
   // sur lui (course-3d/camera.ts), avant que le boss n'entre. La plage de Menole n'en a pas.
-  const entree = entreeDe(lieu);
+  const entree = reunis ? entreeReunie(lieu) : entreeDe(lieu);
   if (RENDU_3D && lieu.cle !== 'menole') entree.attente = PLAN_DU_MONUMENT_S;   // (le dessin 2D n'a pas ce plan)
   G.avantDepart = { reste: 99, t: 0, dit: true, entree };
   // Hors du cadre des la mise en place : on ne doit pas le voir deja a son bloc.
-  const lui = (G.runners || []).find((r: any) => r.name === lieu.boss);
+  // (a Dion les sept attendent deja derriere la ligne : la camera passe de l'un a l'autre)
+  const lui = reunis ? null : (G.runners || []).find((r: any) => r.name === lieu.boss);
   if (lui) lui.d = -40;
   poserEtape(idx);
   return true;
@@ -210,7 +246,7 @@ export type Verdict = {
   tBoss: number | null;
   rang: number;
   lieu: Lieu;
-  /** La Legende vient-elle d'etre accomplie (sixieme etape gagnee) ? */
+  /** La Legende vient-elle d'etre accomplie (derniere etape gagnee) ? */
   accomplie: boolean;
 };
 
@@ -271,6 +307,7 @@ export function conclureLEtape(): Verdict {
 export function etapeSuivante(): boolean {
   if (!parcours || parcours.rang >= ETAPES.length - 1) return false;
   parcours.rang += 1;
+  preparerLesSept();
   return true;
 }
 

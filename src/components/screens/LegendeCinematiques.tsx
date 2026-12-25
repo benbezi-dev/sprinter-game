@@ -10,8 +10,8 @@
 //     course (decors.ts).
 //   - LA MONTEE VERS L'APOTHEOSE : la fusee quitte l'Olympe et traverse
 //     l'espace — la Lune, Saturne, la nebuleuse d'Orion, Sagittarius A* au
-//     coeur de la galaxie — jusqu'a la couronne de cristal de l'etape 6.
-//   - LE SACRE : apres la sixieme etape gagnee, les six boss battus de cette
+//     coeur de la galaxie — jusqu'a la couronne de cristal de l'apotheose.
+//   - LE SACRE : apres la derniere etape gagnee, les boss battus de cette
 //     Legende s'allument un a un en constellation, convergent, et le nom du
 //     joueur s'ecrit en or au milieu.
 //
@@ -809,16 +809,16 @@ function progression(duree: number) {
 
 // Les voyages, coherents (10/10) : a velo jusqu'a Menole ; vol de ligne puis
 // voiture (regional) ; vol de ligne puis car de l'equipe (national) ; jet
-// prive BENBEZI (mondial). On ne traverse plus l'ocean en voiture.
+// prive BENBEZI (mondial, puis Dion). On ne traverse plus l'ocean en voiture.
 const VOL_ARRIVEE = 3.8;     // s : la part du vol, avant le volet
-const DUREES = [8.2, 11.0, 11.0, 8.6];
+const DUREES = [8.2, 11.0, 11.0, 8.6, 8.6];
 
 export function CinematiqueVoyage({ rang, onFin }: { rang: number; onFin: () => void }) {
   const duree = DUREES[rang] ?? 8.2;
   return <Cinematique nom={`voyage-${rang}`} duree={duree} onFin={onFin} voile={false}
                       creer={() => {
                         prechargerVehicules(['velo', 'avion', 'voiture', 'car', 'jet', 'fusee']);
-                        const p = rang === 3 ? peintreAvion(rang, { nom: 'jet', mode: mot('vol_jet') })
+                        const p = rang === 3 || rang === 4 ? peintreAvion(rang, { nom: 'jet', mode: mot('vol_jet') })
                           : rang === 0 ? peintreRoute(0) : peintreVolPuisSol(rang);
                         const teinte = TEINTES[rang];
                         return (ctx, W, H, t) => {
@@ -2178,7 +2178,7 @@ function peintreApotheose(): Peintre {
 }
 
 /* ===========================================================================
-   LE SACRE (apres la sixieme etape gagnee)
+   LE SACRE (apres la derniere etape gagnee)
    =========================================================================== */
 
 export function CinematiqueSacre({ onFin }: { onFin: () => void }) {
@@ -2211,13 +2211,12 @@ function sacreEn3D(pts: [number, number, number, number][]): { rendre: (ctx: Can
 }
 
 function peintreSacre(): Peintre {
-  const boss = ETAPES.map((_, r) => ({ nom: lieuDeLEtape(r).boss, rang: r }))
-    .map(b => {
-      const url = PORTRAITS[b.nom];
-      const im = url ? new Image() : null;
-      if (im) im.src = url;
-      return { ...b, im };
-    });
+  // (Dion : trois visages des sept, le meneur devant, et leur nom a tous)
+  const boss = ETAPES.map((e, r) => {
+    const l = lieuDeLEtape(r), qui = e.reunis ? [l.plateau[0], l.plateau[1], l.boss] : [l.boss];
+    const ims = qui.map(b => PORTRAITS[b]).filter(Boolean).map(url => { const im = new Image(); im.src = url; return im; });
+    return { nom: e.reunis ? mot('les_sept') : l.boss, rang: r, ims };
+  });
   const nom = (getSavedName() || mot('toi')).toUpperCase();
   const n = Math.max(1, memoire().accomplies);
   const pts = pointsDeGalaxie(900);
@@ -2248,7 +2247,7 @@ function peintreSacre(): Peintre {
       const a = -Math.PI / 2 + (i * Math.PI * 2) / boss.length + tourne;
       return [C[0] + Math.cos(a) * R, C[1] + Math.sin(a) * R];
     });
-    const quand = (i: number) => 0.7 + i * 0.75;
+    const quand = (i: number) => 0.7 + i * 3.75 / (boss.length - 1);   // (le dernier a 4,45 s, avant « battus »)
     ctx.lineCap = 'round';
     for (let i = 1; i <= boss.length; i++) {
       if (i === boss.length && t < quand(boss.length - 1) + 0.6) break;
@@ -2283,12 +2282,14 @@ function peintreSacre(): Peintre {
       const r = pr * (0.7 + 0.3 * a);
       ctx.save(); ctx.globalAlpha = a;
       ctx.fillStyle = '#100A22'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-      if (b.im && b.im.complete && b.im.naturalWidth) {
+      b.ims.forEach((im, q) => {
+        if (!im.complete || !im.naturalWidth) return;
         ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.clip();
-        const w = r * 2, h = (w * b.im.naturalHeight) / b.im.naturalWidth;
-        ctx.drawImage(b.im, x - r, y - r, w, h);
+        const derriere = b.ims.length - 1 - q, w = r * (derriere ? 1.5 : 2) * (b.ims.length > 1 ? 0.86 : 1), h = (w * im.naturalHeight) / im.naturalWidth;
+        const dx = derriere ? (q ? 1 : -1) * r * 0.55 : 0, dy = b.ims.length > 1 && !derriere ? r * 0.3 : 0;
+        ctx.drawImage(im, x + dx - w / 2, y - r * (derriere ? 0.8 : 1) + dy, w, h);
         ctx.restore();
-      }
+      });
       ctx.strokeStyle = TEINTES[b.rang]; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
       ctx.textAlign = 'center';

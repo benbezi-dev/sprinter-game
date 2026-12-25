@@ -9,7 +9,7 @@ import { construireAmsalem, habillerLeTartan, pelouseAmsalem, TRIBUNE_AMSALEM, R
 import { construirePalais, cristalTaille } from '../palais-3d';
 import { construireSalle, zSol, SALLE_LUMIERE, SALLE_NUIT, SALLE_FINALE, placesDuPublic } from '../salle-3d';
 import { construireRuelle, type Ruelle } from '../ruelle-3d';
-import { construireLegende, oublierLeMonument } from '../legende-3d';
+import { construireLegende, construireLeRempart, oublierLeMonument } from '../legende-3d';
 import { construireMenole } from '../menole-3d';
 import { construireChamp, BLEU, BLANC, ROUGE } from '../champ-de-mars-3d';
 import { pisteMouillee } from '../piste-mouillee';
@@ -244,6 +244,8 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
   // la plage de Menole (Carriere Legende) : la lumiere et l'absence de gradins d'une plage,
   // mais son decor a elle (menole-3d.ts), pas celui de la Plage Paradis
   const menole = stadeCle === 'legende-menole';
+  // DION, au pied de l'Olympe (dion-3d.ts) : un sanctuaire sous l'orage — ni pylones, ni ecran geant, ni arbres, des gradins bas
+  const dion = stadeCle === 'legende-dion';
   const plage = !!th.plage || menole;
   if (plage) chargerLaPlage();
   uFoule.uAtlas.value = plage ? atlasPlage : atlasPublic;
@@ -340,6 +342,14 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
     soleil.color.set(0xfff0dc); soleil.intensity = 2.4;
     uFoule.uLum.value = 0.95;
     scene.fog = new THREE.Fog(c3(th.skyBot, [128, 158, 214]).getHex(), 180, 520);
+  }
+  if (dion) {
+    // la braise de l'horizon et des vasques pour l'ambiance, la lueur des dieux pour les ombres ; les visages restent lisibles
+    hemi.color.set(0x9a7488); hemi.groundColor.set(0x4a2418); hemi.intensity = 0.95;
+    soleil.color.set(0xffc890); soleil.intensity = 1.7; soleilDecal.set(18, -12, 26);
+    uFoule.uLum.value = 0.5; uFoule.uSiege.value.set(0x54161e);
+    uLisere.value = 1; uLisereCoul.value.set(0xff9450); uLisereForce.value = 0.34; uLisereFace.value = 1;
+    scene.fog = new THREE.Fog(c3(th.skyBot, [92, 22, 26]).multiplyScalar(0.35).getHex(), 90, 520);
   }
   if (cyber && renderer) { const r = renderer; envNeon = carteDeLumiere('neon', () => carteNeon(r)); }
   if (plage) scene.fog = nuit ? new THREE.Fog(0x0c1530, 220, 1100) : new THREE.Fog(0xf3c9a2, 260, 1300);
@@ -948,7 +958,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
   // LES TRIBUNES BASSES DE LA RIVIERA ET DE LA NUIT ETOILEE (ciel ouvert en 2D, `toiture:false`),
   // par defaut depuis le 23/10 (« oui, mets les tribunes basses par defaut ») ; ?tribunes=hautes
   // remet la grande tribune couverte
-  const basses = Q.get('tribunes') !== 'hautes' && (stadeCle === 'riviera' || stadeCle === 'nuit');
+  const basses = Q.get('tribunes') !== 'hautes' && (stadeCle === 'riviera' || stadeCle === 'nuit' || dion);
   if (cdm) {
     // LA TRIBUNE PROVISOIRE du Champ-de-Mars : un gradin, sans toit, qui s'arrete a l'arrivee —
     // assez pour porter le public et ses drapeaux, trop basse pour cacher le parc
@@ -1117,7 +1127,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
   }
 
   // L'ECRAN GEANT, au-dessus du virage d'arrivee, tourne vers la ligne droite (pas a la plage)
-  if (!plage && !palais && !cdm && (!amsalem || championnat)) {
+  if (!plage && !palais && !cdm && !dion && (!amsalem || championnat)) {
   const ecran = texteCanvas((c, w, h) => {
     c.fillStyle = '#05070d'; c.fillRect(0, 0, w, h);
     c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -1169,7 +1179,7 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
     }
   }, 128, 96);
   const matLampes = new THREE.MeshBasicMaterial({ map: lampes });
-  for (const [x, y] of cyber || plage || palais || cdm || espace || amsalem ? [] : [[DROITE1 + 30, W + 34], [DROITE0 - 30, W + 34], [DROITE1 + 30, yOppose - 34], [DROITE0 - 30, yOppose - 34]]) {
+  for (const [x, y] of cyber || plage || palais || cdm || espace || amsalem || dion ? [] : [[DROITE1 + 30, W + 34], [DROITE0 - 30, W + 34], [DROITE1 + 30, yOppose - 34], [DROITE0 - 30, yOppose - 34]]) {
     boite(lMetal, repere(0, 0, 0), x, y, 24, 1.4, 1.4, 48);
     const p = new THREE.Mesh(new THREE.BoxGeometry(9, 1, 6), [matLampes, matLampes, matLampes, matLampes, matLampes, matLampes]);
     p.position.set(x, y, 49); p.lookAt(44, -R_CORDE, 0); stade.add(p);
@@ -1417,13 +1427,13 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
   const ctxClassique = { stade, th, W, R: R_CORDE, D0: DROITE0, D1: DROITE1, hasard };
   // LE VILLAGE DE L'ETOILE (noel-3d.ts) : ses sapins enneiges a la place des arbres du lieu
   const noel = !!th.noel;
-  const arbresPoses = !(luxe || cyber || plage || palais || cdm || espace || amsalem || noel) && arbresDuLieu(ctxClassique);
+  const arbresPoses = !(luxe || cyber || plage || palais || cdm || espace || amsalem || noel || dion) && arbresDuLieu(ctxClassique);
   if (noel) pubAnim.push(construireNoel({ stade, W, R: R_CORDE, D0: DROITE0, D1: DROITE1, hasard }));
   if (th.piscine && !plage) pubAnim.push(riviera(ctxClassique));
   if (th.tourbillons) pubAnim.push(nuitEtoilee(ctxClassique));
   // 0.Games : son decor propre, a la place du materiel du Championnat du monde (voir poserLesPieces)
   if (stadeCle === 'mondiaux') pubAnim.push(zeroGames(ctxClassique));
-  for (let i = 0; i < (arbresPoses || luxe || cyber || plage || palais || cdm || espace || amsalem || (nuit && th.projecteurs) ? 0 : 70); i++) {
+  for (let i = 0; i < (arbresPoses || luxe || cyber || plage || palais || cdm || espace || amsalem || dion || (nuit && th.projecteurs) ? 0 : 70); i++) {
     const a = hasard() * Math.PI * 2, rx = 150 + hasard() * 40, ry = 95 + hasard() * 30;
     const x = 44 + rx * Math.cos(a), y = -R_CORDE + ry * Math.sin(a), h = 5 + hasard() * 5;
     boite(lTronc, M0, x, y, h * 0.3, 1, 1, h * 0.6);
@@ -1445,8 +1455,8 @@ function construireLeStadeNeuf(nCouloirs: number, th: any, T: any, C: any, stade
           .catch(() => { legendeDemande = false; });
       }
     } else {
-      const manque = construireLegende({ stade, lieu: stadeCle.slice('legende-'.length), W, D0: DROITE0, D1: DROITE1, R1: R_CORDE,
-        hasard, decors: legendeDecors, nuages: legendeNuages, virages: !!T.curved });
+      const manque = (dion ? construireLeRempart : construireLegende)({ stade, lieu: stadeCle.slice('legende-'.length), W, D0: DROITE0, D1: DROITE1, R1: R_CORDE,
+        hasard, decors: legendeDecors, nuages: legendeNuages, virages: !!T.curved, animer: f => pubAnim.push(f) });
       // une image ou un modele pas encore charge : on reconstruit un peu plus tard
       // (toutes les demi-secondes, douze fois au plus : le plan d'ouverture attend le monument)
       if (manque && legendeEssais++ < 12) setTimeout(() => { refaireLeStade(); }, 500);
