@@ -2131,6 +2131,11 @@ import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-alea
   };
   // Epreuves sans plateau calibre : les tables d'origine, -10 % aux niveaux 1 a 5 et -3 % aux ZEZE.
   const DURCI = [0.90, 0.90, 0.90, 0.90, 0.90, 0.97];
+  // L'ALLURE D'UN STADE QUI A LA SIENNE (la Carriere Legende, legende/stades.ts, ALLURES) : joueur et adversaires y
+  // courent sur une autre echelle que le reste du jeu. Sans rien de tel, celle de l'epreuve (sprinter-core.js).
+  const allureDuStade = (l, cle, qui) => (l && l.allures && l.allures[cle] && l.allures[cle][qui]) || 0;
+  const allureDuJoueur = (l, cle) => allureDuStade(l, cle, 'joueur') || K.ALLURE_DU_JOUEUR[cle];
+  const conversionDuStade = (l, cle) => allureDuStade(l, cle, 'adversaires') || K.CONVERSION_ADVERSAIRES[cle] || 1;
   function plateauDuNiveau(R, i) {
     const plateau = PLATEAUX[R.key]?.[i];
     // buildLevel multiplie le tirage par CONVERSION_ADVERSAIRES : on la retire ici pour tomber sur le chrono vise.
@@ -2145,7 +2150,7 @@ import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-alea
     const R = RACES[cle], l = LEVELS[idx];
     if (!R || !l) return null;
     const p = (l.plateau && l.plateau[R.key]) || plateauDuNiveau(R, idx) || plateauDuNiveau(R, MONDIAUX);
-    const c = K.CONVERSION_ADVERSAIRES[R.key] || 1, record = K.RECORDS_DU_MONDE[R.key] || 0;
+    const c = conversionDuStade(l, R.key), record = K.RECORDS_DU_MONDE[R.key] || 0;
     return p ? p.map(x => Math.max(record, x * c)) : null;
   }
 
@@ -2365,7 +2370,7 @@ import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-alea
     const monCouloir = G.track.salle ? Math.floor(K.alea() * G.track.lanes) : 3;
     const record = K.RECORDS_DU_MONDE[R.key] || null;   // (le plafond de l'epreuve, sprinter-core.js)
     const pl = new Runner('TOI', monCouloir, { isPlayer: true, maxSpeed: R.maxSpeed,
-      best: R.best, total: G.track.total, record, allure: K.ALLURE_DU_JOUEUR[R.key] });
+      best: R.best, total: G.track.total, record, allure: allureDuJoueur(lvl, R.key) });
     pl.cadenceLancee = true;   // (C.CADENCE_LANCEE : les haies l'otent, haies-pas.js)
     // la piste couverte : la montee et la descente des virages releves (Track.accelPente)
     if (G.track.salle) { const T = G.track; pl.pente = (s, v) => T.accelPente(s, pl.lane, v); pl.bouscule = bousculade; }
@@ -2394,10 +2399,10 @@ import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-alea
       // Le tirage se fait meme pour un chrono fixe : le sauter decalerait la
       // suite, et les autres couloirs d'un defi seme changeraient de temps.
       const tire = lo + K.alea() * (hi - lo);
-      const t = (cibles && cibles[n] ? cibles[n] : tire) * (K.CONVERSION_ADVERSAIRES[R.key] || 1);
+      const t = (cibles && cibles[n] ? cibles[n] : tire) * conversionDuStade(lvl, R.key);
       const lane = i < monCouloir ? i : i + 1;
       const r = new Runner(n, lane, { target: t, maxSpeed: R.maxSpeed,
-        total: G.track.total, pool: lvl.pool, record, allure: 1 / (K.CONVERSION_ADVERSAIRES[R.key] || 1) });
+        total: G.track.total, pool: lvl.pool, record, allure: 1 / conversionDuStade(lvl, R.key) });
       if (r.target < best) { best = r.target; G.champion = n; G.championTime = r.target; }
       G.runners.push(r);
     });
@@ -3993,7 +3998,11 @@ import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-alea
     Audio_.stop();
     // Toute course terminee entre a l'historique personnel, qu'elle batte un
     // record ou non — c'est justement ce que le classement ne peut pas garder.
-    recordHistory(G.player.finishTime);
+    // SAUF LA OU L'ON COURT PLUS VITE QU'AILLEURS (la Carriere Legende, legende/stades.ts, ALLURES) : son chrono n'est
+    // comparable a aucun autre. Range ici, il partait au serveur, donc au TOP 500 et aux records du pays et du monde.
+    const lvlFini = LEVELS[G.levelIdx];
+    if (lvlFini && lvlFini.horsClassement) { try { G.onArriveeHorsClassement && G.onArriveeHorsClassement(); } catch (e) { /* une mesure, pas la course */ } }
+    else recordHistory(G.player.finishTime);
     // One-shot : contre-la-montre. La place face aux adversaires ne decide
     // plus de la suite — on enchaine toujours, et c'est le cumul des chronos
     // qui departage, y compris face au fantome d'un adversaire.
@@ -4592,10 +4601,10 @@ import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-alea
     const neuf = r.isPlayer
       ? new Runner(r.name, r.lane, { isPlayer: true, maxSpeed: R.maxSpeed,
                                      best: R.best, total: G.track.total, record: K.RECORDS_DU_MONDE[R.key] || null,
-                                     allure: K.ALLURE_DU_JOUEUR[R.key] })
+                                     allure: allureDuJoueur(LEVELS[G.levelIdx], R.key) })
       : new Runner(r.name, r.lane, { maxSpeed: R.maxSpeed, total: G.track.total,
                                      pool: LEVELS[G.levelIdx].pool, record: K.RECORDS_DU_MONDE[R.key] || null,
-                                     allure: 1 / (K.CONVERSION_ADVERSAIRES[R.key] || 1) });
+                                     allure: 1 / conversionDuStade(LEVELS[G.levelIdx], R.key) });
     if (neuf.isPlayer) neuf.cadenceLancee = !r.enHaies;
     if (neuf.isPlayer && G.track.salle) { const T = G.track; neuf.pente = (s, v) => T.accelPente(s, neuf.lane, v); neuf.bouscule = bousculade; }
     const garde = { name: r.name, lane: r.lane, look: r.look, isPlayer: r.isPlayer,

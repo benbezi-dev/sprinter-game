@@ -188,6 +188,13 @@ SprinterApp.G.onRaceRecorded = (race: string, t: number, mode: string, level: nu
   }
 };
 
+// UNE ETAPE DE LA LEGENDE (finishRace, `horsClassement`) : on y court sur une allure a part, son chrono n'entre donc ni a
+// l'historique, ni au TOP 500, ni aux records. L'arrivee se compte, et la fete de la course d'avant ne traine pas.
+SprinterApp.G.onArriveeHorsClassement = () => {
+  if (!SprinterApp.G.rejeu) etapeTunnel('arrivee');
+  jugerLaCourse('', null, null);
+};
+
 // Meme crochet, pour une CARRIERE gagnee de bout en bout : le compte qui
 // ouvre la Legende (game/legende/compte.ts). Il tourne sur les deux canaux —
 // la Legende, elle, ne se voit que sur celui de test (canal.ts).

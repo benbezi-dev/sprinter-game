@@ -669,7 +669,11 @@ export function cadrer(G: any, T: any, dt: number, nuitDuMolosse: boolean) {
         const dy = aye * Math.cos(angleBoss.a) + ey * Math.sin(angleBoss.a);
         const vol = Math.max(0, lui.posture?.leve || 0);
         voulu.set(c[0] + dx * D, -(c[1] + dy * D), 1.17 + vol);
-        vise.set(c[0], -c[1], 1.06 + vol);
+        // EN PAYSAGE, LE BANDEAU QUI LE PRESENTE TIENT LA GAUCHE (Legende.tsx, PresentationBoss) et passait devant lui
+        // (l'auteur, 25/12) : la camera tourne un peu vers la gauche, il se tient a droite. Elle ne se deplace pas : aucun
+        // voisin ne vient de plus devant lui. La part est celle de la demi-largeur d'image, la meme sur tous les ecrans.
+        const cote = camera.aspect < 1 ? 0 : 0.36 * D * Math.tan(champBoss * Math.PI / 360) * camera.aspect;
+        vise.set(c[0] - cote * dy, -(c[1] + cote * dx), 1.06 + vol);
       } else {
         const D = 11 / z;
         voulu.set(c[0] + ex * D + axe * D * 0.3, -(c[1] + ey * D + aye * D * 0.3), 1.6);

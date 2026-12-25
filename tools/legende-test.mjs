@@ -27,14 +27,15 @@ const titre = t => console.log(`\n── ${t} ${'─'.repeat(Math.max(0, 58 - t.
 
 const src = f => join(process.cwd(), 'src/game', f);
 
-// La conversion 3D des adversaires, LUE DANS LE MOTEUR (sprinter-core.js) : la doublure ci-dessous la sert a legende.ts
-// comme le vrai moteur le ferait. Si la table change de forme, ce harnais le dit au lieu de mentir.
+// L'ALLURE DE LA LEGENDE (stades.ts, ALLURES) : la sienne, celle de Test 3D, et non celle du reste du jeu public.
 const moteur = readFileSync(src('sprinter-core.js'), 'utf8');
 const lire = (table, d) => Number((moteur.match(new RegExp(`const ${table} = \\{[^}]*'${d}':\\s*([\\d.]+)`)) || [])[1]);
 const DISTANCES = ['100', '200', '400'];
-const CONVERSION = Object.fromEntries(DISTANCES.map(d => [d, lire('CONVERSION_ADVERSAIRES', d)]));
+const allures = Object.fromEntries(DISTANCES.map(d => [d, (readFileSync(src('legende/stades.ts'), 'utf8')
+  .match(new RegExp(`'${d}': \\{ joueur: ([\\d.]+), adversaires: ([\\d.]+) \\}`)) || []).slice(1).map(Number)]));
+const CONVERSION = Object.fromEntries(DISTANCES.map(d => [d, allures[d][1]]));
 const RECORD = Object.fromEntries(DISTANCES.map(d => [d, lire('RECORDS_DU_MONDE', d)]));
-if (!DISTANCES.every(d => CONVERSION[d] > 1 && RECORD[d] > 9)) { console.error('CONVERSION_ADVERSAIRES ou RECORDS_DU_MONDE introuvable dans sprinter-core.js'); process.exit(1); }
+if (!DISTANCES.every(d => CONVERSION[d] > 1 && RECORD[d] > 9)) { console.error('ALLURES (legende/stades.ts) ou RECORDS_DU_MONDE (sprinter-core.js) introuvable'); process.exit(1); }
 // Le meilleur ZEZE de chaque distance en 3D, la finale de la carriere classique (PLATEAUX_3D, sprinter-app.js).
 const ZEZE = Object.fromEntries(DISTANCES.map(d => [d, Number((readFileSync(src('sprinter-app.js'), 'utf8')
   .match(new RegExp(`'${d}':\\s*\\[(?:\\[[^\\]]*\\],?\\s*){5}\\[([\\d.]+)`)) || [])[1])]));
@@ -47,7 +48,7 @@ const doublureDuMoteur = {
   setup(b) {
     b.onResolve({ filter: /(^|\/)engine$/ }, () => ({ path: 'engine', namespace: 'doublure' }));
     b.onLoad({ filter: /^engine$/, namespace: 'doublure' }, () => ({
-      contents: `export const SprinterApp = { G: {} }; export const SprinterCore = { CONVERSION_ADVERSAIRES: ${JSON.stringify(CONVERSION)} };`, loader: 'js',
+      contents: `export const SprinterApp = { G: {} };`, loader: 'js',
     }));
     // ...et les fichiers que Vite sert par leur adresse (`?url`, les corps
     // des boss) : une adresse de banc, telle que Vite la rendrait.
@@ -233,7 +234,7 @@ const K = globalThis.SprinterCore;
 function parfait(cle, f) {
   const race = K.RACES[cle], T = new K.Track(race), dt = 1 / 240;
   const p = new K.Runner('TOI', 3, { isPlayer: true, maxSpeed: race.maxSpeed, best: race.best, total: T.total,
-    record: K.RECORDS_DU_MONDE[cle], allure: K.ALLURE_DU_JOUEUR[cle] });
+    record: K.RECORDS_DU_MONDE[cle], allure: allures[cle][0] });
   p.cadenceLancee = true;
   let t = 0, prochain = 0.12, cote = 0;
   while (!p.finished && t < 120) {
@@ -248,13 +249,16 @@ function cadencePour(cle, chrono) {
   for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (parfait(cle, m) > chrono) a = m; else b = m; }
   return b;
 }
+const CHRONOS = { '100': '10.51 10.39 10.28 10.16 10.04 9.84', '200': '20.44 20.28 20.14 20.01 19.89 19.65',
+                  '400': '45.56 45.38 45.22 45.08 44.90 44.50' };
 const EFFORT = { '100': [12, 22], '200': [11, 19], '400': [9, 13] };
 for (const d of DISTANCES) {
   const D = S.DIFFICULTE[d], en3D = x => x * CONVERSION[d];
   ok(`${d} m : chaque boss plus rapide que le precedent`, D.every((x, i) => i === 0 || x.boss < D[i - 1].boss));
   ok(`${d} m : le boss court sous le plateau de son etape`, D.every(x => x.boss < x.plateau[0] && x.plateau[0] < x.plateau[1]));
-  // L'EFFORT, PAS LE CHRONO (25/12/2026) : le jeu public et Test 3D n'ont pas la meme allure (stades.ts). Ce qui doit
-  // tenir partout, c'est la cadence a tenir pour battre chaque boss — et qu'un joueur reel puisse la tenir.
+  // LES CHRONOS DE TEST 3D (l'auteur, 25/12/2026), et L'EFFORT qui va avec : joueur et adversaires a la meme allure, un
+  // joueur reel doit pouvoir battre chaque boss (ALLURES, stades.ts).
+  ok(`${d} m : les chronos de Test 3D`, D.map(x => en3D(x.boss).toFixed(2)).join(' ') === CHRONOS[d], D.map(x => en3D(x.boss).toFixed(2)).join(' '));
   const effort = D.map(x => cadencePour(d, en3D(x.boss)));
   ok(`${d} m : la premiere etape sous la finale ZEZE`, ZEZE[d] > 0 && en3D(D[0].boss) > ZEZE[d], `${en3D(D[0].boss).toFixed(2)} / ZEZE ${ZEZE[d]}`);
   ok(`${d} m : chaque boss demande plus que le precedent`, effort.every((f, i) => i === 0 || f > effort[i - 1]), effort.map(f => f.toFixed(1)).join(' '));

@@ -341,12 +341,13 @@ export function PresentationBoss() {
         <motion.div key="presentation"
                     initial={{ opacity: 0, x: -40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -40 }}
                     transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                    className="absolute left-0 right-0 bottom-[18%] z-20 pointer-events-none
+                    className="absolute left-0 right-0 bottom-[18%] landscape:bottom-[10%] z-20 pointer-events-none
                                px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)]">
-          <div className="max-w-md rounded-2xl border-l-4 px-4 py-3 shadow-2xl flex gap-3 items-start"
+          {/* (en paysage il garde la gauche : le boss se tient a droite, course-3d/camera.ts) */}
+          <div className="max-w-md landscape:max-w-[min(28rem,40vw)] rounded-2xl border-l-4 px-4 py-3 shadow-2xl flex gap-3 items-start"
                style={{ borderColor: teinte, background: 'linear-gradient(100deg, rgba(10,8,22,0.92), rgba(10,8,22,0.55))' }}>
             {PORTRAITS[lieu.boss] && (
-              <img src={PORTRAITS[lieu.boss]} alt="" className="w-16 h-16 shrink-0 object-cover object-top rounded-xl"
+              <img src={PORTRAITS[lieu.boss]} alt="" className="w-16 h-16 landscape:max-md:w-12 landscape:max-md:h-12 shrink-0 object-cover object-top rounded-xl"
                    style={{ background: `radial-gradient(circle at 50% 35%, ${teinte}55, #0A0C18)` }} />
             )}
             <div className="min-w-0">
