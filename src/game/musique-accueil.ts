@@ -1,4 +1,4 @@
-// LA MUSIQUE DES QUATRE ACCUEILS (23/12/2026, demande de l'auteur) — canal de test.
+// LA MUSIQUE DES QUATRE ACCUEILS (23/12/2026, demande de l'auteur) — pour tout le monde depuis le 25/12.
 //
 // Sprinter, Hurdlers, Jumper et Thrower ont chacun leur morceau enregistre, sur
 // le meme air : une boucle d'une minute environ, sans paroles. Ils prennent la
@@ -9,8 +9,8 @@
 // temps (fondu-musical.ts). Tant qu'il n'est pas decode, l'autre continue.
 //
 // LES ANCIENNES NE SONT PAS EFFACEES (l'auteur : « tu les gardes bien au
-// chaud »). Leur synthese reste ou elle etait : le jeu public la joue toujours,
-// et ici elle prend le relais si le fichier ne vient pas.
+// chaud »). Leur synthese reste ou elle etait, et prend le relais si le fichier
+// ne vient pas.
 //
 // UN SEUL MORCEAU EN MEMOIRE, deux le temps d'un passage. Une minute decodee
 // pese une vingtaine de Mo ; tout est rendu des qu'une course ou un silence
