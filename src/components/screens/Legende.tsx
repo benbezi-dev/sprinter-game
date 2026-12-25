@@ -1,14 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Bike, Car, Bus, Plane, Rocket, Lock, Crown, Medal, ChevronRight, ChevronLeft } from 'lucide-react';
+import { Bike, Car, Bus, Plane, Rocket, Crown, ChevronLeft } from 'lucide-react';
 import { PANNEAU, VOILE } from '@/lib/mouvement';
 import { SprinterApp, useGameStore } from '@/game/engine';
 import { drapeauDe } from '@/components/Insignes';
 import { getSavedName } from '@/game/leaderboard';
 import { CARRIERES_REQUISES, carrieresGagnees, type ChoixCarriere } from '@/game/legende/compte';
-import { EST_TEST } from '@/game/canal';
-import { ETAPES, type Transport } from '@/game/legende/etapes';
+import { EST_TEST, RENDU_3D } from '@/game/canal';
+import { sourcesDe } from '@/game/legende/entrees';
+import { inscrireLesStades } from '@/game/legende/stades';
+import { ETAPES, type Lieu, type Transport } from '@/game/legende/etapes';
 import { EPREUVES, choisirEpreuve, epreuveChoisie, type Epreuve } from '@/game/legende/epreuve';
 import {
   commencerLaLegende, recommencerLaLegende, lancerLEtape, conclureLEtape, etapeSuivante, rangerLaLegende,
@@ -18,6 +20,7 @@ import {
 import { Reprises } from './Reprises';
 import { LigneEpreuves } from './ChoixEpreuves';
 import { mot, chrono, dans } from '@/game/legende/mots';
+import { CarteClassique, CarteLegende } from './CartesCarriere';
 import { GlobeDuVoyage } from './LegendeGlobe';
 import { chargerLaMusiqueDuLieu } from '@/game/legende/musiques';
 import { CinematiqueKarman } from './LegendeKarman';
@@ -57,55 +60,15 @@ const ICONES: Record<Transport, typeof Bike> = { velo: Bike, voiture: Car, car: 
 export function ChoixDeCarriere({ ouverte, cachee = false, onChoisir }:
   { ouverte: boolean; cachee?: boolean; onChoisir: (c: ChoixCarriere) => void }) {
   const k = carrieresGagnees();
-  const carte = 'w-full rounded-2xl border-2 px-4 py-4 md:py-5 flex items-center gap-3 text-left shadow-2xl';
   return (
     <div className="w-full flex flex-col gap-2 md:gap-3">
-      <button onClick={() => onChoisir('classique')}
-              className={`${carte} bg-card/80 backdrop-blur-xl border-primary/60 hover:bg-primary/10 transition-colors`}>
-        <Medal size={26} className="shrink-0 text-primary" />
-        <span className="flex-1 min-w-0 flex flex-col">
-          <span className="font-black font-display text-xl md:text-2xl tracking-wide text-primary leading-tight">
-            {mot('classique_titre')}
-          </span>
-          <span className="text-[11px] md:text-sm text-foreground/65 leading-snug">{mot('classique_sous')}</span>
-        </span>
-        <ChevronRight size={20} className="shrink-0 text-primary/80" />
-      </button>
-
+      <CarteClassique titre={mot('classique_titre')} sous={mot('classique_sous')} onChoisir={() => onChoisir('classique')} />
       {/* Pas encore decouverte (la carriere classique ne s'est pas cassee) :
           la Legende ne se montre pas du tout (19/12/2026). */}
-      {cachee ? null : ouverte ? (
-        <button onClick={() => onChoisir('legende')}
-                className={`${carte} hover:brightness-125 transition-[filter]`}
-                style={{ borderColor: OR, background: 'linear-gradient(160deg, #2A1C40F2, #0B0A1AE6)', boxShadow: `0 0 26px ${OR}33` }}>
-          <Crown size={26} color={OR} className="shrink-0" />
-          <span className="flex-1 min-w-0 flex flex-col">
-            <span className="font-black font-display text-xl md:text-2xl tracking-wide leading-tight" style={{ color: OR }}>
-              {mot('titre')}
-            </span>
-            <span className="text-[11px] md:text-sm text-foreground/65 leading-snug">{mot('sous')}</span>
-          </span>
-          <ChevronRight size={20} color={OR} className="shrink-0" />
-        </button>
-      ) : (
-        // FERMEE : pas un bouton, rien ne s'y passe au toucher.
-        <div aria-disabled className={`${carte} relative overflow-hidden cursor-default`}
-             style={{ borderColor: `${OR}45`, background: 'linear-gradient(160deg, #1B1230CC, #0B0A1AB3)' }}>
-          <Lock size={24} color={`${OR}AA`} className="shrink-0" />
-          <span className="flex-1 min-w-0 flex flex-col">
-            <span className="font-black font-display text-xl md:text-2xl tracking-wide leading-tight" style={{ color: `${OR}BB` }}>
-              {mot('titre')}
-            </span>
-            <span className="text-[11px] md:text-sm text-foreground/60 leading-snug">{mot('ferme', { n: CARRIERES_REQUISES })}</span>
-            <span className="text-xs md:text-sm font-bold tabular-nums mt-1" style={{ color: OR }}>
-              {mot('victoires', { k: Math.min(k, CARRIERES_REQUISES), n: CARRIERES_REQUISES })}
-            </span>
-          </span>
-          <span className="absolute left-0 bottom-0 h-1.5 w-full bg-white/10">
-            <span className="block h-full" style={{ width: `${Math.min(100, (100 * k) / CARRIERES_REQUISES)}%`, background: OR }} />
-          </span>
-        </div>
-      )}
+      {cachee ? null : <CarteLegende titre={mot('titre')} onChoisir={() => onChoisir('legende')}
+        sous={ouverte ? mot('sous') : mot('ferme', { n: CARRIERES_REQUISES })}
+        fermee={ouverte ? undefined : { part: Math.min(1, k / CARRIERES_REQUISES),
+          compte: mot('victoires', { k: Math.min(k, CARRIERES_REQUISES), n: CARRIERES_REQUISES }) }} />}
     </div>
   );
 }
@@ -138,7 +101,16 @@ export function RetourAuChoix({ mode, onRetour }: { mode: ChoixCarriere; onRetou
    gros bouton (23/12/2026 : le 200 et le 400 m ; le 100 m seul avant). Elle vaut
    pour les six etapes, et chacune a ses chronos. */
 
+/** Le corps 3D d'un boss et les clips d'entree descendent d'avance : l'entree les attend (course-3d/entree-boss.ts). */
+function rapprocherLeBossDe(l: Lieu) {
+  if (!RENDU_3D) return;
+  inscrireLesStades();   // (ses maillages n'entrent dans VEDETTES qu'avec les stades de la Legende)
+  import('@/game/course-3d').then(m => m.rapprocherLeBoss((globalThis as any).SprinterCore?.VEDETTES?.[l.boss]?.maillage, sourcesDe(l)))
+    .catch(() => { /* la course reste en 2D */ });
+}
+
 export function PanneauLegende({ onEpreuve }: { onEpreuve?: (e: Epreuve) => void }) {
+  useEffect(() => { rapprocherLeBossDe(ETAPES[0].lieux[0]); }, []);   // (la premiere etape n'a qu'un lieu)
   const [annonce, setAnnonce] = useState(false);
   const [epreuve, setEpreuve] = useState<Epreuve>(epreuveChoisie);
   const m = memoire(epreuve);
@@ -249,6 +221,8 @@ function AfficheVS({ onPartir, onFermer }: { onPartir: () => void; onFermer: () 
   // la musique du lieu se charge des l'affiche (et encore au depart, si le
   // son n'etait pas pret) : elle doit etre la au pistolet
   useEffect(() => { void chargerLaMusiqueDuLieu(lieu.cle); }, [lieu.cle]);
+  // et le corps 3D du boss, pendant qu'on lit l'affiche
+  useEffect(() => { rapprocherLeBossDe(lieu); }, [lieu.boss]);
   const partir = () => { void chargerLaMusiqueDuLieu(lieu.cle); setVoyage(true); };
 
   return (
@@ -332,6 +306,7 @@ function AfficheVS({ onPartir, onFermer }: { onPartir: () => void; onFermer: () 
 export function PresentationBoss() {
   const [visible, setVisible] = useState(false);
   const [parle, setParle] = useState(false);
+  const [attend, setAttend] = useState(false);   // (son corps 3D charge : la piste est vide, on dit pourquoi)
   React.useEffect(() => {
     // L'entree vit dans la boucle du jeu, pas dans React : on la relit.
     const id = window.setInterval(() => {
@@ -339,6 +314,7 @@ export function PresentationBoss() {
       const avD = G.avantDepart;
       setVisible(!!(avD && avD.entree && avD.reste > 0 && (avD.t || 0) > 0.3));
       setParle(!!G.presBulle);
+      setAttend(!!(G.enPreparation && avD && avD.entree && (avD.entree.attendu || 0) > 1.2));
     }, 100);
     return () => window.clearInterval(id);
   }, []);
@@ -352,6 +328,15 @@ export function PresentationBoss() {
   const traduction = parle && lieu.replique.vo && lieu.replique.vo !== trad ? trad : '';
   return (
     <AnimatePresence>
+      {attend && !visible && (
+        <motion.div key="attente" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    className="absolute left-0 right-0 bottom-[18%] z-20 pointer-events-none flex justify-center">
+          <span className="px-4 py-2 rounded-xl text-sm font-black tracking-wide text-white animate-pulse"
+                style={{ background: 'rgba(10,8,22,0.85)', borderLeft: `4px solid ${teinte}` }}>
+            {mot('arrive', { b: lieu.boss })}
+          </span>
+        </motion.div>
+      )}
       {visible && (
         <motion.div key="presentation"
                     initial={{ opacity: 0, x: -40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -40 }}

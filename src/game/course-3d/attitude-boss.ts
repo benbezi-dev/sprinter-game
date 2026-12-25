@@ -62,6 +62,39 @@ function ouvrirBras(m: Modele, cote: 'l' | 'r', minimum: number, poids: number) 
   bras.quaternion.premultiply(delta.setFromAxisAngle(axe, a));
 }
 
+const humerus = new Quaternion(), avantBras = new Quaternion();
+const pli = [1.1, 1.28, 0.94];
+
+// Les angles des deux segments sont donnés dans le plan du thorax, même quand
+// il plonge. Le coude suit l'humérus et le poignet finit dans l'axe de l'avant-bras.
+function deployer(m: Modele, cote: 'l' | 'r', w: number, bras: number, avant: number, projection: number, poing = false, supination = 0) {
+  if (w <= 0) return;
+  const haut = m.os.get('upperarm_' + cote), bas = m.os.get('lowerarm_' + cote);
+  const main = m.os.get('hand_' + cote), clav = m.os.get('clavicle_' + cote), thorax = m.os.get('spine_03');
+  if (!haut || !bas || !main || !clav || !thorax) return;
+  const sx = cote === 'l' ? rad : -rad;
+  base.copy(m.repos.get(thorax)!).multiply(clav.quaternion);
+  // La torsion se fait sur l'axe du membre avant son élévation. Répartir le
+  // geste entre bras et avant-bras garde le poignet droit et le pouce libre.
+  humerus.setFromEuler(angles.set(sx * bras, sx * supination * .4, projection * rad, 'XZY')).multiply(m.repos.get(haut)!);
+  avantBras.setFromEuler(angles.set(sx * avant, sx * supination, (projection + 9) * rad, 'XZY')).multiply(m.repos.get(bas)!);
+  haut.quaternion.slerp(delta.copy(base).invert().multiply(humerus), w);
+  bas.quaternion.slerp(delta.copy(humerus).invert().multiply(avantBras), w);
+  main.quaternion.slerp(m.reposLocal.get(main)!, w);
+  // Même charnière de phalange que le poing du coureur (vedette-3d.ts).
+  const charnieres = (m as Modele & { charnieres?: Map<typeof main, Vector3> }).charnieres;
+  for (const os of m.ordre) {
+    if (!os.name.endsWith(cote) || !/^(thumb|index|middle|ring|pinky)_/.test(os.name)) continue;
+    const repos = m.reposLocal.get(os);
+    if (!repos) continue;
+    const axePli = poing && charnieres?.get(os);
+    if (axePli) {
+      const angle = pli[Number(os.name.slice(-4, -2)) - 1];
+      os.quaternion.slerp(delta.setFromAxisAngle(axePli, angle).premultiply(repos), w);
+    } else os.quaternion.slerp(repos, w);
+  }
+}
+
 /** Phase en radians par cycle de marche, t en secondes depuis l'entrée effective.
  * Les accents à la ligne restent calés sur les clés de legende/entrees.ts. */
 export function appliquerAttitudeBoss(m: Modele, cle: string, t: number, phase: number, marche: number, duree: number) {
@@ -85,15 +118,17 @@ export function appliquerAttitudeBoss(m: Modele, cle: string, t: number, phase: 
   let regard = 0, menton = 0, penche = 0;
   switch (cle) {
     case 'crabe': { // Kouassi remonte une pince puis l'autre, tourne la tête avant de pivoter.
-      const guet = tenir(0, 0.3, 3.1, 3.65), defi = tenir(3.7, 4.12, 5.55, 6);
+      const guet = tenir(0, 0.3, 0.85, 1.2);
+      // La danse est posée sur son squelette, mains et paumes comprises : rien ne s'ajoute par-dessus.
+      libreG = libreD = 1 - tenir(1.2, 1.45, 8, 8.3);
       gauche = 7 * guet + 10 * pas;
-      droite = 7 * guet - 10 * pas + 6 * defi;
-      avanceG = 5 * retour - 5 * defi;
-      avanceD = -5 * retour + 5 * defi;
+      droite = 7 * guet - 10 * pas;
+      avanceG = 5 * retour;
+      avanceD = -5 * retour;
       hanchement = 5 * retour;
-      torsion = 7 * pas + 7 * defi;
-      regard = 22 * tenir(2.4, 3.1, 3.22, 3.7) - 12 * accent(4.85, 0.4, 0.5);
-      penche = -6 * pas + 7 * defi;
+      torsion = 7 * pas;
+      regard = 22 * tenir(0.45, 0.8, 0.85, 1.2);
+      penche = -6 * pas;
       break;
     }
     case 'reverence': { // Sora rassemble ses pieds et déplie les mains avant le rei.
@@ -160,7 +195,12 @@ export function appliquerAttitudeBoss(m: Modele, cle: string, t: number, phase: 
       break;
     }
     case 'enxaneta': { // Marc salue les tribunes à droite, de l'épaule jusqu'au cou.
-      const salut = tenir(3.2, 3.8, 5.4, 5.87);
+      // L'aleta se lève par le côté. Au repos, la paume de Marc regarde
+      // déjà devant lui. Une demi-rotation vers l'avant la tournait de dos.
+      const salut = tenir(3.18, 3.88, 5.36, 5.95);
+      const vague = tenir(3.81, 4.07, 5.09, 5.44) * Math.sin((t - 3.81) * 3.2 * Math.PI);
+      const guide = tenir(3.02, 3.30, 5.90, 6.17);
+      deployer(m, 'r', guide, 16 + 143 * salut, 11 + 171 * salut + 9 * vague, 6 - 4 * salut);
       gauche = 5 * appui + 4 * pas - 3 * salut;
       droite = 5 * appui - 4 * pas + salut * (13 + 3 * Math.sin(t * 3.2 * Math.PI));
       avanceG = -4 * retour;
@@ -216,6 +256,8 @@ export function appliquerAttitudeBoss(m: Modele, cle: string, t: number, phase: 
     case 'liberte': { // Jayden laisse tomber l'épaule droite puis hisse sa torche.
       const torche = tenir(3.75, 4.28, 5.86, 6.32), vise = tenir(5.97, 6.29, 6.63, 7);
       libreG = 1 - torche;
+      // Le bras de la statue, tendu au ciel : la posture 2D repliait l'avant-bras devant son visage.
+      deployer(m, 'r', torche, 152, 172, 7, true);
       gauche = 7 * pas + 5 * marche - 3 * torche;
       droite = -7 * pas - 6 * marche + 15 * torche;
       avanceG = -5 * retour - 6 * vise;
@@ -244,6 +286,13 @@ export function appliquerAttitudeBoss(m: Modele, cle: string, t: number, phase: 
     case 'descente': { // Hermès incline les ailes en vol et encaisse la réception.
       const vol = tenir(0, 0.24, 0.78, 1.24), choc = accent(1.68, 0.19, 0.34);
       const elan = tenir(2.34, 2.87, 5.24, 5.82);
+      // Il plane bras en flèche puis déploie les ailes en deux temps à la victoire.
+      const envergure = tenir(2.62, 3.26, 5.18, 5.77);
+      const battement = 10 * Math.sin((t - 3.12) * 3.3);
+      deployer(m, 'l', vol, 71, 62, 5);
+      deployer(m, 'r', vol, 85, 72, 6);
+      deployer(m, 'l', envergure, 89 + battement, 105 + battement, 4);
+      deployer(m, 'r', envergure, 95 + battement, 111 + battement, 4);
       gauche = 9 * vol + 12 * choc + 6 * elan;
       droite = 2 * vol + 12 * choc + 9 * elan;
       avanceG = avanceD = 4 * choc - 5 * elan;
@@ -257,6 +306,13 @@ export function appliquerAttitudeBoss(m: Modele, cle: string, t: number, phase: 
       const defi = tenir(2.52, 3.1, 5, 5.5), frappe = defi * Math.sin(10 * (t - 2.6));
       const guet = tenir(0.14, 0.66, 1.02, 1.4);
       libreG = libreD = 1 - tenir(1.12, 1.35, 5.14, 5.55);
+      // Un poing en garde dès le nuage, puis le même poing armé au-dessus
+      // de la tête un instant, avant de rendre la frappe au clip Mixamo.
+      const garde = tenir(0, 0.33, 0.94, 1.2);
+      const arme = tenir(2.13, 2.64, 2.93, 3.29);
+      deployer(m, 'r', garde, 67, 151, 14, true);
+      deployer(m, 'r', arme, 94, 174, 13, true);
+      deployer(m, 'l', garde + arme, 48, 73, -4);
       gauche = 9 * guet + 6 * defi + 5 * frappe;
       droite = -4 * guet + 6 * defi - 5 * frappe;
       avanceG = -3 * defi + 4 * frappe;
@@ -270,6 +326,9 @@ export function appliquerAttitudeBoss(m: Modele, cle: string, t: number, phase: 
     case 'fil': { // Anansi se balance sous ses mains, incline la tête et feint la déférence.
       const fil = tenir(0, 0.27, 2.25, 2.62), ruse = tenir(3, 3.57, 4.45, 4.98);
       const salut = tenir(4.88, 5.26, 5.77, 6.38);
+      // Anansi présente sa paume libre à la foule et la rabaisse en s'inclinant.
+      const offre = tenir(4.85, 5.31, 5.83, 6.37);
+      deployer(m, 'l', offre, 78 - 13 * salut, 109 - 17 * salut, 15);
       libreD = 1 - salut;
       gauche = 7 * fil - 4 * ruse;
       droite = 7 * fil + 9 * ruse;
@@ -282,9 +341,18 @@ export function appliquerAttitudeBoss(m: Modele, cle: string, t: number, phase: 
       break;
     }
     case 'soleil': { // Inti passe de la prière au déploiement des bras, suit la lumière des yeux.
-      const bas = 1 - doux((t - 1.3) / 1.47), haut = tenir(2.32, 3.68, 6.2, 6.84);
-      gauche = 5 * bas + 9 * haut;
-      droite = 5 * bas + 9 * haut + 5 * accent(3.2, 0.49, 0.75);
+      const bas = 1 - doux((t - 1.3) / 1.47), haut = tenir(2.82, 3.87, 6.15, 6.88);
+      // Les mains d'Inti sont tournées vers ses cuisses au repos. En
+      // s'ouvrant, elles suivent un arc décalé de chaque côté du visage.
+      const guide = tenir(2.50, 2.86, 6.86, 7);
+      for (const cote of ['l', 'r'] as const) {
+        const leve = cote === 'l' ? haut : tenir(2.72, 3.75, 6.09, 6.82);
+        const rayon = 5 * accent(cote === 'l' ? 4.46 : 5.42, .65, .71);
+        deployer(m, cote, guide, 17 + 97 * leve + rayon, 12 + 132 * leve + rayon,
+          16 - 12 * leve, false, 99 * leve);
+      }
+      gauche = 5 * bas + 13 * haut;
+      droite = 5 * bas + 13 * haut + 5 * accent(3.2, 0.49, 0.75);
       avanceG = avanceD = 4 * bas - 7 * haut;
       // Garder le poids au-dessus des appuis quand le clip lève les bras.
       poitrine = -6 * bas - 9 * tenir(2.82, 3.55, 6.15, 6.86);
@@ -295,6 +363,14 @@ export function appliquerAttitudeBoss(m: Modele, cle: string, t: number, phase: 
     case 'astre': { // Zénith absorbe l'impact, ouvre le V puis abaisse seulement le menton.
       const plane = 1 - doux((t - 2.27) / 0.54), choc = accent(3, 0.28, 0.47);
       const v = tenir(3.32, 4.06, 5.14, 5.78);
+      // Paumes ouvertes et symétriques pendant la descente. Depuis les
+      // épaules, les mains montent ensuite en V et s'arrêtent au-dessus du crâne.
+      const levitation = tenir(0, 0.4, 2.22, 2.65);
+      const monte = doux((t - 3.42) / 0.78);
+      for (const cote of ['l', 'r'] as const) {
+        deployer(m, cote, levitation, 48, 62, 8);
+        deployer(m, cote, v, 84 + 42 * monte, 100 + 41 * monte, 4);
+      }
       gauche = -4 * plane + 13 * choc + 11 * v;
       droite = gauche + 6 * accent(3.68, 0.27, 0.37);
       avanceG = avanceD = -5 * plane + 5 * choc - 6 * v;

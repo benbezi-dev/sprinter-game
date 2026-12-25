@@ -7,8 +7,8 @@
 //      une valeur pourrie du localStorage ouvrirait la Legende a tout le
 //      monde, ou la fermerait a qui l'a meritee.
 //   2. LE TIRAGE. Une fois par carriere ; une etape recommencee garde son lieu.
-//   3. LE CANAL. La Legende n'est pas encore ouverte au public (19/12/2026).
-//      Le jour ou elle l'est, ses decors partent en production avec elle
+//   3. LE CANAL. La Legende s'ouvre au public avec la 1.0.43 (25/12/2026) :
+//      ses decors partent en production avec elle
 //      (vite.config.ts, HORS_PRODUCTION) : les deux gestes vont ensemble, et
 //      les portes du canal de test restent fermees. Comme pour les autres harnais de canal
 //      (molosse-canal-test.mjs), ce qui compte n'est pas ce que dit la source,
@@ -226,12 +226,40 @@ const { M: S } = await paquet('stades', [
 ]);
 ok('trois distances, une difficulte par etape', Object.keys(S.DIFFICULTE).join() === DISTANCES.join()
    && DISTANCES.every(d => S.DIFFICULTE[d].length === 6));
+// La cadence (appuis par seconde, depart et transition parfaits) qui fait ce chrono, mesuree sur CE moteur — la meme
+// mesure que tools/records-du-monde-test.mjs.
+await import(src('sprinter-core.js'));
+const K = globalThis.SprinterCore;
+function parfait(cle, f) {
+  const race = K.RACES[cle], T = new K.Track(race), dt = 1 / 240;
+  const p = new K.Runner('TOI', 3, { isPlayer: true, maxSpeed: race.maxSpeed, best: race.best, total: T.total,
+    record: K.RECORDS_DU_MONDE[cle], allure: K.ALLURE_DU_JOUEUR[cle] });
+  p.cadenceLancee = true;
+  let t = 0, prochain = 0.12, cote = 0;
+  while (!p.finished && t < 120) {
+    while (t >= prochain) { p.press(cote ? 'R' : 'L', prochain); cote ^= 1; prochain += p.d < 7 ? 1 / (f * 0.7) : 1 / f; }
+    p.stepPlayer(dt, t); t += dt;
+  }
+  return p.finishTime;
+}
+function cadencePour(cle, chrono) {
+  let a = 5, b = 60;
+  if (parfait(cle, b) > chrono) return Infinity;
+  for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (parfait(cle, m) > chrono) a = m; else b = m; }
+  return b;
+}
+const EFFORT = { '100': [12, 22], '200': [11, 19], '400': [9, 13] };
 for (const d of DISTANCES) {
   const D = S.DIFFICULTE[d], en3D = x => x * CONVERSION[d];
   ok(`${d} m : chaque boss plus rapide que le precedent`, D.every((x, i) => i === 0 || x.boss < D[i - 1].boss));
   ok(`${d} m : le boss court sous le plateau de son etape`, D.every(x => x.boss < x.plateau[0] && x.plateau[0] < x.plateau[1]));
-  ok(`${d} m : la premiere etape sous la finale ZEZE, l apotheose au-dessus`, ZEZE[d] > 0 && en3D(D[0].boss) > ZEZE[d] && en3D(D[5].boss) < ZEZE[d],
-     `${en3D(D[0].boss).toFixed(2)} / ZEZE ${ZEZE[d]} / ${en3D(D[5].boss).toFixed(2)}`);
+  // L'EFFORT, PAS LE CHRONO (25/12/2026) : le jeu public et Test 3D n'ont pas la meme allure (stades.ts). Ce qui doit
+  // tenir partout, c'est la cadence a tenir pour battre chaque boss — et qu'un joueur reel puisse la tenir.
+  const effort = D.map(x => cadencePour(d, en3D(x.boss)));
+  ok(`${d} m : la premiere etape sous la finale ZEZE`, ZEZE[d] > 0 && en3D(D[0].boss) > ZEZE[d], `${en3D(D[0].boss).toFixed(2)} / ZEZE ${ZEZE[d]}`);
+  ok(`${d} m : chaque boss demande plus que le precedent`, effort.every((f, i) => i === 0 || f > effort[i - 1]), effort.map(f => f.toFixed(1)).join(' '));
+  ok(`${d} m : l effort regle par l auteur (${EFFORT[d].join(' a ')} appuis/s), et tous battables`,
+     Math.abs(effort[0] - EFFORT[d][0]) < 1 && Math.abs(effort[5] - EFFORT[d][1]) < 1, effort.map(f => f.toFixed(1)).join(' '));
   ok(`${d} m : personne sous le record du monde`, D.every(x => en3D(x.boss) > RECORD[d]));
 }
 const tous = S.ETAPES.flatMap((e, rang) => e.lieux.map(l => ({ l, rang, s: S.stadeDe(l, rang) })));

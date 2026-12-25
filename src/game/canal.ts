@@ -561,7 +561,7 @@ export const HALLOWEEN_2026_OUVERT = HALLOWEEN_OUVERT;
  * Six etapes comme la carriere classique, mais dans le monde : la plage de
  * Menole a San-Pedro, Kyoto, un national et un mondial tires au sort, la ligne
  * de Karman, l'apotheose. Une carte entre chaque course, un boss par plateau.
- * Elle ne s'ouvre qu'apres 99 carrieres classiques gagnees, toutes epreuves
+ * Elle ne s'ouvre qu'apres 10 carrieres classiques gagnees, toutes epreuves
  * confondues (game/legende/compte.ts).
  *
  * SUR LE CANAL DE TEST SEULEMENT, c'est la consigne de l'auteur (6 octobre
@@ -576,17 +576,16 @@ export const HALLOWEEN_2026_OUVERT = HALLOWEEN_OUVERT;
  * carrieres courues d'ici la soient deja comptees — comme les series de duels,
  * que le serveur comptait pendant que la flamme restait eteinte.
  *
- * PAS ENCORE OUVERTE (l'auteur, 19/12/2026 : « retire la Legende de la fusion du 21/12 ») : il la finit, puis
- * elle part dans une mise a jour des applis — cachee, et accessible seulement apres 10 carrieres classiques
- * gagnees (la carriere classique se fissure, puis casse : screens/LegendeFissures.tsx).
+ * OUVERTE DANS LA 1.0.43 (branche claude/applis-1.0.43, 25/12/2026) : l'auteur la finit (19/12), « puis elle part dans une
+ * mise a jour des applis » — cachee, et accessible seulement apres 10 carrieres classiques gagnees (la carriere classique
+ * se fissure, puis casse : screens/LegendeFissures.tsx). FUSIONNER CETTE BRANCHE DANS main L'OUVRE AUSSI SUR LE SITE.
  *
- * Ouvrir demande DEUX gestes, pas un : ce drapeau, et retirer 'assets/legende/' de HORS_PRODUCTION dans
- * vite.config.ts. Sans le second, la Legende partait en production sans decors, sans vehicules et sans boss —
- * chaque fichier remplace par un module vide, sans une erreur (la lecon d'Halloween, 16/10).
- * tools/legende-test.mjs verifie que les deux vont ensemble. Ouvrir : `EST_TEST || true` ici, et retirer
- * 'assets/legende/' de la liste.
+ * Ouvrir demande DEUX gestes, pas un : ce drapeau, et 'assets/legende/' hors de HORS_PRODUCTION dans vite.config.ts. Sans
+ * le second, la Legende partait en production sans decors, sans vehicules et sans boss — chaque fichier remplace par un
+ * module vide, sans une erreur (la lecon d'Halloween, 16/10). tools/legende-test.mjs verifie que les deux vont ensemble.
+ * Refermer : `EST_TEST` ici, et 'assets/legende/' remis dans la liste.
  */
-export const LEGENDE_OUVERTE = EST_TEST;
+export const LEGENDE_OUVERTE = EST_TEST || true;
 
 /**
  * LA CARRIERE D'ATHLETE (game/athlete/) : l'histoire d'un athlete, de la

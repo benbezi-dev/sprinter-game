@@ -62,10 +62,17 @@ import chidiGlb from '@/assets/legende/boss/chidi.glb?url';
  * entre le national et le mondial, le cinquieme au niveau du meilleur ZEZE, l'apotheose un cran plus loin. A cadence
  * de frappe egale au 100 m, le premier boss du 400 m aurait deja battu la finale ZEZE : on ne tient pas 45 s la
  * cadence de dix.
- * En 3D (table x CONVERSION_ADVERSAIRES) les boss courent :
- *   100 m : 10,51  10,39  10,28  10,16  10,04   9,84
- *   200 m : 20,44  20,28  20,14  20,01  19,89  19,65   (ZEZE : 19,90 a 20,20)
- *   400 m : 45,56  45,38  45,22  45,08  44,90  44,49   (ZEZE : 45,00 a 45,20)
+ * A l'arrivee (table x CONVERSION_ADVERSAIRES) les boss courent, DANS LE JEU PUBLIC :
+ *   100 m : 10,79  10,67  10,55  10,43  10,31  10,10
+ *   200 m : 20,83  20,66  20,52  20,39  20,27  20,02
+ *   400 m : 46,21  46,03  45,86  45,72  45,54  45,13
+ * ET SUR TEST 3D, ou l'auteur les a regles : 10,51 a 9,84 ; 20,44 a 19,65 ; 45,56 a 44,49. Joueur et adversaires y vont
+ * environ 3 % plus vite (ALLURE_DU_JOUEUR et CONVERSION_ADVERSAIRES, sprinter-core.js). NE PAS « CORRIGER » LA TABLE pour
+ * retrouver ces chronos-la dans le jeu public (mesure du 25/12/2026) : l'apotheose du 100 m y demanderait 40 appuis par
+ * seconde, plus que le meilleur joueur reel (39). Telle quelle, elle demande le MEME EFFORT des deux cotes :
+ *   100 m : 12 a 22 appuis/s     200 m : 11 a 19     400 m : 9 a 13
+ * Contrepartie : dans le jeu public, l'apotheose tombe juste derriere le meilleur ZEZE (10,05 / 19,90 / 45,00) au lieu
+ * de juste devant. tools/legende-test.mjs mesure cet effort sur le moteur.
  */
 export const DIFFICULTE: Record<Epreuve, { plateau: [number, number]; boss: number }[]> = { '100': [
   { plateau: [9.11, 9.39], boss: 8.99 },      // la plage

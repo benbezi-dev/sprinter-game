@@ -27,3 +27,17 @@ export function chargeurGLTF(): GLTFLoader {
   if (EST_TEST) chargeur.register(() => ({ name: 'sprinter_jambes', afterRoot: async (g: any) => { delierLesJambes(g.scene); } }) as any);
   return chargeur;
 }
+
+/** UN FICHIER DEMANDE D'AVANCE, sans l'ouvrir : il attend dans le cache du navigateur (l'entree des boss de la Legende,
+ *  course-3d/entree-boss.ts). Lu jusqu'au bout — un corps de reponse que personne ne lit s'arrete en route — et en priorite. */
+const enRoute = new Map<string, Promise<boolean>>();
+export function rapprocherFichier(url: string): Promise<boolean> {
+  let p = enRoute.get(url);
+  if (!p) {
+    p = fetch(url, { priority: 'high' } as RequestInit).then(async (r) => { await r.arrayBuffer(); return r.ok; }).catch(() => false);
+    enRoute.set(url, p);
+  }
+  return p;
+}
+/** Ce fichier descend deja : l'ouvrir apres, pour ne pas le telecharger deux fois. */
+export const fichierEnRoute = (url: string): Promise<unknown> => enRoute.get(url) ?? Promise.resolve();
