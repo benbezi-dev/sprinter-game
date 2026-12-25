@@ -18,7 +18,7 @@
      change pas d'ecran ne coute rien ; seul un changement d'activite reveille
      l'objet, et la lecture de la liste.
 
-   CE QUI SORT D'ICI : des noms, une activite, depuis quand. JAMAIS
+   CE QUI SORT D'ICI : des noms, une activite, depuis quand, un niveau de Carriere. JAMAIS
    l'identifiant d'appareil — c'est lui qui ouvre la boite d'un joueur, et etre
    present ne doit pas rendre joignable.
 
@@ -50,6 +50,18 @@ export const VIVANT_MS = 70_000;
 function activite(q) {
   const s = String(q || '');
   return ACTIVITES.includes(s) ? s : 'menu';
+}
+
+/**
+ * Son niveau dans la Carriere d'athlete (0 scolaire, 1 departemental, 2 regional, 3 national, 4 europeen,
+ * 5 mondial, 6 0.Games), ou null : pas de carriere, ou une version du jeu qui ne le dit pas. Declare par
+ * le jeu, comme l'activite : il s'affiche, il ne donne droit a rien.
+ */
+export const NIVEAU_MAX = 6;
+export function niveauDe(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 0 && n <= NIVEAU_MAX ? n : null;
 }
 
 export class Presence {
@@ -93,6 +105,7 @@ export class Presence {
       a: appareil,
       n: nom,
       q: activite(url.searchParams.get('quoi')),
+      l: niveauDe(url.searchParams.get('niveau')),
       d: maintenant,          // depuis quand il fait ce qu'il fait
       o: maintenant,          // ouverture de la liaison
       v: maintenant,          // dernier signe de vie recu par message
@@ -105,7 +118,7 @@ export class Presence {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  /** Le jeu ne dit qu'une chose : ce qu'il est en train de faire. */
+  /** Le jeu dit ce qu'il est en train de faire, et son niveau de Carriere s'il en a une. */
   webSocketMessage(ws, message) {
     let m;
     try { m = JSON.parse(String(message)); } catch { return; }
@@ -125,6 +138,7 @@ export class Presence {
       // « Depuis » ne bouge que si l'activite change : repeter « menu » toutes
       // les minutes ne doit pas remettre a zero le temps passe au menu.
       if (q !== fiche.q) { fiche.q = q; fiche.d = maintenant; }
+      if ('niveau' in m) fiche.l = niveauDe(m.niveau);
       fiche.v = maintenant;
       try { ws.serializeAttachment(fiche); } catch (e) { /* fermee */ }
     }
@@ -187,7 +201,7 @@ export class Presence {
     }
 
     const joueurs = [...parNom.values()]
-      .map(f => ({ nom: f.n, quoi: f.q, depuis: f.d }))
+      .map(f => ({ nom: f.n, quoi: f.q, depuis: f.d, niveau: f.l ?? null }))
       .sort((x, y) => x.nom.localeCompare(y.nom));
     return { n: joueurs.length + anonymes, joueurs, le: maintenant };
   }
