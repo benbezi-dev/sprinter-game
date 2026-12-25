@@ -21,8 +21,12 @@ import {
   TENANT, lieuDeLEdition, PHASES_A_BULLE, CONFIRMATION_HEURES, LISTE_ATTENTE,
   CALENDRIER_EXPRESS, RANGEMENT_EXPRESS_MIN, PETITES_FINALES,
 } from './championnats-config.js';
+import {
+  estMeeting, calendrierMeeting, titreMeeting, CHRONO_INVENTE, RANGEMENT_MEETING_MIN,
+} from './meetings-config.js';
 import { serpentin, qualifier, podium, calendrier, ordonner } from './championnats-moteur.js';
 import { sousLePlancher } from './plancher.js';
+import { EPREUVES as EPREUVES_JEU } from './epreuves.js';
 // Les championnats lisent le classement des duels : sur une base neuve, cette
 // table doit exister avant qu'on la joigne, sans quoi la requete echoue.
 //
@@ -40,6 +44,9 @@ import { motPropre, voixPropre, texteRecevable, BULLE_MAX, MAX_TEXTE } from './m
 import { estBanni } from './moderation.js';
 
 const JOUR = 24 * 3600 * 1000;
+
+/** Le classement d'un meeting : tout le monde, pays connu ou non, sauf les fictifs et le nom commun. */
+export const VRAI_JOUEUR = `AND COALESCE(g.source, '') <> 'fictif' AND d.name_key <> 'anonyme'`;
 
 /** Le continent d'un pays. Table courte : on n'y met que ce qu'on utilise. */
 const CONTINENTS = {
@@ -195,10 +202,17 @@ export function listeNations() {
  */
 export function nomZone(zone, echelon) {
   const z = String(zone || '').toUpperCase();
+  if (estMeeting(echelon)) return { nom: 'Meeting', avec: '', nomEn: 'Meeting' };
   const table = echelon === 'continental' ? CONTINENT_NOMS : PAYS_NOMS;
   const e = table[z];
   return e ? { nom: e[0], avec: e[1], nomEn: e[2] || e[0] }
            : { nom: z, avec: 'de ' + z, nomEn: z };
+}
+
+/** Le nom d'une edition a l'ecran. Un meeting porte celui de son mois, pas celui d'une zone. */
+function titreEdition(e, z = nomZone(e.zone, e.echelon)) {
+  if (estMeeting(e.echelon)) return titreMeeting(e.meeting).fr;
+  return e.echelon === 'mondial' ? ECHELONS.mondial.nom : ECHELONS[e.echelon].nom + ' ' + z.avec;
 }
 
 const PAYS_CONTINENT = {};
@@ -477,7 +491,9 @@ export async function ensureChampTables(db) {
   // (`decalage_min`) et porte un titre a son epreuve (`secondaire`).
   // LE CHAMPIONNAT ACCELERE (5/12, `express`) : voir CALENDRIER_EXPRESS ; base de test seulement.
   for (const col of ['decalage_min INTEGER NOT NULL DEFAULT 0', 'secondaire INTEGER NOT NULL DEFAULT 0',
-                     'express INTEGER NOT NULL DEFAULT 0', 'express_joueur TEXT', 'express_lance INTEGER']) {
+                     'express INTEGER NOT NULL DEFAULT 0', 'express_joueur TEXT', 'express_lance INTEGER',
+                     // La soiree d'un meeting de fin de mois (AAAA-MM-JJ, ou « essai ») : voir meetings.js.
+                     'meeting TEXT']) {
     try { await db.prepare(`ALTER TABLE champ_editions ADD COLUMN ${col}`).run(); }
     catch (e) { /* la colonne est deja la */ }
   }
@@ -564,6 +580,14 @@ export async function ensureChampTables(db) {
     ).run();
   } catch (e) { /* la colonne est deja la */ }
 
+  // Un adversaire invente pour completer la grille d'un meeting : il n'a pas de
+  // compte, donc pas de ligne dans player_pays ou le dire (voir clesFictives).
+  try {
+    await db.prepare(
+      `ALTER TABLE champ_partants ADD COLUMN fictif INTEGER NOT NULL DEFAULT 0`
+    ).run();
+  } catch (e) { /* la colonne est deja la */ }
+
   try {
     await db.prepare(
       `ALTER TABLE champ_titres ADD COLUMN revoque_le INTEGER`
@@ -622,7 +646,8 @@ export async function annoncer(db, { edition, echelon, zone, type, titre, texte,
   ).bind(
     edition || null, echelon, String(zone || '').toUpperCase(), type,
     titre, texte || null, donnees ? JSON.stringify(donnees) : null,
-    Date.now(), ANNONCES.has(type) ? 1 : 0
+    // (onze disciplines le meme soir : un meeting ne fait pas vibrer onze fois)
+    Date.now(), ANNONCES.has(type) && !estMeeting(echelon) ? 1 : 0
   ).run();
   return r;
 }
@@ -847,7 +872,7 @@ export async function paysEligibles(db, epreuve = EPREUVE_DEFAUT) {
 }
 
 const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-function code(n = 8) {
+export function code(n = 8) {
   const b = new Uint8Array(n);
   crypto.getRandomValues(b);
   let s = '';
@@ -894,7 +919,7 @@ function code(n = 8) {
  */
 async function classement(db, {
   pays = null, continent = null, exclure, limite, maintenant = Date.now(),
-  epreuve = EPREUVE_DEFAUT, engagesDe = null,
+  epreuve = EPREUVE_DEFAUT, engagesDe = null, vrais = false,
 }) {
   await ensureDuelTables(db);
   const depuis = maintenant - ECHELONS.national.fenetreActiviteJours * JOUR;
@@ -910,8 +935,9 @@ async function classement(db, {
   const { results } = await db.prepare(
     `SELECT d.name_key AS cle, d.name AS nom, d.mmr AS force,
             d.palier AS palier, d.lp AS lp
-       FROM duel_players d JOIN player_pays g ON g.name_key = d.name_key
+       FROM duel_players d ${vrais ? 'LEFT ' : ''}JOIN player_pays g ON g.name_key = d.name_key
       WHERE ${ou} AND d.epreuve = ?
+        ${vrais ? VRAI_JOUEUR : ''}
         AND d.wins + d.losses + d.draws > 0 AND d.updated_at >= ?
       ORDER BY ${ordreClassement('d.')}
       LIMIT ?`
@@ -982,8 +1008,17 @@ async function pool(db, echelon, zone, maintenant = Date.now(), epreuve = EPREUV
   // On lit un peu plus loin que la barre : les trente-deux qui courent, et les
   // suivants qu'on garde pour l'archive de la cloture — ou, au gel, pour la
   // liste d'attente (`garder`).
-  const large = formatDe(epreuve).partants + garder;
+  const large = formatDe(epreuve, echelon).partants + garder;
   const ep = String(epreuve || EPREUVE_DEFAUT);
+
+  // LE MEETING : les premiers du classement des duels de la discipline, tous
+  // pays confondus. Ni titre, ni qualifie d'office, ni nombre minimum : ce qui
+  // manque se complete (voir attribuerSelection).
+  if (estMeeting(echelon)) {
+    const l = await classement(db, { limite: large, maintenant, epreuve: ep, engagesDe, vrais: true });
+    const place = formatDe(ep, echelon).partants;
+    return { joueurs: l.slice(0, place), suivants: l.slice(place), doffice: new Set(), tenant: null, tenantEcarte: null };
+  }
 
   // LE TENANT DU TITRE DE CETTE EDITION, s'il y en a un.
   //
@@ -1279,7 +1314,7 @@ export async function annoncerEchelon(db, {
 export async function cloturerSelection(db, edition, maintenant = Date.now(), impose = null) {
   await ensureChampTables(db);
   const e = await db.prepare(
-    `SELECT id, echelon, zone, epreuve, debut, cloture, etat, engagement, decalage_min, secondaire, express
+    `SELECT id, echelon, zone, epreuve, debut, cloture, etat, engagement, decalage_min, secondaire, express, meeting
        FROM champ_editions WHERE id = ?`).bind(edition).first();
   if (!e) return { erreur: 'edition introuvable' };
   // `impose` : la selection finale, decidee par `attribuerSelection` a la fin
@@ -1288,14 +1323,15 @@ export async function cloturerSelection(db, edition, maintenant = Date.now(), im
   if (e.etat !== (impose && !impose.express ? 'confirmation' : 'annoncee')) return { erreur: 'edition deja cloturee', etat: e.etat };
 
   const ep = e.epreuve || EPREUVE_DEFAUT;
-  const phase0 = formatDe(ep).phases[0];
+  const partantsMax = formatDe(ep, e.echelon).partants;
+  const phase0 = formatDe(ep, e.echelon).phases[0];
   const nom = nomZone(e.zone, e.echelon);
-  const intitule = e.echelon === 'mondial'
+  const intitule = estMeeting(e.echelon) ? titreEdition(e) : e.echelon === 'mondial'
     ? 'Championnat du monde' : ECHELONS[e.echelon].nom + ' ' + nom.avec;
 
   const p = impose ? impose.p
     : await pool(db, e.echelon, e.zone, maintenant, ep, e.engagement ? e.id : null, !!e.secondaire);
-  const manque = !p.erreur && p.joueurs.length < formatDe(ep).partants;
+  const manque = !p.erreur && p.joueurs.length < partantsMax;
 
   // La zone a ete annoncee et ne peut pas tenir sa grille : elle a perdu des
   // joueurs actifs depuis l'annonce, ou ses champions ont expire.
@@ -1320,7 +1356,7 @@ export async function cloturerSelection(db, edition, maintenant = Date.now(), im
       donnees: {
         raison,
         joueurs: manque ? p.joueurs.length : p.joueurs,
-        requis: manque ? formatDe(ep).partants : p.requis,
+        requis: manque ? partantsMax : p.requis,
         champions: p.champions,
         repli: p.repli,
       },
@@ -1333,7 +1369,7 @@ export async function cloturerSelection(db, edition, maintenant = Date.now(), im
     return {
       erreur: raison, edition: e.id, annulee: true,
       joueurs: manque ? p.joueurs.length : p.joueurs,
-      requis: manque ? formatDe(ep).partants : p.requis,
+      requis: manque ? partantsMax : p.requis,
       champions: p.champions, repli: p.repli,
     };
   }
@@ -1358,6 +1394,7 @@ export async function cloturerSelection(db, edition, maintenant = Date.now(), im
       // raison : apres la cloture, plus rien de ce qui decide de la
       // competition ne doit dependre de l'heure a laquelle on le relit.
       tenant: !!(p.tenant && p.tenant.cle === j.cle),
+      fictif: !!j.invente,
     }));
 
   const grille = serpentin(joueurs, phase0.courses);
@@ -1365,9 +1402,9 @@ export async function cloturerSelection(db, edition, maintenant = Date.now(), im
   const lignes = [];
   grille.forEach((course, ic) => course.forEach(j => {
     lignes.push(db.prepare(
-      `INSERT INTO champ_partants (edition, name_key, nom, rang_duel, phase, course, tenant)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).bind(e.id, j.cle, j.nom, j.rang, phase0.cle, ic + 1, j.tenant ? 1 : 0));
+      `INSERT INTO champ_partants (edition, name_key, nom, rang_duel, phase, course, tenant, fictif)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(e.id, j.cle, j.nom, j.rang, phase0.cle, ic + 1, j.tenant ? 1 : 0, j.fictif ? 1 : 0));
   }));
 
   // L'instantane de la barre. `rang` est la position dans le vivier tel qu'il a
@@ -1394,8 +1431,8 @@ export async function cloturerSelection(db, edition, maintenant = Date.now(), im
     // La distance ouvre la phrase : c'est d'elle qu'on est champion, et le fil
     // d'annonces est le seul endroit ou un joueur lit l'edition en toutes
     // lettres.
-    texte: nomEpreuve(ep) + '. ' + formatDe(ep).partants + ' partants, ' + phase0.courses
-         + ' séries. Premier départ samedi.',
+    texte: nomEpreuve(ep) + '. ' + partantsMax + ' partants, ' + phase0.courses
+         + (estMeeting(e.echelon) ? ' séries, puis la finale.' : ' séries. Premier départ samedi.'),
     donnees: { partants: joueurs.length, doffice: p.doffice.size, epreuve: ep },
   });
 
@@ -1465,7 +1502,7 @@ export async function cloturerSelection(db, edition, maintenant = Date.now(), im
       ? { cle: p.tenantEcarte.cle, nom: p.tenantEcarte.nom, raison: 'inactif depuis le sacre' }
       : null,
     grille: grille.map((c, i) => ({ course: i + 1, joueurs: c })),
-    calendrier: calendrierDe(e.id, e.debut, e.decalage_min, e.express),
+    calendrier: calendrierDe(e.id, e.debut, e.decalage_min, e.express, e),
   };
 }
 
@@ -1508,12 +1545,13 @@ export async function gelerSelection(db, edition, maintenant = Date.now()) {
   if (!e.engagement) return cloturerSelection(db, edition, maintenant);
 
   const ep = e.epreuve || EPREUVE_DEFAUT;
-  const places = formatDe(ep).partants;
+  const places = formatDe(ep, e.echelon).partants;
   // Tout le monde, engage ou non : c'est la confirmation qui decide ensuite.
   const p = await pool(db, e.echelon, e.zone, maintenant, ep, null, !!e.secondaire, LISTE_ATTENTE);
   // Une zone qui ne tient pas sa grille meme sans filtre ne la tiendra pas
   // apres : la cloture classique l'annule, avec son annonce.
-  if (p.erreur || p.joueurs.length < places) return cloturerSelection(db, edition, maintenant);
+  // (un meeting court quand meme : l'attribution complete sa grille)
+  if (p.erreur || (p.joueurs.length < places && !estMeeting(e.echelon))) return cloturerSelection(db, edition, maintenant);
 
   const tous = [...p.joueurs, ...p.suivants];
   const engages = await clesEngagees(db, e.id);
@@ -1579,6 +1617,13 @@ export async function repondreSelection(db, nameKey, reponse, maintenant = Date.
   const g = await db.prepare(`SELECT pays FROM player_pays WHERE name_key = ?`).bind(k).first();
   if (!g || !g.pays) return { erreur: 'pays inconnu', code: 400 };
   const ed = await editionActive(db, g.pays);
+  const r = await repondreDans(db, ed, k, reponse, depuis, maintenant);
+  return r.erreur ? r : rangSelection(db, k);
+}
+
+/** La reponse d'un joueur dans UNE edition precise : la meme regle pour un championnat et pour un meeting. */
+export async function repondreDans(db, ed, k, reponse, depuis = TRANSITIONS[reponse], maintenant = Date.now()) {
+  if (!depuis) return { erreur: 'reponse inconnue', code: 400 };
   if (!ed || ed.etat !== 'confirmation') return { erreur: 'aucune confirmation en cours', code: 409 };
   if (ed.confirmationFin == null || maintenant >= ed.confirmationFin) {
     return { erreur: 'delai depasse', code: 409 };
@@ -1594,7 +1639,7 @@ export async function repondreSelection(db, nameKey, reponse, maintenant = Date.
     if (cur.statut !== reponse) return { erreur: 'reponse deja donnee', code: 409, statut: cur.statut };
   }
   oublierSelection(db, ed.id);
-  return rangSelection(db, k);
+  return { ok: true };
 }
 
 /**
@@ -1607,7 +1652,7 @@ export async function attribuerSelection(db, edition, maintenant = Date.now()) {
   if (!e) return { erreur: 'edition introuvable' };
   if (e.etat !== 'confirmation') return { erreur: 'pas en confirmation', etat: e.etat };
   const ep = e.epreuve || EPREUVE_DEFAUT;
-  const places = formatDe(ep).partants;
+  const places = formatDe(ep, e.echelon).partants;
 
   await db.prepare(
     `UPDATE champ_selection SET statut = 'forfait' WHERE edition = ? AND statut = 'a_confirmer'`
@@ -1625,7 +1670,17 @@ export async function attribuerSelection(db, edition, maintenant = Date.now()) {
 
   // Il manque encore du monde : des fictifs de la zone, hors de la liste.
   const ops = [];
-  if (repeches.length < vacantes) {
+  if (repeches.length < vacantes && estMeeting(e.echelon)) {
+    // Un meeting ne puise pas dans les fictifs des championnats : il invente ses adversaires.
+    let rang = lignes.length;
+    for (const x of await inventer(db, vacantes - repeches.length, new Set(lignes.map(l => l.cle)), e.id)) {
+      rang += 1;
+      ops.push(db.prepare(
+        `INSERT OR REPLACE INTO champ_selection (edition, name_key, nom, rang, palier, lp, retenu, statut, doffice, tenant, fictif)
+         VALUES (?, ?, ?, ?, NULL, NULL, 0, 'repeche', 0, 0, 1)`).bind(e.id, x.cle, x.nom, rang));
+      repeches.push({ ...x, rang, palier: null, lp: null, statut: 'repeche', doffice: 0, tenant: 0, fictif: 1 });
+    }
+  } else if (repeches.length < vacantes) {
     const fz = filtreZone(e.echelon, e.zone);
     const exclus = lignes.map(l => l.cle);
     const { results: extra } = await db.prepare(
@@ -1669,9 +1724,10 @@ export async function attribuerSelection(db, edition, maintenant = Date.now()) {
           AND name_key IN (${finale.map(() => '?').join(',')})`).bind(ep, ...finale.map(l => l.cle)).all();
     for (const r of f || []) force.set(r.name_key, r.mmr);
   }
-  const t = await tenantDuTitre(db, e.echelon, e.zone, maintenant);
+  const t = estMeeting(e.echelon) ? null : await tenantDuTitre(db, e.echelon, e.zone, maintenant);
   const p = {
-    joueurs: finale.map(l => ({ cle: l.cle, nom: l.nom, force: force.get(l.cle) || 0, palier: l.palier, lp: l.lp })),
+    joueurs: finale.map(l => ({ cle: l.cle, nom: l.nom, force: force.get(l.cle) || 0, palier: l.palier, lp: l.lp,
+                                invente: estMeeting(e.echelon) && !!l.fictif })),
     suivants: [],
     doffice: new Set(finale.filter(l => l.doffice).map(l => l.cle)),
     tenant: t && !t.prive && dedans.has(t.cle) ? t : null,
@@ -1689,8 +1745,28 @@ export async function attribuerSelection(db, edition, maintenant = Date.now()) {
  */
 const PRENOMS_EXPRESS = ['Léo', 'Hugo', 'Nolan', 'Yanis', 'Enzo', 'Malik', 'Théo', 'Ilyes', 'Axel', 'Moussa', 'Lucas', 'Rayan', 'Bastien', 'Kylian', 'Samy', 'Joris'];
 const NOMS_EXPRESS = ['Moreau', 'Diallo', 'Garnier', 'Benali', 'Roux', 'Traoré', 'Faure', 'Mercier', 'Camara', 'Lemoine', 'Barbier', 'Kone'];
-async function grilleExpress(db, a, joueur) {
-  const n = formatDe(a.epreuve).partants;
+/** `n` adversaires inventes dont aucun ne porte le nom d'un vrai compte, ni d'un partant deja la. */
+async function inventer(db, n, pris, graine = '') {
+  const noms = [];
+  // Les 192 couples prenom-nom, pris a partir d'un point propre a l'edition : deux
+  // disciplines du meme soir n'ont pas les memes inconnus au depart.
+  const total = PRENOMS_EXPRESS.length * NOMS_EXPRESS.length, depart = hacheFictif(graine) % total;
+  for (let j = 0; j < total; j++) {
+    const i = (depart + j) % total;
+    const nom = PRENOMS_EXPRESS[(i * 7 + Math.floor(i / 48)) % PRENOMS_EXPRESS.length] + ' ' + NOMS_EXPRESS[i % NOMS_EXPRESS.length];
+    if (!pris.has(nom.toLowerCase()) && !noms.includes(nom)) noms.push(nom);
+    if (noms.length >= n + 24) break;
+  }
+  const { results } = await db.prepare(
+    `SELECT name_key FROM duel_players WHERE name_key IN (${noms.map(() => '?').join(',')})
+     UNION SELECT name_key FROM player_pays WHERE name_key IN (${noms.map(() => '?').join(',')})`
+  ).bind(...noms.map(x => x.toLowerCase()), ...noms.map(x => x.toLowerCase())).all();
+  const reels = new Set((results || []).map(r => r.name_key));
+  return noms.filter(x => !reels.has(x.toLowerCase())).slice(0, n).map(nom => ({ cle: nom.toLowerCase(), nom }));
+}
+
+export async function grilleExpress(db, a, joueur) {
+  const n = formatDe(a.epreuve, a.echelon).partants;
   const p = await pool(db, a.echelon, a.zone, Date.now(), a.epreuve, null, false);
   const vus = new Set(joueur ? [joueur.cle] : []);
   const joueurs = ((p && !p.erreur && p.joueurs) || []).filter(j => !vus.has(j.cle)).slice(0, n - vus.size);
@@ -1875,7 +1951,9 @@ export async function cloturerEcheances(db, maintenant = Date.now()) {
  * qu'il faut convaincre de jouer.
  */
 /** Le calendrier d'une edition, courses hors calendrier comprises (COURSES_EXTRA). */
-export function calendrierDe(id, debut, decalageMin = 0, express = false) {
+export function calendrierDe(id, debut, decalageMin = 0, express = false, e = null) {
+  // Un meeting tient en une soiree, comptee depuis son premier depart (meetings-config.js).
+  if (e && estMeeting(e.echelon)) return calendrier(debut, calendrierMeeting(e.epreuve, !!express));
   // Le championnat accelere : toutes les courses le meme jour, comptees depuis `debut` (CALENDRIER_EXPRESS).
   if (express) {
     const d0 = (Number(decalageMin) || 0) * 60_000;
@@ -2015,8 +2093,8 @@ async function courseDe(db, edition, nameKey) {
   ).bind(edition, nameKey).first();
   if (!r || r.course == null) return null;
   const e = await db.prepare(
-    `SELECT debut, decalage_min, express FROM champ_editions WHERE id = ?`).bind(edition).first();
-  const rv = calendrierDe(edition, e ? e.debut : 0, e ? e.decalage_min : 0, e ? e.express : 0)
+    `SELECT debut, decalage_min, express, echelon, epreuve FROM champ_editions WHERE id = ?`).bind(edition).first();
+  const rv = calendrierDe(edition, e ? e.debut : 0, e ? e.decalage_min : 0, e ? e.express : 0, e)
     .find(x => x.phase === r.phase && x.course === r.course);
   return { phase: r.phase, numero: r.course, at: rv ? rv.at : null };
 }
@@ -2600,7 +2678,7 @@ export async function poserBulle(db, { edition, phase, nom, texte }, maintenant 
     return { error: 'pas de bulle dans cette phase', code: 400 };
   }
   const e = await db.prepare(
-    `SELECT id, phase, etat, debut, decalage_min, express FROM champ_editions WHERE id = ?`).bind(id).first();
+    `SELECT id, phase, etat, debut, decalage_min, express, echelon, epreuve FROM champ_editions WHERE id = ?`).bind(id).first();
   if (!e) return { error: 'edition introuvable', code: 404 };
   if (e.etat !== 'ouverte') return { error: 'edition fermee', code: 409 };
   if (e.phase !== phase) return { error: 'ce n est pas la phase en cours', code: 409 };
@@ -2615,7 +2693,7 @@ export async function poserBulle(db, { edition, phase, nom, texte }, maintenant 
     return { error: 'un partant fictif n a pas de bulle', code: 403 };
   }
 
-  const rv = calendrierDe(id, e.debut, e.decalage_min, e.express).find(x => x.phase === phase && x.course === p.course);
+  const rv = calendrierDe(id, e.debut, e.decalage_min, e.express, e).find(x => x.phase === phase && x.course === p.course);
   if (!rv) return { error: 'course hors calendrier', code: 409 };
   if (maintenant >= rv.at - BULLE_AVANT_PISTOLET_MS) {
     return { error: 'trop tard', code: 409 };
@@ -2754,7 +2832,7 @@ export async function editionsDe(db, nameKey, maintenant = Date.now()) {
   const { results } = await db.prepare(
     `SELECT e.id, e.debut FROM champ_editions e
        JOIN champ_partants p ON p.edition = e.id
-      WHERE p.name_key = ?
+      WHERE p.name_key = ? AND e.echelon <> 'meeting'
         AND (e.etat NOT IN ('terminee', 'annulee')
              OR COALESCE(e.fini_le, e.debut) > ?)
       ORDER BY e.etat = 'terminee', e.debut DESC, e.decalage_min`
@@ -2771,7 +2849,7 @@ export async function etatEdition(db, id) {
     `SELECT * FROM champ_editions WHERE id = ?`).bind(id).first();
   if (!e) return null;
   const { results: partants } = await db.prepare(
-    `SELECT name_key, nom, rang_duel, phase, course, sorti_en, tenant
+    `SELECT name_key, nom, rang_duel, phase, course, sorti_en, tenant, fictif
        FROM champ_partants WHERE edition = ? ORDER BY course, rang_duel`).bind(id).all();
   const { results: tous } = await db.prepare(
     `SELECT phase, course, name_key, ms, place, motif, motif_ms FROM champ_resultats
@@ -2797,8 +2875,9 @@ export async function etatEdition(db, id) {
   // format est une regle de competition, et la dupliquer cote client garantit
   // qu'un jour les deux ne diront plus la meme chose.
   const z = nomZone(e.zone, e.echelon);
-  const iPhase = formatDe(e.epreuve).phases.findIndex(p => p.cle === e.phase);
-  const cfg = formatDe(e.epreuve).phases[iPhase] || null;
+  const format = formatDe(e.epreuve, e.echelon);
+  const iPhase = format.phases.findIndex(p => p.cle === e.phase);
+  const cfg = format.phases[iPhase] || null;
   // Le rang de l'edition parmi celles de son echelon et de sa zone, a la date
   // de creation — l'identifiant departage deux creations a la meme milliseconde.
   const avant = await db.prepare(
@@ -2810,6 +2889,9 @@ export async function etatEdition(db, id) {
     id: e.id, echelon: e.echelon, zone: e.zone, debut: e.debut,
     // Le championnat accelere de la base de test (CALENDRIER_EXPRESS) : le jeu peut le dire.
     express: !!e.express,
+    // La soiree du meeting de fin de mois (AAAA-MM-JJ, « essai »), et son nom anglais ; null pour un championnat.
+    meeting: e.meeting || null,
+    titreEn: estMeeting(e.echelon) ? titreMeeting(e.meeting).en : null,
     expressJoueur: e.express ? (e.express_joueur || null) : null,
     expressLance: e.express ? (e.express_lance || null) : null,
     creeLe: e.cree_le,
@@ -2827,18 +2909,17 @@ export async function etatEdition(db, id) {
     zoneNom: z.nom,
     // Le nom anglais de la zone, pour que le client compose son propre titre.
     zoneNomEn: z.nomEn,
-    titre: e.echelon === 'mondial' ? ECHELONS.mondial.nom
-         : ECHELONS[e.echelon].nom + ' ' + z.avec,
+    titre: titreEdition(e, z),
     phase: e.phase, etat: e.etat,
     phaseNom: cfg ? cfg.nom : e.phase,
     phaseIndex: iPhase,
-    phases: formatDe(e.epreuve).phases.map(p => ({ cle: p.cle, nom: p.nom, courses: p.courses })),
+    phases: format.phases.map(p => ({ cle: p.cle, nom: p.nom, courses: p.courses })),
     courses: cfg ? cfg.courses : 0,
     parCourse: cfg ? cfg.parCourse : 0,
     directsParCourse: cfg ? cfg.directsParCourse : 0,
     repechages: cfg ? cfg.repechages : 0,
     champion: e.champion_nom || null,
-    partants: (partants || []).map(p => ({ ...p, tenant: !!p.tenant })),
+    partants: (partants || []).map(({ fictif, ...p }) => ({ ...p, tenant: !!p.tenant, ...(fictif ? { invente: true } : {}) })),
     resultats: res || [],
     mots: (mots || []).map(m => ({ ...m, a_voix: !!m.a_voix })),
     bulles: bulles || [],
@@ -2872,7 +2953,7 @@ export async function etatEdition(db, id) {
       };
     })(),
 
-    calendrier: calendrierDe(e.id, e.debut, e.decalage_min, e.express),
+    calendrier: calendrierDe(e.id, e.debut, e.decalage_min, e.express, e),
     petiteFinale: pf ? vuePetiteFinale(pf, partants || [], (tous || []).filter(r => r.phase === pf.phase)) : null,
   };
 }
@@ -3042,7 +3123,7 @@ export async function contexteCourse(db, edition, phase, course) {
   const grille = e.partants
     .filter(p => p.phase === phase && p.course === course)
     .sort(ordreDesCouloirs(edition, phase, course))
-    .map((p, i) => ({ cle: p.name_key, nom: p.nom, couloir: i + 1, fictif: false }));
+    .map((p, i) => ({ cle: p.name_key, nom: p.nom, couloir: i + 1, fictif: false, invente: !!p.invente }));
   if (!grille.length) return { erreur: 'course inconnue' };
   // LES PARTANTS FICTIFS — ceux que `tools/champ-combler.mjs` a poses pour
   // completer une grille (player_pays.source = 'fictif'). Ils courent un
@@ -3054,9 +3135,10 @@ export async function contexteCourse(db, edition, phase, course) {
     ? new Set(grille.map(g => g.cle).filter(k => k !== e.expressJoueur))
     : await clesFictives(db, grille.map(g => g.cle));
   for (const g of grille) {
-    g.fictif = fictifs.has(g.cle);
+    g.fictif = fictifs.has(g.cle) || g.invente;
+    delete g.invente;
     if (g.fictif) {
-      g.ms = e.express ? chronoExpress(e.id, phase, g.cle, e.epreuve) : chronoFictif(e.id, phase, g.cle, e.epreuve);
+      g.ms = estMeeting(e.echelon) ? chronoInvente(e.id, phase, g.cle, e.epreuve) : e.express ? chronoExpress(e.id, phase, g.cle, e.epreuve) : chronoFictif(e.id, phase, g.cle, e.epreuve);
       g.faux_ms = null;
     }
   }
@@ -3102,7 +3184,8 @@ export async function clesFictives(db, cles) {
  * devant, un vrai joueur plus lent ou absent peut rester derriere.
  */
 /** Une epreuve dans une phrase : « 100 m », « 200 m en salle ». */
-const nomEpreuve = (ep) => (ep === '200s' || ep === '400s' ? `${ep.slice(0, -1)} m en salle` : `${ep} m`);
+const nomEpreuve = (ep) => (ep === '200s' || ep === '400s' ? `${ep.slice(0, -1)} m en salle`
+  : EPREUVES_JEU[ep] ? EPREUVES_JEU[ep].libelle : `${ep} m`);
 const FACTEUR_EPREUVE = { '100': 1, '200': 2.08, '400': 4.7, '60': 0.7, '200s': 2.16, '400s': 4.85 };
 function hacheFictif(texte) {
   let h = 2166136261;
@@ -3117,6 +3200,12 @@ function hacheFictif(texte) {
 export function chronoExpress(edition, phase, cle, epreuve) {
   const u = (hacheFictif(`${edition}|${phase}|${cle}|express`) % 10000) / 10000;
   return Math.round((9850 + u * 1000) * (FACTEUR_EPREUVE[String(epreuve)] || 1));
+}
+
+/** Le chrono d'un adversaire invente pour un meeting, entre les deux bornes de sa discipline (CHRONO_INVENTE). */
+export function chronoInvente(edition, phase, cle, epreuve) {
+  const [vite, lent] = CHRONO_INVENTE[String(epreuve)] || CHRONO_INVENTE['100'];
+  return Math.round(vite + (hacheFictif(`${edition}|${phase}|${cle}|meeting`) % 10000) / 10000 * (lent - vite));
 }
 
 export function chronoFictif(edition, phase, cle, epreuve) {
@@ -3163,14 +3252,15 @@ export function fauxDepartFictif(edition, phase, course, clesFictives) {
 export async function courirSansPersonne(db, maintenant = Date.now()) {
   await ensureChampTables(db);
   const { results: eds } = await db.prepare(
-    `SELECT id FROM champ_editions WHERE etat = 'ouverte'`).all();
+    `SELECT id, echelon, epreuve, debut, decalage_min, express, phase FROM champ_editions WHERE etat = 'ouverte'`).all();
   const rangees = [];
-  for (const { id } of eds || []) {
+  for (const { id, ...ligne } of eds || []) {
+    if (!meetingEnAction(id, ligne, maintenant)) continue;
     const e = await etatEdition(db, id);
     if (!e) continue;
     for (const rv of e.calendrier || []) {
       if (rv.phase !== e.phase || !rv.course) continue;
-      const range = (e.express ? RANGEMENT_EXPRESS_MIN : 15) * 60 * 1000;
+      const range = (estMeeting(e.echelon) ? RANGEMENT_MEETING_MIN : e.express ? RANGEMENT_EXPRESS_MIN : 15) * 60 * 1000;
       if (!(rv.at + range < maintenant && maintenant < rv.at + 24 * 3600 * 1000)) continue;
       if ((e.resultats || []).some(r => r.phase === e.phase && r.course === rv.course)) continue;
       // (sa course attend celui qui repete : tenirLesExpress)
@@ -3180,6 +3270,19 @@ export async function courirSansPersonne(db, maintenant = Date.now()) {
     }
   }
   return rangees;
+}
+
+/**
+ * Onze disciplines ouvertes le meme soir : relire chacune en entier toutes les
+ * cinq minutes, de la cloture au vendredi, ferait des milliers de lectures pour
+ * rien. Le calendrier d'un meeting se deduit de sa ligne : on ne charge que
+ * celles dont un rendez-vous de la phase en cours est passe. Un championnat est
+ * toujours lu, comme avant.
+ */
+function meetingEnAction(id, ligne, maintenant) {
+  if (!estMeeting(ligne.echelon)) return true;
+  return calendrierDe(id, ligne.debut, ligne.decalage_min, ligne.express, ligne)
+    .some(r => r.phase === ligne.phase && r.at <= maintenant && maintenant < r.at + 24 * 3600 * 1000);
 }
 
 /** Range une course que personne n'est venu courir. Null si elle n'a pas de grille, ou qu'elle est deja courue. */
@@ -3277,11 +3380,12 @@ export async function avancerExpress(db, edition, phase, maintenant = Date.now()
  * Recommencer : un nouveau championnat accelere remplace le precedent du meme joueur, ou celui qu'un autre a laisse
  * depuis trois heures. Sa date recule d'une semaine : l'ecran montre l'edition la plus recente (editionsDe).
  */
-async function remplacerExpress(db, cle, maintenant = Date.now()) {
+export async function remplacerExpress(db, cle, maintenant = Date.now(), meeting = false) {
   await db.prepare(
     `UPDATE champ_editions SET etat = 'annulee', debut = debut - ?
-      WHERE express = 1 AND etat NOT IN ('terminee', 'annulee') AND (express_joueur = ? OR cree_le < ?)`
-  ).bind(VISIBLE_APRES_LA_FIN_MS, cle, maintenant - 3 * 3600 * 1000).run();
+      WHERE express = 1 AND (echelon = 'meeting') = ?
+        AND etat NOT IN ('terminee', 'annulee') AND (express_joueur = ? OR cree_le < ?)`
+  ).bind(VISIBLE_APRES_LA_FIN_MS, meeting ? 1 : 0, cle, maintenant - 3 * 3600 * 1000).run();
 }
 
 /**
@@ -3309,9 +3413,10 @@ async function remplacerExpress(db, cle, maintenant = Date.now()) {
 export async function cloturerAuxHeures(db, maintenant = Date.now(), { test = false } = {}) {
   await ensureChampTables(db);
   const { results: eds } = await db.prepare(
-    `SELECT id FROM champ_editions WHERE etat = 'ouverte'`).all();
+    `SELECT id, echelon, epreuve, debut, decalage_min, express, phase FROM champ_editions WHERE etat = 'ouverte'`).all();
   const closes = [];
-  for (const { id } of eds || []) {
+  for (const { id, ...ligne } of eds || []) {
+    if (!meetingEnAction(id, ligne, maintenant)) continue;
     const e = await etatEdition(db, id);
     if (!e) continue;
     const rv = (e.calendrier || []).find(r => r.phase === e.phase && (r.reveal || r.ceremonie));
@@ -3355,7 +3460,7 @@ export async function enregistrerCourse(db, { edition, phase, course, chronos })
   // (plancher.js) n'est pas une course jouee, et il est ecarte comme tout
   // chrono hors bornes — le coureur est alors sans chrono, pas premier.
   const edEpreuve = await db.prepare(
-    `SELECT epreuve FROM champ_editions WHERE id = ?`).bind(edition).first();
+    `SELECT epreuve, echelon FROM champ_editions WHERE id = ?`).bind(edition).first();
   const epreuveDeLEdition = edEpreuve ? edEpreuve.epreuve : EPREUVE_DEFAUT;
 
   const lignes = [];
@@ -3385,7 +3490,7 @@ export async function enregistrerCourse(db, { edition, phase, course, chronos })
   // on peut donc les annoncer des l'arrivee, ce que la mise en scene demande.
   // Les repeches, eux, se calculent sur les quatre series et attendent la
   // cloture — c'est tout l'ecart entre ce qui se voit et ce qui se devine.
-  const cfgPhase = formatDe(epreuveDeLEdition).phases.find(x => x.cle === phase);
+  const cfgPhase = formatDe(epreuveDeLEdition, edEpreuve && edEpreuve.echelon).phases.find(x => x.cle === phase);
   const { results: arrivee } = await db.prepare(
     `SELECT r.name_key AS cle, r.ms, r.motif, p.nom, p.rang_duel AS rang
        FROM champ_resultats r JOIN champ_partants p
@@ -3435,8 +3540,9 @@ export async function cloturerPhase(db, edition, { test = false } = {}) {
   if (!e) return { erreur: 'edition introuvable' };
   if (e.etat === 'terminee') return { erreur: 'edition terminee' };
 
-  const iPhase = formatDe(e.epreuve).phases.findIndex(p => p.cle === e.phase);
-  const cfg = formatDe(e.epreuve).phases[iPhase];
+  const format = formatDe(e.epreuve, e.echelon);
+  const iPhase = format.phases.findIndex(p => p.cle === e.phase);
+  const cfg = format.phases[iPhase];
 
   // On rassemble les chronos, course par course, avec de quoi departager.
   //
@@ -3448,7 +3554,7 @@ export async function cloturerPhase(db, edition, { test = false } = {}) {
   // fin, sans que personne l'ait decide.
   const { results: brut } = await db.prepare(
     `SELECT r.course, r.name_key AS cle, r.ms, p.nom, p.rang_duel AS rang,
-            p.tenant AS tenant,
+            p.tenant AS tenant, p.fictif AS invente,
             (SELECT MIN(x.ms) FROM champ_resultats x
               WHERE x.edition = r.edition AND x.name_key = r.name_key
                 AND x.phase <> r.phase) AS msPrecedent
@@ -3471,12 +3577,15 @@ export async function cloturerPhase(db, edition, { test = false } = {}) {
   }
 
   // La finale ne qualifie personne : elle sacre.
-  if (iPhase === formatDe(e.epreuve).phases.length - 1) {
+  if (iPhase === format.phases.length - 1) {
     const p = podium(courses[0], cfg.podium);
     const majPlaces = p.classement.map(r => db.prepare(
       `UPDATE champ_resultats SET place = ? WHERE edition = ? AND phase = ? AND name_key = ?`
     ).bind(r.place, edition, e.phase, r.cle));
     await db.batch(majPlaces);
+    // Un meeting donne un vainqueur, pas un titre : ni medaille devant le nom
+    // (celles du dernier championnat y restent), ni champion a detroner.
+    if (estMeeting(e.echelon)) return finirMeeting(db, edition, e, p);
     if (!p.champion) return { erreur: 'aucun finaliste n a de chrono' };
     await poserMedailles(db, edition, e, p.podium);
     // Les finalistes partent avec le sacre : c'est de leur presence en finale
@@ -3500,7 +3609,7 @@ export async function cloturerPhase(db, edition, { test = false } = {}) {
   if (e.express && e.express_joueur && dOffice) dOffice.add(e.express_joueur);
 
   const q = qualifier(courses, cfg, dOffice);
-  const suivante = formatDe(e.epreuve).phases[iPhase + 1];
+  const suivante = format.phases[iPhase + 1];
 
   // PRIORITE AUX VRAIS JOUEURS, ET UNE PHASE SUIVANTE PLEINE (26/09).
   //
@@ -3514,6 +3623,7 @@ export async function cloturerPhase(db, edition, { test = false } = {}) {
   // Un vrai joueur sans chrono (forfait, carton rouge) ne passe pas.
   {
     const fictives = await clesFictives(db, (brut || []).map(r => r.cle));
+    for (const r of brut || []) if (r.invente) fictives.add(r.cle);
     const places = suivante.courses * suivante.parCourse;
     const parMs = (a, b) => (a.ms ?? Infinity) - (b.ms ?? Infinity);
     const dehors = [...q.elimines];
@@ -3630,6 +3740,8 @@ export async function cloturerPhase(db, edition, { test = false } = {}) {
   const qualifies = [...q.directs, ...q.repeches]
     .sort((a, b) => (a.ms ?? Infinity) - (b.ms ?? Infinity))
     .map((r, i) => ({ ...r, rang: i + 1 }));
+  // Personne n'a de chrono en series : une finale vide attendrait pour rien.
+  if (estMeeting(e.echelon) && !qualifies.length) return finirMeeting(db, edition, e, { champion: null, podium: [], classement: [] });
   const grille = serpentin(qualifies, suivante.courses);
 
   const ecritures = [];
@@ -3692,6 +3804,27 @@ export async function cloturerPhase(db, edition, { test = false } = {}) {
     elimines: q.elimines.length,
     grille: grille.map((c, i) => ({ course: i + 1, joueurs: c.map(j => j.nom) })),
   };
+}
+
+/**
+ * La fin d'une discipline de meeting : son vainqueur et son podium s'annoncent.
+ * Sans aucun chrono (personne n'est venu), elle se termine sans vainqueur.
+ */
+async function finirMeeting(db, edition, e, p) {
+  const gagnant = p.champion;
+  await db.prepare(
+    `UPDATE champ_editions SET etat = 'terminee', champion_key = ?, champion_nom = ?, fini_le = ? WHERE id = ?`
+  ).bind(gagnant ? gagnant.cle : null, gagnant ? gagnant.nom : null, Date.now(), edition).run();
+  const libelle = libelleTitre(e.echelon, e.zone, e.epreuve);
+  if (gagnant) {
+    await annoncer(db, {
+      edition, echelon: e.echelon, zone: e.zone, type: 'sacre',
+      titre: gagnant.nom + ' — ' + libelle, texte: null,
+      donnees: { champion: gagnant.nom, libelle, meeting: true },
+    });
+  }
+  return { phase: e.phase, finale: true, meeting: true, podium: p.podium, classement: p.classement,
+           libelle, champion: gagnant ? gagnant.nom : null };
 }
 
 /**
@@ -4047,6 +4180,7 @@ export async function tenantDuTitre(db, echelon, zone, maintenant = Date.now(), 
  * Maroc, des Etats-Unis. Le mondial, lui, n'a pas de zone a nommer.
  */
 export function libelleTitre(echelon, zone, epreuve = null) {
+  if (estMeeting(echelon)) return 'Vainqueur' + (epreuve ? ' du ' + nomEpreuve(String(epreuve)) : ' du meeting');
   const z = nomZone(zone, echelon);
   const base = echelon === 'mondial' ? ECHELONS.mondial.titre
     : (ECHELONS[echelon].titre || '{zone}')
@@ -4199,7 +4333,7 @@ export async function fluxDirect(db, { zone = null, depuis = 0, limite = 50 } = 
   const { results } = await db.prepare(
     z
       ? `SELECT * FROM champ_annonces WHERE zone = ? AND id > ? ORDER BY id LIMIT ?`
-      : `SELECT * FROM champ_annonces WHERE id > ? ORDER BY id LIMIT ?`
+      : `SELECT * FROM champ_annonces WHERE id > ? AND echelon <> 'meeting' ORDER BY id LIMIT ?`
   ).bind(...(z ? [z, depuis, limite] : [depuis, limite])).all();
 
   const annonces = (results || []).map(r => ({
@@ -4315,6 +4449,8 @@ export async function recapMondial(db, { echelon = null } = {}) {
   await ensureChampTables(db);
   const args = [], ou = [];
   if (echelon) { ou.push('echelon = ?'); args.push(echelon); }
+  // Le recapitulatif des championnats : un meeting a sa propre route (meetings.js).
+  else ou.push(`echelon <> 'meeting'`);
   const filtre = ou.length ? 'WHERE ' + ou.join(' AND ') : '';
 
   const { results: editions } = await db.prepare(

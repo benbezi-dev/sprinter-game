@@ -44,6 +44,8 @@ import {
   fluxDirect, recapMondial, tableauNations,
   poserMotDeCourse, voixDuMot, poserBulle, moderer, moderation, salleNoireOuverte,
 } from './championnats.js';
+import { annoncerMeeting, essaiMeeting, repondreMeeting, etatMeeting } from './meetings.js';
+import { MEETING_AUTOMATIQUE } from './meetings-config.js';
 import { tableauDesNations, figerLaSemaine, EPREUVE_NATIONS } from './nations.js';
 import {
   stadeValide, recordsDeLEpreuve, recordsDuJoueur, titresDeLaCourse, paysDuJoueur,
@@ -189,6 +191,8 @@ const relaisOuvert = () => true;
  * fil, les titres, sa propre edition — reste ouvert a tous.
  */
 const championnatsOuverts = () => true;
+/** Le meeting de fin de mois (25/12/2026, l'auteur : « pour test ») : canal de test seulement. */
+const meetingsOuverts = (canal) => !!canal.test;
 
 /**
  * Une finale sacre. C'est le moment le plus fort du bareme apres la tete d'un
@@ -201,7 +205,7 @@ const championnatsOuverts = () => true;
  * sacre pas, et `noter()` refuse d'elle-meme le canal de test.
  */
 function signalerSacre(canal, edition, r) {
-  if (!r || r.erreur || !r.finale || !r.podium) return null;
+  if (!r || r.erreur || !r.finale || !r.podium || r.meeting) return null;
   const [or, argent] = r.podium;
   return regarderSacre(canal, {
     id: edition,
@@ -1441,6 +1445,14 @@ export default {
           })
           .catch(e => console.log('champ phases KO', nom, String(e && e.message || e)))
       );
+      // Le meeting du mois, sur les bases ou il est ouvert (meetings-config.js).
+      if (MEETING_AUTOMATIQUE[nom]) {
+        ctx.waitUntil(
+          annoncerMeeting(db, quand)
+            .then(b => { if (b) console.log('meeting annonce', nom, JSON.stringify(b)); })
+            .catch(e => console.log('meeting KO', nom, String(e && e.message || e)))
+        );
+      }
       ctx.waitUntil(
         cloturerEcheances(db, quand)
           .then(b => {
@@ -3072,6 +3084,30 @@ async function servir(request, env, ctx, porteur) {
       }
 
       // Mon championnat, s'il y en a un. Le jeu n'a que le nom du joueur.
+      /* LE MEETING DE FIN DE MOIS (meetings.js) : sa carte, la reponse du joueur
+         et l'essai. Ferme hors du canal de test. */
+      if (sous === 'meeting' && request.method === 'GET') {
+        if (!meetingsOuverts(canal)) return json({ ouvert: false });
+        return json(await etatMeeting(env.DB, cleanName(url.searchParams.get('name') || '')));
+      }
+      if ((sous === 'meeting/repondre' || sous === 'meeting/essai') && request.method === 'POST') {
+        if (!meetingsOuverts(canal)) return json({ error: 'meeting : canal de test seulement' }, 403);
+        let body;
+        try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
+        const { device_id, name, oui, epreuve } = body || {};
+        if (!isValidDeviceId(device_id)) return json({ error: 'device_id invalide' }, 400);
+        const nom = cleanName(name).trim(), key = nom.toLowerCase();
+        if (!key || key === 'anonyme') return json({ error: 'nom invalide' }, 400);
+        if (!(await peutUtiliser(env.DB, key, device_id))) {
+          ctx.waitUntil(noterRefus(env.DB, { route: '/champ/' + sous, nameKey: key, deviceId: device_id }));
+          return json({ error: 'ce nom ne t appartient pas' }, 403);
+        }
+        const r = sous === 'meeting/essai'
+          ? await essaiMeeting(env.DB, { cle: key, nom }, epreuve)
+          : await repondreMeeting(env.DB, key, !!oui, epreuve || null);
+        return r.erreur ? json({ error: r.erreur }, r.code || 400) : json(r);
+      }
+
       if (sous === 'mien' && request.method === 'GET') {
         const key = String(url.searchParams.get('name') || '').trim().toLowerCase();
         const ids = key ? await editionsDe(env.DB, key) : [];

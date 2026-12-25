@@ -6,6 +6,7 @@
    echelons, seuil d'ouverture d'un pays. Les avoir ici plutot que disperses
    dans le code est ce qui rendra ces reglages possibles sans relire le moteur.
 --------------------------------------------------------------------------- */
+import { estMeeting, formatMeeting } from './meetings-config.js';
 
 /**
  * L'epreuve sur laquelle un championnat se court.
@@ -82,7 +83,9 @@ const FORMAT_ANNEAU = {
     repechages: { series: 4, demies: 2, finale: 0 }[p.cle],
   })),
 };
-export function formatDe(epreuve) {
+export function formatDe(epreuve, echelon = null) {
+  // Le meeting de fin de mois : seize partants, series puis finale (meetings-config.js).
+  if (estMeeting(echelon)) return formatMeeting(epreuve);
   return epreuve === '200s' || epreuve === '400s' ? FORMAT_ANNEAU : FORMAT;
 }
 
@@ -178,6 +181,8 @@ export const LIEUX = [
 
 /** Le lieu impose a la `rang`-ieme edition de cet echelon et de cette zone, ou `null`. */
 export function lieuDeLEdition(echelon, zone, rang, epreuve) {
+  // Au meeting, le 60 m haies se court dans la salle comme le 60 m.
+  if (estMeeting(echelon) && ['60h', '60hf'].includes(String(epreuve))) return 'salle';
   if (EPREUVES_EN_SALLE.includes(String(epreuve))) return 'salle';
   const r = LIEUX.find(l => l.echelon === echelon && l.zone === zone && l.rang === rang);
   return r ? r.lieu : null;
