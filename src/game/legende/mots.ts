@@ -33,6 +33,12 @@ const MOTS: Record<string, [string, string]> = {
   chi_bat_ciseaux: ['LES CISEAUX COUPENT LA FEUILLE', 'SCISSORS CUT PAPER'],
   chi_sort:     ['NE COURT PAS', 'IS OUT'],
   chi_contre_toi: ['courent contre toi', 'run against you'],
+  // son histoire, avant l'affiche (LegendeHistoire.tsx)
+  histoire:     ['SON HISTOIRE', 'HIS STORY'],
+  histoire_de:  ['L’histoire de {b}', 'The story of {b}'],
+  histoire_suite: ['Touche pour continuer', 'Tap to continue'],
+  histoire_fin: ['Touche pour l’affronter', 'Tap to face him'],
+  passer_court: ['PASSER', 'SKIP'],
   toi:          ['TOI', 'YOU'],
   a_battre:     ['à battre : {s}', 'to beat: {s}'],
   partir:       ['PARTIR', 'GO'],
