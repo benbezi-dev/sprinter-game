@@ -73,6 +73,9 @@ export function RecordPopup() {
     // Le corps de la carriere d'athlete (game/athlete/) n'est pas celui des autres :
     // son chrono reste dans son palmares, jamais au classement mondial.
     if (SprinterApp.G.reglagesJoueur) return;
+    // Une etape de la Legende se court sur une allure a part (legende/stades.ts, ALLURES) : au 100 m elle descend jusqu'a
+    // 9"58 quand le reste du jeu s'arrete a 9"85. Son chrono n'entre donc jamais au classement mondial (audit, 26/12/2026).
+    if (SprinterApp.LEVELS[SprinterApp.G.levelIdx]?.horsClassement) return;
     const key = raceKey as RaceKey;
     let cancelled = false;
     const t0 = SprinterApp.G.recTrace;

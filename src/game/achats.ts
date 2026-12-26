@@ -44,6 +44,11 @@ export async function verifierAchats(): Promise<void> {
     // Android : "1" = payé ; "0" = paiement en attente, pas encore valable. iOS : pas d'état, la présence suffit.
     poser(purchases.some(p => p.productIdentifier === ID_SANS_PUBS &&
       (p.purchaseState === undefined || p.purchaseState === '1')));
+    // Android : un achat paye en differe, ou coupe avant la fin, n'a jamais ete acquitte, et Google le rembourse au bout de
+    // trois jours. On l'acquitte donc a la relecture. Sans l'attendre : le bouton n'a pas a rester suspendu a la boutique.
+    const du = purchases.find(p => p.productIdentifier === ID_SANS_PUBS);
+    if (du?.purchaseState === '1' && du.isAcknowledged === false && du.purchaseToken)
+      void NativePurchases.acknowledgePurchase({ purchaseToken: du.purchaseToken }).catch(() => { /* retente au prochain lancement */ });
   } catch { /* store injoignable : on garde ce qu'on savait */ }
 }
 
