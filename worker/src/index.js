@@ -907,6 +907,9 @@ async function ensurePlayerTables(db) {
   // ont reserve leur nom.
   try { await db.prepare(`ALTER TABLE players ADD COLUMN insta TEXT`).run(); }
   catch (e) { /* colonne deja presente */ }
+  // peutUtiliser cherche par code a chaque nom libre : sans index, toute la table y passe.
+  try { await db.prepare(`CREATE INDEX IF NOT EXISTS idx_players_code ON players (code)`).run(); }
+  catch (e) { /* plus lent, pas faux */ }
   joueursReady.add(db);
 }
 
@@ -925,7 +928,10 @@ async function peutUtiliser(db, nameKey, deviceId) {
   await ensurePlayerTables(db);
   const p = await db.prepare(`SELECT name_key FROM players WHERE name_key = ?`)
     .bind(nameKey).first();
-  if (!p) return true;                             // nom encore libre
+  // Nom encore libre, sauf si c'est le CODE DE RECUPERATION de quelqu'un (26/12/2026). Colle dans le champ du
+  // nom, il devenait le nom de l'appareil le temps d'une reponse, et un record ou un duel en attente partait
+  // dessous : le code s'affichait au classement, et il suffit a reprendre le compte. /claim le refusait deja.
+  if (!p) return !(await estUnCode(db, nameKey));
   const d = await db.prepare(
     `SELECT 1 AS ok FROM player_devices WHERE name_key = ? AND device_id = ?`
   ).bind(nameKey, deviceId).first();
