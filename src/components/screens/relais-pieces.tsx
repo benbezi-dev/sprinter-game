@@ -252,12 +252,15 @@ export function pourquoiElimine(el: { raison: string; relais: number | null }): 
 export function Entree({ refusee, onQuitter }: { refusee: boolean; onQuitter: () => void }) {
   const { N } = SprinterApp;
   return (
-    <div className="fixed inset-0 z-40 flex flex-col items-center justify-center gap-5 px-8 bg-[#05070d]/80">
-      {refusee ? <p role="alert" className="text-center text-sm text-destructive">{N.t('relais_porte_close')}</p>
-        : <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />}
-      <button onClick={onQuitter} className="p-3 text-[10px] tracking-widest text-muted-foreground hover:text-foreground">
-        {N.t('live_leave')}
-      </button>
+    <div className="fixed inset-0 z-40 flex items-center justify-center px-4 bg-[#05070d]/90 backdrop-blur-sm">
+      <div className="w-full max-w-sm bg-card/80 backdrop-blur-xl border border-emerald-400/30 rounded-2xl p-5 shadow-2xl
+                      flex flex-col items-center gap-3">
+        {refusee ? <p role="alert" className="text-center text-sm text-destructive">{N.t('relais_porte_close')}</p>
+          : <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />}
+        <button onClick={onQuitter} className="p-3 text-[10px] tracking-widest text-muted-foreground hover:text-foreground">
+          {N.t('live_leave')}
+        </button>
+      </div>
     </div>
   );
 }
