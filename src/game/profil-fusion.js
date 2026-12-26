@@ -173,9 +173,13 @@ function fusionMessage(r, ici, la) {
     return m && nombre(m.lu) ? { lu: m.lu, victoires: Math.max(0, total(p) - (nombre(m.depart) || 0)) } : null;
   }).filter(Boolean);
   if (!lus.length) return;
+  const victoires = Math.max(...lus.map(m => m.victoires));
+  // Le compte garde est celui dont `total` + `avant` est le plus haut : celui d'un ancien joueur, riche en `avant`, peut avoir
+  // un `total` plus petit que les victoires gagnees sur le telephone neuf. On le remonte, sinon elles seraient effacees.
+  if (total(r) < victoires) r[COMPTE] = JSON.stringify({ ...objet(lire(r[COMPTE])), total: victoires });
   r[MESSAGE] = JSON.stringify({
     lu: Math.min(...lus.map(m => m.lu)),
-    depart: Math.max(0, total(r) - Math.max(...lus.map(m => m.victoires))),
+    depart: total(r) - victoires,
   });
 }
 
