@@ -12,11 +12,14 @@
 // « plus tard » ne menait a aucun plus tard.
 //
 // CE QUE FAIT CE MODULE. Il garde le chrono sur l'appareil, et le renvoie tout
-// seul : au lancement du jeu, et des que le nom du joueur change. Ce second
-// moment est le bon precisement pour le refus qui ne s'arrange pas — un nom
-// reserve par un autre appareil. Le joueur va relier le sien dans MES COURSES,
-// `saveName` emet NOM_CHANGE, et le record part dans la seconde qui suit, sans
-// que personne ait a y repenser.
+// seul : au lancement du jeu, et des que le serveur reconnait un nom a cet
+// appareil. Ce second moment est le bon precisement pour le refus qui ne
+// s'arrange pas — un nom reserve par un autre appareil. Le joueur va relier le
+// sien dans MES COURSES, `confirmerNom` emet NOM_CONFIRME, et le record part
+// dans la seconde qui suit, sans que personne ait a y repenser.
+//
+// PAS NOM_CHANGE (26/12/2026) : il part des la saisie, et un code de
+// recuperation colle dans le champ du nom partait au TOP 500 comme un pseudo.
 //
 // UN SEUL PAR EPREUVE, ET LE MEILLEUR. Le serveur ne garde de toute facon que
 // le meilleur chrono par appareil et par epreuve : empiler les tentatives
@@ -28,8 +31,8 @@
 // garder est un record perdu comme avant, pas une partie qui s'arrete.
 
 import {
-  getSavedName, submitRaceRecord, raisonDe,
-  NOM_CHANGE, type RaceKey, type RaisonRefus,
+  getSavedName, nomConfirme, submitRaceRecord, raisonDe,
+  NOM_CONFIRME, type RaceKey, type RaisonRefus,
 } from './leaderboard';
 
 import { MIN_60_MS } from '../../worker/src/chrono-60.js';
@@ -122,10 +125,11 @@ export function oublier(race: RaceKey) {
 /**
  * Renvoyer ce qui attend.
  *
- * Le nom du jour prime sur celui sous lequel le record a ete refuse : c'est
- * tout l'interet d'attendre. Un joueur qui vient de relier son appareil, ou
- * qui a simplement change de nom, envoie sous le nom qu'il porte maintenant —
- * renvoyer sous l'ancien reprendrait le meme 403 pour l'eternite.
+ * Le nom reconnu par le serveur prime sur celui sous lequel le record a ete
+ * refuse : c'est tout l'interet d'attendre. Un joueur qui vient de relier son
+ * appareil envoie sous ce nom — renvoyer sous l'ancien reprendrait le meme 403
+ * pour l'eternite. Sans nom reconnu, celui de la course ; jamais le nom tape
+ * depuis, dont personne n'a encore dit qu'il en est un.
  *
  * Ne leve jamais : elle est appelee au lancement du jeu et sur un evenement,
  * deux endroits ou personne n'attrape rien.
@@ -135,18 +139,20 @@ export function oublier(race: RaceKey) {
 export async function rejouerLesAttentes(): Promise<number> {
   const liste = lire();
   if (!liste.length) return 0;
-  const nom = getSavedName().trim();
-  if (!nom) return 0;               // sans nom, le serveur n'a rien a classer
+  const reconnu = nomConfirme().trim();
+  if (!reconnu && !getSavedName().trim()) return 0;   // sans nom, le serveur n'a rien a classer
 
   let passes = 0;
   for (const r of liste) {
+    const nom = reconnu || (r.nom || '').trim();
+    if (!nom) continue;
     try {
       await submitRaceRecord(r.race, nom, r.ms, r.trace);
       oublier(r.race);
       passes++;
     } catch (e) {
       // Toujours refuse : on garde, en notant pourquoi. La prochaine occasion
-      // viendra du prochain lancement, ou du prochain changement de nom.
+      // viendra du prochain lancement, ou du prochain nom reconnu.
       garder(r.race, r.ms, nom, raisonDe(e), r.trace);
     }
   }
@@ -157,7 +163,7 @@ export async function rejouerLesAttentes(): Promise<number> {
  * Brancher le rattrapage, une fois pour la vie de l'application.
  *
  * Deux declencheurs, et le second est le vrai : le lancement rattrape les
- * pannes de reseau, le changement de nom rattrape les noms reserves.
+ * pannes de reseau, le nom reconnu rattrape les noms reserves.
  */
 let branche = false;
 export function brancherRattrapage() {
@@ -165,6 +171,6 @@ export function brancherRattrapage() {
   branche = true;
   void rejouerLesAttentes();
   try {
-    window.addEventListener(NOM_CHANGE, () => { void rejouerLesAttentes(); });
+    window.addEventListener(NOM_CONFIRME, () => { void rejouerLesAttentes(); });
   } catch { /* hors navigateur : le lancement aura suffi */ }
 }

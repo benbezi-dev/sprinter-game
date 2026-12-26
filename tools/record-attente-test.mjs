@@ -9,8 +9,9 @@
 // On verifie donc les proprietes qui comptent :
 //   - un refus garde le chrono plutot que de le laisser tomber ;
 //   - un 403 est nomme comme tel, et pas confondu avec une panne de reseau ;
-//   - le renvoi part sous le nom D'AUJOURD'HUI, sinon un nom reserve reprend
-//     le meme refus pour l'eternite ;
+//   - le renvoi part sous le nom que le serveur a RECONNU, sinon un nom reserve
+//     reprend le meme refus pour l'eternite ;
+//   - un nom seulement tape (un code de recuperation colle la) ne part jamais ;
 //   - une reussite oublie ce qui attendait, et deux passages ne renvoient pas
 //     deux fois.
 
@@ -63,14 +64,17 @@ const entree = join(dossier, 'entree.ts');
 const sortie = join(dossier, 'paquet.mjs');
 writeFileSync(entree, `
   export * from '${join(process.cwd(), 'src/game/record-attente.ts')}';
-  export { raisonDe, EnvoiRefuse, saveName, getSavedName, NOM_CHANGE }
+  export { raisonDe, EnvoiRefuse, saveName, getSavedName, confirmerNom }
     from '${join(process.cwd(), 'src/game/leaderboard.ts')}';
 `);
 await build({
   entryPoints: [entree], outfile: sortie, bundle: true,
   format: 'esm', platform: 'node', logLevel: 'silent',
 });
-const M = await import(sortie);
+let M = await import(sortie);
+let tour = 0;
+/** Un lancement du jeu : modules neufs, auditeurs neufs. */
+const relancer = async () => { auditeurs.clear(); M = await import(`${sortie}?t=${++tour}`); };
 
 const RAZ = () => { memoire.clear(); envois.length = 0; };
 const attente = () => M.enAttente();
@@ -129,15 +133,15 @@ ok('les epreuves ne se marchent pas dessus', attente().length === 2,
 
 /* --------------------------------------------- renvoyer sous le bon nom */
 
-titre('RENVOYER SOUS LE NOM D AUJOURD HUI');
+titre('RENVOYER SOUS LE NOM RECONNU');
 
 RAZ();
 M.garder('100', 8220, 'Léo', 'nom-reserve');
-memoire.set('sprinter_player_name', 'Léo le vrai');
+M.confirmerNom('Léo le vrai');
 reponse = { status: 200 };
 const passes = await M.rejouerLesAttentes();
 
-ok('le renvoi porte le nom du jour, pas celui du refus',
+ok('le renvoi porte le nom reconnu, pas celui du refus',
    envois[0]?.corps?.name === 'Léo le vrai', envois[0]?.corps?.name);
 ok('il porte le chrono au millieme, en millisecondes',
    envois[0]?.corps?.best_split_ms === 8220, String(envois[0]?.corps?.best_split_ms));
@@ -155,7 +159,7 @@ ok('un second passage ne renvoie pas ce qui est deja arrive', envois.length === 
 
 titre('SANS NOM, RIEN NE PART');
 
-RAZ();
+RAZ(); await relancer();
 M.garder('100', 8220, '', 'reseau');
 memoire.delete('sprinter_player_name');
 await M.rejouerLesAttentes();
@@ -166,7 +170,7 @@ ok('mais son record continue d attendre', attente().length === 1);
 
 titre('LE NOM RETROUVE FAIT PARTIR LE RECORD');
 
-RAZ();
+RAZ(); await relancer();
 M.garder('100', 8220, 'Léo', 'nom-reserve');
 reponse = { status: 200 };
 M.brancherRattrapage();                     // au lancement : sans nom, rien
@@ -174,10 +178,18 @@ await new Promise(r => setImmediate(r));
 ok('le lancement seul ne poste rien tant que le nom manque', envois.length === 0,
    String(envois.length));
 
-M.saveName('Léo le vrai');                  // le joueur relie son appareil
+M.saveName('K7M2QX');                       // le joueur colle son code dans le champ du nom
+await new Promise(r => setImmediate(r));
+ok('un nom seulement tape ne fait rien partir', envois.length === 0, envois[0]?.corps?.name);
+await M.rejouerLesAttentes();               // reseau muet a la saisie, puis jeu relance
+ok('ni au lancement suivant : jamais sous le code', envois.length === 1 && envois[0].corps.name === 'Léo',
+   envois.map(x => x.corps?.name).join(', '));
+M.garder('100', 8220, 'Léo', 'nom-reserve'); envois.length = 0;
+
+M.confirmerNom('Léo le vrai');              // le joueur relie son appareil : le serveur le reconnait
 await new Promise(r => setImmediate(r));
 await new Promise(r => setImmediate(r));
-ok('poser un nom relance l envoi tout seul', envois.length === 1, String(envois.length));
+ok('le nom reconnu relance l envoi tout seul', envois.length === 1, String(envois.length));
 ok('et le record est parti sous ce nom-la', envois[0]?.corps?.name === 'Léo le vrai',
    envois[0]?.corps?.name);
 ok('la file est vide', attente().length === 0, String(attente().length));
