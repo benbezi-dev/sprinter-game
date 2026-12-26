@@ -62,7 +62,7 @@ const W = 9.76, D0 = -8, D1 = 108, R1 = 36.5;
 /** Le milieu du rond, sur la ligne droite, face a la montagne. */
 const O = new THREE.Vector3(D1 - 14, -W / 2, 0);
 /** La hauteur ou les mains se rencontrent, et l'ecart de chacun au milieu. */
-const H_MAINS = 1.0, RAYON_CORPS = 0.70;
+const H_MAINS = 1.0, RAYON_CORPS = 0.76;
 
 const lin = (u: number) => Math.max(0, Math.min(1, u));
 const doux = (u: number) => { const x = lin(u); return x * x * (3 - 2 * x); };
@@ -509,7 +509,9 @@ export class Chifoumi3D {
     this.regarder(a, _v, 0.85);
 
     // LE BRAS : du bas (les mains se touchent presque) au haut (le poing a l'epaule)
-    const signe = G.rond.signes[i], large = n === 4 ? 0.045 : 0, rayon = large + entre(0.21, signe === 'pierre' ? 0.19 : 0.25, ouvre);
+    const signe = G.rond.signes[i], large = n === 4 ? 0.02 : 0;
+    // (une main ouverte est longue : elle s'arrete plus tot, les doigts de deux voisins ne se touchent jamais)
+    const rayon = large + entre(0.24, signe === 'pierre' ? 0.21 : signe === 'feuille' ? 0.345 : 0.31, ouvre);
     // (le perdant a compris : sa main retombe un peu)
     const tombe = perdu ? doux((s - 0.62) / 0.5) : 0;
     const bras = ['clavicle_r', 'upperarm_r', 'lowerarm_r', 'hand_r'].map((k) => ({ o: os(k), q: os(k).quaternion.clone() }));
@@ -613,7 +615,7 @@ export class Chifoumi3D {
     const k = this.rondA(t), H = this.horaires[k], G = this.groupes[k];
     if (t < H.mains || t >= H.perdant) return [];
     return G.acteurs.map((a, i) => {
-      const ang = this.angle(i, G.rond.boss.length), r = G.rond.boss.length === 4 ? 0.42 : 0.38;
+      const ang = this.angle(i, G.rond.boss.length), r = G.rond.boss.length === 4 ? 0.47 : 0.45;
       _v.set(O.x + Math.cos(ang) * r, O.y + Math.sin(ang) * r, H_MAINS + 0.05).project(this.cam);
       return { boss: a.boss, x: (_v.x + 1) / 2 * this.vue.W, y: (1 - _v.y) / 2 * this.vue.H, perdu: i === G.rond.perdant };
     });
