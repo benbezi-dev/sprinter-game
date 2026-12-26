@@ -25,7 +25,7 @@ import {
   estMeeting, calendrierMeeting, titreMeeting, CHRONO_INVENTE, RANGEMENT_MEETING_MIN,
 } from './meetings-config.js';
 import { serpentin, qualifier, podium, calendrier, ordonner } from './championnats-moteur.js';
-import { sousLePlancher } from './plancher.js';
+import { plancherMs, sousLePlancher } from './plancher.js';
 import { EPREUVES as EPREUVES_JEU } from './epreuves.js';
 // Les championnats lisent le classement des duels : sur une base neuve, cette
 // table doit exister avant qu'on la joigne, sans quoi la requete echoue.
@@ -3211,7 +3211,9 @@ export function chronoInvente(edition, phase, cle, epreuve) {
 
 export function chronoFictif(edition, phase, cle, epreuve) {
   const u = (hacheFictif(`${edition}|${phase}|${cle}`) % 10000) / 10000;
-  return Math.round((9050 + u * 100) * (FACTEUR_EPREUVE[String(epreuve)] || 1));
+  // Jamais sous le plancher de l'epreuve : au 60 m, 9,05 x 0,7 = 6,335 passe sous 6,340 et
+  // enregistrerCourse ecartait ce chrono — le fictif restait sans resultat.
+  return Math.max(plancherMs(epreuve), Math.round((9050 + u * 100) * (FACTEUR_EPREUVE[String(epreuve)] || 1)));
 }
 
 /**
