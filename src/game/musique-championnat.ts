@@ -130,6 +130,8 @@ let plan: Plan | null = null;
 let sortie: GainNode | null = null;
 let sons: { src: AudioBufferSourceNode; gain: GainNode; cat: Categorie }[] = [];
 let veille: ReturnType<typeof setInterval> | null = null;
+/** Ce qui separe la montre de l'horloge audio, en secondes : il ne bouge que si le son a ete suspendu (`ronde`). */
+let ecartHorloge = 0;
 let muet = false;
 
 function moteur(): any {
@@ -420,6 +422,14 @@ function ronde() {
     muet = coupe;
     if (muet) { eteindre(undefined, 0.05); signaler(); } else toutReprogrammer();
   }
+  // Le jeu passe derriere une autre appli : l'horloge audio s'arrete, celle de la salle non. Au retour, les blocs deja poses
+  // sonneraient en retard d'autant, les ordres du starter apres le pistolet. On les repose donc d'apres le plan.
+  if (A.ctx.state === 'running') {
+    const e = Date.now() / 1000 - A.ctx.currentTime;
+    const saut = Math.abs(e - ecartHorloge) > 0.3;
+    ecartHorloge = e;
+    if (saut && !muet && !plan.ligne && !plan.fin) toutReprogrammer();
+  }
   if (plan.pistolet == null || Date.now() < plan.pistolet + 1000 || G.rappel) return;
   const coureurs: any[] = G.runners || [];
   if (!coureurs.length) return;
@@ -451,6 +461,7 @@ export function entrerDansLeTour(phase: string, salle = false) {
     g.connect(A.sortie);
     sortie = g;
   }
+  ecartHorloge = Date.now() / 1000 - A.ctx.currentTime;
   veille = setInterval(ronde, 100);
   void chargerLeTour(tour).then(ok => { if (ok && plan?.tour === tour) toutReprogrammer(); });
 }

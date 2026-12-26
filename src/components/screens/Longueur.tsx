@@ -230,7 +230,13 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
       const noms = c.current.athletes.filter((a: any) => !a.joueur).map((a: any) => a.nom);
       presenterStade({ noms, duree: dureeCarte(carte.current?.lignes.length ?? 0) });
     }
-    return () => { if (!quitte.current) { quitte.current = true; rangerConcoursSaut(); } };
+    // Le geste Retour demonte l'ecran sans passer par `quitter` : le duel se conclut ici aussi, des qu'un essai est fait.
+    return () => {
+      if (quitte.current) return;
+      quitte.current = true;
+      if (c.current.athletes[joueur].essais.length) abandonnerDuel();
+      rangerConcoursSaut();
+    };
   }, [etape, epreuve]);
 
   /* --- faire sauter les autres jusqu'a toi --- */

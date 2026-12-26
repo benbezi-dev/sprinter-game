@@ -395,6 +395,7 @@ export class SalleDirecte {
     this.presentationA = null; // date absolue du debut de la presentation
     this.ordre = [];           // les participants dans l'ordre des couloirs
     this.max = DEFAUT_JOUEURS; // taille de la piste, fixee par le createur
+    this.reduite = false;      // piste resserree par un depart en pleine course
     this.hote = null;          // identifiant du createur : c'est lui l'initiateur
     this.termine = false;
     this.test = false;         // salle du canal de test : ecrit ailleurs
@@ -475,6 +476,7 @@ export class SalleDirecte {
    */
   viderPiste() {
     this.departA = null;
+    this.reduite = false;
     this.etape = 0;
     this.presentationA = null;
     this.ordre = [];
@@ -729,6 +731,7 @@ export class SalleDirecte {
     // reduit a ceux qui restent, et la course se termine avec eux.
     if (!t && !this.nuit && this.departA && !this.termine) {
       this.max = Math.max(PLANCHER_JOUEURS, this.joueurs.size);
+      this.reduite = true;
       this.peutEnchainer();
       this.peutTrancher();
       this.envoyerEtat();
@@ -1062,6 +1065,9 @@ export class SalleDirecte {
       message.invite = { id: invite.id, nom: invite.nom, ms: invite.fin };
     }
     this.diffuser(message);
+    // UNE PISTE RESSERREE PAR UN DEPART EN COURSE SE ROUVRE A DEUX (26/12/2026). Reduite a un, elle restait « complete » :
+    // l'ami deconnecte etait refuse a son retour. A trois ou plus, la revanche se joue entre ceux qui restent.
+    if (this.reduite) { this.reduite = false; this.max = Math.max(DEFAUT_JOUEURS, this.max); }
     // Puis l'etat : personne n'est plus pret, et c'est de la que part la
     // revanche. Apres le verdict, pour que l'ecran de fin soit deja la
     // quand il arrive.

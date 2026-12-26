@@ -223,6 +223,7 @@ await regler(t);
 T = await tab(t);
 ok('vainqueur = l\'equipe de kin', T.vainqueur && T.vainqueur.equipe === ek, T.vainqueur);
 ok('phase fini', T.phase === 'fini');
+ok('la carte du vainqueur garde ses points de finale', T.equipes.find(x => x.n === ek).score === T.vainqueur.points && T.vainqueur.points > 0, T.vainqueur);
 
 titre('le choix du clan, definitif');
 {

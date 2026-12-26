@@ -266,7 +266,13 @@ export function CourseRelais({ equipe, solo, salon, onQuitter, onRejouer }: {
         void arreterLeFilm('relais');
       },
       onFini: () => { brancherSalle(null); void arreterLeFilm('relais'); },
-      onFerme: (r) => { if (r !== 'fermee') setErreur(r); },
+      // La salle se ferme seule quand personne ne bouge (5 min au relais, 8 en confrontation). Le dire : sans quoi l'ecran
+      // d'attente restait affiche et PRET partait dans le vide. La raison deja donnee, s'il y en a une, reste.
+      onFerme: (r) => {
+        if (salle.current !== s) return;
+        setPret(false);
+        setErreur(d => d || (r === 'fermee' ? N.t('champ_salle_fermee') : r));
+      },
     };
     // Seul, la salle est locale et les trois autres relayeurs sont fictifs ;
     // l'ecran ne fait aucune difference.

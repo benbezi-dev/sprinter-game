@@ -129,9 +129,13 @@ SprinterApp.G.onRaceRecorded = (race: string, t: number, mode: string, level: nu
   if (!SprinterApp.G.rejeu) etapeTunnel('arrivee');
   // Les premiers pas (game/premiers-pas.ts) : la premiere course est finie, le
   // coach se tait, et l'ecran de fin demandera de signer ce chrono.
-  if (SprinterApp.G.premiereCourse && !SprinterApp.G.rejeu) {
+  // Sans regarder `premiereCourse`, qui ne vit qu'en memoire : l'appli fermee avant
+  // la ligne le perdait, et le nom n'etait plus jamais demande. `premiereArrivee`
+  // ne fait rien si les premiers pas sont finis. Pas en direct : la fenetre du nom
+  // couvrirait le resultat du duel, elle attend la course suivante.
+  if (!SprinterApp.G.rejeu) {
     SprinterApp.G.premiereCourse = false;
-    premiereArrivee(t);
+    if (!SprinterApp.G.liveOn) premiereArrivee(t);
   }
   // Le chrono se juge ici et nulle part ailleurs : c'est le seul endroit ou
   // l'on voit passer TOUTES les courses terminees, carriere comme one shot,
