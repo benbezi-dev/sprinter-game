@@ -123,6 +123,7 @@ export function IdentityPanel() {
           value={nom}
           onChange={e => { setNom(e.target.value); setEtat('repos'); setLien(''); }}
           placeholder={N.t('your_name')}
+          aria-label={N.t('your_name')}
           maxLength={20}
           className="flex-1 min-w-0 bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-sm
                      text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50"

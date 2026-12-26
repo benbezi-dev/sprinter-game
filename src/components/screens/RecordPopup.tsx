@@ -208,6 +208,7 @@ export function RecordPopup() {
                       onChange={e => setName(e.target.value)}
                       onKeyDown={e => { if (e.key === 'Enter') handleSave(); }}
                       placeholder={N.t('your_name')}
+                      aria-label={N.t('your_name')}
                       maxLength={20}
                       className="flex-1 min-w-0 bg-black/40 border border-white/15 rounded-xl px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/60"
                     />
