@@ -37,8 +37,13 @@ import { useEffect, useRef, useState } from 'react';
  *    de moitie. Sans ce garde-fou, poser le doigt dans le champ « ton nom »
  *    ferait rapetisser tout l'ecran sous les doigts, puis grandir en le
  *    refermant. On garde l'echelle qu'on avait le temps de la saisie.
+ *
+ * `auPlusGrand` (26/12/2026) : la mesure ordinaire se fait sur la colonne ETROITE, alors que la colonne reduite est
+ * elargie, donc plus courte. Elle reduit trop, et pres du plancher elle renonce a tort : « duel gagne » demandait 0,5996
+ * pour un plancher de 0,6 et glissait de 424 px sur un telephone de 375 x 667. Avec ce drapeau on essaie les echelles
+ * a leur vraie largeur et on garde la plus grande qui tient : rien ne glisse, et le texte est aussi gros que possible.
  */
-export function useTenirDansLEcran(plancher = 0.75, plafondRemplissage = 1.25) {
+export function useTenirDansLEcran(plancher = 0.75, plafondRemplissage = 1.25, auPlusGrand = false) {
   /** Le conteneur qui defile : c'est lui qui connait la place disponible. */
   const cadre = useRef<HTMLDivElement | null>(null);
   /** Ce qu'on reduit. Sa hauteur de mise en page reste celle d'avant. */
@@ -103,7 +108,26 @@ export function useTenirDansLEcran(plancher = 0.75, plafondRemplissage = 1.25) {
 
       const rapport = dispo / besoin;
       // Ca tient deja, ou la reduction ne suffirait pas : on n'y touche pas.
-      const e = rapport >= 1 || rapport < plancher ? 1 : rapport;
+      let e = rapport >= 1 || rapport < plancher ? 1 : rapport;
+      if (auPlusGrand && rapport < 1) {
+        // Le resultat ne depend que de la place et du contenu, jamais de l'echelle deja posee : rien ne peut battre.
+        const tenir = d.style.getPropertyValue('--tenir');
+        const tient = (x: number) => {
+          d.style.width = `${(100 / x).toFixed(4)}%`;
+          d.style.setProperty('--tenir', String(x));
+          return Math.ceil(besoinDe(d) * x) <= dispo;
+        };
+        let bas = Math.max(plancher, rapport), haut = 1;
+        if (tient(bas)) {
+          for (let i = 0; i < 5; i++) {
+            const milieu = (bas + haut) / 2;
+            if (tient(milieu)) bas = milieu; else haut = milieu;
+          }
+          e = bas;
+        }
+        d.style.width = elargie;
+        if (tenir) d.style.setProperty('--tenir', tenir); else d.style.removeProperty('--tenir');
+      }
       setEchelle(e);
       // La hauteur reservee, elle, est celle qu'on VOIT : mesuree elargie, et
       // non sur la reference, sans quoi on garderait sous l'ecran la place que
@@ -144,7 +168,7 @@ export function useTenirDansLEcran(plancher = 0.75, plafondRemplissage = 1.25) {
       ro.disconnect();
       window.removeEventListener('resize', planifier);
     };
-  }, [plancher, plafondRemplissage]);
+  }, [plancher, plafondRemplissage, auPlusGrand]);
 
   /**
    * L'ELARGISSEMENT QUI VA AVEC LA REDUCTION.

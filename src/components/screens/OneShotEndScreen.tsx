@@ -97,7 +97,7 @@ export function OneShotEndScreen() {
   const { N, RACES } = SprinterApp;
 
   // Ce qui depasse est reduit, pas cache — voir le crochet.
-  const { cadre, contenu, echelle, hauteur, remplir, largeur } = useTenirDansLEcran(0.6, 1);   // 07/11 : plus d'etalement, des ecarts reguliers comme les autres fins
+  const { cadre, contenu, echelle, hauteur, remplir, largeur } = useTenirDansLEcran(0.6, 1, true);   // 07/11 : plus d'etalement, des ecarts reguliers comme les autres fins
 
   const [name, setName] = useState(getSavedName());
   const [code, setCode] = useState('');
