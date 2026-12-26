@@ -13,7 +13,7 @@
 
 // @ts-ignore — module JS du worker, sans declaration de types
 import { pseudoRecevable, PSEUDO_INTERDIT, PSEUDO_A_CHANGER } from '../../worker/src/pseudo.js';
-import { getSavedName, getDeviceId, saveName } from './leaderboard';
+import { getSavedName, getDeviceId, saveName, confirmerNom } from './leaderboard';
 
 export { PSEUDO_INTERDIT, PSEUDO_A_CHANGER };
 
@@ -114,6 +114,7 @@ export async function changerPseudoForce(nouveau: string): Promise<'ok' | 'inter
     const d = await res.json().catch(() => ({} as any));
     if (res.ok && d?.ok && d.name) {
       saveName(d.name);
+      confirmerNom(d.name);
       oublierPseudoAChanger();
       return 'ok';
     }
@@ -152,7 +153,7 @@ export async function lireEtatPseudo(): Promise<EtatPseudo | null> {
     const res = await fetch(`${API_BASE}/pseudo/etat?${q}`);
     if (!res.ok) return null;
     const e = await res.json() as EtatPseudo;
-    if (e.nom && e.nom !== nom) saveName(e.nom);
+    if (e.nom && e.nom !== nom) { saveName(e.nom); confirmerNom(e.nom); }
     if (e.a_changer && e.raison) signalerPseudoAChanger(e.nom || nom, { raison: e.raison, ancien: e.ancien });
     else if (pseudoAChanger() && pseudoValide(e.nom || nom)) oublierPseudoAChanger();
     try { window.dispatchEvent(new CustomEvent(DEMANDE_PSEUDO_EVT, { detail: e.demande })); } catch { /* hors navigateur */ }

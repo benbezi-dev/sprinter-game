@@ -5,7 +5,7 @@
 // appareils et empecher qu'on prenne son nom, sans tiers, sans e-mail et sans
 // ecran de consentement.
 
-import { getDeviceId, getSavedName, NOM_CHANGE } from './leaderboard';
+import { getDeviceId, getSavedName, confirmerNom, NOM_CHANGE } from './leaderboard';
 import { doublerIdentifiant } from './identifiants-natifs';
 import { nettoyerInsta } from './insta';
 import { adressePublique } from './canal';
@@ -18,6 +18,7 @@ export function savedCode(): string {
   try { return localStorage.getItem(CODE_KEY) || ''; } catch { return ''; }
 }
 function keepCode(code: string, name: string) {
+  confirmerNom(name);
   // Le meme code, redonne (une reservation « deja a toi » avant chaque direct) :
   // rien de neuf, le profil n'est pas a reprendre.
   if (savedCode() === code) return;
