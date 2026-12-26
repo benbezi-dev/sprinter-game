@@ -137,7 +137,7 @@ export function NameChip() {
         className={`px-3 py-1.5 md:px-4 md:py-2 rounded-xl flex items-center gap-1.5 md:gap-2
                     border transition-colors max-w-[45vw]
           ${vide
-            ? 'bg-primary/20 border-primary/60 text-primary animate-pulse'
+            ? 'bg-card/90 backdrop-blur-md border-primary/70 text-primary'
             : mure
               ? 'bg-destructive/20 border-destructive/70 text-destructive animate-pulse'
               : 'bg-card/80 backdrop-blur-md border-white/10 hover:bg-white/10 text-foreground/90'}`}
@@ -145,7 +145,7 @@ export function NameChip() {
       >
         {mure
           ? <AlertTriangle className="w-3.5 h-3.5 md:w-4 md:h-4 text-destructive" />
-          : <User className={`w-3.5 h-3.5 md:w-4 md:h-4 ${vide ? 'text-primary' : 'text-muted-foreground'}`} />}
+          : <User className={`w-3.5 h-3.5 md:w-4 md:h-4 ${vide ? 'text-primary animate-pulse' : 'text-muted-foreground'}`} />}
         <span className="font-bold text-xs md:text-sm truncate">
           {vide ? N.t('name_set') : nom}
         </span>

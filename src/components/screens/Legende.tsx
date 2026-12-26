@@ -114,15 +114,14 @@ export function ChoixDeCarriere({ ouverte, cachee = false, onChoisir }:
 }
 
 /* LE MESSAGE QUI LANCE LE COMPTE (l'auteur, 25/12/2026 : « les 10 victoires a
-   partir du moment ou le message est lu »). Il prend la place de la carriere
-   classique et de son bouton COMMENCER, une seule fois : personne ne court une
-   carriere sans l'avoir lu. Le bouton met le compte a zero (compte.ts). */
+   partir du moment ou le message est lu »). Il se pose au-dessus de COMMENCER, a
+   la place des meilleurs parcours, une seule fois. COMPRIS met le compte a zero
+   (compte.ts) ; COMMENCER aussi, voir TitleScreen (26/12/2026). */
 export function MessageLegende({ onLu }: { onLu: () => void }) {
   return (
-    <div data-message-legende className="w-full rounded-2xl border-2 px-4 py-5 md:py-7 flex flex-col items-center gap-2 md:gap-3 text-center shadow-2xl"
+    <div data-message-legende className="w-full rounded-2xl border-2 px-4 py-3 md:py-5 flex flex-col items-center gap-1.5 md:gap-2 text-center shadow-2xl"
          style={{ borderColor: OR, background: 'linear-gradient(160deg, #2A1C40F2, #0B0A1AF2)', boxShadow: `0 0 26px ${OR}33` }}>
-      <Crown size={34} color={OR} />
-      <span className="text-[10px] md:text-xs font-bold tracking-widest text-foreground/70">{mot('msg_nouveau')}</span>
+      <span className="flex items-center gap-2 text-[11px] md:text-xs font-bold tracking-widest text-foreground/70"><Crown size={20} color={OR} />{mot('msg_nouveau')}</span>
       <h2 className="font-black font-display text-2xl md:text-3xl tracking-wide leading-tight" style={{ color: OR }}>{mot('titre')}</h2>
       <p className="text-sm md:text-base text-foreground/90 leading-snug">{mot('msg_texte', { n: CARRIERES_REQUISES })}</p>
       <p className="text-sm md:text-base font-bold tabular-nums" style={{ color: OR }}>
@@ -130,8 +129,8 @@ export function MessageLegende({ onLu }: { onLu: () => void }) {
       </p>
       {carrieresGagnees() > 0 && <p className="text-[11px] md:text-sm text-foreground/65 leading-snug">{mot('msg_avant')}</p>}
       <button onClick={() => { lireLeMessage(); onLu(); }}
-              className="mt-1 w-full py-3 md:py-4 rounded-xl font-black font-display text-lg md:text-xl tracking-widest text-black hover:brightness-110 transition-[filter]"
-              style={{ background: OR }}>
+              className="mt-1 px-8 py-2.5 md:py-3 rounded-xl border-2 font-black font-display text-base md:text-lg tracking-widest hover:bg-white/10 transition-colors"
+              style={{ borderColor: OR, color: OR }}>
         {mot('msg_ok')}
       </button>
     </div>

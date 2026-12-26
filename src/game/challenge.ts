@@ -264,6 +264,12 @@ function marquerReleve(id: string) {
   for (const f of quandReleve) { try { f(c); } catch { /* un ecran de moins a jour */ } }
 }
 
+/** Pourquoi un resultat n'est pas arrive : pas de reponse, nom reserve ailleurs, ou refus sans appel. */
+export type RaisonDuel = 'reseau' | 'nom' | 'refus';
+export class EnvoiDuelRate extends Error {
+  constructor(readonly raison: RaisonDuel) { super('attempt submit failed'); }
+}
+
 export async function submitAttempt(input: {
   id: string;
   totalMs: number;
@@ -306,7 +312,12 @@ export async function submitAttempt(input: {
       if (res.ok || res.status < 500) break;
     } catch { res = null; }
   }
-  if (!res?.ok) throw new Error('attempt submit failed');
+  // 400 et 404 : le renvoyer ne changerait rien. Le reste (coupure, 5xx, 429, appli a
+  // mettre a jour) s'arrange, et le resultat attend sur l'appareil (duel-attente.ts).
+  if (!res?.ok) {
+    throw new EnvoiDuelRate(res?.status === 403 ? 'nom'
+      : res?.status === 400 || res?.status === 404 ? 'refus' : 'reseau');
+  }
   return res.json();
 }
 

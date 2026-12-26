@@ -18,7 +18,7 @@ const MOTS: Record<string, [string, string]> = {
   msg_texte:    ['Gagne {n} fois la carrière classique pour l’ouvrir.', 'Win the classic career {n} times to unlock it.'],
   msg_depart:   ['Le compte commence maintenant.', 'The count starts now.'],
   msg_avant:    ['Tes carrières gagnées avant ce message ne comptent pas.', 'Careers you won before this message don’t count.'],
-  msg_ok:       ['C’EST PARTI', 'LET’S GO'],
+  msg_ok:       ['COMPRIS', 'GOT IT'],
   commencer:    ['COMMENCER', 'START'],
   plus_loin:    ['Plus loin : étape {n} sur 7', 'Furthest: stage {n} of 7'],
   accomplies:   ['Légende accomplie ×{n}', 'Legend completed ×{n}'],

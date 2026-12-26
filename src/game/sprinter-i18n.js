@@ -8,6 +8,7 @@
   // ------------------------------------------------------------ interface
   const UI = {
     // ouverture et accueil
+    ouverture_charge: ['Chargement', 'Loading'],
     races:        ['100 - 200 - 400 METRES', '100 - 200 - 400 METRES'],
     tagline:      ['six étapes, un seul chrono à battre',
                    'six stages, one clock to beat'],
@@ -1908,7 +1909,7 @@
     pouls_rival:       ['{nom} à {n} PL devant', '{nom} {n} LP ahead'],
     pouls_egalite:     ['à égalité avec {nom}', 'level with {nom}'],
     pouls_tete:        ['tu mènes le classement', 'you lead the ladder'],
-    pouls_entrer:      ['pas encore classé — un duel suffit pour entrer', 'not ranked yet — one duel gets you in'],
+    pouls_entrer:      ['un duel et tu es classé', 'one duel gets you ranked'],
     pouls_gagne:       ['+{n} places depuis ta visite', '+{n} spots since your visit'],
     pouls_perdu:       ['−{n} places depuis ta visite', '−{n} spots since your visit'],
     duel_won:        ['DUEL GAGNÉ', 'DUEL WON'],
@@ -1930,6 +1931,17 @@
     false_out_libre: ['tu pourras la reprendre', 'you can run it again'],
     false_out_gun:   ['parti avant le coup de pistolet', 'gone before the gun'],
     duel_await:      ['résultat du duel…', 'duel result…'],
+    // Le resultat n'a pas pu partir (game/duel-attente.ts).
+    duel_garde:      ['Pas encore envoyé', 'Not sent yet'],
+    duel_garde_sous: ['ton résultat est gardé sur cet appareil et repartira tout seul',
+                      'your result is saved on this device and will be sent on its own'],
+    duel_garde_non:  ['cet appareil ne peut pas le garder : réessaie avant de quitter cet écran',
+                      'this device can’t save it: retry before leaving this screen'],
+    duel_garde_nom:  ['ton nom est réservé sur un autre appareil : change-le et ton résultat partira',
+                      'your name is reserved on another device: change it and your result will be sent'],
+    duel_refuse:     ['Résultat refusé', 'Result rejected'],
+    duel_refuse_sous: ['le serveur ne l’a pas accepté : il ne compte pas dans ce duel',
+                       'the server did not accept it: it does not count in this duel'],
     duel_vs:         ['contre {n}', 'against {n}'],
     duel_seen:       ['duel déjà tranché', 'duel already settled'],
     duel_see:        ['VOIR LE CLASSEMENT', 'VIEW THE RANKING'],
@@ -1945,8 +1957,7 @@
     // RECOMMENCER, et non REJOUER. Le mot compte : on ne reprend pas la course
     // precedente, on en lance une de plus. La premiere garde son chrono.
     os_rejouer:      ['RECOMMENCER', 'RUN AGAIN'],
-    os_rejouer_sub:  ['une course de plus, tout de suite — celle-ci reste ce qu’elle est',
-                      'one more race, right now — this one stays as it is'],
+    os_rejouer_sub:  ['une course de plus — celle-ci est gardée', 'one more race — this one is kept'],
     os_rejouer_fantome_sub: ['contre le fantôme de {n}, tout de suite',
                              'against {n}’s ghost, right now'],
     // Le classement s'AJOUTE au raccourci, il ne le remplace pas : defier
@@ -1957,9 +1968,13 @@
     // cran, ce que tout le monde a deja fait sans l'avouer. Le jeu se moque du
     // joueur, jamais de l'adversaire : la vanne se retourne sur celui qui lit,
     // et c'est ce qui la rend jouable entre amis.
+    // Deux gestes, deux noms (26/12/2026) : un code a envoyer soi-meme, ou un adversaire du classement.
+    os_code:         ['ENVOYER UN CODE', 'SEND A CODE'],
+    os_code_sous:    ['un code se crée : ton ami court contre ton fantôme',
+                      'it creates a code: your friend races your ghost'],
+    os_adversaire:   ['CHOISIR UN ADVERSAIRE', 'PICK AN OPPONENT'],
+    os_adversaire_sous: ['dans le classement des duels', 'in the duel ranking'],
     os_defier:       ['DÉFIER QUELQU’UN', 'CHALLENGE SOMEONE'],
-    os_defier_sub:   ['ouvre le classement et choisis ton adversaire — un autre, ou le même',
-                      'open the ranking and pick your opponent — someone else, or the same one'],
     // Trois relances par issue, tirees d'une graine stable — voir game/piques.
     // Le compte doit rester egal a NB_RELANCES : une langue qui en aurait une
     // de moins ferait tomber le tirage sur une clef vide.
@@ -2366,8 +2381,7 @@
     affiche_making:  ['Image en cours…', 'Making image…'],
     affiche_saved:   ['image enregistrée', 'image saved'],
     affiche_failed:  ['image impossible', 'image failed'],
-    affiche_hint:    ['une image de ta course, pour Instagram ou TikTok',
-                      'an image of your run, for Instagram or TikTok'],
+    affiche_hint:    ['image pour Insta et TikTok', 'image for Insta and TikTok'],
     // Le voisin de « PARTAGER MA COURSE », sur la meme ligne — l'ecran d'apres
     // victoire est deja plein, il ne gagne pas un rang de plus pour ca.
     //

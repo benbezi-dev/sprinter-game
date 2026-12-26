@@ -173,6 +173,7 @@ import { ouvrirPresence } from '@/game/presence';
 import { DUELS_OUVERTS } from '@/game/duels';
 import { reprendrePush } from '@/game/push';
 import { brancherRattrapage } from '@/game/record-attente';
+import { brancherLesDuelsEnAttente } from '@/game/duel-attente';
 import { brancherProfil, PROFIL_REPRIS } from '@/game/profil';
 import { toast } from '@/hooks/use-toast';
 import { useFilmerLeOneShot } from '@/game/film-course';
@@ -650,6 +651,8 @@ function App() {
   useEffect(() => { preparerLaPub(); void verifierAchats(); }, []);
   // Un duel perdu sur faux depart, laisse en suspens a la fermeture : il part maintenant.
   useEffect(() => { envoyerLeFauxDepartEnAttente(); }, []);
+  // Un duel couru sans reseau : son resultat, garde sur l'appareil, part maintenant ou des que le reseau revient.
+  useEffect(() => { brancherLesDuelsEnAttente(); }, []);
 
   // LA PAGE PUBLIQUE D'UN CHAMPIONNAT — `?regarder=<edition>`. Meme convention
   // que le tableau de bord : un parametre, parce que Pages ne sert que des
