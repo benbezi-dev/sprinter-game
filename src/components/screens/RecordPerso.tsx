@@ -136,7 +136,7 @@ export function EcartRecord({ race, ms }: { race: RaceKey; ms: number | null }) 
                            text-sm sm:text-base">
             {N.t('pb_new')}
           </span>
-          <span className="text-[10px] sm:text-[11px] text-foreground/80 tabular-nums">
+          <span className="text-[11px] text-foreground/80 tabular-nums">
             {N.t('pb_gain', { n: (Math.abs(ecart ?? 0) / 1000).toFixed(2) })}
           </span>
         </div>

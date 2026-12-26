@@ -102,7 +102,7 @@ import { estHalloween } from '@/game/theme-accueil';
 import { MascotteAccueil, MASCOTTE_OUVERTE } from '@/components/MascotteFin';
 // Sans import lui-meme, et appele seulement derriere `LEGENDE_OUVERTE && ...` :
 // en production l'appel se replie et le bundler le retire.
-import { legendeAccessible, legendeDecouverte, marquerLegendeDecouverte, messageALire, fissures, fissuresVues, type ChoixCarriere } from '@/game/legende/compte';
+import { legendeAccessible, legendeDecouverte, marquerLegendeDecouverte, messageALire, lireLeMessage, fissures, fissuresVues, type ChoixCarriere } from '@/game/legende/compte';
 import { epreuveChoisie } from '@/game/legende/epreuve';
 
 // LA CARRIERE CHOISIE POUR LA VISITE (canal de test). Hors du composant : elle
@@ -261,10 +261,11 @@ export function TitleScreen() {
   const [distanceLegende, setDistanceLegende] = useState(epreuveChoisie);   // le titre dit la distance du panneau
   const [decouverte, setDecouverte] = useState(() => LEGENDE_OUVERTE && legendeDecouverte());
   const [vientDeCasser, setVientDeCasser] = useState(false);
-  // Le message d'abord : il tient la place de la carriere classique tant qu'il
-  // n'est pas lu, et c'est lui qui lance le compte des 10 (25/12/2026).
+  // Le message lance le compte des 10 (25/12/2026). Il tient la place des meilleurs parcours tant
+  // qu'il n'est pas lu, jamais celle de COMMENCER (26/12/2026).
   const [aLire, setALire] = useState(() => LEGENDE_OUVERTE && messageALire());
   const messageMontre = legendeOffre && aLire;
+  const messageLu = () => { setALire(false); setDecouverte(legendeDecouverte()); };
   const legendeMeritee_ = legendeOffre && !aLire && legendeAccessible();
   const legendeOuverte = legendeMeritee_ && decouverte;
   const aCasser = legendeMeritee_ && !decouverte;
@@ -381,11 +382,17 @@ export function TitleScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // COMMENCER vaut lecture du message de la Legende : il est affiche juste au-dessus, et le
+  // compte part avec cette carriere. Sans cela elle serait gagnee pour rien.
+  const partir = () => {
+    if (messageMontre) { lireLeMessage(); messageLu(); }
+    SprinterApp.startRun();
+  };
   const handleStart = () => {
     if (tutoDesHaies) {
       if (!tutoHaiesVu()) { setPropose(true); return; }
     } else if (!tutoVu()) { setPropose(true); return; }
-    SprinterApp.startRun();
+    partir();
   };
 
   // Les deux reponses valent acceptation : on ne repose pas la question a la
@@ -394,7 +401,7 @@ export function TitleScreen() {
     setPropose(false);
     if (tutoDesHaies) marquerTutoHaiesVu(); else marquerTutoVu();
     if (apprendre) ouvrirTutoCourse(tutoDesHaies);
-    else SprinterApp.startRun();
+    else partir();
   };
 
   const handleRaceToggle = (key: RaceKey) => {
@@ -733,7 +740,7 @@ export function TitleScreen() {
 
             {tab === 'career' && messageMontre && !athleteChoisie && (
               <Suspense fallback={null}>
-                <MessageLegende onLu={() => { setALire(false); setDecouverte(legendeDecouverte()); }} />
+                <MessageLegende onLu={messageLu} />
               </Suspense>
             )}
 
@@ -750,7 +757,7 @@ export function TitleScreen() {
               </Suspense>
             )}
 
-            {tab === 'career' && !sauts && !auChoix && !messageMontre && !legendeChoisie && !athleteChoisie && fissurer(<>
+            {tab === 'career' && !sauts && !auChoix && !legendeChoisie && !athleteChoisie && fissurer(<>
             {/* Les meilleurs parcours, resserres.
                 Cette carte poussait COMMENCER sous la ligne de flottaison : il
                 fallait derouler pour lancer une course, sur l'ecran dont c'est
@@ -762,7 +769,7 @@ export function TitleScreen() {
                 lignes vides — celles des parcours qu'on n'a pas encore courus —
                 ne sont plus dessinees : montrer cinq rangs dont quatre affichent
                 « -- » prend la place de cinq resultats pour n'en donner qu'un. */}
-            <div className="bg-card/70 backdrop-blur-xl border border-white/10 rounded-2xl p-3 md:p-5 serre:py-2 shadow-2xl flex flex-col gap-2 md:gap-3 serre:gap-1.5">
+            {!messageMontre && <div className="bg-card/70 backdrop-blur-xl border border-white/10 rounded-2xl p-3 md:p-5 serre:py-2 shadow-2xl flex flex-col gap-2 md:gap-3 serre:gap-1.5">
               <div className="flex items-center gap-2">
                 <img src={`${BASE}/icons/trophy.png`} alt="" className="w-4 h-4 shrink-0" />
                 {/* Le titre passe a la ligne plutot que de se faire couper :
@@ -821,7 +828,7 @@ export function TitleScreen() {
                   ))}
                 </div>
               )}
-            </div>
+            </div>}
 
             {/* L'EPREUVE ET COMMENCER, COLLES AU BAS DU MENU (l'auteur, 21/10) :
                 avec les banderoles d'evenement au-dessus, il fallait encore

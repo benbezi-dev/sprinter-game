@@ -95,7 +95,7 @@ export function LaisserUnMot({ duel, adversaire, onPose, poser, titre, confirme 
   return (
     <div className="w-full flex flex-col gap-1.5 md:gap-2 court:gap-1.5 rounded-xl border border-white/10
                     bg-black/25 p-2.5 md:p-3 court:p-2">
-      <span className="text-[9px] md:text-[10px] tracking-widest text-muted-foreground text-center">
+      <span className="text-[11px] md:text-xs tracking-widest text-muted-foreground text-center">
         {titre || N.t('mot_titre', { n: adversaire })}
       </span>
 
@@ -120,7 +120,7 @@ export function LaisserUnMot({ duel, adversaire, onPose, poser, titre, confirme 
           <button
             onClick={() => enregistre ? enr.current?.arreter() : enr.current?.demarrer()}
             className={`shrink-0 flex items-center gap-1.5 px-3 py-2 court:py-1.5 rounded-xl
-                        font-bold tracking-widest text-[10px] md:text-xs transition-colors
+                        font-bold tracking-widest text-[11px] md:text-xs transition-colors
                         ${enregistre ? 'bg-destructive text-background'
                           : 'bg-white/10 text-foreground hover:bg-white/15'}`}
           >
@@ -138,7 +138,7 @@ export function LaisserUnMot({ duel, adversaire, onPose, poser, titre, confirme 
                 if (b) ecouterLaVoix(b, () => setMuet(true));
               }}
               className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl
-                         bg-white/10 text-foreground font-bold tracking-widest text-[10px] md:text-xs"
+                         bg-white/10 text-foreground font-bold tracking-widest text-[11px] md:text-xs"
             >
               <Play className="w-3.5 h-3.5" /> {N.t('mot_ecouter')}
             </button>

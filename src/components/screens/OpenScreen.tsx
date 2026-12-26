@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { motion } from 'motion/react';
 import { MONTEE, FONDU } from '@/lib/mouvement';
-import { useGameStore, passerLOuverture } from '@/game/engine';
+import { SprinterApp, useGameStore, passerLOuverture } from '@/game/engine';
 import { estHalloween } from '@/game/theme-accueil';
 import { codeFromUrl } from '@/game/challenge';
 import { codeFantomeUrl } from '@/game/sauts-partie';
@@ -13,6 +13,7 @@ export function OpenScreen() {
   const charge = useGameStore(s => s.chargement ?? 0);
   const pret = charge >= 1;
   const word = "SPRINTER".split("");
+  const { N } = SprinterApp;
 
   // ARRIVE PAR UN LIEN DE DEFI : pas d'animation. On vient d'un message prive
   // — Instagram, WhatsApp, TikTok — pour battre un fantome precis, et les
@@ -71,14 +72,14 @@ export function OpenScreen() {
             {...FONDU}
             className="text-[10px] sm:text-sm md:text-base font-medium text-muted-foreground uppercase tracking-widest max-w-[280px] sm:max-w-none"
           >
-            Six stages, one clock to beat
+            {N.t('tagline')}
           </motion.div>
         )}
       </div>
 
       {openT > 4.6 && pret && (
         <div className="absolute bottom-[max(env(safe-area-inset-bottom),2rem)] text-xs sm:text-sm md:text-base font-bold text-foreground/80 tracking-widest uppercase animate-pulse z-10">
-          Tap to start
+          {N.t('tap_start')}
         </div>
       )}
 
@@ -86,7 +87,7 @@ export function OpenScreen() {
           au-dessus (GameCanvas.tsx) : ici, seulement le pourcentage. */}
       {openT > 2.2 && !pret && (
         <div className="absolute bottom-[max(env(safe-area-inset-bottom),2rem)] text-[10px] sm:text-xs font-bold text-foreground/70 tracking-widest uppercase tabular-nums z-10">
-          Chargement {Math.floor(charge * 100)} %
+          {N.t('ouverture_charge')} {Math.floor(charge * 100)} %
         </div>
       )}
     </div>

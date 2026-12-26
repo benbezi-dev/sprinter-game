@@ -12,12 +12,13 @@ import { garder, oublier } from '@/game/record-attente';
 import { MascotteFin } from '@/components/MascotteFin';
 import { primeTopNames } from '@/game/engine';
 import {
-  createChallenge, submitAttempt, challengeLink,
-  messageDefi, defierUnAmi, copierTexte, whatsappUrl, smsUrl,
+  createChallenge, challengeLink,
+  messageDefi, defierUnAmi, copierTexte, whatsappUrl, smsUrl, type RaisonDuel,
 } from '@/game/challenge';
 import { toast } from '@/hooks/use-toast';
 import { lancerLeDefiDeLaCamera } from '@/game/defi-camera';
 import { noterDefi } from '@/game/journal-defis';
+import { envoyerLeDuel, surDuelParti, raisonDuel, estGarde, type DuelAEnvoyer } from '@/game/duel-attente';
 import { pushReprise } from '@/game/history';
 import { feterRecordPerso } from '@/game/fete';
 import { feteDuRecordOuverte } from '@/game/canal';
@@ -96,7 +97,7 @@ export function OneShotEndScreen() {
   const { N, RACES } = SprinterApp;
 
   // Ce qui depasse est reduit, pas cache — voir le crochet.
-  const { cadre, contenu, echelle, hauteur, remplir, largeur } = useTenirDansLEcran(0.6, 1);   // 07/11 : plus d'etalement, des ecarts reguliers comme les autres fins
+  const { cadre, contenu, echelle, hauteur, remplir, largeur } = useTenirDansLEcran(0.6, 1, true);   // 07/11 : plus d'etalement, des ecarts reguliers comme les autres fins
 
   const [name, setName] = useState(getSavedName());
   const [code, setCode] = useState('');
@@ -140,6 +141,9 @@ export function OneShotEndScreen() {
   // chrono affiche ici : c'est lui qui fait foi, et il ne se rejoue pas.
   const [duel, setDuel] = useState<DuelIssue | null>(null);
   const [duelEnCours, setDuelEnCours] = useState(!!challenge);
+  /** L'envoi du resultat a rate, et pourquoi. Il attend alors sur l'appareil (duel-attente.ts). */
+  const [duelRate, setDuelRate] = useState<RaisonDuel | null>(null);
+  const duelAEnvoyer = useRef<DuelAEnvoyer | null>(null);
   const [voirDuels, setVoirDuels] = useState(false);
   /**
    * Ou en est l'image de la course.
@@ -404,6 +408,21 @@ export function OneShotEndScreen() {
   }, []);
 
 
+  /** Envoie mon resultat ; rate, il reste garde et l'ecran le dit avec RÉESSAYER. */
+  const envoyerMonDuel = () => {
+    const d = duelAEnvoyer.current;
+    if (!d) return;
+    setDuelRate(null); setDuelEnCours(true);
+    envoyerLeDuel(d)
+      .catch(e => { if (duelAEnvoyer.current === d) setDuelRate(raisonDuel(e)); })
+      .finally(() => { if (duelAEnvoyer.current === d) setDuelEnCours(false); });
+  };
+  // Le resultat arrive par ici, qu'il parte a l'arrivee, par RÉESSAYER, ou tout seul au retour du reseau.
+  useEffect(() => surDuelParti((id, r) => {
+    if (id !== duelAEnvoyer.current?.id) return;
+    setSent(true); setDuel(r.duel || null); setDuelRate(null);
+  }), []);
+
   // Defi en cours : on envoie le resultat une seule fois, des l'arrivee.
   // Un faux depart eliminatoire s'envoie aussi — c'est une defaite, pas une
   // course qui n'a pas eu lieu, et l'adversaire doit toucher ses points.
@@ -417,8 +436,8 @@ export function OneShotEndScreen() {
     }
     if (dsqGarde.current) { oublierLeFauxDepart(); dsqGarde.current = false; }
     submitted.current = challenge.id;
-    setDuel(null); setDuelEnCours(true); sonne.current = false;
-    submitAttempt({
+    setDuel(null); setSent(false); sonne.current = false;
+    duelAEnvoyer.current = {
       id: challenge.id,
       totalMs: falseOut ? DSQ_MS : runTime * 1000,
       splits: falseOut ? [] : runSplits.map(s => (s || 0) * 1000),
@@ -427,25 +446,10 @@ export function OneShotEndScreen() {
       // aura a courir s'il perd et prend sa revanche. Un faux depart n'a
       // rien enregistre, et il n'y a rien a faire courir.
       traces: falseOut ? [] : (SprinterApp.G.shotTraces || []),
-    })
-      .then(r => {
-        setSent(true); setDuel(r.duel || null);
-        // Le defi qu'on vient de relever trouve son issue dans le journal :
-        // c'est lui qui la gardera une semaine, quand cet ecran sera ferme.
-        const iss = r.duel?.issue;
-        noterDefi({
-          cle: `defi:${challenge.id}`, genre: 'defi', sens: 'recu',
-          etat: !iss ? 'releve' : iss === 'draw' ? 'nul'
-              : iss === (r.duel?.role || 'opponent') ? 'gagne' : 'perdu',
-          nom: r.owner_name || challenge.owner_name || '',
-          epreuves: shotRaces,
-          lp: r.duel?.lp,
-          mon_ms: r.your_total_ms,
-          son_ms: r.owner_total_ms,
-        });
-      })
-      .catch(() => { /* le chrono local reste affiche */ })
-      .finally(() => setDuelEnCours(false));
+      adversaire: challenge.owner_name || '',
+      epreuves: shotRaces,
+    };
+    envoyerMonDuel();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [challenge && challenge.id, complete, falseOut, duelEnSuspens]);
 
@@ -920,14 +924,14 @@ export function OneShotEndScreen() {
           </span>
         </span>
         {!duo && duels.length > 0 && (
-          <span className="text-[10px] md:text-xs text-muted-foreground">
+          <span className="text-[11px] md:text-xs text-muted-foreground">
             {N.t('live_bilan', { v: gagnes, d: perdus })}
           </span>
         )}
         {/* Un changement de division est le seul moment ou le classement se
             raconte tout seul. */}
         {p.rang && (p.monte || p.descend) && (
-          <span className={`text-[10px] md:text-xs font-bold tracking-widest
+          <span className={`text-[11px] md:text-xs font-bold tracking-widest
             ${p.monte ? 'text-emerald-400' : 'text-destructive'}`}>
             {N.t(p.monte ? 'duel_promu' : 'duel_relegue', {
               r: nomDuRang(p.rang.etage, p.rang.division),
@@ -1044,23 +1048,23 @@ export function OneShotEndScreen() {
                 : N.t('oneshot_done')}
             </h1>
             {falseOut ? (
-              <div className="text-[10px] sm:text-xs md:text-base court:text-[10px] font-bold text-destructive tracking-widest uppercase">
+              <div className="text-[11px] sm:text-xs md:text-base court:text-[11px] font-bold text-destructive tracking-widest uppercase">
                 {/* En tournoi, le titre dit deja ELIMINE : on dit pourquoi. */}
                 {resTournoi ? N.t('false_out')
                   : N.t(duelEnSuspens ? 'false_out_suspens' : defaiteSeche ? 'false_out_sub' : 'false_out_seul')}
               </div>
             ) : (
-              <div className="text-[10px] sm:text-xs md:text-base court:text-[10px] font-medium text-foreground/80 tracking-widest uppercase">
+              <div className="text-[11px] sm:text-xs md:text-base court:text-[11px] font-medium text-foreground/80 tracking-widest uppercase">
                 {N.t('total_in')}<span className="text-white font-bold ml-1 md:ml-2">{tempsEnTete} s</span>
               </div>
             )}
             {aFantome && !falseOut && (
-              <div className="text-[10px] sm:text-xs md:text-sm court:text-[10px] font-bold tracking-widest text-cyan-300 uppercase">
+              <div className="text-[11px] sm:text-xs md:text-sm court:text-[11px] font-bold tracking-widest text-cyan-300 uppercase">
                 {N.t('challenge_gap', { s: (Math.abs(runTime - ghostTime)).toFixed(2) })}
               </div>
             )}
             {!falseOut && ligneCadence(player, N.t) && (
-              <div className="text-[10px] sm:text-xs md:text-sm court:text-[10px] font-bold tracking-widest text-cyan-200 uppercase">
+              <div className="text-[11px] sm:text-xs md:text-sm court:text-[11px] font-bold tracking-widest text-cyan-200 uppercase">
                 {ligneCadence(player, N.t)}
               </div>
             )}
@@ -1068,7 +1072,7 @@ export function OneShotEndScreen() {
                 manche quand on passe, la place dans le tournoi quand on sort
                 ou qu'on le gagne. */}
             {resTournoi && (
-              <div className={`text-[10px] sm:text-xs md:text-sm court:text-[10px] font-bold tracking-widest uppercase
+              <div className={`text-[11px] sm:text-xs md:text-sm court:text-[11px] font-bold tracking-widest uppercase
                 ${sacre ? 'text-primary' : finaliste ? 'text-slate-300'
                   : sortiIci ? 'text-destructive' : 'text-emerald-300'}`}>
                 {nomDeManche(N, resTournoi.manche, resTournoi.manches, classement.length)}
@@ -1092,7 +1096,7 @@ export function OneShotEndScreen() {
             >
               <div className="flex items-center gap-2">
                 <Radio className={`w-4 h-4 ${liveGagne ? 'text-emerald-400' : liveNul ? 'text-foreground' : 'text-destructive'}`} />
-                <span className="text-[10px] md:text-xs font-bold tracking-[0.25em] text-muted-foreground">
+                <span className="text-[11px] md:text-xs font-bold tracking-[0.25em] text-muted-foreground">
                   {N.t('live_vs', { n: liveNom || N.t('ghost_label') })}
                 </span>
               </div>
@@ -1113,7 +1117,7 @@ export function OneShotEndScreen() {
                 </div>
               </div>
               {!liveNul && (
-                <span className="text-[10px] md:text-xs text-muted-foreground">
+                <span className="text-[11px] md:text-xs text-muted-foreground">
                   {N.t('live_gap', { s: ecartDuel })}
                 </span>
               )}
@@ -1137,7 +1141,7 @@ export function OneShotEndScreen() {
             >
               <div className="flex items-center gap-2">
                 <Radio className={`w-4 h-4 ${liveGagne ? 'text-emerald-400' : 'text-foreground'}`} />
-                <span className="text-[10px] md:text-xs font-bold tracking-[0.25em] text-muted-foreground">
+                <span className="text-[11px] md:text-xs font-bold tracking-[0.25em] text-muted-foreground">
                   {N.t('live_ordre')}
                 </span>
               </div>
@@ -1160,7 +1164,7 @@ export function OneShotEndScreen() {
                         {/* Tournoi : qui sort a l'issue de cette manche. Pas
                             en finale : le battu y est finaliste. */}
                         {l.elimine && !resTournoi?.fini && (
-                          <span className="shrink-0 px-1.5 py-px rounded text-[8px] md:text-[9px] font-black tracking-widest
+                          <span className="shrink-0 px-1.5 py-px rounded text-[11px] font-black tracking-widest
                                            text-destructive border border-destructive/50 bg-destructive/10">
                             {N.t('tournoi_out')}
                           </span>
@@ -1199,7 +1203,7 @@ export function OneShotEndScreen() {
                 « {pique(`${liveNom}${monMs || (maLigne ? maLigne.ms : 0)}`,
                          duo ? liveNom : (classement[0] ? classement[0].nom : liveNom))} »
               </p>
-              <span className="text-[10px] md:text-xs font-bold tracking-widest text-cyan-300
+              <span className="text-[11px] md:text-xs font-bold tracking-widest text-cyan-300
                                truncate max-w-full">
                 {duo ? liveNom : (classement[0] ? classement[0].nom : liveNom)}
               </span>
@@ -1235,6 +1239,27 @@ export function OneShotEndScreen() {
           {/* Resultat du duel : les points comptent pour le classement des
               duels, et une seule fois. On l'annonce comme definitif parce
               qu'il l'est — relancer le meme defi ne redistribue rien. */}
+          {/* PAS ENCORE PARTI : on le dit, et on donne de quoi le renvoyer. Avant le 26/12/2026 le
+              panneau disparaissait, et l'ecran affirmait que le chrono etait chez l'adversaire. */}
+          {challenge && !duelEnSuspens && !duelEnCours && !duel && duelRate && (
+            <div role="status" className="w-full rounded-2xl border border-amber-300/50 bg-amber-300/10 px-4 py-3 md:py-4 court:px-3 court:py-2 flex flex-col items-center gap-1.5 text-center shadow-2xl">
+              <span className="font-black font-display tracking-tight uppercase text-lg md:text-2xl court:text-base text-amber-300">
+                {N.t(duelRate === 'refus' ? 'duel_refuse' : 'duel_garde')}
+              </span>
+              <span className="text-xs md:text-sm text-foreground/85 leading-snug">
+                {N.t(duelRate === 'refus' ? 'duel_refuse_sous'
+                   : !estGarde(challenge.id) ? 'duel_garde_non'
+                   : duelRate === 'nom' ? 'duel_garde_nom' : 'duel_garde_sous')}
+              </span>
+              {duelRate !== 'refus' && (
+                <button onClick={envoyerMonDuel}
+                  className="mt-1 px-6 py-2.5 court:py-2 rounded-xl font-black font-display tracking-widest text-sm text-background bg-amber-300 hover:bg-amber-200 transition-colors flex items-center gap-2">
+                  <RotateCcw className="w-4 h-4 shrink-0" />{N.t('arene_reessayer')}
+                </button>
+              )}
+            </div>
+          )}
+
           {challenge && !duelEnSuspens && (duelEnCours || duel) && (
             <motion.div
               {...MONTEE}
@@ -1275,7 +1300,7 @@ export function OneShotEndScreen() {
                           classement se raconte tout seul. On ne le laisse pas
                           passer dans une ligne de chiffres. */}
                       {duel.rang && (duel.monte || duel.descend) && (
-                        <span className={`text-[10px] md:text-xs font-bold tracking-widest
+                        <span className={`text-[11px] md:text-xs font-bold tracking-widest
                           ${duel.monte ? 'text-emerald-400' : 'text-destructive'}`}>
                           {N.t(duel.monte ? 'duel_promu' : 'duel_relegue', {
                             r: nomDuRang(duel.rang.etage, duel.rang.division),
@@ -1356,14 +1381,14 @@ export function OneShotEndScreen() {
                                    flex flex-col items-center leading-tight text-sm"
                       >
                         {N.t('duel_revanche')}
-                        <span className="font-sans font-normal text-[9px] tracking-normal opacity-70">
+                        <span className="font-sans font-normal text-[11px] tracking-normal opacity-70">
                           {N.t('duel_revanche_sub')}
                         </span>
                       </button>
                       )}
                     </>
                   )}
-                  <span className="text-[10px] md:text-xs text-muted-foreground tracking-wide text-center">
+                  <span className="text-[11px] md:text-xs text-muted-foreground tracking-wide text-center">
                     {N.t('duel_vs', { n: challenge.owner_name || N.t('ghost_label') })}
                     {' · '}
                     {N.t(duel.deja ? 'duel_seen' : 'duel_final')}
@@ -1387,11 +1412,11 @@ export function OneShotEndScreen() {
                     </span>
                     <div className="flex items-center gap-3 md:gap-5 court:gap-2 shrink-0">
                       {his != null && (
-                        <span className="font-mono text-xs md:text-sm court:text-[10px] text-cyan-300/70">
+                        <span className="font-mono text-xs md:text-sm court:text-[11px] text-cyan-300/70">
                           {his.toFixed(2)} s
                         </span>
                       )}
-                      {mine != null && <PastilleFFA cle={r} perf={mine} compact points={shotRaces.length > 1} />}
+                      {mine != null && <PastilleFFA cle={r} perf={mine} points={shotRaces.length > 1} />}
                       <span className={`font-mono font-bold text-base md:text-lg court:text-xs
                         ${mine == null ? 'text-destructive' : his == null ? 'text-primary' : ahead ? 'text-emerald-400' : 'text-destructive'}`}>
                         {fmt(mine, dnf)}
@@ -1429,7 +1454,7 @@ export function OneShotEndScreen() {
               </div>
             )}
             {!falseOut && shotRaces.length > 1 && shotRaces.some(r => ligneBaremeFFA(r as string)) && (
-              <div className="flex justify-between items-center px-2 md:px-4 gap-2 mt-1 text-xs md:text-sm court:text-[10px] font-bold tracking-widest uppercase">
+              <div className="flex justify-between items-center px-2 md:px-4 gap-2 mt-1 text-xs md:text-sm court:text-[11px] font-bold tracking-widest uppercase">
                 <span className="text-muted-foreground">{N.getLang() === 'en' ? 'Scale points' : 'Points barème'}</span>
                 <span className="font-mono font-black text-amber-300">
                   {shotRaces.reduce((t, r, i) => t + pointsFFA(r as string, [runSplits[i]]), 0)} pts
@@ -1464,9 +1489,9 @@ export function OneShotEndScreen() {
               <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5">
                 <span className="flex items-center gap-2 shrink-0">
                   <Globe2 className="w-4 h-4 court:w-3 court:h-3 text-primary" />
-                  <h2 className="font-bold tracking-widest text-primary text-xs md:text-sm court:text-[10px]">{N.t('top500')}</h2>
+                  <h2 className="font-bold tracking-widest text-primary text-xs md:text-sm court:text-[11px]">{N.t('top500')}</h2>
                 </span>
-                <span className="text-[10px] md:text-xs text-primary font-bold tracking-wide">
+                <span className="text-[11px] md:text-xs text-primary font-bold tracking-wide">
                   · {N.t(tops.length > 1 ? 'os_top_intro_n' : 'os_top_intro', { n: tops.length })}
                 </span>
               </div>
@@ -1475,13 +1500,14 @@ export function OneShotEndScreen() {
                   value={topName}
                   onChange={e => { setTopName(e.target.value); setName(e.target.value); }}
                   placeholder={N.t('your_name')}
+                  aria-label={N.t('your_name')}
                   maxLength={20}
                   className="flex-[999_1_5rem] min-w-0 bg-black/30 border border-white/10 rounded-xl px-3 py-2 court:px-2 court:py-1.5 text-sm court:text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50"
                 />
                 <button
                   onClick={handleSaveTop}
                   disabled={!topName.trim() || topStatus === 'sending'}
-                  className="grow shrink-0 max-w-full justify-center px-4 py-2 court:px-2 court:py-1.5 rounded-xl font-bold tracking-wide text-xs md:text-sm court:text-[10px] text-background bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:pointer-events-none transition-colors flex items-center gap-2"
+                  className="grow shrink-0 max-w-full justify-center px-4 py-2 court:px-2 court:py-1.5 rounded-xl font-bold tracking-wide text-xs md:text-sm court:text-[11px] text-background bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:pointer-events-none transition-colors flex items-center gap-2"
                 >
                   {topStatus === 'sending' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   {N.t('save_score')}
@@ -1498,7 +1524,7 @@ export function OneShotEndScreen() {
               envoie la defaite — c'est seulement alors qu'elle part. */}
           {repriseOSOfferte && (
             <div className="w-full bg-card/60 border border-primary/40 rounded-2xl p-2 sm:p-3 md:p-5 court:p-2 shadow-2xl flex flex-col items-center gap-2 court:gap-1.5">
-              <p className="text-center text-[10px] md:text-xs text-amber-300/90 leading-snug">
+              <p className="text-center text-[11px] md:text-xs text-amber-300/90 leading-snug">
                 {N.t(challenge ? 'fd_reprise_duel' : 'fd_reprise', { e: nomDiscipline(cleDiscipline([shotRaces[SprinterApp.G.fauxDepartIdx] as string])) })}
               </p>
               <Reprises parcours={parcoursOS}
@@ -1509,7 +1535,7 @@ export function OneShotEndScreen() {
                 reprendre={reprendreLeOneShot} />
               {duelEnSuspens && (
                 <button onClick={() => setRenonce(true)}
-                  className="text-[10px] md:text-xs font-bold tracking-widest uppercase text-muted-foreground underline underline-offset-2 hover:text-foreground">
+                  className="text-[11px] md:text-xs font-bold tracking-widest uppercase text-muted-foreground underline underline-offset-2 hover:text-foreground">
                   {N.t('fd_renoncer_duel')}
                 </button>
               )}
@@ -1543,25 +1569,25 @@ export function OneShotEndScreen() {
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 justify-center">
                 <span className="flex items-center gap-2 shrink-0">
                   <Ghost className="w-4 h-4 court:w-3 court:h-3 text-primary" />
-                  <h2 className="font-bold tracking-widest text-primary text-xs md:text-sm court:text-[10px]">
+                  <h2 className="font-bold tracking-widest text-primary text-xs md:text-sm court:text-[11px]">
                     {N.t(revancheFaite !== null ? 'duel_revanche_envoyee'
                        : revancheId ? (revancheBattue ? 'duel_revanche_envoyee' : 'duel_revanche_ratee_titre')
-                       : beaten ? 'challenge_rematch' : 'challenge_make')}
+                       : beaten ? 'challenge_rematch' : 'os_code')}
                   </h2>
                 </span>
                 {/* La phrase qui expliquait le panneau vivait sous lui, en
                     ligne pleine ; a cote du titre elle dit la meme chose et
                     rend une ligne a l'ecran. */}
                 {!code && !revancheId && revancheFaite === null && (
-                  <span className="text-[10px] md:text-xs text-muted-foreground">
-                    · {N.t(beaten ? 'challenge_rematch_sub' : 'challenge_share')}
+                  <span className="text-[11px] md:text-xs text-muted-foreground">
+                    · {N.t(beaten ? 'challenge_rematch_sub' : 'os_code_sous')}
                   </span>
                 )}
               </div>
               {/* Defi adresse a quelqu'un du TOP 500 : on le rappelle, sinon
                   le joueur ne sait plus a qui son code va partir. */}
               {cible && code && prevenus && prevenus.length > 0 && (
-                <p className="text-center text-[10px] md:text-xs text-cyan-300">
+                <p className="text-center text-[11px] md:text-xs text-cyan-300">
                   {N.t('target_sent', { n: prevenus.join(', ') })}
                 </p>
               )}
@@ -1569,7 +1595,7 @@ export function OneShotEndScreen() {
                 const rates = cibles.map(c => c.name)
                   .filter(n => !prevenus.some(p => p.toLowerCase() === n.toLowerCase()));
                 return rates.length > 0 && (
-                  <p className="text-center text-[10px] md:text-xs text-amber-300/90 leading-snug">
+                  <p className="text-center text-[11px] md:text-xs text-amber-300/90 leading-snug">
                     {N.t('defi_non_joints', { n: rates.join(', ') })}
                   </p>
                 );
@@ -1579,14 +1605,14 @@ export function OneShotEndScreen() {
                   existe, personne ne l'a recu. On le dit ici plutot que de
                   laisser croire qu'elle a ete prevenue. */}
               {!cible && !revancheId && revancheFaite === null && sansCible && (
-                <p className="text-center text-[10px] md:text-xs text-amber-300/90 leading-snug">
+                <p className="text-center text-[11px] md:text-xs text-amber-300/90 leading-snug">
                   {N.t('os_defi_sans_cible', { n: sansCible })}
                 </p>
               )}
               {/* Revanche gagnee : le defi vient de partir tout seul, comme
                   pour une cible du TOP 500 — meme phrase, meme confiance. */}
               {!cible && (revancheFaite || (revancheId && revancheBattue)) && (
-                <p className="text-center text-[10px] md:text-xs text-cyan-300">
+                <p className="text-center text-[11px] md:text-xs text-cyan-300">
                   {N.t(code ? 'target_sent' : 'target_run',
                        { n: revancheFaite || revancheVise || revancheNom, d: shotRaces[0] })}
                 </p>
@@ -1595,7 +1621,7 @@ export function OneShotEndScreen() {
                   personne : le code existe, il reste a l'envoyer soi-meme. On
                   le dit plutot que d'affirmer une remise qui n'a pas eu lieu. */}
               {!cible && revancheFaite === '' && (
-                <p className="text-center text-[10px] md:text-xs text-amber-300/90 leading-snug">
+                <p className="text-center text-[11px] md:text-xs text-amber-300/90 leading-snug">
                   {N.t('os_revanche_sans_cible', { n: revancheVise })}
                 </p>
               )}
@@ -1604,7 +1630,7 @@ export function OneShotEndScreen() {
                   pas la main en retentant. */}
               {!cible && revancheId && !revancheBattue && revancheFaite === null && (
                 <div className="flex flex-col items-center gap-2.5">
-                  <p className="text-center text-[10px] md:text-xs text-amber-300/90 leading-snug">
+                  <p className="text-center text-[11px] md:text-xs text-amber-300/90 leading-snug">
                     {falseOut
                       ? N.t(revancheRachetable ? 'duel_revanche_fd_pub' : 'duel_revanche_fd_perdue', { n: revancheNom })
                       : N.t('duel_revanche_ratee', { n: revancheNom, s: (revancheMs / 1000).toFixed(2) })}
@@ -1638,6 +1664,7 @@ export function OneShotEndScreen() {
                       value={name}
                       onChange={e => setName(e.target.value)}
                       placeholder={N.t('your_name')}
+                      aria-label={N.t('your_name')}
                       maxLength={20}
                       className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2 court:px-2 court:py-1.5 text-sm court:text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50"
                     />
@@ -1654,16 +1681,16 @@ export function OneShotEndScreen() {
                       <span className={`flex-1 min-w-0 truncate ${cibles.length ? 'text-foreground font-bold' : 'text-muted-foreground'}`}>
                         {cibles.length ? cibles.map(c => c.name).join(', ') : N.t('defi_a_qui')}
                       </span>
-                      {cibles.length > 1 && <span className="shrink-0 text-[10px] font-bold text-primary">{cibles.length}</span>}
+                      {cibles.length > 1 && <span className="shrink-0 text-[11px] font-bold text-primary">{cibles.length}</span>}
                       <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground" />
                     </button>
                     <button
                       onClick={creerEtPartager}
                       disabled={busy || !complete}
-                      className="grow shrink-0 max-w-full justify-center px-4 py-2 court:px-2 court:py-1.5 rounded-xl font-bold tracking-wide text-xs md:text-sm court:text-[10px] text-background bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:pointer-events-none transition-colors flex items-center gap-2"
+                      className="grow shrink-0 max-w-full justify-center px-4 py-2 court:px-2 court:py-1.5 rounded-xl font-bold tracking-wide text-xs md:text-sm court:text-[11px] text-background bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:pointer-events-none transition-colors flex items-center gap-2"
                     >
                       {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      {busy ? N.t('challenge_making') : N.t(beaten ? 'challenge_rematch' : 'challenge_make')}
+                      {busy ? N.t('challenge_making') : N.t(cibles.length ? 'challenge_them' : beaten ? 'challenge_rematch' : 'os_code')}
                     </button>
                   </div>
                   {err && <p className="text-center text-xs text-destructive">{N.t('challenge_net')}</p>}
@@ -1683,7 +1710,7 @@ export function OneShotEndScreen() {
                   {/* Envoi direct. WhatsApp et SMS acceptent un message
                       prerempli par simple lien. Snapchat et Instagram non :
                       ils passent par la feuille de partage du telephone. */}
-                  <span className="text-[10px] md:text-xs font-bold tracking-widest text-muted-foreground mt-1">
+                  <span className="text-[11px] md:text-xs font-bold tracking-widest text-muted-foreground mt-1">
                     {N.t('share_send')}
                   </span>
                   {/* LE BOUTON PRINCIPAL : feuille de partage, ou copie + toast. */}
@@ -1699,7 +1726,7 @@ export function OneShotEndScreen() {
                       href={whatsappUrl(msg)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-4 py-2 rounded-xl font-bold tracking-wide text-[10px] md:text-xs text-background hover:opacity-90 transition-opacity flex items-center gap-2"
+                      className="px-4 py-2 rounded-xl font-bold tracking-wide text-[11px] md:text-xs text-background hover:opacity-90 transition-opacity flex items-center gap-2"
                       style={{ backgroundColor: '#25D366' }}
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
@@ -1707,7 +1734,7 @@ export function OneShotEndScreen() {
                     </a>
                     <a
                       href={smsUrl(msg)}
-                      className="px-4 py-2 rounded-xl font-bold tracking-wide text-[10px] md:text-xs text-background hover:opacity-90 transition-opacity flex items-center gap-2"
+                      className="px-4 py-2 rounded-xl font-bold tracking-wide text-[11px] md:text-xs text-background hover:opacity-90 transition-opacity flex items-center gap-2"
                       style={{ backgroundColor: '#4FC3F7' }}
                     >
                       <MessageSquare className="w-3.5 h-3.5" />
@@ -1720,14 +1747,14 @@ export function OneShotEndScreen() {
                   <div className="flex flex-wrap gap-x-5 gap-y-1 justify-center pt-1">
                     <button
                       onClick={() => handleCopy('code')}
-                      className="text-[10px] md:text-xs font-bold tracking-widest text-muted-foreground hover:text-primary transition-colors flex items-center gap-1.5"
+                      className="text-[11px] md:text-xs font-bold tracking-widest text-muted-foreground hover:text-primary transition-colors flex items-center gap-1.5"
                     >
                       {copied === 'code' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                       {copied === 'code' ? N.t('code_copied') : N.t('challenge_copy_code')}
                     </button>
                     <button
                       onClick={() => handleCopy('link')}
-                      className="text-[10px] md:text-xs font-bold tracking-widest text-muted-foreground hover:text-primary transition-colors flex items-center gap-1.5"
+                      className="text-[11px] md:text-xs font-bold tracking-widest text-muted-foreground hover:text-primary transition-colors flex items-center gap-1.5"
                     >
                       {copied === 'link' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                       {copied === 'link' ? N.t('challenge_copied') : N.t('challenge_copy')}
@@ -1739,7 +1766,7 @@ export function OneShotEndScreen() {
           )}
 
           {challenge && sent && (
-            <p className="text-[10px] md:text-xs text-muted-foreground tracking-wide">
+            <p className="text-[11px] md:text-xs text-muted-foreground tracking-wide">
               {N.t('challenge_from', { n: challenge.owner_name })} &middot; {challenge.id}
             </p>
           )}
@@ -1799,7 +1826,7 @@ export function OneShotEndScreen() {
                 onClick={partagerMaCourse}
                 disabled={affiche === 'fabrique'}
                 className="flex-1 min-w-0 py-2.5 md:py-3 court:py-2 rounded-xl font-black font-display tracking-widest
-                           text-[10px] md:text-xs text-primary bg-primary/10 border border-primary/30
+                           text-[11px] md:text-xs text-primary bg-primary/10 border border-primary/30
                            hover:bg-primary/20 disabled:opacity-50 disabled:pointer-events-none
                            transition-colors flex flex-col items-center justify-center leading-tight gap-0.5"
               >
@@ -1812,7 +1839,7 @@ export function OneShotEndScreen() {
                 {/* Ce qui s'est reellement passe. « Enregistre » et « envoye »
                     ne se disent pas au meme moment, et le module rend lequel
                     des deux a eu lieu precisement pour qu'on ne devine pas. */}
-                <span className="font-sans font-normal text-[9px] md:text-[10px] tracking-normal opacity-80 leading-snug text-center">
+                <span className="font-sans font-normal text-[11px] tracking-normal opacity-80 leading-snug text-center">
                   {affiche === 'telechargement' ? N.t('affiche_saved')
                     : affiche === 'echec' ? N.t('affiche_failed')
                     : N.t('affiche_hint')}
@@ -1836,7 +1863,7 @@ export function OneShotEndScreen() {
                   onClick={partagerLaVideo}
                   disabled={film.phase !== 'prete'}
                   className="flex-1 min-w-0 py-2.5 md:py-3 court:py-2 rounded-xl font-black font-display tracking-widest
-                             text-[10px] md:text-xs text-emerald-300 bg-emerald-400/10 border border-emerald-400/30
+                             text-[11px] md:text-xs text-emerald-300 bg-emerald-400/10 border border-emerald-400/30
                              hover:bg-emerald-400/20 disabled:opacity-50 disabled:pointer-events-none
                              transition-colors flex flex-col items-center justify-center leading-tight gap-0.5"
                 >
@@ -1846,7 +1873,7 @@ export function OneShotEndScreen() {
                       : <Film className="w-4 h-4 shrink-0" />}
                     {N.t('video_replay')}
                   </span>
-                  <span className="font-sans font-normal text-[9px] md:text-[10px] tracking-normal opacity-80 leading-snug text-center">
+                  <span className="font-sans font-normal text-[11px] tracking-normal opacity-80 leading-snug text-center">
                     {film.phase === 'enregistre' ? N.t('review_making')
                       : film.phase === 'expiree' ? N.t('review_gone')
                       : film.phase === 'rendue'
@@ -1889,14 +1916,14 @@ export function OneShotEndScreen() {
                 <RotateCcw className="w-4 h-4 shrink-0" />
                 {N.t('os_rejouer')}
               </span>
-              <span className="font-sans font-normal text-[10px] md:text-xs court:text-[9px] tracking-normal opacity-80 leading-snug">
+              <span className="font-sans font-normal text-[11px] md:text-xs tracking-normal opacity-80 leading-snug">
                 {duelMarquesFantome ? N.t('os_rejouer_fantome_sub', { n: ghostName }) : N.t('os_rejouer_sub')}
               </span>
             </button>}
 
             {/* Ce qui est joue de la course precedente. Un constat, plus un
                 verrou : il n'empeche plus rien, il informe. */}
-            {verrou && !duelEnSuspens && (
+            {verrou && !duelEnSuspens && (verrou !== 'defi_recu' || sent) && (
               <p className={`text-center text-[11px] md:text-xs tracking-wide leading-snug max-w-sm mx-auto
                 ${verrou === 'faux_depart_duel' ? 'text-destructive font-bold'
                                                 : 'text-muted-foreground'}`}>
@@ -1923,10 +1950,10 @@ export function OneShotEndScreen() {
             >
               <span className="flex items-center gap-2">
                 <Swords className="w-4 h-4 shrink-0" />
-                {N.t(mots ? mots.titre : 'os_defier')}
+                {N.t(mots ? mots.titre : 'os_adversaire')}
               </span>
-              <span className="font-sans font-normal text-[10px] md:text-xs court:text-[9px] tracking-normal opacity-80 leading-snug">
-                {N.t(mots ? mots.sous : 'os_defier_sub')}
+              <span className="font-sans font-normal text-[11px] md:text-xs tracking-normal opacity-80 leading-snug">
+                {N.t(mots ? mots.sous : 'os_adversaire_sous')}
               </span>
             </button>}
             </div>

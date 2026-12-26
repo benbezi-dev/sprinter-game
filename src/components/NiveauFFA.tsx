@@ -39,7 +39,7 @@ export function PastilleFFA({ cle, perf, compact = false, points = true }: {
 }) {
   const n = niveauFFA(cle, perf);
   if (n === undefined || perf == null) return null;
-  const taille = compact ? 'text-[9px] px-1.5 py-0' : 'text-[10px] md:text-xs px-2 py-0.5';
+  const taille = compact ? 'text-[9px] px-1.5 py-0' : 'text-[11px] md:text-xs px-2 py-0.5';
   if (n === null) {
     return (
       <span className={`shrink-0 inline-flex items-center rounded border font-bold tracking-wider
@@ -69,14 +69,14 @@ export function LigneNiveauFFA({ cle, perf }: { cle: string; perf: number | null
   if (n === null) {
     const e = entreeBaremeFFA(cle, perf);
     return (
-      <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] sm:text-xs font-bold tracking-widest uppercase text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] sm:text-xs font-bold tracking-widest uppercase text-muted-foreground">
         <span>{f ? 'Hors barème' : 'Below the scale'}</span>
         {e && <span className="text-foreground/70">D7 {f ? 'à' : 'in'} {ecartTexte(cle, e.ecart)}</span>}
       </div>
     );
   }
   return (
-    <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] sm:text-xs font-bold tracking-widest uppercase">
+    <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] sm:text-xs font-bold tracking-widest uppercase">
       <PastilleFFA cle={cle} perf={perf} />
       <span className="text-foreground/80">{ECHELONS_FFA[n.echelon][f ? 'fr' : 'en']}</span>
       {n.suivant
