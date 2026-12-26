@@ -1,13 +1,20 @@
 // QUI EST EN LIGNE, DANS LA CARRIERE D'ATHLETE (l'auteur, 25/12/2026 : « indique les personnes en ligne et les personnes
 // qui peuvent te defier avec leurs pseudos et leurs niveaux »). De vrais joueurs seulement, lus dans game/presence.ts :
 // personne d'invente ici, meme quand il n'y a personne. « Peut te defier » : le jeu ouvert et au menu ; les autres sont occupes.
-import React from 'react';
-import { Users, ChevronRight } from 'lucide-react';
+import React, { useState } from 'react';
+import { Users, ChevronRight, Swords } from 'lucide-react';
 import { SprinterApp } from '@/game/engine';
 import { usePresences, nomReconnu, type Present } from '@/game/presence';
 import { getSavedName } from '@/game/leaderboard';
 import { type Athlete } from '@/game/athlete/regles';
 import { dans } from '@/game/athlete/mots';
+import { epreuvesDuJeu, nomEnLigne } from '@/game/jeux';
+import { DUELS_OUVERTS } from '@/game/duels';
+import { demanderDuelDirect } from '@/game/noel-equipes';
+import { salonCourant, quitterSalon } from '@/game/salon-direct';
+import { couperVoix } from '@/game/voix-directe';
+import { jeterLeFilm } from '@/game/film-course';
+import { toast } from '@/hooks/use-toast';
 
 /** Le nom court de chaque niveau, dans l'ordre de COMPETITIONS (regles.ts), et sa couleur (lisible en blanc). */
 export const NIVEAUX: { nom: [string, string]; c: string }[] = [
@@ -50,21 +57,52 @@ export function PastilleEnLigne({ ouvrir }: { ouvrir: () => void }) {
   );
 }
 
+/**
+ * DEFIER (l'auteur, 26/12/2026) : une piste a deux s'ouvre dans l'onglet DEFI et le joueur est prevenu (LivePanel.tsx). Sans
+ * enjeu de carriere : ni XP ni Benbedollars. Une piste deja ouverte n'est pas quittee en silence, sauf si elle est refermee.
+ */
+function defier(nom: string, epreuve: string) {
+  const s = salonCourant();
+  if (s) {
+    if (!s.coupee || s.enVie()) { toast({ title: SprinterApp.N.t('live_invit_titre'), description: SprinterApp.N.t('live_invit_occupe') }); return; }
+    quitterSalon(); couperVoix(); jeterLeFilm('direct');   // sinon la course suivante gardait la voix de l'ancien adversaire
+  }
+  demanderDuelDirect(epreuve, nom);
+}
+
 function Groupe({ titre, l }: { titre: string; l: Present[] }) {
   const { N } = SprinterApp;
+  const [choisi, setChoisi] = useState<string | null>(null);   // celui dont on choisit la distance
   if (!l.length) return null;
   return (
     <section className="cc-carte px-3 py-2.5">
       <h4 className="cc-etiquette">{titre} · {l.length}</h4>
       <ul>
         {l.map(p => (
-          <li key={p.nom} className="flex items-center gap-2.5 min-h-12 border-b border-[#0B2250]/10 last:border-0">
-            <span className={`size-2.5 shrink-0 rounded-full ${dispo(p) ? 'bg-[#10B981]' : 'bg-[#F5A300]'}`} />
-            <span className="flex-1 min-w-0">
-              <b className="block truncate text-[15.5px] font-black leading-tight">{p.nom}</b>
-              {!dispo(p) && <span className="block text-[12.5px] font-medium leading-tight text-[#4A6087]">{N.t('pres_' + p.quoi)}</span>}
-            </span>
-            <Niveau n={p.niveau} />
+          <li key={p.nom} className="border-b border-[#0B2250]/10 last:border-0 py-1.5">
+            <div className="flex items-center gap-2.5 min-h-12">
+              <span className={`size-2.5 shrink-0 rounded-full ${dispo(p) ? 'bg-[#10B981]' : 'bg-[#F5A300]'}`} />
+              <span className="flex-1 min-w-0">
+                <b className="block truncate text-[15.5px] font-black leading-tight">{p.nom}</b>
+                <span className="mt-1 flex items-center gap-2 text-[12.5px] font-medium leading-tight text-[#4A6087]">
+                  <Niveau n={p.niveau} />{!dispo(p) && N.t('pres_' + p.quoi)}</span>
+              </span>
+              {DUELS_OUVERTS && dispo(p) && (
+                <button onClick={() => setChoisi(choisi === p.nom ? null : p.nom)} aria-expanded={choisi === p.nom}
+                        aria-label={`${dans(['Défier', 'Challenge'])} ${p.nom}`} className="cc-defier">
+                  <Swords size={15} strokeWidth={2.8} />{dans(['Défier', 'Challenge'])}</button>
+              )}
+            </div>
+            {choisi === p.nom && dispo(p) && (
+              <div className="pt-1 pb-1.5 pl-5">
+                <span className="cc-etiquette mb-1.5">{dans(['Choisis la distance pour envoyer le défi', 'Pick a distance to send the challenge'])}</span>
+                <div className="flex flex-wrap gap-2">
+                  {epreuvesDuJeu('sprinter').map(e => (
+                    <button key={e} onClick={() => defier(p.nom, e)} className="cc-pilule cc-distance">{nomEnLigne(e)}</button>
+                  ))}
+                </div>
+              </div>
+            )}
           </li>
         ))}
       </ul>

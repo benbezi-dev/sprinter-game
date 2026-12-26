@@ -41,7 +41,7 @@ import { ReviewVideo } from './ReviewVideo';
 import { IconeRapide } from './TchatRapide';
 import { ouvrirChoixRapide } from '@/game/tchat-rapide';
 import { TCHAT_RAPIDE_OUVERT } from '@/game/canal';
-import { DEMANDE_DIRECT_NOEL, demandeDirect, servirDemandeDirect } from '@/game/noel-equipes';
+import { DEMANDE_DIRECT_NOEL, demandeDirect, adversaireDemande, servirDemandeDirect } from '@/game/noel-equipes';
 
 
 /** Le mot du vainqueur, apres la course. */
@@ -87,6 +87,13 @@ const RETOUR_TRIBUNE_MS = 6000;
  * ne concernent que le plateau de l'ordinateur, qui ne court pas ici.
  */
 const NIVEAU_DIRECT = 5;
+
+/**
+ * DEFIE DEPUIS LA CARRIERE D'ATHLETE (EnLigneCarriere.tsx) : le joueur choisi est prevenu tout seul, sans repasser par le
+ * classement. Une fois l'hote SUR la piste, pas avant : le serveur ne montre que les pistes ou quelqu'un attend. Garde
+ * hors du panneau, comme la salle : changer d'onglet pendant l'ouverture perdait l'invitation.
+ */
+let aPrevenir: { nom: string; code: string } | null = null;
 
 type Etape = 'repos' | 'ouverture' | 'salon' | 'presentation' | 'partie' | 'review';
 
@@ -453,6 +460,14 @@ export function LivePanel() {
   const ecouteurs = (monCode: string) => ({
     onEtat: (e: EtatSalle) => {
       setSalon(e);
+      if (aPrevenir?.code === monCode && e.joueurs?.length) {
+        const { nom: lui } = aPrevenir;
+        aPrevenir = null;
+        void convier(lui, monCode, e.epreuves?.[0]).then(ok => toast({
+          title: N.t('live_invit_titre'),
+          description: N.t(ok ? 'live_defi_parti' : 'live_defi_rate', { n: lui }),
+        }));
+      }
       // Le selecteur suit la salle : c'est sa distance qui s'affiche, et
       // celle qu'on retrouvera en quittant la piste.
       if (e.epreuves && e.epreuves[0]) setEpreuve(e.epreuves[0] as RaceKey);
@@ -700,16 +715,18 @@ export function LivePanel() {
    */
   const [identite, setIdentite] = useState(false);
   const apresIdentite = useRef<(() => void) | null>(null);
+  const identiteRefusee = useRef<((cle: string) => void) | null>(null);
   const nomTape = useRef(nom);
   nomTape.current = nom;
 
-  const avecUnNom = async (suite: () => void) => {
+  const avecUnNom = async (suite: () => void, refuse?: (cle: string) => void) => {
     const n = nomTape.current.trim(); if (n) saveName(n);
     setOccupe(true); setErreur('');
     const verdict = await nomPourLeDirect();
     setOccupe(false);
     if (verdict === 'ok') { suite(); return; }
     apresIdentite.current = suite;
+    identiteRefusee.current = refuse || null;
     setIdentite(true);
   };
 
@@ -723,17 +740,47 @@ export function LivePanel() {
     const verdict = await nomPourLeDirect();
     setOccupe(false);
     if (verdict === 'ok') suite();
-    else setErreur(N.t('live_nom_requis'));
+    else (identiteRefusee.current || (cle => setErreur(N.t(cle))))('live_nom_requis');
   };
 
-  const creer = () => avecUnNom(async () => {
-    setOccupe(true); setErreur('');
-    const c = await ouvrirSalle();
-    setOccupe(false);
-    if (!c) { setErreur(N.t('challenge_net')); return; }
-    setCode(c); setEtape('ouverture');
-    brancher(c, null, tournoi && tournoiPossible);
-  });
+  const ouvrirPiste = (contre: string | null) => {
+    // Venu de la Carriere, le panneau est replie et y cacherait l'erreur (comme `rejoindre`).
+    const rate = (cle: string) => {
+      setErreur(N.t(cle));
+      if (contre) toast({ title: N.t('live_invit_titre'), description: N.t(cle) });
+    };
+    return avecUnNom(async () => {
+      setOccupe(true); setErreur('');
+      const c = await ouvrirSalle();
+      setOccupe(false);
+      if (!c) { rate('challenge_net'); return; }
+      aPrevenir = contre ? { nom: contre, code: c } : null;
+      setCode(c); setEtape('ouverture');
+      brancher(c, null, tournoi && tournoiPossible);
+    }, rate);
+  };
+  const creer = () => ouvrirPiste(null);
+
+  /** Porte l'invitation a ce joueur, et dit ce qu'elle est devenue. */
+  const convier = async (nom: string, salleDe: string, ep?: string) => {
+    const r = await inviterEnDirect([nom], salleDe, ep);
+    if (r.invites.length) {
+      setConviesInfo(c => ({ ok: c.ok + 1, injoignable: null }));
+      // Au journal, pour qu'on sache une semaine plus tard qui on a
+      // convie. Seulement ceux qui ont ete joints : un injoignable
+      // n'a rien recu, et l'inscrire laisserait croire le contraire.
+      noterDefi({
+        cle: `direct:${salleDe}:${nom.trim().toLowerCase()}`,
+        genre: 'direct', sens: 'lance', etat: 'attente', nom, salle: salleDe, ...(ep ? { epreuves: [ep] } : {}),
+      });
+      return true;
+    }
+    // Injoignable n'est pas une panne : beaucoup de joueurs figurent au
+    // classement sans avoir reserve leur nom. On le dit, plutot que de
+    // laisser croire a un envoi qui n'a pas eu lieu.
+    setConviesInfo(c => ({ ...c, injoignable: nom }));
+    return false;
+  };
 
   /**
    * NOEL 2026 (NoelEquipes.tsx) : « DUEL EN DIRECT » ouvre ici une piste a
@@ -742,7 +789,7 @@ export function LivePanel() {
    * deja ouverte : on n'arrache personne a son salon.
    */
   const [appelNoel, setAppelNoel] = useState(0);
-  const [noelPret, setNoelPret] = useState<string | null>(null);
+  const [noelPret, setNoelPret] = useState<{ ep: string; contre: string | null } | null>(null);
   useEffect(() => {
     const f = () => setAppelNoel(n => n + 1);
     window.addEventListener(DEMANDE_DIRECT_NOEL, f);
@@ -753,13 +800,14 @@ export function LivePanel() {
   useEffect(() => {
     const ep = demandeDirect();
     if (!ep || !(RACE_KEYS as readonly string[]).includes(ep)) return;
+    const contre = adversaireDemande();
     servirDemandeDirect();
-    setEpreuve(ep as RaceKey); setPlaces(2); setTournoi(false); setNoelPret(ep);
+    setEpreuve(ep as RaceKey); setPlaces(2); setTournoi(false); setNoelPret({ ep, contre });
   }, [appelNoel, RACE_KEYS]);
   useEffect(() => {
-    if (!noelPret || epreuve !== noelPret || places !== 2 || tournoi) return;
+    if (!noelPret || epreuve !== noelPret.ep || places !== 2 || tournoi) return;
     setNoelPret(null);
-    if (etape === 'repos' && !salle.current) creer();
+    if (etape === 'repos' && !salle.current) ouvrirPiste(noelPret.contre);
     else setSalonVu(true);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noelPret, epreuve, places, tournoi]);
@@ -807,6 +855,7 @@ export function LivePanel() {
   const rouvrir = () => { setErreur(''); salle.current?.rouvrir(); };
 
   const quitter = () => {
+    aPrevenir = null;
     quitterSalon(); salle.current = null;
     brancherSalle(null);
     // La camera part avec la salle.
@@ -1215,25 +1264,7 @@ export function LivePanel() {
       {choisirAdversaires && createPortal(
         <DuelRanking
           onClose={() => setChoisirAdversaires(false)}
-          surInviter={async (nom: string) => {
-            const r = await inviterEnDirect([nom], code);
-            if (r.invites.length) {
-              setConviesInfo(c => ({ ok: c.ok + 1, injoignable: null }));
-              // Au journal, pour qu'on sache une semaine plus tard qui on a
-              // convie. Seulement ceux qui ont ete joints : un injoignable
-              // n'a rien recu, et l'inscrire laisserait croire le contraire.
-              noterDefi({
-                cle: `direct:${code}:${nom.trim().toLowerCase()}`,
-                genre: 'direct', sens: 'lance', etat: 'attente', nom, salle: code,
-              });
-              return true;
-            }
-            // Injoignable n'est pas une panne : beaucoup de joueurs figurent au
-            // classement sans avoir reserve leur nom. On le dit, plutot que de
-            // laisser croire a un envoi qui n'a pas eu lieu.
-            setConviesInfo(c => ({ ...c, injoignable: nom }));
-            return false;
-          }}
+          surInviter={nom => convier(nom, code)}
         />,
         document.body,
       )}

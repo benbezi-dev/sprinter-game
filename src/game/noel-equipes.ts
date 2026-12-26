@@ -122,7 +122,7 @@ export async function defier(nom: string, epreuve: string): Promise<boolean> {
  * a deux sur l'epreuve choisie.
  */
 export const DEMANDE_DIRECT_NOEL = 'sprinter:noel-direct';
-let enAttente: { epreuve: string; quand: number } | null = null;
+let enAttente: { epreuve: string; quand: number; nom: string | null } | null = null;
 /**
  * La demande pas encore servie. Le changement de monde remonte l'accueil : le
  * salon qui la sert est celui dont le jeu court l'epreuve, pas forcement le
@@ -132,8 +132,10 @@ export function demandeDirect(): string | null {
   if (enAttente && Date.now() - enAttente.quand > 20_000) enAttente = null;
   return enAttente ? enAttente.epreuve : null;
 }
+/** Le joueur a prevenir des que la piste demandee est ouverte ; personne pour les duels de Noel. */
+export function adversaireDemande(): string | null { return demandeDirect() ? enAttente!.nom : null; }
 export function servirDemandeDirect() { enAttente = null; }
-export function demanderDuelDirect(epreuve: string) {
+export function demanderDuelDirect(epreuve: string, nom: string | null = null) {
   // Le salon ne court que les epreuves du jeu courant : le 60 m haies demande
   // Hurdlers, les autres Sprinter. On change de monde d'abord ; le salon garde
   // la demande et ouvre la piste des que ses epreuves sont celles du bon jeu.
@@ -141,7 +143,7 @@ export function demanderDuelDirect(epreuve: string) {
   if (jeuCourant() !== jeu) allerAu(jeu === 'hurdlers' ? 'hurdlers' : 'sprinter');
   // Le salon vit dans l'onglet DEFI de l'accueil : l'accueil y passe a
   // l'evenement, et le salon, monte apres coup, retrouve la demande ici.
-  enAttente = { epreuve, quand: Date.now() };
+  enAttente = { epreuve, quand: Date.now(), nom };
   window.dispatchEvent(new CustomEvent(DEMANDE_DIRECT_NOEL, { detail: { epreuve } }));
 }
 

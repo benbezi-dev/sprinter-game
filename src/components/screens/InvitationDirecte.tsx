@@ -7,6 +7,8 @@ import { Radio, X } from 'lucide-react';
 import { mesInvitations, trancher, type InvitationRecue } from '@/game/invitations-directes';
 import { noterDefi } from '@/game/journal-defis';
 import { demanderRejoindre, salonCourant, quitterSalon } from '@/game/salon-direct';
+import { couperVoix } from '@/game/voix-directe';
+import { jeterLeFilm } from '@/game/film-course';
 import { usePiste } from '@/game/piste';
 import { toast } from '@/hooks/use-toast';
 import { sonnerDefiDirect, clignoterOnglet, poserDirectVisible } from '@/game/sonnerie';
@@ -142,7 +144,7 @@ export function InvitationDirecte() {
           toast({ title: N.t('live_invit_titre'), description: N.t('live_invit_occupe') });
           return;
         }
-        quitterSalon();
+        quitterSalon(); couperVoix(); jeterLeFilm('direct');   // comme LivePanel.quitter
       }
     }
     trancher(inv.id);
