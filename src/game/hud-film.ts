@@ -37,6 +37,7 @@ import { SprinterApp } from './engine';
 import { lireLeBandeau, quandDeLaCourse } from './bandeau-rejeu';
 import { presenceDuRalenti, motDuRalenti } from './marque-ralenti';
 import { recordConnu, s2 } from './record';
+import { decompteOuvert } from './depart-starter';
 import { DEPART_STARTER } from './canal';
 import {
   OR, TEXTE, SOURDINE, CARTE, ROUGE, VERT, CYAN, CYAN_CLAIR, FUCHSIA,
@@ -553,7 +554,7 @@ function departAuMilieu(ctx: CanvasRenderingContext2D, l: number, h: number, o: 
     ctx.globalAlpha = 1;
     y += hCarte + (court ? 8 : md ? 20 : 12);
   }
-  if (!(G.depart && G.depart.seul)) {   // (au Championnat de France, le starter seul : depart-starter.ts)
+  if (!(G.depart && G.depart.seul) && decompteOuvert(G, G.countT || 0)) {   // (au Championnat de France, le starter seul : depart-starter.ts)
     // LE CERCLE DU DECOMPTE. Il enfle a mesure que la seconde s'use — c'est ce
     // que fait le `transform: scale` du HUD, et le film le refait ici pour que
     // le depart s'y voie venir comme il se voyait venir a l'ecran.

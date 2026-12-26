@@ -36,6 +36,20 @@ export function auStarter(G: any): boolean {
   return !!G.champFrance || (EST_TEST && DEMANDE);
 }
 
+/** Une course de championnat : en direct, a l'echauffement ou au rejeu. */
+function enChampionnat(G: any): boolean {
+  return !!(G.champDirect || G.champFrance || G.champNoir || G.echauffementChamp || (G.rejeu && G.liveOn));
+}
+
+/**
+ * LE DECOMPTE COMMENCE A 3, PARTOUT SAUF EN CHAMPIONNAT (26/12/2026, l'auteur : « mets les 3, 2, 1 classiques comme au
+ * debut du jeu dans tout le jeu, sauf en championnat »). En direct, la salle annonce son depart de 4 a 8 secondes
+ * d'avance : on lisait 4, 5, 6 ou 8 avant le 3. L'heure du coup ne change pas ; au-dela de 3, ni chiffre ni bip.
+ */
+export function decompteOuvert(G: any, countT: number): boolean {
+  return countT >= 0 || enChampionnat(G);
+}
+
 /** « A vos marques » tombe au plus tot quatre secondes avant le coup : c'est ce que laisse la salle (AVANT_DEPART_MS). */
 const AU_PLUS_TOT = 4;
 /**
