@@ -73,7 +73,7 @@ export async function tousLesBloques(): Promise<string[]> {
   const nom = getSavedName();
   if (!nom) { ecrire(CLE_BLOQUES_SERVEUR, []); return ici; }
   try {
-    const r = await fetch(`${API_BASE}/moderation/bloques?name=${encodeURIComponent(nom)}`);
+    const r = await fetch(`${API_BASE}/moderation/bloques?name=${encodeURIComponent(nom)}&device_id=${encodeURIComponent(getDeviceId())}`);
     const d = r.ok ? await r.json() : null;
     if (!Array.isArray(d?.bloques)) return ici;
     // gardee pour `estBloque`, qui repond a l'affichage, sans attendre le reseau

@@ -159,6 +159,25 @@ const derniers = (recus, t) => recus.filter(r => r.m.t === t).map(r => r.m);
   s.parti(ws[2]);
   assert.equal(s.etape, 1);
 }
+// 9. A deux, l'un part en pleine course : le verdict rendu, sa place se rouvre et la piste n'est plus « complete ».
+{
+  const { s, recus, dire, ws } = salle(['100'], 2);
+  for (const k of [0, 1]) dire(k, { t: 'pret', pret: true });
+  s.parti(ws[1]);
+  assert.equal(s.max, 1, 'pendant la course, on tranche avec celui qui reste');
+  dire(0, { t: 'fini', ms: 10500 });
+  assert.equal(derniers(recus, 'resultat').length, 1);
+  assert.equal(s.max, 2);
+  assert.ok(s.joueurs.size < s.max, "l'ami peut revenir");
+  dire(0, { t: 'pret', pret: true });
+  assert.equal(s.departA, null, 'la revanche attend le second couloir');
+}
+// 10. Une piste ouverte expres a un couloir n'en gagne pas un second.
+{
+  const { s, dire } = salle(['100'], 1);
+  dire(0, { t: 'pret', pret: true }); dire(0, { t: 'fini', ms: 10500 });
+  assert.equal(s.max, 1);
+}
 
 globalThis.setTimeout = vraiSetTimeout;
 console.log('salle-etapes : ok');

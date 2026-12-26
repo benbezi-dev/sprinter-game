@@ -33,6 +33,7 @@ const m = avec(pieces).find(s => s.cle === 'marchal');
 ok('12 pieces sur 13 : progression sans victoire', m.fait === 12 && !m.gagne, J(m));
 const c = avec({ sprinter_history: J(histo) }).find(s => s.cle === 'course_1');
 ok('progression plafonnee au but', c.fait === 1);
+ok('la Legende accomplie au 200 m compte', avec({ sprinter_legende_v1_200: J({ accomplies: 1 }) }).find(s => s.cle === 'legende')?.gagne === true);
 
 console.log(echecs ? `\n${echecs} echec(s)` : '\ntout est bon');
 process.exit(echecs ? 1 : 0);

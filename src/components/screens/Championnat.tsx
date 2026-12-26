@@ -10,7 +10,7 @@ import {
 import { saluerALAccueil } from '@/game/scene-accueil';
 import { Drapeau, drapeauDe } from '@/components/Insignes';
 import { rejouerCourse, niveauDuLieu } from '@/game/champ-rejeu';
-import { entrerEnDirect } from '@/game/champ-direct';
+import { entrerEnDirect, useChampDirect } from '@/game/champ-direct';
 import { CDF_OUVERT, EST_TEST } from '@/game/canal';
 import { getSavedName } from '@/game/leaderboard';
 import { useFilmDeLaCourse, partagerLeFilm } from '@/game/film-course';
@@ -1450,8 +1450,9 @@ export function Championnat({ edition, onQuitter }: {
     });
   }, [e, boss, revelation, podium]);
 
-  // Une course commence, une revelation, le podium : la page s'efface devant, et revient apres.
-  const devant = !!usePiste() || boss || !!revelation || podium;
+  // Une course commence, sa chambre d'appel, une revelation, le podium : la page s'efface devant, et revient apres.
+  const enPiste = !!usePiste(), enChambre = useChampDirect().ouvert;
+  const devant = enPiste || enChambre || boss || !!revelation || podium;
 
   if (!e) {
     return (

@@ -170,7 +170,7 @@ export const annuaireRelais = (q = '') =>
  */
 export const lancerDefi = (equipe: string, cibles: string[]) =>
   poster<{ id: string; max: number }>('/relay/defi', {
-    team: equipe, name: getSavedName(), targets: cibles,
+    team: equipe, name: getSavedName(), device_id: getDeviceId(), targets: cibles,
   });
 
 /** Un defi ouvert qui concerne l'une de mes equipes. */

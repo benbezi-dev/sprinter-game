@@ -59,7 +59,8 @@ export function lireEtat(get) {
     salle: [...cles].some(k => SALLE.has(k)) ? 1 : 0,
     sauts: Math.min(sauts, 1),
     carrieres: n(compte.total) + n(compte.avant),
-    legendes: n(objet(lire(get('sprinter_legende_v1'))).accomplies),
+    // une memoire par distance (legende/legende.ts) : 100, 200 et 400 m
+    legendes: ['', '_200', '_400'].reduce((s, d) => s + n(objet(lire(get('sprinter_legende_v1' + d))).accomplies), 0),
     vedettes: new Set(battus).size,
     tenues: Array.isArray(tenues) ? tenues.length : 0,
     pieces,
