@@ -210,10 +210,13 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
   // production, aucun duel de saut n'avait jamais ete conclu). Les essais
   // faits comptent, ceux qui manquent valent zero, comme un abandon au stade.
   const duelFini = useRef(false);
+  // La marque affichee avant que l'essai soit range (1,5 a 3 s) compte deja : partir a ce moment-la la perdait (26/12/2026).
+  const tombee = useRef<number | null>(null);
   const abandonnerDuel = () => {
     if (!JUMPER_CORRECTIFS || !duel || duelFini.current) return;
     duelFini.current = true;
     const faits = c.current.athletes[joueur].essais.map((x: Essai) => x.mordu || !x.marque ? 0 : Math.round(x.marque * 100));
+    if (tombee.current != null) faits.push(tombee.current);
     void conclureDuel(epreuve, duel, [0, 1, 2].map(i => faits[i] || 0)).catch(() => {});
   };
   const cl = classement(c.current);
@@ -234,7 +237,7 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
     return () => {
       if (quitte.current) return;
       quitte.current = true;
-      if (c.current.athletes[joueur].essais.length) abandonnerDuel();
+      if (c.current.athletes[joueur].essais.length || tombee.current != null) abandonnerDuel();
       rangerConcoursSaut();
     };
   }, [etape, epreuve]);
@@ -445,6 +448,7 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
     }
     if (evt.type === 'marque') {
       const r = evt.resultat as Essai;
+      tombee.current = r.mordu || !r.marque ? 0 : Math.round(r.marque * 100);
       if (rivalMarques) marquerEssai(r.mordu || !r.marque ? 0 : Math.round(r.marque * 100));
       if (r.mordu) {
         const propre = r.raison === 'pied' || r.raison === 'rompu' || r.raison === 'hors' || r.raison === 'sable';
@@ -491,6 +495,7 @@ function Concours({ parcours, duel, direct, fantome, epreuve, etape, carriere, a
     if (evt.type === 'verdict_fin') setPlanche(false);
     if (evt.type === 'fin') {
       const r = evt.resultat as Essai;
+      tombee.current = null;
       if (direct) {
         direct.noter(r.mordu || !r.marque ? 0 : Math.round(r.marque * 100));
         return;

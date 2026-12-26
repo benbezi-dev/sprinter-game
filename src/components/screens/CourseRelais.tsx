@@ -1,14 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { MONTEE } from '@/lib/mouvement';
-import { Loader2, Eye, Share2 } from 'lucide-react';
+import { Eye, Share2 } from 'lucide-react';
 import { adressePublique } from '@/game/canal';
 import { SprinterApp, brancherSalle } from '@/game/engine';
 import { SalleRelais, TAILLE, PORTEE, ELAN, type EtatRelais, type UneSalleRelais } from '@/game/salle-relais';
 import { SalleRelaisSolo, noterRecordSolo } from '@/game/salle-relais-solo';
 import { simulerEquipesAdverses, graine, indexDe, temoinDe, type EquipeAdverse } from '@/game/relais-adverses';
 import { programmerLeFilm, arreterLeFilm, jeterLeFilm } from '@/game/film-course';
-import { Marque, Couloir, BoutonTemoin, Fin, pourquoiElimine, Vestiaire, couleurDe, chrono } from './relais-pieces';
+import { Marque, Couloir, BoutonTemoin, Entree, Fin, pourquoiElimine, Vestiaire, couleurDe, chrono } from './relais-pieces';
 
 /**
  * La course de relais d'une equipe, cote joueur.
@@ -271,7 +271,7 @@ export function CourseRelais({ equipe, solo, salon, onQuitter, onRejouer }: {
       onFerme: (r) => {
         if (salle.current !== s) return;
         setPret(false);
-        setErreur(d => d || (r === 'fermee' ? N.t('champ_salle_fermee') : r));
+        setErreur(d => d || (r === 'fermee' || r === 'reseau' ? N.t('champ_salle_fermee') : r));
       },
     };
     // Seul, la salle est locale et les trois autres relayeurs sont fictifs ;
@@ -371,11 +371,7 @@ export function CourseRelais({ equipe, solo, salon, onQuitter, onRejouer }: {
   }, [totalSolo]);
 
   if (!e) {
-    return (
-      <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#05070d]/80">
-        <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
-      </div>
-    );
+    return <Entree refusee={!!erreur} onQuitter={onQuitter} />;
   }
 
   const mon = salle.current?.monRelais || 0;

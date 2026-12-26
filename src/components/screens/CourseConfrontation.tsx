@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { MONTEE } from '@/lib/mouvement';
-import { Loader2, Eye, Swords } from 'lucide-react';
+import { Eye, Swords } from 'lucide-react';
 import { SprinterApp, brancherSalle } from '@/game/engine';
 import { TAILLE, PORTEE } from '@/game/salle-relais';
 import {
@@ -9,7 +9,7 @@ import {
   type EtatConfrontation, type EquipeEnCourse,
 } from '@/game/salle-confrontation';
 import {
-  Marque, Couloir, BoutonTemoin, Fin, Vestiaire, couleurDe, chrono,
+  Marque, Couloir, BoutonTemoin, Entree, Fin, Vestiaire, couleurDe, chrono,
   pourquoiElimine,
 } from './relais-pieces';
 import { programmerLeFilm, arreterLeFilm, jeterLeFilm } from '@/game/film-course';
@@ -251,7 +251,7 @@ export function CourseConfrontation({ code, equipe, max, fantomes, onQuitter }: 
       onFerme: (r) => {
         if (salle.current !== s) return;
         setPret(false);
-        setErreur(d => d || (r === 'fermee' ? N.t('champ_salle_fermee') : r));
+        setErreur(d => d || (r === 'fermee' || r === 'reseau' ? N.t('champ_salle_fermee') : r));
       },
     });
     salle.current = s;
@@ -273,11 +273,7 @@ export function CourseConfrontation({ code, equipe, max, fantomes, onQuitter }: 
   const autres = useMemo(() => autresQue(e, equipe), [e, equipe]);
 
   if (!e || !mienne) {
-    return (
-      <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#05070d]/80">
-        <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
-      </div>
-    );
+    return <Entree refusee={!!erreur} onQuitter={onQuitter} />;
   }
 
   const mon = salle.current?.monRelais || 0;
