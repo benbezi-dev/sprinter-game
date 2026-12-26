@@ -53,8 +53,8 @@ type Extrait = { nom: string; de: number; a: number; boucle?: boolean; vit?: num
 /** L'attente : deux respirations differentes, decalees d'un boss a l'autre. */
 const ATTENTES = ['attente', 'attente2'];
 /** La deception, une par rond ; la joie, une par gagnant. Les bornes sont lues image par image sur les corps
- *  des boss (`defaite` s'arrete avant que la tete se renverse : on ne voyait plus que le cou). */
-const DEFAITES: Extrait[] = [{ nom: 'defaite', de: 1.15, a: 2.3, vit: 0.55 }, { nom: 'rage', de: 0.2, a: 1.9, vit: 0.78 }, { nom: 'triste', de: 0.35, a: 2.8, vit: 0.9 }];
+ *  des boss (`defaite` renverse la tete a la fin, on ne voyait plus que le cou : `reagir` la garde droite). */
+const DEFAITES: Extrait[] = [{ nom: 'defaite', de: 1.15, a: 2.75, vit: 0.72 }, { nom: 'rage', de: 0.2, a: 1.9, vit: 0.78 }, { nom: 'triste', de: 0.35, a: 2.8, vit: 0.9 }];
 const JOIES: Extrait[] = [{ nom: 'victoire', de: 0.42, a: 4.3 }, { nom: 'victoire2', de: 1.5, a: 6.2 }, { nom: 'applaudit', de: 0, a: 1.16, boucle: true }];
 
 // ---------------------------------------------------------------- LE LIEU (repere du monde : x vers la montagne, z en haut)
@@ -78,6 +78,9 @@ type Acteur = {
   attente: string; phase: number; joie: Extrait; defaite: Extrait; jetables: { dispose(): void }[];
 };
 type Groupe = { rond: Rond; acteurs: Acteur[]; pret: boolean; rate: boolean };
+
+/** Le rayon d'une cuisse habillee, plus l'epaisseur d'une main, en part de la longueur de la cuisse. */
+const CUISSE = 0.36, MOU = 0.35;
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3(), _g = new THREE.Vector3(), _f = new THREE.Vector3(), _n = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = new THREE.Matrix4();
@@ -540,12 +543,36 @@ export class Chifoumi3D {
     }
   }
 
+  /** Les mains ne traversent pas les cuisses : dans un corps plus large que celui du clip, elles entraient dans le short.
+   *  Chacune contourne sa cuisse par le dehors, juste assez pour passer (rien ne bouge tant qu'elle est a cote). */
+  private degagerLesMains(a: Acteur) {
+    const os = (k: string) => a.m.os.get(k)!, lieu = (k: string) => new THREE.Vector3().setFromMatrixPosition(os(k).matrixWorld);
+    for (const c of ['l', 'r'] as const) {
+      const hanche = lieu('thigh_' + c), axe = lieu('calf_' + c).sub(hanche), R = axe.length() * CUISSE;
+      axe.normalize();
+      const dehors = hanche.clone().sub(lieu(c === 'l' ? 'thigh_r' : 'thigh_l')); dehors.addScaledVector(axe, -dehors.dot(axe)).normalize();
+      for (const point of ['hand_', 'middle_01_', 'middle_03_', 'middle_01_']) {
+        if (!a.m.os.get(point + c)) continue;
+        const e = lieu(point + c).sub(hanche); e.addScaledVector(axe, -e.dot(axe));
+        // (un contact mou : la main ralentit en approchant, elle ne bute pas)
+        const r = e.length(), mou = R * MOU, voulu = 0.5 * (r + R + Math.sqrt((r - R) * (r - R) + mou * mou)) - mou * mou / (4 * R);
+        if (r > 2 * R || voulu <= r) continue;
+        const vers = e.clone().addScaledVector(dehors, R).normalize(), b = e.dot(vers), pousse = -b + Math.sqrt(b * b - r * r + voulu * voulu);
+        const epaule = lieu('upperarm_' + c), main = lieu('hand_' + c), pli = lieu('lowerarm_' + c).sub(epaule.add(main).multiplyScalar(0.5));
+        viserAvecLeMembre(os('upperarm_' + c), os('lowerarm_' + c), os('hand_' + c), main.addScaledVector(vers, pousse), pli.addScaledVector(dehors, 0.03));
+      }
+    }
+  }
+
   /** LE PERDANT ET LES AUTRES : une coupe franche les a remis en place — lui devant, eux derriere, tous face a la camera. */
   private reagir(a: Acteur, G: Groupe, i: number, t: number, H: Horaire) {
     const perdu = i === G.rond.perdant, n = G.rond.boss.length;
     const E = perdu ? a.defaite : a.joie, L = E.a - E.de, s = (t - H.perdant) * (E.vit || 1);
     if (perdu) {
-      this.placer(a, O.x - 0.55, O.y, Math.PI, E.nom, E.de + Math.min(s, L), true);
+      const tc = E.de + Math.min(s, L);
+      this.placer(a, O.x - 0.55, O.y, Math.PI, E.nom, tc, true);
+      if (E.nom === 'defaite') { _v.set(O.x - 4, O.y + 0.4, 0.9); this.regarder(a, _v, doux((tc - 1.9) / 0.35)); }
+      this.degagerLesMains(a);
     } else {
       const r = i > G.rond.perdant ? i - 1 : i, nb = n - 1;
       const cote = nb === 2 ? [-0.7, 0.7][r] : [-0.72, 0.62, 0.92][r], fond = nb === 3 && r === 1 ? 2.4 : 1.15;
