@@ -45,6 +45,9 @@ import chidiGlb from '@/assets/legende/boss/chidi.glb?url';
  * LA DIFFICULTE, ETAPE PAR ETAPE, au 100 m. L'auteur, le 06/10 : « baisse le
  * temps du premier niveau a 8,99, garde le temps du dernier niveau et retranche
  * un dixieme jusqu'au dernier » — 8,99, 8,89, 8,79, 8,69, 8,59, puis 8,42.
+ * LE 26/12/2026 (l'auteur : « baisse le temps du premier niveau a 10"45 et suit avec les autres. Celui du dernier niveau
+ * ne bouge pour l'instant pas ») : 10,45 au lieu de 10,51 a l'arrivee, soit 0,05 de moins dans la table (0,06 a
+ * l'arrivee) a chaque etape, plateau compris, sauf l'apotheose. Le 200 et le 400 m n'ont pas bouge.
  *
  * La Legende s'ouvre a qui a gagne 30 carrieres, donc battu 30 fois la finale
  * ZEZE (8,75 a 9,00 s). L'echelle classique (RACES['100'].ranges) lui serait
@@ -63,19 +66,19 @@ import chidiGlb from '@/assets/legende/boss/chidi.glb?url';
  * de frappe egale au 100 m, le premier boss du 400 m aurait deja battu la finale ZEZE : on ne tient pas 45 s la
  * cadence de dix.
  * A l'arrivee (table x ALLURES) les boss courent, PARTOUT PAREIL :
- *   100 m : 10,51  10,39  10,28  10,16  10,10  10,04   9,84
+ *   100 m : 10,45  10,33  10,22  10,10  10,04   9,98   9,84
  *   200 m : 20,44  20,28  20,14  20,01  19,95  19,89  19,65
  *   400 m : 45,56  45,38  45,22  45,08  44,99  44,90  44,50
  * (le cinquieme est celui de Dion, ajoute le 25/12/2026 entre le mondial et l'Olympe : les autres n'ont pas bouge)
  * et les battre demande 12 a 22 appuis/s au 100 m, 11 a 19 au 200 m, 9 a 13 au 400 m (tools/legende-test.mjs).
  */
 export const DIFFICULTE: Record<Epreuve, { plateau: [number, number]; boss: number }[]> = { '100': [
-  { plateau: [9.11, 9.39], boss: 8.99 },      // la plage
-  { plateau: [9.01, 9.29], boss: 8.89 },      // le regional
-  { plateau: [8.91, 9.19], boss: 8.79 },      // le national
-  { plateau: [8.81, 9.09], boss: 8.69 },      // le mondial
-  { plateau: [8.67, 8.85], boss: 8.64 },      // Dion — les boss humains reunis
-  { plateau: [8.71, 8.99], boss: 8.59 },      // Karman — Hermes
+  { plateau: [9.06, 9.34], boss: 8.94 },      // la plage
+  { plateau: [8.96, 9.24], boss: 8.84 },      // le regional
+  { plateau: [8.86, 9.14], boss: 8.74 },      // le national
+  { plateau: [8.76, 9.04], boss: 8.64 },      // le mondial
+  { plateau: [8.62, 8.80], boss: 8.59 },      // Dion — les boss humains reunis
+  { plateau: [8.66, 8.94], boss: 8.54 },      // Karman — Hermes
   { plateau: [8.50, 8.75], boss: 8.42 },      // l'apotheose, gardee
 ], '200': [
   { plateau: [17.75, 18.05], boss: 17.62 },

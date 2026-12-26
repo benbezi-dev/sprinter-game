@@ -6,7 +6,7 @@ import { nettoyerChrono60 } from '../../worker/src/chrono-60.js';
 import { donnerLesPros } from './athlete/roster-course';
 import { sponsorDeLaCourse } from './panneaux';
 import { chargerLaVoixDuStarter } from './voix-starter';
-import { auStarter, rythmeDuStarter } from './depart-starter';
+import { auStarter, rythmeDuStarter, decompteOuvert } from './depart-starter';
 import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-aleatoire';
 
 (function () {
@@ -2287,7 +2287,8 @@ import { decompteAleatoire, tirerLeUn, avancerLeDecompte } from './decompte-alea
     // starter : on fuit, on ne s'aligne pas ; le decompte seul, en bips)
     const dit = (STARTER || (G.depart && G.depart.seul)) && !G.departDebout ? starterParle() : 0;
     // (au starter seul, aucun bip : le silence entre « prets » et le coup fait la pression)
-    if (!dit && !(G.depart && G.depart.seul) && Math.floor(G.countT) !== avant && G.countT < DECOMPTE) Audio_.sfx('beep');
+    // (en direct, la salle compte de plus loin : pas de bip avant le 3 — decompteOuvert, depart-starter.ts)
+    if (!dit && !(G.depart && G.depart.seul) && Math.floor(G.countT) !== avant && G.countT < DECOMPTE && decompteOuvert(G, G.countT)) Audio_.sfx('beep');
     return dit;
   }
 
