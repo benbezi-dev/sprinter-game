@@ -22,7 +22,7 @@ import { LigneEpreuves } from './ChoixEpreuves';
 import { mot, chrono, dans } from '@/game/legende/mots';
 import { CarteClassique, CarteLegende } from './CartesCarriere';
 import { GlobeDuVoyage } from './LegendeGlobe';
-import { TirageDesBoss } from './LegendeTirage';
+import { ChifoumiDeDion } from './LegendeChifoumi';
 import { chargerLaMusiqueDuLieu } from '@/game/legende/musiques';
 import { CinematiqueKarman } from './LegendeKarman';
 import { CinematiqueVoyage, CinematiqueApotheose, CinematiqueSacre } from './LegendeCinematiques';
@@ -221,13 +221,13 @@ function AfficheVS({ onPartir, onFermer }: { onPartir: () => void; onFermer: () 
   // en avion (LegendeCinematiques.tsx), la montee vers Karman
   // (LegendeKarman.tsx), puis vers l'apotheose.
   const [voyage, setVoyage] = useState(false);
-  // QUI VA COURIR ? passe d'abord, une fois par tirage (LegendeTirage.tsx)
-  const [tirage, setTirage] = useState(tirageAMontrer);
+  // A DION SEULEMENT : le pierre-feuille-ciseaux passe d'abord, une fois par tirage (LegendeChifoumi.tsx)
+  const [tirage, setTirage] = useState(() => RENDU_3D && tirageAMontrer());
   // la musique du lieu se charge des l'affiche (et encore au depart, si le
   // son n'etait pas pret) : elle doit etre la au pistolet
   useEffect(() => { void chargerLaMusiqueDuLieu(lieu.cle); }, [lieu.cle]);
   // et le corps 3D du boss, pendant qu'on lit l'affiche
-  useEffect(() => { rapprocherLeBossDe(lieu); }, [lieu.boss]);
+  useEffect(() => { if (!tirage) rapprocherLeBossDe(lieu); }, [lieu.boss, tirage]);
   const partir = () => { void chargerLaMusiqueDuLieu(lieu.cle); setVoyage(true); };
 
   return (
@@ -236,7 +236,7 @@ function AfficheVS({ onPartir, onFermer }: { onPartir: () => void; onFermer: () 
     <motion.div {...VOILE}
                 className="fixed inset-0 z-50 pointer-events-auto"
                 style={{ background: `radial-gradient(130% 70% at 50% 42%, ${teinte}30, #07050F 72%), #07050F` }}>
-      {tirage ? <TirageDesBoss teinte={teinte} onFin={() => { tirageMontre(); setTirage(false); }} /> : <TenirDansLEcran className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain py-6 court:py-3
+      {tirage ? <ChifoumiDeDion onFin={() => { tirageMontre(); setTirage(false); }} /> : <TenirDansLEcran className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain py-6 court:py-3
                            px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)]">
       <motion.div {...PANNEAU} className="resultat-couche w-full max-w-md flex flex-col items-center gap-4 text-center">
         <span className="text-[10px] font-bold tracking-[0.28em]" style={{ color: teinte }}>

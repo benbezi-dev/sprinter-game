@@ -1,0 +1,60 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Banc : les clips sur le corps d'un boss</title>
+<style>body{margin:0;background:#334}canvas{display:block}</style>
+<script type="module">
+  // LE BANC DES CLIPS DU PIERRE-FEUILLE-CISEAUX : un corps de boss, un clip, n instants cote a cote.
+  //   /tools/apercu-chifoumi.html?boss=Kouassi&source=modeles/legende/chifoumi.glb&clips=repos,defaite&n=8
+  import * as THREE from 'three';
+  import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+  import { brancherKTX2, chargeurGLTF } from '/src/game/chargeur-gltf.ts';
+  import { modeleDe } from '/src/game/course-3d/corps.ts';
+  import { peauVolume } from '/src/game/course-3d/peau-volume.ts';
+  import { appliquerGeste, sourceDe, dureeDuGeste } from '/src/game/course-3d/gestes.ts';
+  import { repartirTorsions } from '/src/game/course-3d/rig-secondaire.ts';
+  import { soutenirDorsaux } from '/src/game/course-3d/epaules-boss.ts';
+  import '/src/game/engine.ts';
+  import { inscrireLesStades } from '/src/game/legende/stades.ts';
+  const P = new URLSearchParams(location.search);
+  try { inscrireLesStades(); } catch (e) { console.log('stades', String(e)); }
+  const V = globalThis.SprinterCore.VEDETTES;
+  const boss = P.get('boss') || 'Kouassi', SRC = P.get('source'), noms = (P.get('clips') || '').split(','), n = +(P.get('n') || 8);
+  const LC = +(P.get('lc') || 200), HC = +(P.get('hc') || 330);
+  const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  R.setSize(LC * n, HC * noms.length); R.toneMapping = THREE.ACESFilmicToneMapping; R.setScissorTest(true); document.body.append(R.domElement);
+  brancherKTX2(R);
+  const S = new THREE.Scene(); S.background = new THREE.Color(0x39415a);
+  S.environment = new THREE.PMREMGenerator(R).fromScene(new RoomEnvironment(), 0.04).texture; S.environmentIntensity = 0.6;
+  const sol = new THREE.DirectionalLight(0xffffff, 2.2); sol.position.set(2, 4, 5); S.add(sol);
+  const base = '/' + V[boss].maillage;
+  const g = await chargeurGLTF().loadAsync(base);
+  const m = modeleDe(g.scene);
+  m.racine.traverse((o) => { if (o.isMesh) for (const x of [].concat(o.material)) peauVolume(x); });
+  S.add(m.racine);
+  const attendre = async (f) => { while (!f()) await new Promise((r) => setTimeout(r, 30)); };
+  await attendre(() => sourceDe(SRC) !== null);
+  m.racine.updateMatrixWorld(true);
+  const p = (k) => new THREE.Vector3().setFromMatrixPosition(m.os.get(k).matrixWorld);
+  const haut = p('head').sub(p('pelvis')).normalize(), gauche = p('thigh_l').sub(p('thigh_r'));
+  gauche.addScaledVector(haut, -gauche.dot(haut)).normalize();
+  const vers = new THREE.Matrix4().makeBasis(gauche, haut, new THREE.Vector3().crossVectors(gauche, haut).normalize()).transpose();
+  const cam = new THREE.PerspectiveCamera(26, LC / HC, 0.1, 50);
+  const tour = +(P.get('tour') || 0.5);
+  cam.position.set(Math.sin(tour) * 5.2, 1.1, Math.cos(tour) * 5.2); cam.lookAt(0, 0.95, 0);
+  const b0 = m.os.get('pelvis').position.clone();
+  window.info = {};
+  noms.forEach((nom, j) => {
+    const d = dureeDuGeste(SRC, nom); window.info[nom] = d;
+    for (let i = 0; i < n; i++) {
+      for (const [b, q] of m.reposLocal) b.quaternion.copy(q);
+      m.os.get('pelvis').position.copy(b0);
+      const a = +(P.get('de') || 0), z = +(P.get('a') || d);
+      appliquerGeste(m, { source: SRC, nom, t: a + (z - a) * i / Math.max(1, n - 1), w: 1, bassin: 1, doigts: true }, true);
+      soutenirDorsaux(m, true); repartirTorsions(m);
+      m.racine.matrix.copy(vers); m.racine.matrixWorldNeedsUpdate = true;
+      R.setViewport(i * LC, (noms.length - 1 - j) * HC, LC, HC); R.setScissor(i * LC, (noms.length - 1 - j) * HC, LC, HC);
+      R.render(S, cam);
+    }
+  });
+  window.pret = true;
+</script>

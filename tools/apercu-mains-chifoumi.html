@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Banc : les mains des boss</title>
+<style>body{margin:0;background:#334}canvas{display:block}</style>
+<script type="module">
+  // LES MAINS DU PIERRE-FEUILLE-CISEAUX, de pres : chaque boss, ses trois signes, vus de dessus et de cote.
+  import * as THREE from 'three';
+  import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+  import { brancherKTX2, chargeurGLTF } from '/src/game/chargeur-gltf.ts';
+  import { modeleDe } from '/src/game/course-3d/corps.ts';
+  import { peauVolume } from '/src/game/course-3d/peau-volume.ts';
+  import { repartirTorsions } from '/src/game/course-3d/rig-secondaire.ts';
+  import '/src/game/engine.ts';
+  import { inscrireLesStades } from '/src/game/legende/stades.ts';
+  import { BOSS_HUMAINS } from '/src/game/legende/etapes.ts';
+  import * as C from '/src/game/legende/chifoumi-gestes.ts';
+  const P = new URLSearchParams(location.search);
+  inscrireLesStades();
+  const V = globalThis.SprinterCore.VEDETTES;
+  const liste = (P.get('boss') || BOSS_HUMAINS.map((l) => l.boss).join(',')).split(',');
+  const L = +(P.get('l') || 250), vues = 2, signes = ['pierre', 'feuille', 'ciseaux'];
+  const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  R.setSize(L * signes.length * vues, L * liste.length); R.toneMapping = THREE.ACESFilmicToneMapping; R.setScissorTest(true); document.body.append(R.domElement);
+  brancherKTX2(R);
+  const S = new THREE.Scene(); S.background = new THREE.Color(0x39415a);
+  S.environment = new THREE.PMREMGenerator(R).fromScene(new RoomEnvironment(), 0.04).texture; S.environmentIntensity = 0.6;
+  const sol = new THREE.DirectionalLight(0xffffff, 2.2); sol.position.set(2, 4, 3); S.add(sol);
+  const cam = new THREE.PerspectiveCamera(24, 1, 0.02, 50);
+  let j = 0;
+  for (const boss of liste) {
+    const g = await chargeurGLTF().loadAsync('/' + V[boss].maillage);
+    const m = modeleDe(g.scene);
+    m.racine.traverse((o) => { if (o.isMesh) for (const x of [].concat(o.material)) peauVolume(x); });
+    S.add(m.racine); m.racine.updateMatrixWorld(true);
+    const p = (k) => new THREE.Vector3().setFromMatrixPosition(m.os.get(k).matrixWorld);
+    const haut = p('head').sub(p('pelvis')).normalize(), gauche = p('thigh_l').sub(p('thigh_r'));
+    gauche.addScaledVector(haut, -gauche.dot(haut)).normalize();
+    m.racine.matrix.copy(new THREE.Matrix4().makeBasis(gauche, haut, new THREE.Vector3().crossVectors(gauche, haut).normalize()).transpose());
+    m.racine.matrixWorldNeedsUpdate = true;
+    signes.forEach((s, i) => {
+      for (const [b, q] of m.reposLocal) b.quaternion.copy(q);
+      m.racine.updateMatrixWorld(true);
+      const e = p('upperarm_r'), cible = e.clone().add(new THREE.Vector3(0.12, -0.32, 0.36));
+      C.viserAvecLeMembre(m.os.get('upperarm_r'), m.os.get('lowerarm_r'), m.os.get('hand_r'), cible, new THREE.Vector3(-0.5, -1, -0.3));
+      C.fermerLaMain(m, s, 1);
+      const N = s === 'pierre' ? new THREE.Vector3(-1, 0.25, 0) : s === 'feuille' ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(-0.35, 1, 0);
+      C.orienterLaMain(m, new THREE.Vector3(0.1, 0, 1), N);
+      repartirTorsions(m); m.racine.updateMatrixWorld(true);
+      const h = p('hand_r').add(new THREE.Vector3(0, 0, 0.07));
+      [[0.35, 0.5, 0.45], [0.75, 0.25, 0.05]].forEach((d, k) => {
+        cam.position.copy(h).add(new THREE.Vector3(...d)); cam.lookAt(h);
+        const x = (i * vues + k) * L, y = (liste.length - 1 - j) * L;
+        R.setViewport(x, y, L, L); R.setScissor(x, y, L, L); R.render(S, cam);
+      });
+    });
+    S.remove(m.racine); j++;
+  }
+  window.pret = true;
+</script>

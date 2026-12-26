@@ -314,6 +314,8 @@ const deroule = nom => paquet(nom, [
   `export { DIFFICULTE } from '${src('legende/stades.ts')}';`,
   `export { choisirEpreuve, epreuveChoisie } from '${src('legende/epreuve.ts')}';`,
   `export { RENDU_3D } from '${src('canal.ts')}';`,
+  `export { ETAPES } from '${src('legende/etapes.ts')}';`,
+  `export { formerLesRonds } from '${src('legende/chifoumi.ts')}';`,
 ]);
 const { M: L } = await deroule('deroule-3d');
 const pres = (a, b) => Math.abs(a - b) < 1e-9;
@@ -367,16 +369,16 @@ ok('elle, elle compte : plus loin = 1 et son chrono est garde',
 ok('relire le verdict de la meme course ne recompte rien', L.conclureLEtape() === v);
 memoire.clear();
 
-titre('QUI VA COURIR ? UNE FOIS PAR TIRAGE, ET UN TIRAGE NEUF A CHAQUE DEPART DE DION');
+titre('UNE SEULE SELECTION : LE PIERRE-FEUILLE-CISEAUX DE DION');
 
-L.commencerLaLegende(1);
-const tb = L.tirageDesBoss();
-ok('au regional, trois candidats et un partant', tb.candidats.length === 3 && tb.partants.length === 1 && tb.partants[0].boss === L.lieuDeLEtape(1).boss);
-ok('la cinematique est a montrer...', L.tirageAMontrer());
+for (let r = 0; r < L.ETAPES.length; r++) {
+  L.commencerLaLegende(r);
+  ok(r === 4 ? 'a Dion, la scene passe' : `etape ${r + 1} : aucune selection, l affiche tout de suite`, L.tirageAMontrer() === (r === 4));
+}
+L.commencerLaLegende(3); arrivee(9.9, true); L.etapeSuivante();
+ok('en arrivant a Dion par la carriere aussi', L.rangEnCours() === 4 && L.tirageAMontrer());
 L.tirageMontre();
-ok('...puis plus, meme si l etape se reprend', !L.tirageAMontrer() && (L.reprendreLEtape(), !L.tirageAMontrer()));
-L.commencerLaLegende(3); L.tirageMontre(); arrivee(9.9, true); L.etapeSuivante();
-ok('a l etape suivante elle revient', L.rangEnCours() === 4 && L.tirageAMontrer());
+ok('...et une fois vue, plus', !L.tirageAMontrer());
 const td = L.tirageDesBoss(), affiche = L.lieuDeLEtape(4);
 ok('a Dion : dix candidats, sept partants, le meneur annonce en dernier', td.candidats.length === 10 && td.partants.length === 7 && td.partants[6].boss === affiche.boss);
 ok('ceux qu on annonce sont ceux qui courent', [affiche.boss, ...affiche.plateau].sort().join() === td.partants.map(x => x.boss).sort().join());
@@ -384,6 +386,16 @@ ok('relire l affiche rend le meme lieu (le globe repartait sans fin)', L.lieuDeL
 const tirages = new Set();
 for (let i = 0; i < 40; i++) { L.reprendreLEtape(); const l = L.lieuDeLEtape(4); tirages.add([l.boss, ...l.plateau].sort().join()); }
 ok('reprendre Dion retire les sept, et la cinematique repasse', tirages.size > 10 && L.tirageAMontrer(), `${tirages.size} plateaux sur 40`);
+const BAT = { pierre: 'ciseaux', feuille: 'pierre', ciseaux: 'feuille' };
+let justes = 0;
+for (let i = 0; i < 200; i++) {
+  L.reprendreLEtape();
+  const { candidats, partants } = L.tirageDesBoss(), ronds = L.formerLesRonds(candidats, partants), court = new Set(partants.map(x => x.boss));
+  const tous = ronds.flatMap(r => r.boss.map(b => b.boss));
+  if (ronds.length === 3 && ronds.map(r => r.boss.length).join() === '3,3,4' && new Set(tous).size === 10
+      && ronds.every(r => r.boss.every((b, k) => court.has(b.boss) === (k !== r.perdant) && (k === r.perdant || BAT[r.signes[k]] === r.signes[r.perdant])))) justes++;
+}
+ok('les dix boss jouent, en trois ronds ; un seul perd dans chacun, battu par tous les autres, et c est lui qui ne court pas', justes === 200, `${justes} sur 200`);
 memoire.clear();
 
 titre('LE 200 ET LE 400 M : CHACUN SA LEGENDE');

@@ -1,0 +1,52 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Banc : le pierre-feuille-ciseaux de Dion</title>
+<style>body{margin:0;background:#222}canvas{display:block}</style>
+<script type="module">
+  // LA SCENE, IMAGE PAR IMAGE, SUR UNE PLANCHE.
+  //   /tools/apercu-chifoumi-scene.html?ts=0.5,2,3.1&l=300&h=650&graine=0.3
+  import { SprinterApp } from '/src/game/engine.ts';
+  import { inscrireLesStades } from '/src/game/legende/stades.ts';
+  import { BOSS_HUMAINS } from '/src/game/legende/etapes.ts';
+  import { tirerLesSept } from '/src/game/legende/tirage.ts';
+  import { formerLesRonds } from '/src/game/legende/chifoumi.ts';
+  import { creerChifoumi3D } from '/src/game/legende/chifoumi-3d.ts';
+  const P = new URLSearchParams(location.search);
+  inscrireLesStades();
+  let g = Math.floor(+(P.get('graine') || 0.3) * 1e6) + 1;
+  const alea = () => { g = (g * 16807) % 2147483647; return g / 2147483647; };
+  const sept = tirerLesSept(alea), ronds = formerLesRonds(BOSS_HUMAINS, sept, alea);
+  console.log(JSON.stringify(ronds.map((r) => r.boss.map((b, i) => (i === r.perdant ? '*' : '') + b.boss + ':' + r.signes[i]))));
+  const S = creerChifoumi3D(ronds);
+  const L = +(P.get('l') || 300), H = +(P.get('h') || 650);
+  S.taille(L, H);
+  await S.preparer();
+  if (P.get('mesure')) {
+    // LES GELS, ET CE QUI LES CAUSE : la scene joue en vrai ; on note chaque image de plus de 40 ms et le travail qu'elle portait
+    document.body.append(S.toile); S.toile.style.width = L + 'px'; S.toile.style.height = H + 'px';
+    const travail = [], gels = [], tous = [];
+    for (const nom of ['chauffer', 'dessiner', 'monter']) { const f = S[nom].bind(S); S[nom] = (...x) => { const d = performance.now(), r = f(...x), ms = performance.now() - d; if (ms > 12) travail.push(nom + ' ' + ms.toFixed(0)); return r; }; }
+    const it = S.R.initTexture.bind(S.R); S.R.initTexture = (x) => { const d = performance.now(); it(x); const ms = performance.now() - d; if (ms > 12) travail.push('texture ' + ms.toFixed(0)); };
+    let avant = performance.now();
+    await new Promise((ok) => S.demarrer((t) => { const n = performance.now(), d = n - avant; avant = n; tous.push(d); if (d > 40) gels.push(t.toFixed(2) + 's ' + d.toFixed(0) + 'ms [' + travail.join(', ') + ']'); travail.length = 0; }, ok));
+    tous.sort((x, y) => x - y);
+    window.info = { images: tous.length, mediane: tous[tous.length >> 1], gels }; window.pret = true;
+    await new Promise(() => {});
+  }
+  const Hs = S.horaires;
+  const ts = (P.get('ts') || '').split(',').filter(Boolean).map((x) => { const [k, d] = x.split(':'); return d === undefined ? +x : Hs[+k].revele + +d; });
+  const col = +(P.get('col') || Math.min(ts.length, 6)), cv = document.createElement('canvas'), dpr = devicePixelRatio;
+  cv.width = L * col * dpr; cv.height = H * Math.ceil(ts.length / col) * dpr; cv.style.width = L * col + 'px';
+  document.body.append(cv);
+  const x = cv.getContext('2d');
+  for (let i = 0; i < ts.length; i++) {
+    // (dans l'ordre du temps : un rond passe est libere)
+    const k = S.rondA(ts[i]);
+    S.suivant(k); while (!S.groupes[k].pret) { if (S.groupes[k].rate) throw new Error('rond ' + k); await new Promise((r) => setTimeout(r, 30)); }
+    S.dessiner(ts[i]);
+    x.drawImage(S.toile, (i % col) * L * dpr, Math.floor(i / col) * H * dpr, L * dpr, H * dpr);
+    x.fillStyle = '#fff'; x.font = `${12 * dpr}px monospace`; x.fillText(ts[i].toFixed(2), ((i % col) * L + 5) * dpr, (Math.floor(i / col) * H + 14) * dpr);
+  }
+  window.info = { horaires: Hs, duree: S.duree };
+  window.pret = true;
+</script>

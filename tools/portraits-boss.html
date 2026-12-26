@@ -1,0 +1,83 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Les portraits des boss</title>
+<style>body{margin:0;background:#445}canvas{display:block}</style>
+<script type="module">
+  // LES PORTRAITS DES BOSS, tires de leur corps du jeu (26/12/2026) — voir tools/portraits-boss.mjs, qui les ecrit.
+  // Les anciens dataient d'octobre : les corps ont ete refaits en decembre, les portraits non. L'auteur, devant Kouassi :
+  // « son cou, on dirait un Pokemon ». Un corps change ? Relancer le script, et rien d'autre.
+  import * as THREE from 'three';
+  import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+  import { brancherKTX2, chargeurGLTF } from '/src/game/chargeur-gltf.ts';
+  import { modeleDe } from '/src/game/course-3d/corps.ts';
+  import { peauVolume } from '/src/game/course-3d/peau-volume.ts';
+  import { soutenirDorsaux } from '/src/game/course-3d/epaules-boss.ts';
+  import { appliquerGeste, sourceDe } from '/src/game/course-3d/gestes.ts';
+  import { repartirTorsions } from '/src/game/course-3d/rig-secondaire.ts';
+  import '/src/game/engine.ts';
+  import { inscrireLesStades } from '/src/game/legende/stades.ts';
+  inscrireLesStades();
+  const V = globalThis.SprinterCore.VEDETTES, W = 900, H = 1000, CLIPS = 'modeles/legende/chifoumi.glb';
+  const R = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, premultipliedAlpha: false });
+  R.setPixelRatio(2); R.setSize(W, H); R.setClearColor(0, 0); R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.1;
+  R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+  document.body.append(R.domElement);
+  brancherKTX2(R);
+  const S = new THREE.Scene();
+  S.environment = new THREE.PMREMGenerator(R).fromScene(new RoomEnvironment(), 0.04).texture; S.environmentIntensity = 0.42;
+  // une grande lumiere chaude de face, deux contre-jours : le portrait se lit a 64 pixels, sur un fond sombre
+  const lum = (c, i, x, y, z) => { const l = new THREE.DirectionalLight(c, i); l.position.set(x, y, z); S.add(l, l.target); l.target.position.set(0, 1.5, 0); return l; };
+  const cle = lum(0xfff0de, 2.9, 2.2, 3.4, 4); cle.castShadow = true; cle.shadow.mapSize.set(2048, 2048); cle.shadow.bias = -0.0005; cle.shadow.normalBias = 0.012;
+  Object.assign(cle.shadow.camera, { left: -0.9, right: 0.9, top: 0.9, bottom: -0.9, near: 1, far: 9 });
+  lum(0xa9bcff, 3.4, -3.4, 2.6, -2.6); lum(0xffb27a, 2.6, 3.6, 2.2, -2.4); lum(0xdfe6ff, 0.55, -3, 1.2, 3);
+  const cam = new THREE.PerspectiveCamera(20, W / H, 0.1, 30);
+  while (!sourceDe(CLIPS)) await new Promise((r) => setTimeout(r, 30));
+  window.portrait = async (boss) => {
+    const g = await chargeurGLTF().loadAsync('/' + V[boss].maillage), m = modeleDe(g.scene);
+    m.racine.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; for (const x of [].concat(o.material)) { peauVolume(x); if (x.map) x.map.anisotropy = 16; } } });
+    S.add(m.racine); m.racine.updateMatrixWorld(true);
+    const p = (k) => new THREE.Vector3().setFromMatrixPosition(m.os.get(k).matrixWorld);
+    const haut = p('head').sub(p('pelvis')).normalize(), gauche = p('thigh_l').sub(p('thigh_r'));
+    gauche.addScaledVector(haut, -gauche.dot(haut)).normalize();
+    const devant = new THREE.Vector3().crossVectors(gauche, haut).normalize();
+    const vers = new THREE.Matrix4().makeBasis(gauche, haut, devant).transpose();
+    const regard = devant.clone().applyQuaternion(m.repos.get(m.os.get('head')).clone().invert());
+    m.racine.matrix.copy(vers); m.racine.matrixWorldNeedsUpdate = true; m.racine.updateMatrixWorld(true);
+    const b0 = new THREE.Box3().setFromObject(m.racine, true), e = 1.8 / (b0.max.y - b0.min.y);
+    for (const [b, q] of m.reposLocal) b.quaternion.copy(q);
+    appliquerGeste(m, { source: CLIPS, nom: 'attente2', t: 0.4, w: 1, doigts: true }, true);
+    // de trois quarts, le visage vers nous
+    m.racine.matrix.multiplyMatrices(new THREE.Matrix4().makeRotationY(-0.42), new THREE.Matrix4().makeScale(e, e, e)).multiply(vers);
+    m.racine.matrixWorldNeedsUpdate = true; m.racine.updateMatrixWorld(true);
+    const tete = m.os.get('head'), q = new THREE.Quaternion(), qp = new THREE.Quaternion(), M = new THREE.Matrix4();
+    for (const [o, part] of [[m.os.get('neck_01'), 0.35], [tete, 0.8]]) {
+      q.setFromRotationMatrix(M.extractRotation(tete.matrixWorld));
+      const ou = regard.clone().applyQuaternion(q), la = new THREE.Vector3(-0.1, 0.0, 1).normalize();
+      const dq = new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(ou, la), part);
+      qp.setFromRotationMatrix(M.extractRotation(o.parent.matrixWorld));
+      o.quaternion.premultiply(qp).premultiply(dq).premultiply(qp.clone().invert()); o.updateMatrixWorld(true);
+    }
+    // la tete droite : le geste la penche, un portrait non
+    {
+      q.setFromRotationMatrix(M.extractRotation(tete.matrixWorld));
+      const f = regard.clone().applyQuaternion(q), h0 = haut.clone().applyQuaternion(m.repos.get(tete).clone().invert()).applyQuaternion(q);
+      h0.addScaledVector(f, -h0.dot(f)).normalize();
+      const v0 = new THREE.Vector3(0, 1, 0).addScaledVector(f, -f.y).normalize();
+      const a = Math.atan2(new THREE.Vector3().crossVectors(h0, v0).dot(f), h0.dot(v0));
+      qp.setFromRotationMatrix(M.extractRotation(tete.parent.matrixWorld));
+      tete.quaternion.premultiply(qp).premultiply(new THREE.Quaternion().setFromAxisAngle(f, a * 0.85)).premultiply(qp.clone().invert()); tete.updateMatrixWorld(true);
+    }
+    soutenirDorsaux(m, true); repartirTorsions(m); m.racine.updateMatrixWorld(true);
+    // LE CADRE SE LIT SUR LUI : du haut du crane au milieu de la poitrine, le visage au centre
+    const bt = new THREE.Box3(), v = new THREE.Vector3(), epaule = p('upperarm_l').add(p('upperarm_r')).multiplyScalar(0.5);
+    m.racine.traverse((o) => { if (!o.isSkinnedMesh) return; const n = o.geometry.attributes.position.count; for (let i = 0; i < n; i += 3) { o.getVertexPosition(i, v); v.applyMatrix4(o.matrixWorld); if (v.y > epaule.y + 0.05) bt.expandByPoint(v); } });
+    const sommet = bt.max.y, basCadre = epaule.y - 0.30, h = (sommet - basCadre) * 1.07, cy = basCadre + h / 2, cx = (epaule.x + (bt.min.x + bt.max.x) / 2) / 2;
+    cam.position.set(cx, cy + 0.02, h / 2 / Math.tan(THREE.MathUtils.degToRad(10))); cam.lookAt(cx, cy, 0);
+    R.render(S, cam);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(R.domElement, 0, 0, W, H);
+    S.remove(m.racine);
+    return cv.toDataURL('image/webp', 0.9);
+  };
+  window.pret = true;
+</script>

@@ -325,7 +325,7 @@ const APOTHEOSE: Lieu = {
 // Grece, ou l'on courait pour Zeus au pied de la montagne des dieux. Apres elle il n'y a plus que le ciel.
 //
 // SEPT PLACES POUR DIX BOSS. Ceux qui courent sont tires avant CHAQUE depart, et la cinematique le montre
-// (LegendeTirage.tsx). Ce qui est ecrit ici (`boss`, `plateau`) n'est donc qu'une affiche de reserve : lieuReuni() pose la
+// (LegendeChifoumi.tsx). Ce qui est ecrit ici (`boss`, `plateau`) n'est donc qu'une affiche de reserve : lieuReuni() pose la
 // vraie. La replique est celle du meneur, au nom des sept.
 export const DION: Lieu = {
   cle: 'dion', nom: 'Dion', pays: 'Au pied de l’Olympe, Grèce', drapeau: 'gr',

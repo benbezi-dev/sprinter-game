@@ -2,7 +2,7 @@
 // cinematiques (LegendeCinematiques.tsx) : les portraits des boss et la
 // couleur de chaque etape. Canal de test seulement, comme eux.
 
-// LES PORTRAITS DES BOSS, rendus de leur maillage par vedette_tripo.py.
+// LES PORTRAITS DES BOSS, rendus de leur corps du jeu : tools/portraits-boss.mjs (a relancer quand un corps change).
 import kouassiBuste from '@/assets/legende/boss/kouassi-buste.webp?url';
 import damionBuste from '@/assets/legende/boss/damion-buste.webp?url';
 import keremBuste from '@/assets/legende/boss/kerem-buste.webp?url';

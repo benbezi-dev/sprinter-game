@@ -836,7 +836,7 @@ function chausserTripo(copie: THREE.Object3D, femme: boolean, couleur: number[] 
 // l'echelle de la longueur (ou de la largeur) du pied, centree sur lui, semelle sous sa plante ; elle suit ensuite
 // l'os du pied, comme sur les autres corps. Le pied nu reste dedans.
 const geoPointesBoss = new Map<string, THREE.BufferGeometry | false>();
-function chausserLeMaillage(copie: THREE.Object3D, chemin: string, femme: boolean, couleur: number[] | undefined): boolean {
+export function chausserLeMaillage(copie: THREE.Object3D, chemin: string, femme: boolean, couleur: number[] | undefined): boolean {
   const src = pointesTripo[femme ? 'femme' : 'homme'];
   if (!src) return false;                      // les pointes chargent encore : on reessaiera (poserLeCorps)
   for (const c of ['l', 'r']) {

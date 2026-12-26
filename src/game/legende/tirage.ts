@@ -25,7 +25,7 @@ export function lieuDe(tirage: Tirage, rang: number): Lieu {
 
 /**
  * LES SEPT DE DION, sur les dix boss humains, du plus rapide au moins rapide. Au contraire des lieux, ce tirage-la se
- * refait avant CHAQUE depart (legende.ts, preparerLesSept) : la cinematique dit qui court.
+ * refait avant CHAQUE depart (legende.ts, preparerLesSept) : le pierre-feuille-ciseaux dit qui ne court pas.
  *
  * L'ORDRE EST CELUI DE LA CARRIERE : un boss du mondial y court devant un boss du regional ; entre deux boss de la meme
  * etape, le de decide. Leurs chronos vont a la PLACE, pas au nom (stades.ts, REUNIS) : quel que soit le tirage, la course

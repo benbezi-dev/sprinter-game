@@ -20,6 +20,10 @@ export type ContexteDion = {
   dieux: ({ im: CanvasImageSource; w: number; h: number; ax: number; ay: number } | null)[];
   /** Le tour d'horizon (olympe.webp), null tant qu'il n'est pas charge. */
   olympe: HTMLImageElement | null;
+  /** Des vasques de plus : x, y, z, taille, hauteur du pied (le pierre-feuille-ciseaux, legende/chifoumi-3d.ts). */
+  vasques?: [number, number, number, number, number][];
+  /** Le decor proche seul — la plaine, la colonnade, le feu, les braises : la scene a son propre horizon. */
+  pres?: boolean;
 };
 
 export const OLYMPE_URL = olympeUrl;
@@ -51,7 +55,8 @@ function foudre(t: number): { force: number; coup: number } {
   return { force: Math.min(1, 0.75 * coup(0, 0.07) + coup(0.16, 0.24)), coup: n };
 }
 
-export function construireDion(o: ContexteDion): (t: number, camX: number, camY: number) => void {
+/** Rend ce qui l'anime. `eclair` (0..1) : un coup de foudre commande, par-dessus ceux de l'orage. */
+export function construireDion(o: ContexteDion): (t: number, camX: number, camY: number, eclair?: number) => void {
   const { stade, W, D0, D1, R, hasard } = o;
   const ajoute = <M extends THREE.Object3D>(m: M) => { stade.add(m); return m; };
   /** Ce que l'eclair allume : une matiere, sa couleur au repos, ce qu'il y ajoute. */
@@ -90,6 +95,7 @@ export function construireDion(o: ContexteDion): (t: number, camX: number, camY:
   const matHalo = new THREE.SpriteMaterial({ map: halo, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.5 });
   const gloire = new THREE.Sprite(matHalo);
   gloire.position.set(D1 + RAYON * 0.97, W / 2, HAUT_M * 1.12); gloire.scale.set(420, 300, 1); gloire.renderOrder = -29;
+  gloire.visible = !o.pres;
   ajoute(gloire);
 
   // --- LES ECLAIRS : trois traits prets d'avance, un seul se montre a la fois ----------------
@@ -119,7 +125,7 @@ export function construireDion(o: ContexteDion): (t: number, camX: number, camY:
   // Ils regardent qui monte. A cent quatre-vingt-dix metres derriere l'arrivee, soixante metres de haut : la montagne
   // passe entre eux.
   const socle = new THREE.MeshLambertMaterial({ color: c3(46, 38, 44), fog: false });
-  [-52, 50, -112, 108].forEach((dy, i) => {
+  (o.pres ? [] : [-52, 50, -112, 108]).forEach((dy, i) => {
     const d = o.dieux[i], x = D1 + 190 + Math.abs(dy) * 0.35, y = W / 2 + dy, h = i < 2 ? 66 : 58;
     const b = new THREE.Mesh(new THREE.BoxGeometry(26, 30, 12), socle);
     b.position.set(x, y, 6); ajoute(b);
@@ -200,6 +206,7 @@ export function construireDion(o: ContexteDion): (t: number, camX: number, camY:
   for (let x = D0 + 3; x < D1 - 4; x += 12) vasque(x, W + 2.7, 0, 0.62, 1.7);
   vasque(D1 + 11, W + 7.5, 0, 2.2, 3.4);
   for (const [x, y] of [[D1 + 46, -R], [D0 - 46, -R], [D1 + 30, W + 30], [D0 - 30, W + 30]]) vasque(x, y, 0, 3.2, 9);
+  for (const v of o.vasques || []) vasque(...v);
   const lot = (geo: THREE.BufferGeometry, mats: THREE.Matrix4[]) => {
     const im = new THREE.InstancedMesh(geo, bronze, mats.length); mats.forEach((m, i) => im.setMatrixAt(i, m)); im.computeBoundingSphere(); return ajoute(im);
   };
@@ -237,11 +244,11 @@ export function construireDion(o: ContexteDion): (t: number, camX: number, camY:
 
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), E = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
   const reste = (v: number, m: number) => ((v % m) + m) % m;
-  return (t, camX, camY) => {
-    const { force, coup } = foudre(t);
+  return (t, camX, camY, eclair = 0) => {
+    const ciel = foudre(t), coup = ciel.coup, force = Math.max(ciel.force, eclair);
     for (const r of reagit) r.m.color.setRGB(r.repos.r + r.eclat.r * force, r.repos.g + r.eclat.g * force, r.repos.b + r.eclat.b * force);
     traits.forEach((m, i) => {
-      m.visible = force > 0.04 && i === ((coup % traits.length) + traits.length) % traits.length;
+      m.visible = !o.pres && force > 0.04 && i === ((coup % traits.length) + traits.length) % traits.length;
       if (m.visible) (m.material as THREE.MeshBasicMaterial).opacity = Math.min(1, force * 1.3);
     });
     matHalo.opacity = 0.42 + 0.10 * Math.sin(t * 0.8) + 0.3 * force;

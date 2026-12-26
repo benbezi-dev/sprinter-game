@@ -36,7 +36,7 @@ type Parcours = {
   sept: Lieu[] | null;
   /** Dion et ces sept-la : le MEME objet tant que le tirage tient (le globe de l'affiche repart quand son lieu change). */
   reuni: Lieu | null;
-  /** « Qui va courir ? » (LegendeTirage.tsx) : l'etape dont la cinematique a deja ete vue, -1 sinon. */
+  /** Le pierre-feuille-ciseaux de Dion (LegendeChifoumi.tsx) : l'etape dont la scene a deja ete vue, -1 sinon. */
   presentee: number;
   /** L'etape en cours, de 0 a 6. */
   rang: number;
@@ -103,9 +103,8 @@ export function lieuDeLEtape(rang: number): Lieu {
 }
 
 /**
- * LES SEPT DE DION, tires en arrivant a l'etape et de nouveau a chaque reprise (l'auteur, 25/12/2026 : « une cinematique
- * avant chaque depart entre les boss pour savoir qui va courir »). Ailleurs le boss est celui du tirage de la carriere :
- * une etape reprise garde le sien, et sa cinematique, deja vue, ne repasse pas.
+ * LES SEPT DE DION, tires en arrivant a l'etape et de nouveau a chaque reprise. Ailleurs le boss est celui du tirage de la
+ * carriere : une etape reprise garde le sien.
  */
 function preparerLesSept(alea: () => number = Math.random) {
   if (!parcours || parcours.rang !== RANG_REUNIS) return;
@@ -114,16 +113,18 @@ function preparerLesSept(alea: () => number = Math.random) {
   parcours.presentee = -1;
 }
 
-/** Les boss entre qui l'etape en cours se decide, et ceux qui courent (les partants, dans l'ordre ou on les annonce). */
+/** Les dix boss humains, et les sept qui courent a Dion (le meneur en dernier). Personne aux autres etapes. */
 export function tirageDesBoss(): { candidats: Lieu[]; partants: Lieu[] } {
-  const rang = rangEnCours();
-  if (parcours && parcours.sept && rang === RANG_REUNIS) {
-    // (le meneur en dernier : on finit par le plus rapide)
-    return { candidats: BOSS_HUMAINS, partants: [...parcours.sept].reverse() };
-  }
-  return { candidats: ETAPES[rang].lieux, partants: [lieuDeLEtape(rang)] };
+  if (!parcours || !parcours.sept || parcours.rang !== RANG_REUNIS) return { candidats: [], partants: [] };
+  return { candidats: BOSS_HUMAINS, partants: [...parcours.sept].reverse() };
 }
-export function tirageAMontrer(): boolean { return !!parcours && parcours.presentee !== parcours.rang; }
+/**
+ * UNE SEULE SELECTION DANS TOUTE LA LEGENDE (l'auteur, 26/12/2026) : « le seul niveau ou il y a un pierre-feuille-ciseaux,
+ * c'est celui ou tu cours contre tous les boss humains en meme temps ». Avant les six autres etapes, rien : l'affiche.
+ */
+export function tirageAMontrer(): boolean {
+  return !!parcours && !!parcours.sept && parcours.rang === RANG_REUNIS && parcours.presentee !== parcours.rang;
+}
 export function tirageMontre() { if (parcours) parcours.presentee = parcours.rang; }
 
 /** La distance de la Legende en cours, ou celle du panneau quand on n'en court aucune. */
