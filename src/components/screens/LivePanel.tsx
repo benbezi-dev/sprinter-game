@@ -1058,6 +1058,7 @@ export function LivePanel() {
           value={nom}
           onChange={e => setNom(e.target.value)}
           placeholder={N.t('your_name')}
+          aria-label={N.t('your_name')}
           maxLength={20}
           className="bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-emerald-400/50"
         />
