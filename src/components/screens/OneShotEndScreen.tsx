@@ -1500,6 +1500,7 @@ export function OneShotEndScreen() {
                   value={topName}
                   onChange={e => { setTopName(e.target.value); setName(e.target.value); }}
                   placeholder={N.t('your_name')}
+                  aria-label={N.t('your_name')}
                   maxLength={20}
                   className="flex-[999_1_5rem] min-w-0 bg-black/30 border border-white/10 rounded-xl px-3 py-2 court:px-2 court:py-1.5 text-sm court:text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50"
                 />
@@ -1663,6 +1664,7 @@ export function OneShotEndScreen() {
                       value={name}
                       onChange={e => setName(e.target.value)}
                       placeholder={N.t('your_name')}
+                      aria-label={N.t('your_name')}
                       maxLength={20}
                       className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2 court:px-2 court:py-1.5 text-sm court:text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50"
                     />
