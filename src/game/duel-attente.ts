@@ -7,8 +7,14 @@
 //
 // CE QUE FAIT CE MODULE. Il garde le resultat sur l'appareil AVANT le premier
 // envoi, et ne l'oublie que sur une reponse du serveur. Il repart tout seul au
-// lancement, au retour du reseau, et quand le joueur change de nom (un nom
-// reserve ailleurs est refuse en 403 ; sous le nouveau, il passe).
+// lancement, au retour du reseau, et quand le serveur reconnait un nom a cet
+// appareil (un nom reserve ailleurs est refuse en 403 ; sous le nouveau, il passe).
+//
+// SOUS QUEL NOM IL REPART : celui de la course, toujours. Le serveur l'a peut-etre
+// deja compte sans que la reponse arrive, et il ne reconnait un doublon qu'au nom :
+// sous un autre, le duel compterait deux fois. Seuls un refus du nom (403) et une
+// course sans nom en font prendre un autre, et jamais celui qui vient d'etre tape :
+// ce peut etre un code de recuperation colle la, que le duel rendrait public.
 //
 // LE PREMIER RESULTAT FAIT FOI, ici comme sur le serveur : recourir le meme
 // defi avant l'envoi ne remplace pas celui qui attend.
@@ -17,7 +23,7 @@
 // once the server has answered.
 
 import { submitAttempt, EnvoiDuelRate, type RaisonDuel } from './challenge';
-import { getSavedName, NOM_CHANGE } from './leaderboard';
+import { nomConfirme, NOM_CONFIRME } from './leaderboard';
 import { noterDefi } from './journal-defis';
 
 const CLE = 'sprinter_duels_en_attente';
@@ -31,6 +37,8 @@ export type DuelAEnvoyer = {
   /** Qui a lance le defi, et sur quoi : pour la ligne du journal, meme envoyee plus tard. */
   adversaire: string;
   epreuves: string[];
+  /** Pourquoi le dernier envoi a rate. */
+  raison?: RaisonDuel;
 };
 type Reponse = Awaited<ReturnType<typeof submitAttempt>>;
 
@@ -84,10 +92,18 @@ export function envoyerLeDuel(d: DuelAEnvoyer): Promise<Reponse> {
   const deja = enVol.get(d.id);
   if (deja) return deja;
   const a = garder(d);
+  const noter = (p: Partial<DuelAEnvoyer>) => {
+    Object.assign(a, p);        // stockage refuse : RÉESSAYER repart de cet objet
+    ecrire(lire().map(x => (x.id === a.id ? { ...x, ...p } : x)));
+  };
+  if ((!a.name || a.raison === 'nom') && nomConfirme()) {
+    // Note avant de partir : si la reponse se perd, c'est sous ce nom-la qu'il repartira.
+    noter({ name: nomConfirme(), raison: undefined });
+  }
   const envoi = submitAttempt({
     id: a.id, totalMs: a.totalMs, splits: a.splits, traces: a.traces || [],
-    // Le nom du jour d'abord : sous l'ancien, un nom reserve serait refuse a chaque fois.
-    name: getSavedName() || a.name,
+    // Jamais vide : `submitAttempt` prendrait alors le nom qui vient d'etre tape.
+    name: a.name || 'Anonyme',
   }).then(r => {
     oublier(a.id);
     // Le defi releve trouve son issue dans le journal, qui la garde une semaine.
@@ -105,7 +121,8 @@ export function envoyerLeDuel(d: DuelAEnvoyer): Promise<Reponse> {
     for (const f of quandParti) { try { f(a.id, r); } catch { /* un ecran de moins a jour */ } }
     return r;
   }, e => {
-    if (raisonDuel(e) === 'refus') oublier(a.id);
+    const raison = raisonDuel(e);
+    if (raison === 'refus') oublier(a.id); else noter({ raison });
     throw e;
   }).finally(() => { enVol.delete(a.id); });
   enVol.set(a.id, envoi);
@@ -121,13 +138,13 @@ export async function envoyerLesDuelsEnAttente(): Promise<void> {
 }
 
 let branche = false;
-/** Une fois pour la vie du jeu : au lancement, au retour du reseau, au changement de nom. */
+/** Une fois pour la vie du jeu : au lancement, au retour du reseau, a un nom reconnu par le serveur. */
 export function brancherLesDuelsEnAttente(): void {
   if (branche) return;
   branche = true;
   void envoyerLesDuelsEnAttente();
   try {
-    for (const quand of ['online', NOM_CHANGE]) {
+    for (const quand of ['online', NOM_CONFIRME]) {
       window.addEventListener(quand, () => { void envoyerLesDuelsEnAttente(); });
     }
   } catch { /* hors navigateur : le lancement aura suffi */ }

@@ -384,10 +384,8 @@ export function TitleScreen() {
 
   // COMMENCER vaut lecture du message de la Legende : il est affiche juste au-dessus, et le
   // compte part avec cette carriere. Sans cela elle serait gagnee pour rien.
-  const partir = () => {
-    if (messageMontre) { lireLeMessage(); messageLu(); }
-    SprinterApp.startRun();
-  };
+  const lireEnPartant = () => { if (messageMontre) { lireLeMessage(); messageLu(); } };
+  const partir = () => { lireEnPartant(); SprinterApp.startRun(); };
   const handleStart = () => {
     if (tutoDesHaies) {
       if (!tutoHaiesVu()) { setPropose(true); return; }
@@ -400,7 +398,8 @@ export function TitleScreen() {
   const repondrePropose = (apprendre: boolean) => {
     setPropose(false);
     if (tutoDesHaies) marquerTutoHaiesVu(); else marquerTutoVu();
-    if (apprendre) ouvrirTutoCourse(tutoDesHaies);
+    // Au bout du tutoriel la course part toute seule, sans repasser par ici.
+    if (apprendre) { lireEnPartant(); ouvrirTutoCourse(tutoDesHaies); }
     else partir();
   };
 

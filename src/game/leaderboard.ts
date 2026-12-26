@@ -124,6 +124,30 @@ export function saveName(name: string) {
 }
 
 /**
+ * Le serveur vient de reconnaitre un nom a cet appareil (reserve, relie, rendu ou renomme).
+ *
+ * NOM_CHANGE ne le dit pas : il part des la saisie, AVANT la reponse du serveur, et ce qui
+ * vient d'etre tape peut etre un code de recuperation colle dans le champ du nom. Tout ce qui
+ * envoie sans que le joueur le demande attend ce signal-ci.
+ */
+export const NOM_CONFIRME = 'sprinter:nom-confirme';
+const CONFIRME_KEY = 'sprinter_nom_confirme';
+let confirmeEnMemoire = '';   // le plus recent, meme si le stockage est refuse
+
+/** Le dernier nom que le serveur a reconnu a cet appareil, '' sinon. */
+export function nomConfirme(): string {
+  if (confirmeEnMemoire) return confirmeEnMemoire;
+  try { return localStorage.getItem(CONFIRME_KEY) || ''; } catch { return ''; }
+}
+
+export function confirmerNom(nom: string) {
+  if (!nom) return;
+  confirmeEnMemoire = nom;
+  try { localStorage.setItem(CONFIRME_KEY, nom); } catch { /* sans memoire */ }
+  try { window.dispatchEvent(new Event(NOM_CONFIRME)); } catch { /* hors navigateur */ }
+}
+
+/**
  * Le TOP 500 classe le meilleur chrono realise sur UNE course, pas le cumul
  * du parcours. On refait le tri ici plutot que de dependre de l'ordre rendu
  * par le serveur : l'affichage reste juste meme si le Worker n'a pas encore
