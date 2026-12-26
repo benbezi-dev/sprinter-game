@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Légende — le panneau, le tirage, l’histoire et l’affiche</title>
+<div id="root"></div>
+<script type="module">
+  // LE PANNEAU DE LA LEGENDE HORS DE L'APPLICATION (26/12/2026) : le vrai ecran, du bouton ESSAI a l'affiche, pour juger
+  // « qui va courir ? », les histoires et l'affiche sans l'accueil. Aucun appel au serveur, aucune course.
+  //   VITE_CANAL=test npm run dev, puis /tools/apercu-legende-histoires.html?boss=kyoto&langue=en
+  //   ?boss=<cle>    l'etape de ce boss, avec lui au tirage (kyoto, izmir, karman-inti, apotheose...) ; sans rien, le panneau seul
+  //   ?langue=en     en anglais ; ?garder=1 garde les histoires deja lues
+  import '/src/index.css';
+  import React from 'react';
+  import { createRoot } from 'react-dom/client';
+  import { SprinterApp } from '/src/game/engine.ts';
+  import { ETAPES } from '/src/game/legende/etapes.ts';
+  import { PanneauLegende } from '/src/components/screens/Legende.tsx';
+  const P = new URLSearchParams(location.search), N = globalThis.SprinterI18N;
+  if (!P.get('garder')) localStorage.removeItem('sprinter_legende_histoires_v1');
+  N?.setLang(P.get('langue') || 'fr');
+  const boss = P.get('boss');
+  const rang = boss ? ETAPES.findIndex(e => !e.reunis && e.lieux.some(l => l.cle === boss)) : -1;
+  if (rang >= 0) {
+    // le de tombe sur lui (tirage.ts : floor(alea * nombre de lieux))
+    const L = ETAPES[rang].lieux, vrai = Math.random;
+    window.__truquer = () => { Math.random = () => (L.findIndex(l => l.cle === boss) + 0.5) / L.length; setTimeout(() => { Math.random = vrai; }, 0); };
+  }
+  document.body.style.background = '#0B0A1A';
+  createRoot(document.getElementById('root')).render(React.createElement('div', { style: { maxWidth: 460, margin: '0 auto', padding: 12 } }, React.createElement(PanneauLegende)));
+  if (rang >= 0) setTimeout(() => {
+    const b = [...document.querySelectorAll('button')].find(x => x.innerText.trim() === String(rang + 1));
+    window.__truquer(); b.click();
+  }, 600);
+</script>
+</html>

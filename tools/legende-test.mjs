@@ -304,6 +304,26 @@ ok('chaque replique tient dans la bulle (2 lignes, ~32 caracteres)',
    lieux.filter(l => (l.replique.vo || l.replique.fr).length > 32).map(l => l.boss).join(','));
 ok('une replique en langue etrangere a sa traduction', lieux.every(l => !l.replique.vo || (l.replique.fr && l.replique.en)));
 
+titre('CHAQUE BOSS A SON HISTOIRE, ET ELLE NE S IMPOSE QU UNE FOIS');
+
+const { M: H } = await paquet('histoires', [`export * from '${src('legende/histoires.ts')}';`]);
+const racontes = lieux.filter(l => l.cle !== 'menole');
+ok('quatorze histoires, une par boss apres Kouassi', racontes.length === 14 && Object.keys(H.HISTOIRES).length === 14 && racontes.every(l => H.histoireDe(l.cle)),
+   racontes.filter(l => !H.histoireDe(l.cle)).map(l => l.boss).join(','));
+ok('ni la plage ni Dion n en ont', !H.histoireDe('menole') && !H.histoireDe('dion') && !H.histoireAMontrer('dion'));
+const pagesH = Object.values(H.HISTOIRES).flat();
+ok('chaque page existe en francais et en anglais', pagesH.every(p => p.length === 2 && p.every(t => t.trim().length > 5)));
+ok('trois a cinq pages, et aucune trop longue pour l ecran sans defiler (300 caracteres)',
+   Object.values(H.HISTOIRES).every(h => h.length >= 3 && h.length <= 5) && pagesH.every(p => p.every(t => t.length <= 300)),
+   String(Math.max(...pagesH.flat().map(t => t.length))));
+memoire.clear();
+ok('la premiere fois elle vient d elle-meme...', H.histoireAMontrer('kyoto'));
+H.histoireMontree('kyoto'); H.histoireMontree('kyoto');
+ok('...puis plus, et celle des autres reste a venir', !H.histoireAMontrer('kyoto') && H.histoireAMontrer('izmir') && [...memoire.values()].join() === '["kyoto"]');
+memoire.set([...memoire.keys()][0], '{pourri');
+ok('une memoire pourrie la remontre, sans casser', H.histoireAMontrer('kyoto'));
+memoire.clear();
+
 /* ------------------------------------- le deroule : chrono, essai, reprise */
 
 titre('L AFFICHE ANNONCE LE CHRONO QUE LE BOSS COURT VRAIMENT');

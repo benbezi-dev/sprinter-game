@@ -23,6 +23,8 @@ import { mot, chrono, dans } from '@/game/legende/mots';
 import { CarteClassique, CarteLegende } from './CartesCarriere';
 import { GlobeDuVoyage } from './LegendeGlobe';
 import { TirageDesBoss } from './LegendeTirage';
+import { HistoireDuBoss } from './LegendeHistoire';
+import { histoireDe, histoireAMontrer, histoireMontree } from '@/game/legende/histoires';
 import { chargerLaMusiqueDuLieu } from '@/game/legende/musiques';
 import { CinematiqueKarman } from './LegendeKarman';
 import { CinematiqueVoyage, CinematiqueApotheose, CinematiqueSacre } from './LegendeCinematiques';
@@ -223,6 +225,8 @@ function AfficheVS({ onPartir, onFermer }: { onPartir: () => void; onFermer: () 
   const [voyage, setVoyage] = useState(false);
   // QUI VA COURIR ? passe d'abord, une fois par tirage (LegendeTirage.tsx)
   const [tirage, setTirage] = useState(tirageAMontrer);
+  // puis SON HISTOIRE, la premiere fois qu'on tombe sur lui (LegendeHistoire.tsx) ; ensuite, derriere le bouton de l'affiche
+  const [histoire, setHistoire] = useState(() => histoireAMontrer(lieu.cle));
   // la musique du lieu se charge des l'affiche (et encore au depart, si le
   // son n'etait pas pret) : elle doit etre la au pistolet
   useEffect(() => { void chargerLaMusiqueDuLieu(lieu.cle); }, [lieu.cle]);
@@ -236,7 +240,9 @@ function AfficheVS({ onPartir, onFermer }: { onPartir: () => void; onFermer: () 
     <motion.div {...VOILE}
                 className="fixed inset-0 z-50 pointer-events-auto"
                 style={{ background: `radial-gradient(130% 70% at 50% 42%, ${teinte}30, #07050F 72%), #07050F` }}>
-      {tirage ? <TirageDesBoss teinte={teinte} onFin={() => { tirageMontre(); setTirage(false); }} /> : <TenirDansLEcran className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain py-6 court:py-3
+      {tirage ? <TirageDesBoss teinte={teinte} onFin={() => { tirageMontre(); setTirage(false); }} />
+      : histoire ? <HistoireDuBoss lieu={lieu} teinte={teinte} onFin={() => { histoireMontree(lieu.cle); setHistoire(false); }} />
+      : <TenirDansLEcran className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain py-6 court:py-3
                            px-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)]">
       <motion.div {...PANNEAU} className="resultat-couche w-full max-w-md flex flex-col items-center gap-4 text-center">
         <span className="text-[10px] font-bold tracking-[0.28em]" style={{ color: teinte }}>
@@ -286,7 +292,14 @@ function AfficheVS({ onPartir, onFermer }: { onPartir: () => void; onFermer: () 
           </div>
         </div>
 
-        <div className="w-full flex gap-2 mt-2">
+        {histoireDe(lieu.cle) && (
+          <button onClick={() => setHistoire(true)}
+                  className="w-full min-h-11 flex items-center justify-center rounded-xl font-bold tracking-widest text-[13px] text-white border hover:bg-white/10 transition-colors"
+                  style={{ borderColor: `${teinte}88` }}>
+            {mot('histoire')}
+          </button>
+        )}
+        <div className="w-full flex gap-2">
           <button onClick={partir}
                   className="flex-1 py-3 rounded-xl font-black tracking-widest text-sm text-black hover:opacity-90 transition-opacity"
                   style={{ background: teinte }}>

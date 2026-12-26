@@ -29,6 +29,12 @@ const MOTS: Record<string, [string, string]> = {
   court:        ['COURT CONTRE TOI', 'RUNS AGAINST YOU'],
   courent:      ['COURENT CONTRE TOI', 'RUN AGAINST YOU'],
   mene:         ['Le plus rapide des sept', 'The fastest of the seven'],
+  // son histoire, avant l'affiche (LegendeHistoire.tsx)
+  histoire:     ['SON HISTOIRE', 'HIS STORY'],
+  histoire_de:  ['L’histoire de {b}', 'The story of {b}'],
+  histoire_suite: ['Touche pour continuer', 'Tap to continue'],
+  histoire_fin: ['Touche pour l’affronter', 'Tap to face him'],
+  passer_court: ['PASSER', 'SKIP'],
   toi:          ['TOI', 'YOU'],
   a_battre:     ['à battre : {s}', 'to beat: {s}'],
   partir:       ['PARTIR', 'GO'],
