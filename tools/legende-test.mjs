@@ -293,8 +293,8 @@ function cadencePour(cle, chrono) {
   for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (parfait(cle, m) > chrono) a = m; else b = m; }
   return b;
 }
-const CHRONOS = { '100': '10.51 10.39 10.28 10.16 10.10 10.04 9.84', '200': '20.44 20.28 20.14 20.01 19.95 19.89 19.65',
-                  '400': '45.56 45.38 45.22 45.08 44.99 44.90 44.50' };   // (le cinquieme : Dion, 25/12 ; les autres sont ceux de Test 3D)
+const CHRONOS = { '100': '10.45 10.33 10.22 10.10 10.04 9.98 9.84', '200': '20.44 20.28 20.14 20.01 19.95 19.89 19.65',
+                  '400': '45.56 45.38 45.22 45.08 44.99 44.90 44.50' };   // (200 et 400 m : ceux de Test 3D, Dion ajoute le 25/12 ; 100 m : baisse de l'auteur du 26/12, sauf le dernier)
 const EFFORT = { '100': [12, 22], '200': [11, 19], '400': [9, 13] };
 for (const d of DISTANCES) {
   const D = S.DIFFICULTE[d], en3D = x => x * CONVERSION[d];
@@ -302,7 +302,7 @@ for (const d of DISTANCES) {
   ok(`${d} m : le boss court sous le plateau de son etape`, D.every(x => x.boss < x.plateau[0] && x.plateau[0] < x.plateau[1]));
   // LES CHRONOS DE TEST 3D (l'auteur, 25/12/2026), et L'EFFORT qui va avec : joueur et adversaires a la meme allure, un
   // joueur reel doit pouvoir battre chaque boss (ALLURES, stades.ts).
-  ok(`${d} m : les chronos de Test 3D`, D.map(x => en3D(x.boss).toFixed(2)).join(' ') === CHRONOS[d], D.map(x => en3D(x.boss).toFixed(2)).join(' '));
+  ok(`${d} m : les chronos regles par l auteur`, D.map(x => en3D(x.boss).toFixed(2)).join(' ') === CHRONOS[d], D.map(x => en3D(x.boss).toFixed(2)).join(' '));
   const effort = D.map(x => cadencePour(d, en3D(x.boss)));
   ok(`${d} m : la premiere etape sous la finale ZEZE`, ZEZE[d] > 0 && en3D(D[0].boss) > ZEZE[d], `${en3D(D[0].boss).toFixed(2)} / ZEZE ${ZEZE[d]}`);
   ok(`${d} m : chaque boss demande plus que le precedent`, effort.every((f, i) => i === 0 || f > effort[i - 1]), effort.map(f => f.toFixed(1)).join(' '));
@@ -374,7 +374,7 @@ for (const d of DISTANCES)
   ok(`en 3D, ${d} m : chaque etape annonce son chrono x ${CONVERSION[d]} (celui de buildLevel)`,
      L.DIFFICULTE[d].every((x, i) => pres(L.chronoDuBoss(i, d), x.boss * CONVERSION[d])),
      L.DIFFICULTE[d].map((_, i) => L.chronoDuBoss(i, d).toFixed(2)).join(' '));
-ok('sans choix, c est le 100 m : la plage annonce 8,99 s converties', pres(L.chronoDuBoss(0), 8.99 * CONVERSION['100']));
+ok('sans choix, c est le 100 m : la plage annonce 8,94 s converties', pres(L.chronoDuBoss(0), 8.94 * CONVERSION['100']));
 ok('un rang hors echelle reste dans l echelle',
    pres(L.chronoDuBoss(-3), L.chronoDuBoss(0)) && pres(L.chronoDuBoss(99), L.chronoDuBoss(6)));
 globalThis.location = { search: '?rendu=2d' };

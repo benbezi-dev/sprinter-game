@@ -84,6 +84,29 @@ console.log('\n── LA CARRIERE D\'ATHLETE ──');
   ok('vitrine : 20 au plus', P(fusionnerCle('sprinter_athlete_vitrine_v1', J(Array.from({ length: 30 }, (_, i) => ({ nee: i }))), J([{ nee: 99 }]))).length === 20);
 }
 
+console.log('\n── LE MESSAGE DE LA LEGENDE ──');
+{
+  const M = 'sprinter_legende_message_v1', C = 'sprinter_carrieres_gagnees_v1';
+  const tel = (total, m) => ({ [C]: J({ total, avant: 0 }), ...(m ? { [M]: J(m) } : {}) });
+  const victoires = p => { const m = P(p[M] ?? 'null'); return m ? P(p[C]).total - m.depart : null; };
+  ok('reinstallation : les victoires depuis le message reviennent', victoires(fusionnerProfils({}, tel(22, { lu: 5, depart: 12 }))) === 10);
+  const neuf = fusionnerProfils(tel(0, { lu: 9, depart: 0 }), tel(25));
+  ok('message lu sur un telephone neuf, puis le nom repris : rien d\'avant n\'entre', victoires(neuf) === 0, neuf[M]);
+  const deux = fusionnerProfils(tel(20, { lu: 5, depart: 15 }), tel(12, { lu: 7, depart: 4 }));
+  ok('deux telephones : le plus grand nombre de victoires, jamais la somme', victoires(deux) === 8 && P(deux[M]).lu === 5, deux[M]);
+  ok('refusionner ne change rien', J(fusionnerProfils(deux, tel(12, { lu: 7, depart: 4 }))) === J(deux));
+  // Relecture du 26/12 : un ancien joueur (`avant` haut, `total` bas) gagne sur un telephone neuf, puis reprend son nom.
+  const cpt = (total, avant, m) => ({ [C]: J({ total, avant }), ...(m ? { [M]: J(m) } : {}) });
+  for (const [v, t, av] of [[6, 1, 20], [9, 0, 10], [12, 1, 20], [6, 8, 5], [6, 0, 3]]) {
+    const n = cpt(v, 0, { lu: 9, depart: 0 }), vieux = cpt(t, av), x = fusionnerProfils(n, vieux), y = fusionnerProfils(vieux, n);
+    ok(`${v} victoires sur un telephone neuf, profil ancien ${t} + ${av} : aucune perdue, aucune ajoutee`, victoires(x) === v && victoires(y) === v
+      && P(x[C]).avant === (t + av > v ? av : 0) && victoires(fusionnerProfils(x, vieux)) === v && victoires(fusionnerProfils(x, x)) === v, x[C] + x[M]);
+  }
+  ok('sans message des deux cotes, rien n\'est invente', !(M in fusionnerProfils(tel(3), tel(8))));
+  const d = fusionnerProfils({ sprinter_legende_v1_200: J({ plusLoin: 2, meilleurs: { a: 21 } }) }, { sprinter_legende_v1_200: J({ plusLoin: 5, accomplies: 1, meilleurs: { a: 20 } }), sprinter_legende_v1_400: J({ plusLoin: 1 }) });
+  ok('la Legende du 200 et du 400 m suit le joueur', P(d.sprinter_legende_v1_200).plusLoin === 5 && P(d.sprinter_legende_v1_200).meilleurs.a === 20 && 'sprinter_legende_v1_400' in d);
+}
+
 console.log('\n── CE QUI NE SE LIT PAS ──');
 ok('une valeur illisible ici cede a celle du serveur', fusionnerCle('sprinter_legende_v1', '{oups', a.sprinter_legende_v1) === a.sprinter_legende_v1);
 ok('une valeur illisible au serveur ne remplace rien', fusionnerCle('sprinter_legende_v1', a.sprinter_legende_v1, '{oups') === a.sprinter_legende_v1);

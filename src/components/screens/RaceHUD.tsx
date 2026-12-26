@@ -8,6 +8,7 @@ import { SURGISSEMENT } from '@/lib/mouvement';
 import { useRecord, s2 } from '@/game/record';
 import { DEPART_STARTER } from '@/game/canal';
 import { lireRejeu } from '@/game/champ-rejeu';
+import { decompteOuvert } from '@/game/depart-starter';
 import { useChampDirect } from '@/game/champ-direct';
 import { useSpectacle } from '@/game/spectacle-ouverture';
 import { lireLeBandeau, quandDeLaCourse } from '@/game/bandeau-rejeu';
@@ -538,7 +539,7 @@ export function RaceHUD() {
               depart (Championnat de France, depart-starter.ts). Le chiffre tombe a la derniere seconde
               plutot que d'ecrire « partez » — le signal, lui, s'entend, et la
               course a deja commence. */}
-          {!SprinterApp.G.depart?.seul && <div
+          {!SprinterApp.G.depart?.seul && decompteOuvert(SprinterApp.G, countT) && <div
             className="w-24 h-24 sm:w-32 sm:h-32 md:w-40 md:h-40 [@media(max-height:500px)]:w-16 [@media(max-height:500px)]:h-16
                        rounded-full border-4 border-primary bg-card/60 flex items-center justify-center shadow-[0_0_50px_rgb(var(--primaire-rgb)/0.3)]"
             style={{ transform: `scale(${1 + 0.1 * (1 - frac)})` }}

@@ -98,7 +98,7 @@ function lire(): Etat {
     // On ne porte que ce qu'on a gagne : une valeur recopiee a la main dans le
     // stockage ne suffit pas a enfiler un skin.
     // Le maillot 3D reste memorise pendant les courses en 2D.
-    const porte = typeof brut.porte === 'string' && (gagnes.includes(brut.porte) || Object.hasOwn(MAILLOTS, brut.porte))
+    const porte = typeof brut.porte === 'string' && (gagnes.includes(brut.porte) || Object.prototype.hasOwnProperty.call(MAILLOTS, brut.porte))
       ? brut.porte : null;
     return { gagnes, porte, avatar: avatarValide(brut.avatar) ? brut.avatar : null, pro: proValide(brut.pro) ? brut.pro : null };
   } catch {

@@ -37,12 +37,14 @@ export function useBackGuard() {
     };
     push();
 
-    const onPop = () => {
+    const onPop = (e: PopStateEvent) => {
       if (!armed) return;
       // Un panneau par-dessus le jeu : le retour le referme, et s'arrete la.
       // On remet aussitot une entree, sinon le retour suivant — celui qui
-      // ferme le panneau du dessous — quitterait la page.
-      if (fermerLeDessus()) { push(); return; }
+      // ferme le panneau du dessous — quitterait la page. Et l'evenement s'arrete
+      // ici : Hurdlers, Thrower et Jumper l'ecoutent aussi pour revenir a
+      // Sprinter, et fermer un tuto y faisait perdre le jeu en cours.
+      if (fermerLeDessus()) { e.stopImmediatePropagation(); push(); return; }
       if (IN_PLAY.has(SprinterApp.G.state)) push();
       else armerHistorique(false);
     };

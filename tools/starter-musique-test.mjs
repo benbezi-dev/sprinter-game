@@ -24,12 +24,13 @@ await build({
 let T = 1_800_000_000_000; Date.now = () => T;
 let blocs = [];
 const param = () => ({ value: 1, setValueAtTime() {}, linearRampToValueAtTime() {} });
-const ctx = { get currentTime() { return (T - 1_800_000_000_000) / 1000; },
+let dort = 0, ronde = null; // secondes ou l'horloge du son a dormi pendant que la montre avancait
+const ctx = { state: 'running', get currentTime() { return (T - 1_800_000_000_000) / 1000 - dort; },
   createGain: () => ({ gain: param(), connect() {}, context: null }),
   createBufferSource: () => { const s = { connect() {}, stop(t) { s.coupe = true; s.fin = t; }, start(t, de, duree) { blocs.push({ t, de, duree, boucle: !!s.loop, s }); } }; return s; },
   decodeAudioData: (o, ok) => ok({ sampleRate: 48000, getChannelData: () => { const c = new Float32Array(48000); c[4805] = 1; return c; } }) };
 globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) });
-globalThis.setInterval = () => 1; globalThis.clearInterval = () => {};
+globalThis.setInterval = f => { ronde = f; return 1; }; globalThis.clearInterval = () => {};
 const G = {}; globalThis.SprinterApp = { G, Audio_: { ok: true, on: true, ctx, sortie: {} } };
 globalThis.location = { search: '' };
 const M = await import(pathToFileURL(sortie).href);
@@ -79,6 +80,18 @@ for (const phase of ['series', 'demies', 'finale']) {
   // Apres un faux depart, le starter est deja en haut : rien ne se rejoue avant les ordres.
   M.rappelSiffle(); blocs = []; M.pistoletAnnonce(8000, o);
   verif(!blocs.some(b => b.boucle && b.t < ctx.currentTime + 8 - 1e-6), `${phase} : la musique d'installation rejoue apres un rappel`);
+}
+// LE JEU PASSE DERRIERE UNE AUTRE APPLI (26/12) : le son dort six secondes, la salle non. Au retour, tout se recale sur le pistolet.
+{
+  M.entrerDansLeTour('series', true); await new Promise(r => setTimeout(r, 0)); blocs = [];
+  const o = M.rythmeDuStarter(Infinity, 1_800_000_900_000, M.tempsDuTour('series', true));
+  M.pistoletAnnonce(20_000, o); const pistolet = T + 20_000;
+  T += 100; ronde(); const tranquilles = blocs.filter(b => b.s.coupe).length;
+  verif(tranquilles === 0, 'la ronde ordinaire repose des blocs sans raison');
+  ctx.state = 'suspended'; T += 3000; dort += 3; ronde(); T += 3000; dort += 3; ctx.state = 'running'; ronde();
+  const t0 = ctx.currentTime + (pistolet - T) / 1000, vivants = blocs.filter(b => !b.s.coupe);
+  verif(vivants.some(b => proche(b.t, t0)), 'apres une mise en veille, rien ne tombe au pistolet');
+  verif([4, o.duree, o.tenue].every(v => vivants.some(b => proche(t0 - b.t, v))), 'apres une mise en veille, les ordres ne sont plus a leur place');
 }
 if (!process.argv.includes('--plans')) console.log("installation du starter : la musique se tait des son premier pas sur l'estrade");
 rmSync(dossier, { recursive: true, force: true });

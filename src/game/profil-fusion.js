@@ -15,7 +15,8 @@ import { REGLE_SAUTS, sousLaRegle } from './sauts-records.js';
 export const CLES_PROFIL = [
   'sprinter_web_v1',               // carriere : scores, meilleurs parcours, etape la plus loin
   'sprinter_history',              // les 300 dernieres courses
-  'sprinter_legende_v1',           // la Legende
+  'sprinter_legende_v1', 'sprinter_legende_v1_200', 'sprinter_legende_v1_400', // la Legende, une memoire par distance
+  'sprinter_legende_message_v1',   // son message lu, et d'ou part le compte (legende/compte.ts)
   'sprinter_carrieres_gagnees_v1', // le compte qui l'ouvre
   'sprinter_vestiaire',            // les skins gagnes
   'sprinter_defis_vedettes_battus',
@@ -114,6 +115,8 @@ const REGLES = {
   },
 };
 
+for (const k of ['sprinter_legende_v1_200', 'sprinter_legende_v1_400']) REGLES[k] = REGLES.sprinter_legende_v1;
+
 function fusionSaut(a, b) {
   // LA REGLE DES RECORDS (sauts-records.js) : des qu'un des deux cotes a ete
   // ecrit sous elle, le cote d'avant perd son record et ses marques — sinon le
@@ -156,6 +159,30 @@ export function fusionnerCle(cle, ici, la) {
   return JSON.stringify(regle(a, b));
 }
 
+/**
+ * LE MESSAGE DE LA LEGENDE NE SE FUSIONNE PAS SEUL : `depart` est un rang dans le `total` de SON appareil, il ne veut rien
+ * dire a cote d'un autre. On garde donc le plus grand nombre de victoires depuis le message, et on repose `depart` pour
+ * que le total fusionne le rende. Sans quoi une reinstallation remettait la Legende a zero, et un message lu sur un
+ * telephone neuf avant de reprendre son nom l'ouvrait avec des victoires d'avant.
+ */
+function fusionMessage(r, ici, la) {
+  const MESSAGE = 'sprinter_legende_message_v1', COMPTE = 'sprinter_carrieres_gagnees_v1';
+  const total = p => nombre(objet(lire(p?.[COMPTE]))?.total) || 0;
+  const lus = [ici, la].map(p => {
+    const m = objet(lire(p?.[MESSAGE]));
+    return m && nombre(m.lu) ? { lu: m.lu, victoires: Math.max(0, total(p) - (nombre(m.depart) || 0)) } : null;
+  }).filter(Boolean);
+  if (!lus.length) return;
+  const victoires = Math.max(...lus.map(m => m.victoires));
+  // Le compte garde est celui dont `total` + `avant` est le plus haut : celui d'un ancien joueur, riche en `avant`, peut avoir
+  // un `total` plus petit que les victoires gagnees sur le telephone neuf. On le remonte, sinon elles seraient effacees.
+  if (total(r) < victoires) r[COMPTE] = JSON.stringify({ ...objet(lire(r[COMPTE])), total: victoires });
+  r[MESSAGE] = JSON.stringify({
+    lu: Math.min(...lus.map(m => m.lu)),
+    depart: total(r) - victoires,
+  });
+}
+
 /** Deux profils { cle: texte } : le profil fusionne, cle par cle. */
 export function fusionnerProfils(ici, la) {
   const r = {};
@@ -163,5 +190,6 @@ export function fusionnerProfils(ici, la) {
     const v = fusionnerCle(k, ici?.[k] ?? null, la?.[k] ?? null);
     if (v != null) r[k] = v;
   }
+  fusionMessage(r, ici, la);
   return r;
 }

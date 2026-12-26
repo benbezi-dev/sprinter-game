@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { TenirDansLEcran } from '@/components/TenirDansLEcran';
 import { motion } from 'motion/react';
 import { MONTEE, TRANSITION } from '@/lib/mouvement';
-import { Flag, XCircle, Hand, Swords } from 'lucide-react';
+import { Loader2, Flag, XCircle, Hand, Swords } from 'lucide-react';
 import { SprinterApp } from '@/game/engine';
 import { ARRIVEE, LEG, TAILLE, type Zone } from '@/game/salle-relais';
 import { DUELS_OUVERTS } from '@/game/duels';
@@ -243,6 +243,26 @@ export function pourquoiElimine(el: { raison: string; relais: number | null }): 
     r: el.relais ? N.ord(el.relais) : '?',
     c: cle ? N.t(cle) : el.raison,
   });
+}
+
+/**
+ * L'ENTREE DANS LA SALLE. Une salle complete, ou deja en course, refuse la connexion : sans rien dire, l'ecran restait sur un
+ * rond qui tourne, sans bouton pour en sortir (26/12/2026, un cinquieme joueur arrive par le lien d'un salon).
+ */
+export function Entree({ refusee, onQuitter }: { refusee: boolean; onQuitter: () => void }) {
+  const { N } = SprinterApp;
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center px-4 bg-[#05070d]/90 backdrop-blur-sm">
+      <div className="w-full max-w-sm bg-card/80 backdrop-blur-xl border border-emerald-400/30 rounded-2xl p-5 shadow-2xl
+                      flex flex-col items-center gap-3">
+        {refusee ? <p role="alert" className="text-center text-sm text-destructive">{N.t('relais_porte_close')}</p>
+          : <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />}
+        <button onClick={onQuitter} className="p-3 text-[10px] tracking-widest text-muted-foreground hover:text-foreground">
+          {N.t('live_leave')}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export function Fin({ titre, rate, detail, temps, passes, place, onFermer, enfants }: {

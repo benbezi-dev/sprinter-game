@@ -1,14 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { MONTEE } from '@/lib/mouvement';
-import { Loader2, Eye, Share2 } from 'lucide-react';
+import { Eye, Share2 } from 'lucide-react';
 import { adressePublique } from '@/game/canal';
 import { SprinterApp, brancherSalle } from '@/game/engine';
 import { SalleRelais, TAILLE, PORTEE, ELAN, type EtatRelais, type UneSalleRelais } from '@/game/salle-relais';
 import { SalleRelaisSolo, noterRecordSolo } from '@/game/salle-relais-solo';
 import { simulerEquipesAdverses, graine, indexDe, temoinDe, type EquipeAdverse } from '@/game/relais-adverses';
 import { programmerLeFilm, arreterLeFilm, jeterLeFilm } from '@/game/film-course';
-import { Marque, Couloir, BoutonTemoin, Fin, pourquoiElimine, Vestiaire, couleurDe, chrono } from './relais-pieces';
+import { Marque, Couloir, BoutonTemoin, Entree, Fin, pourquoiElimine, Vestiaire, couleurDe, chrono } from './relais-pieces';
 
 /**
  * La course de relais d'une equipe, cote joueur.
@@ -266,7 +266,13 @@ export function CourseRelais({ equipe, solo, salon, onQuitter, onRejouer }: {
         void arreterLeFilm('relais');
       },
       onFini: () => { brancherSalle(null); void arreterLeFilm('relais'); },
-      onFerme: (r) => { if (r !== 'fermee') setErreur(r); },
+      // La salle se ferme seule quand personne ne bouge (5 min au relais, 8 en confrontation). Le dire : sans quoi l'ecran
+      // d'attente restait affiche et PRET partait dans le vide. La raison deja donnee, s'il y en a une, reste.
+      onFerme: (r) => {
+        if (salle.current !== s) return;
+        setPret(false);
+        setErreur(d => d || (r === 'fermee' || r === 'reseau' ? N.t('champ_salle_fermee') : r));
+      },
     };
     // Seul, la salle est locale et les trois autres relayeurs sont fictifs ;
     // l'ecran ne fait aucune difference.
@@ -365,11 +371,7 @@ export function CourseRelais({ equipe, solo, salon, onQuitter, onRejouer }: {
   }, [totalSolo]);
 
   if (!e) {
-    return (
-      <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#05070d]/80">
-        <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
-      </div>
-    );
+    return <Entree refusee={!!erreur} onQuitter={onQuitter} />;
   }
 
   const mon = salle.current?.monRelais || 0;

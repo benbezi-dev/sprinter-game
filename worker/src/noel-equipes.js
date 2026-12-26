@@ -778,7 +778,8 @@ export async function tableau(db, { test, t, nameKey = null, deviceId = null }) 
     const membres = (mbs || []).filter(m => m.equipe === e.n)
       .map(m => ({ key: m.name_key, name: m.name, fantomes: fantomes.get(m.name_key) || {}, chef: m.name_key === e.chef_key, a_couru: today.has(m.name_key) }));
     return { n: e.n, chef: e.chef_name, chef_key: e.chef_key, eliminee: e.eliminee, scores,
-             score: ph.manche ? scores[ph.manche] || 0 : 0, effectif: membres.length, membres,
+             // la Treve finie, les cartes gardent les points de la finale
+             score: scores[ph.phase === 'fini' ? CALENDRIER.manches.length : ph.manche] || 0, effectif: membres.length, membres,
              pretendants: (prets || []).filter(p => p.equipe === e.n)
                .map(p => ({ key: p.name_key, name: p.name, quand: p.quand, echeance: echeance(p.quand), couru: p.ms != null })) };
   });

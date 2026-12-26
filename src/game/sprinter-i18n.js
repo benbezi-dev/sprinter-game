@@ -860,6 +860,7 @@
     champ_officiel:     ['Résultat officiel enregistré', 'Official result recorded'],
     champ_officiel_ko:  ['Résultat non enregistré : {e}', 'Result not recorded: {e}'],
     champ_retour:       ['RETOUR AU CHAMPIONNAT', 'BACK TO THE CHAMPIONSHIP'],
+    relais_porte_close: ['Impossible d’entrer : salle complète, course déjà partie ou connexion coupée.', 'Cannot get in: room full, race already started or connection lost.'],
     champ_salle_fermee: ['La salle s’est fermée.', 'The room has closed.'],
     champ_pret_non: ['Attention : ce téléphone n’est pas relié à « {n} ». Tel quel, tu ne pourras que regarder ta course. Relie-le dans MES COURSES avec ton code de récupération, ou ouvre le jeu sur le téléphone où tu as créé ce nom.', 'Warning: this phone is not linked to “{n}”. As it is, you can only watch your race. Link it in MY RACES with your recovery code, or open the game on the phone where you created this name.'],
     champ_reconnexion: ['Connexion perdue — reconnexion… garde l’écran allumé', 'Connection lost — reconnecting… keep the screen on'],
